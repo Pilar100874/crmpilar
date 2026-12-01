@@ -68,15 +68,15 @@
 - [x] Necessidade de compra (mínimo, vendas, produção, data ideal) e cotações por fornecedor
 - [x] Estoque: saldos, ajustes, movimentações e entrada de NF-e por XML/manual com de-para
 - [x] Tributação via motor Systax (tela de token/licença, campos fiscais nos cadastros) e faturamento de pedidos finalizados com baixa de estoque
-- [x] Emissão real via Focus NFe (homologação): emitir, consultar, DANFE, XML, cancelar
-- [x] Aposentar emissão e recebimento via Focus a pedido do usuário; substituir pelo emissor/DF-e do Coletor
+- [x] Substituir emissão e recebimento do provedor aposentado pelo emissor/DF-e do Coletor
 - [ ] Validar integração Systax — depende do endereço da API, token e licença contratados (formato do retorno a confirmar com a documentação Systax)
 ## Emissor NF-e próprio (Coletor)
 - [x] Organizar Compras, Estoque e Faturamento no menu principal com Configurações próprias, preservando outros menus e destinos existentes
-- [x] Remover integração Focus das telas, consultas e serviços; preservar notas históricas e bloqueio de homologação
+- [x] Remover integração do provedor aposentado das telas, consultas e serviços; preservar notas históricas e bloqueio de homologação
 - [x] Cadastrar responsável técnico por unidade e incluí-lo no XML; gravação/reabertura verificadas com cadastro temporário removido
 - [x] Mostrar saúde do Coletor e fila fiscal no Monitor, sem confundir atividade dos outros módulos
 - [x] Mapear autorizadores de todas as 27 UFs nos dois ambientes e testar roteamento
 - [x] Fila fiscal no CRM, ponte do Coletor, XML 4.00 assinado, SEFAZ (SP, RS, SVRS, AN), eventos, inutilização, DF-e e DANFE
 - [ ] Homologar uma NF-e real por unidade — depende de gerar e instalar Coletor 2.1.14, certificado A1 e credenciais Systax; nenhuma UF foi homologada nesta alteração
-- [x] Remover o Focus — solicitado explicitamente antes da homologação; emissão real continua bloqueada
+- [x] Remover o provedor anterior — solicitado explicitamente antes da homologação; emissão real continua bloqueada
+- [x] Limpar tela residual de recebimento e validar acesso ao DF-e do Coletor pelo Estoque; serviços antigos inexistentes e notas históricas preservadas

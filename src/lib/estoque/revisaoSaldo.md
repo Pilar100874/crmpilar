@@ -8,7 +8,7 @@ Regra: entradas e saídas de produtos em kg, metros ou outras unidades fracionad
 |---|---|---|
 | Saldos, ajustes, movimentações e CSV | `src/pages/estoque/Estoque.tsx`, `contexto.ts` | Saldo decimal; ajuste aceita frações. Histórico mantém quantidades registradas. |
 | Entrada XML/manual, conversão e desmembramento | `Estoque.tsx`, `compras/entradaNfe.ts` | Quantidade × fator sem arredondamento inteiro. |
-| Notas recebidas DF-e | `components/estoque/NotasRecebidasDfe.tsx` | Usa a mesma entrada de XML; não calcula saldo por conta própria. |
+| Notas recebidas DF-e | `src/pages/fiscal/DocumentosDfe.tsx` | Usa a mesma entrada de XML; não calcula saldo por conta própria. |
 | Saída fiscal e devolução | `src/pages/fiscal/Faturamento.tsx` | Insere quantidades numéricas nos movimentos; não altera saldo diretamente. |
 | Necessidade de compras e cotações | `src/pages/compras/Compras.tsx`, `necessidadeCompra.ts` | Lê decimal; sugestão tem precisão de três casas, sem alterar saldo. |
 | Cadastro, duplicação e colagem de produtos | `components/config/ProdutosCRUD.tsx`, `lib/produtos/colarDadosProduto.ts` | Lê decimal; edição não sobrescreve saldo; cópia inicia em zero. |

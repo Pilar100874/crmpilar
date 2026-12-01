@@ -11,9 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
-import { Boxes, Upload, Plus, Split, PackagePlus, X, ArrowDownCircle, ArrowUpCircle, Trash2, CheckCircle2, FileDown } from "lucide-react";
+import { Boxes, Upload, Plus, Split, PackagePlus, X, ArrowDownCircle, ArrowUpCircle, Trash2, CheckCircle2, FileDown, Inbox } from "lucide-react";
 import { toast } from "sonner";
-import { NotasRecebidasDfe } from "@/components/estoque/NotasRecebidasDfe";
 import { AuditoriaEntradaNfe } from "@/components/estoque/AuditoriaEntradaNfe";
 import { errosDesmembramento, expandirPartes, percentuaisIguais, type ParteEntrada } from "@/lib/compras/entradaNfe";
 import { lerNfeXml } from "@/lib/fiscal/nfeXml";
@@ -205,7 +204,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
         <input ref={arq} type="file" accept=".xml" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importarXml(f); e.target.value = ""; }} />
         <Button size="sm" onClick={() => arq.current?.click()}><Upload className="mr-1 h-4 w-4" />Importar XML</Button>
         <Button size="sm" variant="outline" onClick={manual}><Plus className="mr-1 h-4 w-4" />Entrada manual</Button>
-        <NotasRecebidasDfe chavesImportadas={notas.filter((n) => n.status !== "cancelada").map((n) => n.chave).filter(Boolean)} onImportarXml={importarTexto} />
+        <Button size="sm" variant="outline" onClick={() => navigate("/entradas/documentos")}><Inbox className="mr-1 h-4 w-4" />Notas recebidas</Button>
       </div>
       {!notas.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma nota de entrada.</p>}
       <div className="space-y-1.5">
