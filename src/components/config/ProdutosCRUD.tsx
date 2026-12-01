@@ -53,6 +53,7 @@ import { FichaProducaoEditor } from './FichaProducaoEditor';
 import { fichaVazia, lerFicha, validarFicha, unidadesCadastro, type FichaProducao } from '@/lib/producao/fichaProducao';
 import { gerarCopiaDeProduto } from '@/lib/produtos/duplicarProduto';
 import { colarDadosProduto } from '@/lib/produtos/colarDadosProduto';
+import { CHAVE_MINIMO_VENDA, lerMinimoVenda, minimoVendaValido, salvarMinimoVenda } from '@/lib/produtos/quantidadeMinimaVenda';
 import { validarMateriaisCadastro } from '@/lib/producao/validarMateriaisCadastro';
 import type { Json } from '@/integrations/supabase/types';
 import { TIPOS_ITEM_FISCAL } from '@/lib/fiscal/motorFiscal';
@@ -700,6 +701,12 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   };
 
   const handleSave = async () => {
+    if (!minimoVendaValido(lerMinimoVenda(formData.campos_customizados))) {
+      setActiveTab('basico');
+      toast.error('Informe uma quantidade mínima para venda maior que zero.');
+      requestAnimationFrame(() => document.getElementById('produto-minimo-venda')?.focus());
+      return;
+    }
     const idsMateriais = [...new Set(ficha.materiais.flatMap(g => g.opcoes.map(o => o.produto_id)).filter(Boolean))];
     if (idsMateriais.length) {
       const { data, error } = await supabase.from('produtos').select('id,nome,estabelecimento_id,materia_prima').eq('estabelecimento_id', estabelecimentoId).in('id', idsMateriais);
@@ -837,7 +844,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         embalagem_img_ean14_1: formData.embalagem_img_ean14_1 || null,
         embalagem_img_ean14_2: formData.embalagem_img_ean14_2 || null,
         // Campos customizados do grupo
-        campos_customizados: formData.campos_customizados || {},
+        campos_customizados: salvarMinimoVenda(formData.campos_customizados) as Record<string, any>,
         // Campos de preço do produto
         tipo_preco: formData.tipo_preco || "categoria",
         preco_minimo: formData.preco_minimo ? parseFloat(formData.preco_minimo) : null,
@@ -1381,6 +1388,29 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                       Configure os campos em "Campos Customizados por Grupo".
                     </div>
                   )}
+
+                  <div className="space-y-3 sm:space-y-4">
+                    <h4 className="text-xs sm:text-sm font-medium text-muted-foreground border-b pb-2">Quantidade mínima para venda</h4>
+                    <div className="flex items-center gap-2">
+                      <Checkbox id="produto-exigir-minimo-venda" checked={lerMinimoVenda(formData.campos_customizados).exigir}
+                        onCheckedChange={checked => setFormData(prev => ({ ...prev, campos_customizados: {
+                          ...prev.campos_customizados,
+                          [CHAVE_MINIMO_VENDA]: { ...lerMinimoVenda(prev.campos_customizados), exigir: checked === true },
+                        } }))} />
+                      <Label htmlFor="produto-exigir-minimo-venda" className="text-xs sm:text-sm cursor-pointer">Exigir quantidade mínima para venda</Label>
+                    </div>
+                    {lerMinimoVenda(formData.campos_customizados).exigir && (
+                      <div className="space-y-2 sm:max-w-xs">
+                        <Label htmlFor="produto-minimo-venda" className="text-xs sm:text-sm">Quantidade mínima{formData.unidade ? ` (${formData.unidade})` : ''} *</Label>
+                        <Input id="produto-minimo-venda" type="number" inputMode="decimal" step="any" min="0" required
+                          value={lerMinimoVenda(formData.campos_customizados).quantidade}
+                          onChange={event => setFormData(prev => ({ ...prev, campos_customizados: {
+                            ...prev.campos_customizados,
+                            [CHAVE_MINIMO_VENDA]: { ...lerMinimoVenda(prev.campos_customizados), quantidade: event.target.value },
+                          } }))} />
+                      </div>
+                    )}
+                  </div>
 
                   <div className="space-y-3 sm:space-y-4">
                     <h4 className="text-xs sm:text-sm font-medium text-muted-foreground border-b pb-2">Estoque mínimo</h4>
