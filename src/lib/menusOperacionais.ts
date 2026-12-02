@@ -1,25 +1,12 @@
-import {BarChart3, Boxes, ArrowLeftRight, FileInput, ClipboardList, Send, Receipt, FilePlus2, FileText, FilePen, FileX, Ban, Undo2, History, Hash, ClipboardCheck, Download, Upload, ShieldCheck, Calculator, Activity, ListChecks, Scale, Server, Wallet, Package, Building2, ShoppingCart, Settings, MoreHorizontal} from 'lucide-react';
+import {BarChart3, Boxes, Receipt, Ban, Undo2, History, Hash, ShieldCheck, Calculator, Activity, ListChecks, Scale, Server, Wallet, Package, Building2, ShoppingCart, Settings} from 'lucide-react';
 
 /** Shared operational menu catalog; configuration groups use existing screens. */
 type SubItemOperacional = {id:string; title:string; url:string; icon:typeof Settings; group?:string};
 type MenuOperacional = {id:string; title:string; icon:typeof Settings; url?:string; subItems?:SubItemOperacional[]};
 export const MENUS_OPERACIONAIS: MenuOperacional[] = [
-  {id:'Compras', title:'Compras', icon:ShoppingCart, subItems:[
-    {id:'Necessidade de Compra', title:'Necessidade de Compra', url:'/compras/necessidade', icon:ClipboardList},
-    {id:'Cotações de Compra', title:'Cotações', url:'/compras/cotacoes', icon:Send},
-    {id:'Config Compras', title:'Configurações', url:'/configuracoes/compras', icon:Settings},
-  ]},
+  {id:'Compras', title:'Compras', url:'/compras', icon:ShoppingCart},
   {id:'Estoque', title:'Estoque', url:'/estoque', icon:Boxes},
-  {id:'Módulo Faturamento', title:'Faturamento', icon:Receipt, subItems:[
-    {id:'Painel de Faturamento', title:'Painel', url:'/faturamento/painel', icon:BarChart3},
-    {id:'Faturamento', title:'Faturar Pedidos', url:'/faturamento', icon:Receipt},
-    {id:'Nova NF-e', title:'Nova NF-e', url:'/faturamento/nova', icon:FilePlus2},
-    {id:'NF-e Emitidas', title:'NF-e Emitidas', url:'/faturamento/notas/emitidas', icon:FileText},
-    {id:'Rascunhos NF-e', title:'Rascunhos', url:'/faturamento/notas/rascunhos', icon:FilePen},
-    {id:'Notas Rejeitadas', title:'Rejeitadas', url:'/faturamento/notas/rejeitadas', icon:FileX},
-    {id:'Mais Faturamento', title:'Mais opções', url:'/configuracoes/mais-faturamento', icon:MoreHorizontal},
-    {id:'Config Faturamento', title:'Configurações', url:'/configuracoes/faturamento', icon:Settings},
-  ]},
+  {id:'Faturamento', title:'Faturamento', url:'/faturamento/painel', icon:Receipt},
 ];
 
 /** Configuration hubs (same layout as Configurações de Vendas); tab ids are permission keys. */
@@ -49,4 +36,4 @@ export const CONFIGS_OPERACIONAIS: Record<string, {programId:string; titulo:stri
 };
 
 /** Former per-item configuration programs, now tabs inside each hub. */
-export const PROGRAMAS_CONFIG_ANTIGOS = ['Config Estoque','Saldos de Estoque','Movimentações de Estoque','Importar Saldos Iniciais','Entrada de NF-e','Painel de Entradas','Distribuição DF-e','Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];
+export const PROGRAMAS_CONFIG_ANTIGOS = ['Necessidade de Compra','Cotações de Compra','Config Compras','Config Estoque','Saldos de Estoque','Movimentações de Estoque','Importar Saldos Iniciais','Entrada de NF-e','Painel de Entradas','Distribuição DF-e','Painel de Faturamento','Nova NF-e','NF-e Emitidas','Rascunhos NF-e','Notas Rejeitadas','Mais Faturamento','Config Faturamento','Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];

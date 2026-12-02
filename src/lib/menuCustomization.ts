@@ -466,7 +466,7 @@ function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization)
     nodes.some(n => n.kind === 'program' ? antigos.has(n.programId) : temAntigo(n.children));
   const organizado = ativos.every(menu => {
     if (!menu.subItems?.length) {
-      return temPrograma(custom.roots, menu.id) && !temContainer(custom.roots, `c-${menu.id}`) && !temAntigo(custom.roots);
+      return temPrograma(custom.roots, menu.id) && !temContainer(custom.roots, `c-${menu.id}`) && !temContainer(custom.roots, 'c-Módulo Faturamento') && !temAntigo(custom.roots);
     }
     const root = custom.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`);
     if (root?.kind !== 'container') return false;
@@ -479,11 +479,11 @@ function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization)
   const ids = new Set(ativos.flatMap(m => m.subItems?.length ? m.subItems.map(s => s.id) : [m.id]));
   ids.add('Importação Fiscal XML'); // duplicate of Entrada de NF-e
   PROGRAMAS_CONFIG_ANTIGOS.forEach(id => ids.add(id));
-  const containers = new Set(ativos.flatMap(m => [m.id, `c-${m.id}`]));
+  const containers = new Set([...ativos.flatMap(m => [m.id, `c-${m.id}`]), 'Módulo Faturamento', 'c-Módulo Faturamento']);
   const strip = (nodes: CustomNode[]): CustomNode[] => nodes.flatMap(n => {
     if (n.kind === 'program') return ids.has(n.programId) ? [] : [n];
     const children = strip(n.children);
-    if (ativos.some(m => n.id.startsWith(`g-${m.id}-`))) return children;
+    if (ativos.some(m => n.id.startsWith(`g-${m.id}-`)) || n.id.startsWith('g-Módulo Faturamento-')) return children;
     if (containers.has(n.id) || !children.length && ['Fiscal','c-Fiscal','Notas Fiscais de Entrada','c-Notas Fiscais de Entrada'].includes(n.id)) return children;
     return [{...n, children}];
   });

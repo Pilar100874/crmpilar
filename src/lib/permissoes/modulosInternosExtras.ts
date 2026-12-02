@@ -8,6 +8,11 @@ export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
   "Config Atendimento": [
     { id: "agentes-voz", label: "Agentes de Voz" },
   ],
+  "Compras": [
+    { id: "necessidade", label: "Necessidade de Compra" },
+    { id: "cotacoes", label: "Cotações" },
+    { id: "condicoes", label: "Condições de Pagamento" },
+  ],
   "Estoque": [
     { id: "saldos", label: "Saldos" },
     { id: "movimentacoes", label: "Movimentações" },
@@ -15,5 +20,24 @@ export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
     { id: "entrada", label: "Importar NF-e / XML" },
     { id: "painel", label: "Painel e Conferência de Entradas" },
     { id: "documentos", label: "Documentos e Manifestação" },
+  ],
+  "Faturamento": [
+    { id: "painel", label: "Painel" },
+    { id: "faturar", label: "Faturar Pedidos" },
+    { id: "nova", label: "Nova NF-e" },
+    { id: "emitidas", label: "NF-e Emitidas" },
+    { id: "rascunhos", label: "Rascunhos" },
+    { id: "rejeitadas", label: "Rejeitadas" },
+    { id: "canceladas", label: "Canceladas" },
+    { id: "devolucoes", label: "Devoluções" },
+    { id: "eventos", label: "Eventos e Inutilização" },
+    { id: "auditoria", label: "Auditoria Systax" },
+    { id: "simulador", label: "Simulador Tributário" },
+    { id: "relatorios", label: "Relatórios" },
+    { id: "monitor", label: "Monitor e Certificados" },
+    { id: "series", label: "Séries e Numeração" },
+    { id: "tipos-operacao", label: "Tipos de operação" },
+    { id: "systax", label: "Configuração Systax" },
+    { id: "motor-proprio", label: "Emissor NF-e próprio" },
   ],
 };

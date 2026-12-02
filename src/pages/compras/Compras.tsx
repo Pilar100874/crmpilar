@@ -22,9 +22,11 @@ const corUrg: Record<Urgencia, string> = { critico: "bg-destructive text-destruc
 const rotUrg: Record<Urgencia, string> = { critico: "Comprar hoje", atencao: "Atenção", planejado: "Planejado" };
 type Filtro = "todos" | Urgencia | "venda" | "producao" | "minimo";
 
-export default function Compras() {
+export default function Compras({ secao }: { secao?: "necessidade" | "cotacoes" } = {}) {
   const loc = useLocation(); const nav = useNavigate();
   const aba = loc.pathname.includes("cotacoes") ? "cotacoes" : "necessidade";
+  if (secao === "necessidade") return <NecessidadeCompra onGerou={() => nav("/compras/cotacoes")} />;
+  if (secao === "cotacoes") return <Cotacoes />;
   return (
     <div className="space-y-4 p-3 sm:p-6">
       <div className="flex items-center gap-2"><ShoppingCart className="h-6 w-6 text-primary" /><h1 className="text-xl font-semibold sm:text-2xl">Compras</h1></div>

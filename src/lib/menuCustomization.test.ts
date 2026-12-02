@@ -13,27 +13,23 @@ const base: MenuItem[] = [{ id: "Atendimento", title: "Chats", icon: MessageSqua
 ] }];
 
 describe("novos programas no menu personalizado", () => {
-  it('agrupa os três módulos na raiz e suas configurações sem alterar outros menus salvos', () => {
-    const custom: MenuCustomization = {version:1,roots:[{kind:'container',id:'meu-menu',title:'Meu menu',children:[{kind:'program',programId:'Faturamento'},{kind:'program',programId:'Painel Chats'}]},{kind:'program',programId:'Motor próprio NF-e'},{kind:'container',id:'c-Estoque',title:'Estoque',children:[{kind:'program',programId:'Saldos de Estoque'},{kind:'program',programId:'Config Estoque'}]},{kind:'container',id:'g-Compras-Configurações',title:'Configurações',children:[{kind:'program',programId:'Config Estab Condicoes Pagamento'}]}]};
+  it('mantém Compras, Estoque e Faturamento como itens únicos na raiz e remove containers antigos sem alterar outros menus salvos', () => {
+    const custom: MenuCustomization = {version:1,roots:[{kind:'container',id:'meu-menu',title:'Meu menu',children:[{kind:'program',programId:'Faturamento'},{kind:'program',programId:'Painel Chats'}]},{kind:'program',programId:'Motor próprio NF-e'},{kind:'container',id:'c-Estoque',title:'Estoque',children:[{kind:'program',programId:'Saldos de Estoque'},{kind:'program',programId:'Config Estoque'}]},{kind:'container',id:'c-Compras',title:'Compras',children:[{kind:'program',programId:'Necessidade de Compra'},{kind:'program',programId:'Config Compras'}]},{kind:'container',id:'c-Módulo Faturamento',title:'Faturamento',children:[{kind:'program',programId:'Painel de Faturamento'},{kind:'program',programId:'Mais Faturamento'},{kind:'program',programId:'Config Faturamento'}]},{kind:'container',id:'g-Compras-Configurações',title:'Configurações',children:[{kind:'program',programId:'Config Estab Condicoes Pagamento'}]}]};
     const effective = getEffectiveMainCustomization([...base,...MENUS_OPERACIONAIS],custom);
     for (const menu of MENUS_OPERACIONAIS) {
-      if (!menu.subItems?.length) {
-        expect(effective.roots).toContainEqual({kind:'program',programId:menu.id});
-        expect(effective.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`)).toBeUndefined();
-        continue;
-      }
-      const root = effective.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`);
-      expect(root?.kind).toBe('container');
-      if (root?.kind !== 'container') throw new Error('Menu ausente');
-      expect(root.children[root.children.length - 1]).toEqual({kind:'program',programId:`Config ${menu.title}`});
-      const grupo = root.children.find(n => n.kind === 'container');
-      expect(grupo?.kind === 'container' ? grupo.children.map(n => n.kind === 'program' ? n.programId : '') : []).toEqual(menu.subItems.filter(s => s.group).map(s => s.id));
+      expect(effective.roots).toContainEqual({kind:'program',programId:menu.id});
+      expect(effective.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`)).toBeUndefined();
     }
+    expect(effective.roots.find(n => n.kind === 'container' && n.id === 'c-Módulo Faturamento')).toBeUndefined();
     expect(effective.roots.find(n => n.kind === 'container' && n.id === 'meu-menu')).toEqual({kind:'container',id:'meu-menu',title:'Meu menu',children:[{kind:'program',programId:'Painel Chats'}]});
-    expect(custom.roots).toHaveLength(4);
+    expect(custom.roots).toHaveLength(6);
     expect(JSON.stringify(effective)).not.toContain('Motor próprio NF-e');
     expect(JSON.stringify(effective)).not.toContain('Config Estoque');
     expect(JSON.stringify(effective)).not.toContain('Saldos de Estoque');
+    expect(JSON.stringify(effective)).not.toContain('Necessidade de Compra');
+    expect(JSON.stringify(effective)).not.toContain('Config Compras');
+    expect(JSON.stringify(effective)).not.toContain('Mais Faturamento');
+    expect(JSON.stringify(effective)).not.toContain('Config Faturamento');
     const again = getEffectiveMainCustomization([...base,...MENUS_OPERACIONAIS],effective);
     expect(again).toEqual(effective);
   });

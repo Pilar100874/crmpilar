@@ -127,23 +127,11 @@ const AdminApps = React.lazy(() => import("./pages/AdminApps"));
 const AppsLayout = React.lazy(() => import("./pages/admin/AppsLayout"));
 const PoliticasInternas = React.lazy(() => import("./pages/PoliticasInternas"));
 const ControleEpi = React.lazy(() => import("./pages/dp/ControleEpi"));
-const Compras = React.lazy(() => import("./pages/compras/Compras"));
+const ComprasHub = React.lazy(() => import("./pages/compras/ComprasHub"));
 const EstoqueHub = React.lazy(() => import("./pages/estoque/EstoqueHub"));
-const ConfigSystax = React.lazy(() => import("./pages/fiscal/ConfigSystax"));
+const FaturamentoHub = React.lazy(() => import("./pages/fiscal/FaturamentoHub"));
 const ModuloConfig = React.lazy(() => import("./pages/config/ModuloConfig"));
-const TiposOperacao = React.lazy(() => import("./pages/fiscal/TiposOperacao"));
-const PainelFaturamento = React.lazy(() => import("./pages/fiscal/PainelFaturamento"));
-const NotasSaida = React.lazy(() => import("./pages/fiscal/NotasSaida"));
-const SeriesNumeracao = React.lazy(() => import("./pages/fiscal/SeriesNumeracao"));
-const EventosFiscais = React.lazy(() => import("./pages/fiscal/EventosFiscais"));
-const AuditoriaSystax = React.lazy(() => import("./pages/fiscal/AuditoriaSystax"));
-const NovaNfe = React.lazy(() => import("./pages/fiscal/NovaNfe"));
-const FaturarPedidos = React.lazy(() => import("./pages/fiscal/FaturarPedidos"));
 const ConferenciaEntrada = React.lazy(() => import("./pages/fiscal/ConferenciaEntrada"));
-const SimuladorTributario = React.lazy(() => import("./pages/fiscal/SimuladorTributario"));
-const ConfigMotorFiscal = React.lazy(() => import("./pages/fiscal/ConfigMotorFiscal"));
-const RelatoriosFiscais = React.lazy(() => import("./pages/fiscal/RelatoriosFiscais"));
-const MonitorFiscal = React.lazy(() => import("./pages/fiscal/MonitorFiscal"));
 const AssistenteVozConfig = React.lazy(() => import("./pages/AssistenteVozConfig"));
 const RelatoriosVozConfig = React.lazy(() => import("./pages/RelatoriosVozConfig"));
 const RelatoriosVozSnapshots = React.lazy(() => import("./pages/RelatoriosVozSnapshots"));
@@ -682,6 +670,9 @@ const App = () => (
               <Route path="/editor-regras" element={<EditorRegras />} />
               <Route path="/editor-regras/:id" element={<EditorRegras />} />
               <Route path="/vendas-config" element={<VendasConfig />} />
+              <Route path="/configuracoes/compras" element={<ComprasHub />} />
+              <Route path="/configuracoes/faturamento" element={<FaturamentoHub />} />
+              <Route path="/configuracoes/mais-faturamento" element={<FaturamentoHub />} />
               <Route path="/configuracoes/:modulo" element={<ModuloConfig />} />
               <Route path="/pedidos-perdidos" element={<PedidosPerdidos />} />
               <Route path="/orcamento-report-config" element={<OrcamentoReportConfig />} />
@@ -739,34 +730,35 @@ const App = () => (
               <Route path="/admin/telas-customizadas" element={<TelasCustomizadas />} />
               <Route path="/politicas-internas" element={<PoliticasInternas />} />
               <Route path="/controle-epi" element={<ControleEpi />} />
-              <Route path="/compras" element={<Navigate to="/compras/necessidade" replace />} />
-              <Route path="/compras/necessidade" element={<Compras />} />
-              <Route path="/compras/cotacoes" element={<Compras />} />
+              <Route path="/compras" element={<ComprasHub />} />
+              <Route path="/compras/necessidade" element={<ComprasHub />} />
+              <Route path="/compras/cotacoes" element={<ComprasHub />} />
+              <Route path="/compras/configuracoes" element={<ComprasHub />} />
               <Route path="/estoque" element={<EstoqueHub />} />
               <Route path="/estoque/saldos" element={<EstoqueHub />} />
               <Route path="/estoque/movimentacoes" element={<EstoqueHub />} />
               <Route path="/estoque/entrada" element={<EstoqueHub />} />
               <Route path="/estoque/importar-saldos" element={<EstoqueHub />} />
               <Route path="/fiscal/regras" element={<Navigate to="/fiscal/configuracao-systax" replace />} />
-              <Route path="/fiscal/configuracao-systax" element={<ConfigSystax />} />
-              <Route path="/faturamento" element={<FaturarPedidos />} />
+              <Route path="/fiscal/configuracao-systax" element={<FaturamentoHub />} />
+              <Route path="/faturamento" element={<FaturamentoHub />} />
               <Route path="/faturamento/focus" element={<Navigate to="/faturamento" replace />} />
-              <Route path="/faturamento/nova" element={<NovaNfe />} />
-              <Route path="/faturamento/nfe/:id" element={<NovaNfe />} />
+              <Route path="/faturamento/nova" element={<FaturamentoHub />} />
+              <Route path="/faturamento/nfe/:id" element={<FaturamentoHub />} />
               <Route path="/entradas/conferencia/:id" element={<ConferenciaEntrada />} />
               <Route path="/entradas/documentos" element={<EstoqueHub />} />
-              <Route path="/fiscal/simulador" element={<SimuladorTributario />} />
-              <Route path="/fiscal/motor-proprio" element={<ConfigMotorFiscal />} />
-              <Route path="/fiscal/relatorios" element={<RelatoriosFiscais />} />
-              <Route path="/fiscal/monitor" element={<MonitorFiscal />} />
-              <Route path="/fiscal/tipos-operacao" element={<TiposOperacao />} />
+              <Route path="/fiscal/simulador" element={<FaturamentoHub />} />
+              <Route path="/fiscal/motor-proprio" element={<FaturamentoHub />} />
+              <Route path="/fiscal/relatorios" element={<FaturamentoHub />} />
+              <Route path="/fiscal/monitor" element={<FaturamentoHub />} />
+              <Route path="/fiscal/tipos-operacao" element={<FaturamentoHub />} />
               <Route path="/fiscal/configuracao-nfe" element={<Navigate to="/fiscal/motor-proprio" replace />} />
-              <Route path="/faturamento/painel" element={<PainelFaturamento />} />
-              <Route path="/faturamento/notas/:visao" element={<NotasSaida />} />
-              <Route path="/faturamento/series" element={<SeriesNumeracao />} />
-              <Route path="/faturamento/eventos" element={<EventosFiscais />} />
+              <Route path="/faturamento/painel" element={<FaturamentoHub />} />
+              <Route path="/faturamento/notas/:visao" element={<FaturamentoHub />} />
+              <Route path="/faturamento/series" element={<FaturamentoHub />} />
+              <Route path="/faturamento/eventos" element={<FaturamentoHub />} />
               <Route path="/entradas/painel" element={<EstoqueHub />} />
-              <Route path="/fiscal/auditoria" element={<AuditoriaSystax />} />
+              <Route path="/fiscal/auditoria" element={<FaturamentoHub />} />
               <Route path="/admin/assistente-voz" element={<AssistenteVozConfig />} />
               <Route path="/admin/relatorios-voz" element={<RelatoriosVozConfig />} />
               <Route path="/admin/relatorios-voz/snapshots" element={<RelatoriosVozSnapshots />} />

@@ -46,7 +46,7 @@ export default function PainelFaturamento() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <CardIndicador icone={FileCheck2} tom="sucesso" rotulo="Autorizadas" valor={r.emitidas} detalhe={brl(r.total)} onClick={() => nav("/faturamento/notas/emitidas")} />
         <CardIndicador icone={FileX2} tom="alerta" rotulo="Rejeitadas" valor={r.rejeitadas} onClick={() => nav("/faturamento/notas/rejeitadas")} />
-        <CardIndicador icone={Ban} tom="perigo" rotulo="Canceladas" valor={r.canceladas} onClick={() => nav("/configuracoes/mais-faturamento?tab=canceladas")} />
+        <CardIndicador icone={Ban} tom="perigo" rotulo="Canceladas" valor={r.canceladas} onClick={() => nav("/faturamento/notas/canceladas")} />
         <CardIndicador icone={Clock} tom="neutro" rotulo="Pendentes / rascunhos" valor={r.pendentes} onClick={() => nav("/faturamento/notas/rascunhos")} />
         <CardIndicador icone={ShoppingCart} tom="info" rotulo="Pedidos aguardando faturamento" valor={aguardando} onClick={() => nav("/faturamento")} />
         <CardIndicador icone={TrendingUp} tom="primario" rotulo="Valor médio por nota" valor={brl(r.ticketMedio)} />

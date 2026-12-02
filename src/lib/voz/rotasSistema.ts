@@ -236,6 +236,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/controle-epi", titulo: "Controle de EPI", aliases: ["epi", "entrega de epi", "ficha de epi"] },
   { path: "/compras/necessidade", titulo: "Necessidade de Compra", aliases: ["compras", "o que comprar"] },
   { path: "/compras/cotacoes", titulo: "Cotações de Compra", aliases: ["cotações", "cotação de fornecedor"] },
+  { path: "/compras/configuracoes", titulo: "Condições de Pagamento (Compras)", aliases: ["configurações compras", "condições de pagamento"] },
   { path: "/estoque/saldos", titulo: "Estoque", aliases: ["saldo de estoque", "ajuste de estoque"] },
   { path: "/estoque/movimentacoes", titulo: "Movimentações de Estoque", aliases: ["kardex"] },
   { path: "/estoque/importar-saldos", titulo: "Importar Saldos Iniciais", aliases: ["saldo inicial", "importar estoque", "saldos por filial"] },
