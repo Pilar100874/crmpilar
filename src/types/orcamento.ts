@@ -17,6 +17,7 @@ export interface ProdutoCategoria {
 
 export interface Produto {
   unidade?: string | null;
+  sku_secundario?: string | null;
   materia_prima?: boolean;
   produzido?: boolean;
   comercializavel?: boolean;

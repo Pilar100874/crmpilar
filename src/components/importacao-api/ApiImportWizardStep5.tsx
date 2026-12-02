@@ -50,6 +50,7 @@ interface Props {
 
 const STANDARD_FIELDS: FieldDefinition[] = [
   { value: "codigo", label: "Código (não duplicado)", required: true },
+  { value: "sku_secundario", label: "SKU secundário (opcional, não duplicado)", required: false },
   { value: "nome", label: "Nome", required: true },
   { value: "ncm", label: "NCM (validado)", required: true, isNcmField: true } as FieldDefinition & { isNcmField?: boolean },
   { value: "gramatura", label: "Gramatura", required: true },

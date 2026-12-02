@@ -6,6 +6,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertTriangle, CheckCircle, Download, FileSpreadsheet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
+import { analisarExistenciaImportacao, type ProdutoExistenteChaves } from "@/lib/produtos/importacaoProduto";
 import * as XLSX from "xlsx";
 
 interface FieldMappingConfig {
@@ -49,8 +51,9 @@ export function ApiImportWizardStep6({
 }: Props) {
   const [processedData, setProcessedData] = useState<any[]>([]);
   const [validationErrors, setValidationErrors] = useState<Map<number, ValidationError[]>>(new Map());
+  const [ignoredRows, setIgnoredRows] = useState<Map<number, string>>(new Map());
   const [ncmCodigos, setNcmCodigos] = useState<Set<string>>(new Set());
-  const [existingCodigos, setExistingCodigos] = useState<Set<string>>(new Set());
+  const [existingProdutos, setExistingProdutos] = useState<ProdutoExistenteChaves[]>([]);
   const [validating, setValidating] = useState(false);
 
   useEffect(() => {
@@ -65,14 +68,15 @@ export function ApiImportWizardStep6({
   }, [data, filters, fieldMapping]);
 
   useEffect(() => {
-    if (processedData.length > 0 && ncmCodigos.size > 0) {
+    if (processedData.length > 0) {
       validateAllRows();
     }
-  }, [processedData, ncmCodigos, existingCodigos]);
+  }, [processedData, ncmCodigos, existingProdutos]);
 
   const loadValidationData = async () => {
     setValidating(true);
     try {
+      const estabelecimentoId = await getEstabelecimentoId();
       // Carregar NCMs válidos
       const { data: ncmData } = await supabase
         .from("ncm_codigos")
@@ -82,13 +86,17 @@ export function ApiImportWizardStep6({
         setNcmCodigos(new Set(ncmData.map(n => n.codigo)));
       }
 
-      // Carregar códigos de produtos existentes
-      const { data: produtosData } = await supabase
+      // Carregar chaves dos produtos já cadastrados no estabelecimento
+      let query = supabase
         .from("produtos")
-        .select("codigo");
+        .select("codigo, sku_secundario, nome");
+      if (estabelecimentoId) {
+        query = query.eq("estabelecimento_id", estabelecimentoId);
+      }
+      const { data: produtosData } = await query;
       
       if (produtosData) {
-        setExistingCodigos(new Set(produtosData.map(p => p.codigo).filter(Boolean)));
+        setExistingProdutos(produtosData);
       }
     } catch (error) {
       console.error("Erro ao carregar dados de validação:", error);
@@ -99,9 +107,12 @@ export function ApiImportWizardStep6({
 
   const validateAllRows = () => {
     const errors = new Map<number, ValidationError[]>();
-    const codigosNaImportacao = new Set<string>();
+    const analise = analisarExistenciaImportacao(processedData, existingProdutos);
+    const ignorados = new Map<number, string>();
+    analise.motivoPorIndice.forEach((info, idx) => ignorados.set(idx, info.mensagem));
 
     processedData.forEach((row, index) => {
+      if (ignorados.has(index)) return;
       const rowErrors: ValidationError[] = [];
 
       // Validar campos obrigatórios mapeados
@@ -113,18 +124,6 @@ export function ApiImportWizardStep6({
           }
         }
       });
-
-      // Validar código duplicado
-      if (row.codigo) {
-        const codigo = String(row.codigo).trim();
-        if (existingCodigos.has(codigo)) {
-          rowErrors.push({ field: "codigo", message: "Código já existe no sistema" });
-        }
-        if (codigosNaImportacao.has(codigo)) {
-          rowErrors.push({ field: "codigo", message: "Código duplicado na importação" });
-        }
-        codigosNaImportacao.add(codigo);
-      }
 
       // Validar NCM
       if (row.ncm && ncmCodigos.size > 0) {
@@ -148,6 +147,7 @@ export function ApiImportWizardStep6({
     });
 
     setValidationErrors(errors);
+    setIgnoredRows(ignorados);
   };
 
   const applyFilters = (items: any[]) => {
@@ -268,7 +268,8 @@ export function ApiImportWizardStep6({
     k => fieldMapping[k]?.value && fieldMapping[k]?.value !== "none"
   );
 
-  const validRows = processedData.length - validationErrors.size;
+  const ignoredCount = ignoredRows.size;
+  const validRows = processedData.length - validationErrors.size - ignoredCount;
   const invalidRows = validationErrors.size;
 
   return (
@@ -291,6 +292,11 @@ export function ApiImportWizardStep6({
           <CheckCircle className="h-3 w-3 mr-1" />
           {validRows} válidos
         </Badge>
+        {ignoredCount > 0 && (
+          <Badge variant="secondary">
+            {ignoredCount} já existentes (ignorados)
+          </Badge>
+        )}
         {invalidRows > 0 && (
           <Badge variant="destructive">
             <AlertTriangle className="h-3 w-3 mr-1" />
@@ -342,12 +348,17 @@ export function ApiImportWizardStep6({
                 {processedData.slice(0, 100).map((row, index) => {
                   const errors = validationErrors.get(index);
                   const hasErrors = errors && errors.length > 0;
+                  const ignoredMessage = ignoredRows.get(index);
 
                   return (
-                    <TableRow key={index} className={hasErrors ? "bg-destructive/10" : ""}>
+                    <TableRow key={index} className={hasErrors ? "bg-destructive/10" : ignoredMessage ? "bg-muted/50 opacity-75" : ""}>
                       <TableCell className="text-muted-foreground">{index + 1}</TableCell>
                       <TableCell>
-                        {hasErrors ? (
+                        {ignoredMessage ? (
+                          <Badge variant="secondary" className="text-xs whitespace-nowrap" title={ignoredMessage}>
+                            Ignorado
+                          </Badge>
+                        ) : hasErrors ? (
                           <div className="flex items-center gap-1">
                             <AlertTriangle className="h-4 w-4 text-destructive" />
                             <span className="text-xs text-destructive" title={errors.map(e => `${e.field}: ${e.message}`).join("\n")}>

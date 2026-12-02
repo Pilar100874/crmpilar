@@ -102,6 +102,7 @@ interface FormData {
   producao_tempo_minutos: string;
   nome: string;
   codigo: string;
+  sku_secundario: string;
   unidade: string;
   largura: string;
   altura: string;
@@ -174,6 +175,7 @@ const initialFormData: FormData = {
   producao_tempo_minutos: '',
   nome: "",
   codigo: "",
+  sku_secundario: "",
   unidade: "",
   largura: "",
   altura: "",
@@ -378,6 +380,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       result = result.filter(p => 
         p.nome.toLowerCase().includes(term) ||
         (p as any).codigo?.toLowerCase().includes(term) ||
+        (p as any).sku_secundario?.toLowerCase().includes(term) ||
         (p as any).ncm?.toLowerCase().includes(term)
       );
     }
@@ -693,6 +696,21 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         }
       }
 
+      // Validar SKU secundário único (quando informado)
+      if (formData.sku_secundario.trim()) {
+        const { data: existingBySkuSecundario } = await supabase
+          .from('produtos')
+          .select('id')
+          .eq('estabelecimento_id', estabelecimentoId)
+          .eq('sku_secundario', formData.sku_secundario.trim())
+          .maybeSingle();
+
+        if (existingBySkuSecundario && existingBySkuSecundario.id !== editingProduto?.id) {
+          toast.error("Já existe um produto com este SKU secundário");
+          return false;
+        }
+      }
+
       return true;
     } catch (error) {
       console.error('Erro na validação:', error);
@@ -812,6 +830,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         estabelecimento_id: estabelecimentoId,
         nome: formData.nome.trim(),
         codigo: formData.codigo.trim(),
+        sku_secundario: formData.sku_secundario.trim() || null,
         unidade: formData.unidade.trim() || null,
         largura: formData.largura ? parseFloat(formData.largura) : null,
         altura: formData.altura ? parseFloat(formData.altura) : null,
@@ -890,6 +909,8 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             toast.error("Já existe um produto com este nome");
           } else if (error.message.includes('idx_produtos_codigo_estabelecimento')) {
             toast.error("Já existe um produto com este SKU");
+          } else if (error.message.includes('idx_produtos_sku_secundario_estabelecimento')) {
+            toast.error("Já existe um produto com este SKU secundário");
           } else {
             toast.error(`Erro: ${error.message}`);
           }
@@ -909,6 +930,8 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             toast.error("Já existe um produto com este nome");
           } else if (error.message.includes('idx_produtos_codigo_estabelecimento')) {
             toast.error("Já existe um produto com este SKU");
+          } else if (error.message.includes('idx_produtos_sku_secundario_estabelecimento')) {
+            toast.error("Já existe um produto com este SKU secundário");
           } else {
             toast.error(`Erro: ${error.message}`);
           }
@@ -1025,6 +1048,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       producao_observacoes: produto.producao_observacoes || '',
       producao_tempo_minutos: produto.producao_tempo_minutos?.toString() || '',
       codigo: p.codigo || "",
+      sku_secundario: p.sku_secundario || "",
       unidade: p.unidade || "",
       largura: produto.largura?.toString() || "",
       altura: p.altura?.toString() || "",
@@ -1153,7 +1177,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     setDuplicandoDe(produto.nome);
     setProductImages(fotos);
     // O estoque físico não é duplicado: a cópia começa sem saldo.
-    setFormData(f => ({ ...f, nome, codigo, estoque: "0" }));
+    setFormData(f => ({ ...f, nome, codigo, sku_secundario: "", estoque: "0" }));
     if (fotos.length === 0) {
       toast.warning("A cópia foi aberta sem as fotos do produto original.");
     }
@@ -1284,6 +1308,16 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                           value={formData.codigo}
                           onChange={(e) => setFormData({ ...formData, codigo: e.target.value })}
                           placeholder="SKU do produto"
+                          className="h-9 sm:h-10 text-sm"
+                        />
+                      </div>
+                      <div className="space-y-1.5 sm:space-y-2">
+                        <Label htmlFor="produto-sku-secundario" className="text-xs sm:text-sm font-medium">SKU secundário</Label>
+                        <Input
+                          id="produto-sku-secundario"
+                          value={formData.sku_secundario}
+                          onChange={(e) => setFormData({ ...formData, sku_secundario: e.target.value })}
+                          placeholder="SKU secundário (importação, opcional)"
                           className="h-9 sm:h-10 text-sm"
                         />
                       </div>
@@ -2062,7 +2096,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             <div className="min-w-0 flex-1">
               <h1 className="flex items-center gap-2 text-xl font-light sm:text-2xl"><Package className="h-5 w-5 shrink-0 text-primary" />{editingProduto ? 'Editar Produto' : duplicandoDe ? 'Duplicar Produto' : 'Novo Produto'}</h1>
               {formData.nome && <p className="mt-1 break-words text-sm font-medium sm:text-base">{formData.nome}</p>}
-              {formData.codigo && <p className="mt-1 break-all text-xs text-muted-foreground sm:text-sm">SKU: <span className="font-mono">{formData.codigo}</span></p>}
+              {(formData.codigo || formData.sku_secundario) && (
+                <p className="mt-1 break-all text-xs text-muted-foreground sm:text-sm">
+                  {formData.codigo && <>SKU: <span className="font-mono">{formData.codigo}</span></>}
+                  {formData.codigo && formData.sku_secundario && " · "}
+                  {formData.sku_secundario && <>SKU secundário: <span className="font-mono">{formData.sku_secundario}</span></>}
+                </p>
+              )}
               {duplicandoDe && !editingProduto && <p className="mt-1 break-words text-xs text-muted-foreground">Cópia de {duplicandoDe}</p>}
             </div>
           </div>

@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Database, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
+import { analisarExistenciaImportacao, encontrarProdutoParaEstoque, normalizarChaveProduto } from "@/lib/produtos/importacaoProduto";
 
 interface Props {
   finalData: any[];
@@ -26,6 +27,7 @@ export function ApiImportWizardStep7({
 }: Props) {
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [resumoImportacao, setResumoImportacao] = useState<{ importados: number; ignorados: number } | null>(null);
 
   useEffect(() => {
     if (apiEndpoint) {
@@ -43,27 +45,21 @@ export function ApiImportWizardStep7({
       }
 
       if (importMode === "stock_only") {
-        // Modo atualização de estoque: buscar produto por código e atualizar estoque_atual
+        // Modo atualização de estoque: buscar produto por SKU secundário ou código e atualizar estoque
+        const { data: produtosExistentes } = await supabase
+          .from("produtos")
+          .select("id, codigo, sku_secundario")
+          .eq("estabelecimento_id", estabelecimentoId);
+
+        const listaExistentes = produtosExistentes || [];
         let updated = 0;
         let notFound = 0;
 
         for (const item of finalData) {
-          const codigo = item.codigo;
           const estoque = item.estoque !== undefined ? Number(item.estoque) : null;
+          const existing = encontrarProdutoParaEstoque(item, listaExistentes);
 
-          if (!codigo) {
-            notFound++;
-            continue;
-          }
-
-          const { data: existing } = await supabase
-            .from("produtos")
-            .select("id")
-            .eq("estabelecimento_id", estabelecimentoId)
-            .eq("codigo", String(codigo))
-            .maybeSingle();
-
-          if (existing) {
+          if (existing?.id) {
             const { error: updateError } = await supabase
               .from("produtos")
               .update({ estoque_saldo: estoque })
@@ -83,8 +79,17 @@ export function ApiImportWizardStep7({
         return;
       }
 
-      // Modo completo: inserir novos produtos
-      const dataToInsert = finalData.map(item => {
+      // Modo completo: validar existência e ignorar produtos que já existem
+      const { data: produtosExistentes, error: existError } = await supabase
+        .from("produtos")
+        .select("id, codigo, sku_secundario, nome")
+        .eq("estabelecimento_id", estabelecimentoId);
+
+      if (existError) throw existError;
+
+      const { paraImportar, ignorados } = analisarExistenciaImportacao(finalData, produtosExistentes || []);
+
+      const dataToInsert = paraImportar.map(item => {
         const standardFields: any = {
           estabelecimento_id: estabelecimentoId,
           grupo_id: selectedGrupoId,
@@ -100,10 +105,13 @@ export function ApiImportWizardStep7({
           } else {
             switch (key) {
               case "codigo":
-                standardFields.codigo = value;
+                standardFields.codigo = normalizarChaveProduto(value) || null;
+                break;
+              case "sku_secundario":
+                standardFields.sku_secundario = normalizarChaveProduto(value) || null;
                 break;
               case "nome":
-                standardFields.nome = value;
+                standardFields.nome = normalizarChaveProduto(value) || null;
                 break;
               case "descricao":
                 standardFields.descricao = value;
@@ -149,17 +157,26 @@ export function ApiImportWizardStep7({
         return standardFields;
       });
 
-      const { error } = await supabase
-        .from("produtos")
-        .insert(dataToInsert);
+      if (dataToInsert.length > 0) {
+        const { error } = await supabase
+          .from("produtos")
+          .insert(dataToInsert);
 
-      if (error) throw error;
+        if (error) throw error;
+      }
 
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const apiUrl = `${supabaseUrl}/functions/v1/api-produtos?estabelecimento_id=${estabelecimentoId}&grupo_id=${selectedGrupoId}`;
       onApiCreated(apiUrl);
+      setResumoImportacao({ importados: dataToInsert.length, ignorados: ignorados.length });
       setSaved(true);
-      toast.success(`${finalData.length} produtos importados com sucesso!`);
+      if (dataToInsert.length === 0) {
+        toast.info(`Nenhum produto novo importado: ${ignorados.length} produto(s) já existiam e foram ignorados.`);
+      } else if (ignorados.length > 0) {
+        toast.success(`${dataToInsert.length} produto(s) importado(s) e ${ignorados.length} ignorado(s) por já existirem.`);
+      } else {
+        toast.success(`${dataToInsert.length} produto(s) importado(s) com sucesso!`);
+      }
     } catch (error: any) {
       console.error("Erro ao salvar:", error);
       toast.error("Erro ao salvar dados: " + error.message);
@@ -252,7 +269,9 @@ export function ApiImportWizardStep7({
                   Importação concluída!
                 </h4>
                 <p className="text-sm text-green-700 dark:text-green-200 mt-1">
-                  {finalData.length} produto(s) foram importados com sucesso
+                  {resumoImportacao
+                    ? `${resumoImportacao.importados} produto(s) importado(s)${resumoImportacao.ignorados > 0 ? ` e ${resumoImportacao.ignorados} ignorado(s) por já existirem` : ""}`
+                    : `${finalData.length} produto(s) foram importados com sucesso`}
                 </p>
               </div>
             </div>

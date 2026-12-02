@@ -25484,6 +25484,7 @@ export type Database = {
           producao_observacoes: string | null
           producao_tempo_minutos: number | null
           produzido: boolean
+          sku_secundario: string | null
           tamanho: string | null
           tipo_item_fiscal: string | null
           tipo_preco: string | null
@@ -25556,6 +25557,7 @@ export type Database = {
           producao_observacoes?: string | null
           producao_tempo_minutos?: number | null
           produzido?: boolean
+          sku_secundario?: string | null
           tamanho?: string | null
           tipo_item_fiscal?: string | null
           tipo_preco?: string | null
@@ -25627,6 +25629,7 @@ export type Database = {
           producao_observacoes?: string | null
           producao_tempo_minutos?: number | null
           produzido?: boolean
+          sku_secundario?: string | null
           tamanho?: string | null
           tipo_item_fiscal?: string | null
           tipo_preco?: string | null

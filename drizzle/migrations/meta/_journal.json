@@ -428,6 +428,13 @@
       "when": 1796221284288,
       "tag": "0060_prazo_reposicao_por_fornecedor",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796235533926,
+      "tag": "0061_adicionar_sku_secundario_produtos",
+      "breakpoints": true
     }
   ]
 }
