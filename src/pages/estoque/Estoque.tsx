@@ -11,12 +11,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
-import { Boxes, Upload, Plus, Split, PackagePlus, X, ArrowDownCircle, ArrowUpCircle, Trash2, CheckCircle2, FileDown, Inbox } from "lucide-react";
+import { Boxes, Upload, Plus, Split, PackagePlus, X, ArrowDownCircle, ArrowUpCircle, Trash2, CheckCircle2, Inbox } from "lucide-react";
 import { toast } from "sonner";
 import { AuditoriaEntradaNfe } from "@/components/estoque/AuditoriaEntradaNfe";
+import { SaldosEstoque } from "@/components/estoque/SaldosEstoque";
 import { errosDesmembramento, expandirPartes, percentuaisIguais, type ParteEntrada } from "@/lib/compras/entradaNfe";
 import { lerNfeXml } from "@/lib/fiscal/nfeXml";
-import { baixarCsv, brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
+import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = { ajuste: "Ajuste", saldo_inicial: "Saldo inicial", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
@@ -29,69 +30,24 @@ export default function Estoque({ secao }: { secao?: "saldos" | "movimentacoes" 
   const [produtos, setProdutos] = useState<any[]>([]);
   const carregarProdutos = async () => {
     if (!ctx.estabelecimentoId) return;
-    const { data } = await sb.from("produtos").select("id, nome, codigo, unidade, estoque:estoque_saldo, estoque_minimo, ean_13, gtin, ncm, cest, origem, tipo_item_fiscal, preco_tabela").eq("estabelecimento_id", ctx.estabelecimentoId).eq("ativo", true).order("nome");
+    const { data } = await sb.from("produtos").select("id, nome, codigo, sku_secundario, unidade, estoque:estoque_saldo, estoque_minimo, ean_13, gtin, ncm, cest, origem, tipo_item_fiscal, preco_tabela").eq("estabelecimento_id", ctx.estabelecimentoId).eq("ativo", true).order("nome");
     setProdutos(data ?? []);
   };
   useEffect(() => { carregarProdutos(); }, [ctx.estabelecimentoId]);
   if (secao) {
     if (secao === "movimentacoes") return <Movimentacoes produtos={produtos} ctx={ctx} />;
     if (secao === "entrada") return <EntradaNfe produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
-    return <Saldos produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
+    return <SaldosEstoque produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
   }
   return (
     <div className="space-y-4 p-3 sm:p-6">
       <div className="flex items-center gap-2"><Boxes className="h-6 w-6 text-primary" /><h1 className="text-xl font-semibold sm:text-2xl">Estoque</h1></div>
       <Tabs value={aba} onValueChange={(v) => nav(`/estoque/${v}`)}>
         <TabsList className="flex-wrap h-auto"><TabsTrigger value="saldos">Saldos</TabsTrigger><TabsTrigger value="movimentacoes">Movimentações</TabsTrigger><TabsTrigger value="entrada">Entrada de NF-e</TabsTrigger></TabsList>
-        <TabsContent value="saldos"><Saldos produtos={produtos} ctx={ctx} onMudou={carregarProdutos} /></TabsContent>
+        <TabsContent value="saldos"><SaldosEstoque produtos={produtos} ctx={ctx} onMudou={carregarProdutos} /></TabsContent>
         <TabsContent value="movimentacoes"><Movimentacoes produtos={produtos} ctx={ctx} /></TabsContent>
         <TabsContent value="entrada"><EntradaNfe produtos={produtos} ctx={ctx} onMudou={carregarProdutos} /></TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-function Saldos({ produtos, ctx, onMudou }: any) {
-  const [busca, setBusca] = useState(""); const [abaixo, setAbaixo] = useState(false);
-  const [mov, setMov] = useState<any | null>(null);
-  const lista = produtos.filter((p: any) => (!busca || `${p.nome} ${p.codigo ?? ""}`.toLowerCase().includes(busca.toLowerCase())) && (!abaixo || Number(p.estoque) <= Number(p.estoque_minimo || 0)));
-  const salvar = async () => {
-    const q = Number(mov.quantidade);
-    if (!(q > 0)) return toast.error("Informe uma quantidade maior que zero");
-    if (!mov.observacao?.trim()) return toast.error("Informe o motivo do ajuste");
-    const { error } = await sb.from("estoque_movimentos").insert({ estabelecimento_id: ctx.estabelecimentoId, produto_id: mov.produto.id, tipo: mov.tipo, origem: mov.origem, quantidade: q, custo_unitario: mov.custo ? Number(mov.custo) : null, observacao: mov.observacao, usuario_id: ctx.usuarioId });
-    if (error) return toast.error(error.message);
-    toast.success("Movimentação registrada"); setMov(null); onMudou();
-  };
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <Input className="min-w-0 flex-1 basis-48" placeholder="Buscar produto" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        <Button size="sm" variant={abaixo ? "default" : "outline"} onClick={() => setAbaixo(!abaixo)}>Abaixo do mínimo</Button>
-        <Button size="sm" variant="outline" onClick={() => baixarCsv("estoque.csv", [["Produto", "Código", "Unidade", "Estoque", "Mínimo"], ...lista.map((p: any) => [p.nome, p.codigo ?? "", p.unidade ?? "", p.estoque, p.estoque_minimo ?? 0])])}><FileDown className="mr-1 h-4 w-4" />Exportar</Button>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {lista.map((p: any) => { const baixo = Number(p.estoque) <= Number(p.estoque_minimo || 0) && Number(p.estoque_minimo) > 0; return (
-          <Card key={p.id}><CardContent className="flex items-center gap-2 p-3">
-            <div className="min-w-0 flex-1"><p className="font-medium">{p.nome}</p><p className="text-xs text-muted-foreground">{p.codigo ?? "sem código"} • mínimo {qtd(p.estoque_minimo)}</p></div>
-            <span className={`text-lg font-semibold ${baixo ? "text-destructive" : ""}`}>{qtd(p.estoque)} <span className="text-xs font-normal">{p.unidade}</span></span>
-            <Button size="icon" variant="outline" title="Entrada" onClick={() => setMov({ produto: p, tipo: "entrada", origem: "ajuste" })}><ArrowDownCircle className="h-4 w-4" /></Button>
-            <Button size="icon" variant="outline" title="Saída" onClick={() => setMov({ produto: p, tipo: "saida", origem: "ajuste" })}><ArrowUpCircle className="h-4 w-4" /></Button>
-          </CardContent></Card>); })}
-      </div>
-      <Dialog open={!!mov} onOpenChange={(o) => !o && setMov(null)}>
-        <DialogContent><DialogHeader><DialogTitle>{mov?.tipo === "entrada" ? "Entrada" : "Saída"} — {mov?.produto?.nome}</DialogTitle></DialogHeader>
-          {mov && <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label>Motivo</Label><Select value={mov.origem} onValueChange={(v) => setMov({ ...mov, origem: v })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
-              {(mov.tipo === "entrada" ? ["ajuste", "producao_entrada", "devolucao", "inventario"] : ["ajuste", "producao_consumo", "perda", "inventario"]).map((o) => <SelectItem key={o} value={o}>{ORIGENS[o]}</SelectItem>)}
-            </SelectContent></Select></div>
-            <div><Label>Quantidade ({mov.produto.unidade})</Label><Input type="number" step="any" value={mov.quantidade ?? ""} onChange={(e) => setMov({ ...mov, quantidade: e.target.value })} /></div>
-            {mov.tipo === "entrada" && <div><Label>Custo unitário</Label><Input type="number" step="0.01" value={mov.custo ?? ""} onChange={(e) => setMov({ ...mov, custo: e.target.value })} /></div>}
-            <div className="sm:col-span-2"><Label>Observação *</Label><Input value={mov.observacao ?? ""} onChange={(e) => setMov({ ...mov, observacao: e.target.value })} /></div>
-          </div>}
-          <DialogFooter><Button variant="outline" onClick={() => setMov(null)}>Cancelar</Button><Button onClick={salvar}>Registrar</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
