@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowDownCircle, ArrowLeftRight, ArrowUpCircle, Building2, Package, Search } from "lucide-react";
+import { ArrowDownCircle, ArrowLeftRight, ArrowUpCircle, Building2, Search } from "lucide-react";
 import { qtd } from "@/lib/estoque/contexto";
+import { paginarLista } from "@/lib/estoque/listagemEstoque";
+import { PaginacaoEstoque } from "./PaginacaoEstoque";
+import { SeletorProdutoBusca } from "./SeletorProdutoBusca";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = {
@@ -33,6 +35,8 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
   const [produtoId, setProdutoId] = useState("todos");
   const [tipo, setTipo] = useState("todos");
   const [busca, setBusca] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(50);
   const [lista, setLista] = useState<any[]>([]);
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
         .select("*, produtos(nome, codigo, unidade), unidades(nome)")
         .eq("estabelecimento_id", ctx.estabelecimentoId)
         .order("created_at", { ascending: false })
-        .limit(300);
+        .limit(500);
       if (produtoId !== "todos") q = q.eq("produto_id", produtoId);
       if (filialId !== "todas") q = q.eq("unidade_id", filialId);
       if (tipo !== "todos") q = q.eq("tipo", tipo);
@@ -60,6 +64,7 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
       setLista(data ?? []);
     })();
   }, [ctx.estabelecimentoId, produtoId, filialId, tipo]);
+  useEffect(() => { setPagina(1); }, [busca, produtoId, filialId, tipo, porPagina]);
 
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -83,34 +88,36 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
     return { total: filtradas.length, entradas, saidas, filiais: filiaisComMov.size };
   }, [filtradas]);
 
+  const paginacao = useMemo(() => paginarLista(filtradas, pagina, porPagina), [filtradas, pagina, porPagina]);
+
   return (
-    <div className="space-y-4 min-w-0">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Movimentações</span><ArrowLeftRight className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{kpis.total}</p>
+    <div className="space-y-3 min-w-0">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Movimentações</span><ArrowLeftRight className="h-3.5 w-3.5" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{kpis.total.toLocaleString("pt-BR")}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Entradas</span><ArrowDownCircle className="h-3.5 w-3.5 text-primary" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{kpis.entradas}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Entradas</span><ArrowDownCircle className="h-3.5 w-3.5 text-primary" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{kpis.entradas.toLocaleString("pt-BR")}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Saídas</span><ArrowUpCircle className="h-3.5 w-3.5 text-destructive" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{kpis.saidas}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Saídas</span><ArrowUpCircle className="h-3.5 w-3.5 text-destructive" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{kpis.saidas.toLocaleString("pt-BR")}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Filiais com registro</span><Building2 className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{kpis.filiais}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Filiais com registro</span><Building2 className="h-3.5 w-3.5" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{kpis.filiais}</p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-48">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Buscar produto, documento ou observação..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Input className="h-9 pl-8 text-sm" placeholder="Buscar produto, SKU, documento ou observação..." value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
         <Select value={filialId} onValueChange={setFilialId}>
-          <SelectTrigger className="w-full sm:w-56">
+          <SelectTrigger className="h-9 w-full sm:w-48 text-sm">
             <div className="flex items-center gap-2 truncate"><Building2 className="h-4 w-4 shrink-0 text-muted-foreground" /><SelectValue placeholder="Todas as filiais" /></div>
           </SelectTrigger>
           <SelectContent>
@@ -122,17 +129,15 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
             ))}
           </SelectContent>
         </Select>
-        <Select value={produtoId} onValueChange={setProdutoId}>
-          <SelectTrigger className="w-full sm:w-56">
-            <div className="flex items-center gap-2 truncate"><Package className="h-4 w-4 shrink-0 text-muted-foreground" /><SelectValue placeholder="Todos os produtos" /></div>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os produtos</SelectItem>
-            {produtos.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <SeletorProdutoBusca
+          produtos={produtos}
+          value={produtoId}
+          onChange={setProdutoId}
+          incluirTodos
+          className="h-9 w-full sm:w-56 text-sm"
+        />
         <Select value={tipo} onValueChange={setTipo}>
-          <SelectTrigger className="w-full sm:w-36"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-full sm:w-36 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="todos">Todos os tipos</SelectItem>
             <SelectItem value="entrada">Entradas</SelectItem>
@@ -141,50 +146,83 @@ export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: 
         </Select>
       </div>
 
-      {!filtradas.length ? (
+      {!paginacao.total ? (
         <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           Nenhuma movimentação encontrada com os filtros aplicados.
         </div>
       ) : (
-        <div className="space-y-2">
-          {filtradas.map((m) => (
-            <Card key={m.id}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
-                <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                  {m.tipo === "entrada" ? (
-                    <ArrowDownCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  ) : (
-                    <ArrowUpCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-foreground">{m.produtos?.nome ?? "Produto"}</span>
-                      <Badge variant="outline" className="gap-1 text-[11px] font-normal">
-                        <Building2 className="h-3 w-3" />
-                        {m.unidades?.nome ?? "Geral"}
-                      </Badge>
-                      <Badge variant="secondary" className="text-[11px] font-normal">
-                        {ORIGENS[m.origem] ?? m.origem}
-                      </Badge>
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <th className="hidden w-32 px-3 py-2 md:table-cell">Data</th>
+                <th className="px-3 py-2">Produto / Detalhes</th>
+                <th className="hidden w-36 px-3 py-2 sm:table-cell">Filial</th>
+                <th className="hidden w-36 px-3 py-2 lg:table-cell">Origem</th>
+                <th className="w-28 px-3 py-2 text-right">Quantidade</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {paginacao.itensPagina.map((m) => (
+                <tr key={m.id} className="transition-colors hover:bg-muted/30">
+                  <td className="hidden px-3 py-2 text-xs tabular-nums text-muted-foreground md:table-cell">
+                    {new Date(m.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                  </td>
+                  <td className="px-3 py-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {m.tipo === "entrada" ? (
+                        <ArrowDownCircle className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      ) : (
+                        <ArrowUpCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                      )}
+                      <span className="truncate font-medium text-foreground">{m.produtos?.nome ?? "Produto"}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground break-words">
-                      {[m.documento ? `Doc. ${m.documento}` : null, m.observacao || null, new Date(m.created_at).toLocaleString("pt-BR")].filter(Boolean).join(" • ")}
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      {[
+                        m.produtos?.codigo ? `SKU ${m.produtos.codigo}` : null,
+                        m.documento ? `Doc. ${m.documento}` : null,
+                        m.observacao || null,
+                      ].filter(Boolean).join(" • ") || "—"}
                     </p>
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className={`text-sm font-semibold tabular-nums ${m.tipo === "entrada" ? "text-primary" : "text-destructive"}`}>
-                    {m.tipo === "entrada" ? "+" : "−"}{qtd(m.quantidade)} <span className="text-xs font-normal text-muted-foreground">{m.produtos?.unidade}</span>
-                  </p>
-                  <p className="text-[11px] text-muted-foreground tabular-nums">
-                    saldo {qtd(m.saldo_anterior)} → {qtd(m.saldo_posterior)}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                    <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                      <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">{m.unidades?.nome ?? "Geral"}</Badge>
+                      <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-normal">{ORIGENS[m.origem] ?? m.origem}</Badge>
+                    </div>
+                  </td>
+                  <td className="hidden px-3 py-2 text-xs text-muted-foreground sm:table-cell">
+                    <span className="truncate block">{m.unidades?.nome ?? "Geral"}</span>
+                  </td>
+                  <td className="hidden px-3 py-2 lg:table-cell">
+                    <Badge variant="secondary" className="max-w-full truncate text-[11px] font-normal">
+                      {ORIGENS[m.origem] ?? m.origem}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <p className={`text-sm font-semibold tabular-nums ${m.tipo === "entrada" ? "text-primary" : "text-destructive"}`}>
+                      {m.tipo === "entrada" ? "+" : "−"}{qtd(m.quantidade)} <span className="text-[11px] font-normal text-muted-foreground">{m.produtos?.unidade}</span>
+                    </p>
+                    <p className="text-[10px] tabular-nums text-muted-foreground">
+                      {qtd(m.saldo_anterior)} → {qtd(m.saldo_posterior)}
+                    </p>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
+
+      <PaginacaoEstoque
+        paginaAtual={paginacao.paginaAtual}
+        totalPaginas={paginacao.totalPaginas}
+        inicioExibido={paginacao.inicioExibido}
+        fimExibido={paginacao.fimExibido}
+        total={paginacao.total}
+        porPagina={porPagina}
+        onMudarPagina={setPagina}
+        onMudarPorPagina={setPorPagina}
+        rotuloItem="movimentações"
+      />
     </div>
   );
 }

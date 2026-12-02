@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Boxes, Building2, FileDown, Package, Search } from "lucide-react";
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, ArrowUpDown, Boxes, Building2, ChevronDown, ChevronRight, FileDown, Package, PackageX, Search } from "lucide-react";
 import { toast } from "sonner";
-import { baixarCsv, qtd } from "@/lib/estoque/contexto";
+import { baixarCsv, carregarTodosPaginado, qtd } from "@/lib/estoque/contexto";
+import { filtrarEOrdenarSaldos, paginarLista, type FiltroSituacaoSaldo, type OrdenacaoSaldo } from "@/lib/estoque/listagemEstoque";
+import { PaginacaoEstoque } from "./PaginacaoEstoque";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = {
@@ -30,8 +31,12 @@ interface Unidade {
 
 export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx: any; onMudou: () => void }) {
   const [busca, setBusca] = useState("");
-  const [abaixo, setAbaixo] = useState(false);
+  const [situacao, setSituacao] = useState<FiltroSituacaoSaldo>("todos");
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoSaldo>("nome_asc");
   const [filialId, setFilialId] = useState("todas");
+  const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(50);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
   const [unidades, setUnidades] = useState<Unidade[]>([]);
   const [saldosUnidade, setSaldosUnidade] = useState<Map<string, Map<string, { saldo: number; minimo: number }>>>(new Map());
   const [mov, setMov] = useState<any | null>(null);
@@ -39,13 +44,20 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
 
   const carregarPorFilial = async () => {
     if (!ctx.estabelecimentoId) return;
-    const [uRes, sRes] = await Promise.all([
+    const [uRes, saldosRows] = await Promise.all([
       sb.from("unidades").select("id, nome, cidade, uf").eq("estabelecimento_id", ctx.estabelecimentoId).order("nome"),
-      sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo, estoque_minimo").eq("estabelecimento_id", ctx.estabelecimentoId),
+      carregarTodosPaginado((ini, fim) =>
+        sb
+          .from("estoque_saldos_unidade")
+          .select("produto_id, unidade_id, saldo, estoque_minimo")
+          .eq("estabelecimento_id", ctx.estabelecimentoId)
+          .order("produto_id")
+          .range(ini, fim),
+      ),
     ]);
     setUnidades(uRes.data ?? []);
     const mapa = new Map<string, Map<string, { saldo: number; minimo: number }>>();
-    for (const s of sRes.data ?? []) {
+    for (const s of saldosRows) {
       let porUn = mapa.get(s.produto_id);
       if (!porUn) { porUn = new Map(); mapa.set(s.produto_id, porUn); }
       porUn.set(s.unidade_id, { saldo: Number(s.saldo ?? 0), minimo: Number(s.estoque_minimo ?? 0) });
@@ -54,6 +66,7 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
   };
 
   useEffect(() => { carregarPorFilial(); }, [ctx.estabelecimentoId, produtos]);
+  useEffect(() => { setPagina(1); }, [busca, situacao, ordenacao, filialId, porPagina]);
 
   const filialAtual = useMemo(() => unidades.find((u) => u.id === filialId) ?? null, [unidades, filialId]);
 
@@ -63,15 +76,17 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
   const saldoVisivel = (p: any) => (filialId === "todas" ? Number(p.estoque ?? 0) : saldoNaFilial(p.id, filialId));
   const minimoVisivel = (p: any) => (filialId === "todas" ? Number(p.estoque_minimo ?? 0) : minimoNaFilial(p.id, filialId));
 
-  const lista = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    return produtos.filter((p) => {
-      const bateTexto = !termo || `${p.nome} ${p.codigo ?? ""} ${p.sku_secundario ?? ""}`.toLowerCase().includes(termo);
-      const min = minimoVisivel(p);
-      const bateMin = !abaixo || (min > 0 ? saldoVisivel(p) <= min : saldoVisivel(p) <= 0);
-      return bateTexto && bateMin;
-    });
-  }, [produtos, busca, abaixo, filialId, saldosUnidade]);
+  const lista = useMemo(
+    () =>
+      filtrarEOrdenarSaldos(produtos, {
+        busca,
+        situacao,
+        ordenacao,
+        saldoDe: saldoVisivel,
+        minimoDe: minimoVisivel,
+      }),
+    [produtos, busca, situacao, ordenacao, filialId, saldosUnidade],
+  );
 
   const kpis = useMemo(() => {
     let totalItens = 0;
@@ -86,6 +101,9 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
     }
     return { totalItens, emAlerta, semEstoque };
   }, [lista, filialId, saldosUnidade]);
+
+  const paginacao = useMemo(() => paginarLista(lista, pagina, porPagina), [lista, pagina, porPagina]);
+  const mostrarExpansaoFiliais = filialId === "todas" && unidades.length > 0;
 
   const abrirMov = (produto: any, tipo: "entrada" | "saida", unidadePre?: string) => {
     const unidadePadrao = unidadePre ?? (filialId !== "todas" ? filialId : unidades[0]?.id ?? "");
@@ -139,33 +157,33 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
   };
 
   return (
-    <div className="space-y-4 min-w-0">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Produtos</span><Package className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{lista.length}</p>
+    <div className="space-y-3 min-w-0">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>SKUs</span><Package className="h-3.5 w-3.5 shrink-0" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{lista.length.toLocaleString("pt-BR")}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span className="truncate">{filialAtual ? `Saldo • ${filialAtual.nome}` : "Saldo consolidado"}</span><Boxes className="h-3.5 w-3.5 shrink-0" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{qtd(kpis.totalItens)}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span className="truncate">{filialAtual ? `Saldo • ${filialAtual.nome}` : "Saldo consolidado"}</span><Boxes className="h-3.5 w-3.5 shrink-0" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{qtd(kpis.totalItens)}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Abaixo do mínimo</span><AlertTriangle className="h-3.5 w-3.5" /></div>
-          <p className={`mt-1 text-xl font-semibold ${kpis.emAlerta > 0 ? "text-destructive" : "text-foreground"}`}>{kpis.emAlerta}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Abaixo do mínimo</span><AlertTriangle className="h-3.5 w-3.5 shrink-0" /></div>
+          <p className={`mt-0.5 text-lg font-semibold tabular-nums ${kpis.emAlerta > 0 ? "text-destructive" : "text-foreground"}`}>{kpis.emAlerta.toLocaleString("pt-BR")}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Filiais</span><Building2 className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{unidades.length}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Zerados / negativos</span><PackageX className="h-3.5 w-3.5 shrink-0" /></div>
+          <p className={`mt-0.5 text-lg font-semibold tabular-nums ${kpis.semEstoque > 0 ? "text-destructive" : "text-foreground"}`}>{kpis.semEstoque.toLocaleString("pt-BR")}</p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 basis-52">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Buscar produto, SKU..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Input className="h-9 pl-8 text-sm" placeholder="Buscar por nome, SKU ou SKU secundário..." value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
         <Select value={filialId} onValueChange={setFilialId}>
-          <SelectTrigger className="w-full sm:w-60">
+          <SelectTrigger className="h-9 w-full sm:w-52 text-sm">
             <div className="flex items-center gap-2 truncate"><Building2 className="h-4 w-4 shrink-0 text-muted-foreground" /><SelectValue placeholder="Todas as filiais" /></div>
           </SelectTrigger>
           <SelectContent>
@@ -177,98 +195,172 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
             ))}
           </SelectContent>
         </Select>
-        <Button size="sm" variant={abaixo ? "default" : "outline"} onClick={() => setAbaixo(!abaixo)}>Abaixo do mínimo</Button>
-        <Button size="sm" variant="outline" onClick={exportar}><FileDown className="mr-1.5 h-4 w-4" />Exportar</Button>
+        <Select value={ordenacao} onValueChange={(v) => setOrdenacao(v as OrdenacaoSaldo)}>
+          <SelectTrigger className="h-9 w-full sm:w-44 text-sm">
+            <div className="flex items-center gap-1.5 truncate"><ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><SelectValue /></div>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="nome_asc">Nome (A–Z)</SelectItem>
+            <SelectItem value="sku_asc">SKU (crescente)</SelectItem>
+            <SelectItem value="saldo_asc">Menor saldo</SelectItem>
+            <SelectItem value="saldo_desc">Maior saldo</SelectItem>
+            <SelectItem value="minimo_desc">Maior mínimo</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button size="sm" variant="outline" className="h-9" onClick={exportar}><FileDown className="mr-1.5 h-4 w-4" />Exportar CSV</Button>
       </div>
 
-      {!lista.length ? (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {([
+          ["todos", "Todos"],
+          ["alerta", "Abaixo do mínimo"],
+          ["zerado", "Zerado / negativo"],
+          ["positivo", "Com saldo"],
+        ] as [FiltroSituacaoSaldo, string][]).map(([id, label]) => (
+          <Button key={id} size="sm" variant={situacao === id ? "default" : "outline"} className="h-7 px-2.5 text-xs" onClick={() => setSituacao(id)}>
+            {label}
+          </Button>
+        ))}
+        {mostrarExpansaoFiliais && (
+          <span className="ml-auto hidden text-[11px] text-muted-foreground md:inline">
+            Clique em uma linha para abrir o saldo por filial
+          </span>
+        )}
+      </div>
+
+      {!paginacao.total ? (
         <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           Nenhum produto encontrado com os filtros aplicados.
         </div>
       ) : (
-        <div className="space-y-3">
-          {lista.map((p) => {
-            const saldoPrincipal = saldoVisivel(p);
-            const min = minimoVisivel(p);
-            const emAlerta = min > 0 && saldoPrincipal <= min;
-            const un = p.unidade || "UN";
-            return (
-              <Card key={p.id} className="overflow-hidden">
-                <CardContent className="p-0">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold text-foreground">{p.nome}</h3>
-                        {emAlerta && <Badge variant="destructive" className="text-[11px]">Abaixo do mínimo</Badge>}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        {p.codigo ? `SKU ${p.codigo}` : "Sem SKU"}
-                        {p.sku_secundario ? ` • Sec. ${p.sku_secundario}` : ""}
-                        {` • Mínimo ${qtd(min)} ${un}`}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                          {filialAtual ? filialAtual.nome : "Total geral"}
-                        </p>
-                        <p className={`text-lg font-bold leading-tight ${emAlerta || saldoPrincipal < 0 ? "text-destructive" : "text-foreground"}`}>
-                          {qtd(saldoPrincipal)} <span className="text-xs font-normal text-muted-foreground">{un}</span>
-                        </p>
-                        {filialAtual && (
-                          <p className="text-[11px] text-muted-foreground">Geral: {qtd(Number(p.estoque ?? 0))} {un}</p>
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {mostrarExpansaoFiliais && <th className="w-8 px-2 py-2" aria-label="Expandir" />}
+                <th className="px-3 py-2">Produto / SKU</th>
+                <th className="hidden w-36 px-3 py-2 md:table-cell">{filialAtual ? "Saldo geral" : "Filiais"}</th>
+                <th className="hidden w-24 px-3 py-2 text-right sm:table-cell">Mínimo</th>
+                <th className="w-28 px-3 py-2 text-right">{filialAtual ? "Saldo filial" : "Saldo"}</th>
+                <th className="w-20 px-2 py-2 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {paginacao.itensPagina.map((p) => {
+                const saldoPrincipal = saldoVisivel(p);
+                const min = minimoVisivel(p);
+                const emAlerta = min > 0 && saldoPrincipal <= min;
+                const un = p.unidade || "UN";
+                const aberto = mostrarExpansaoFiliais && expandidoId === p.id;
+                const filiaisComSaldo = mostrarExpansaoFiliais ? unidades.filter((u) => saldoNaFilial(p.id, u.id) > 0).length : 0;
+                return (
+                  <Fragment key={p.id}>
+                    <tr
+                      className={`transition-colors hover:bg-muted/30 ${mostrarExpansaoFiliais ? "cursor-pointer" : ""} ${aberto ? "bg-muted/25" : ""}`}
+                      onClick={() => mostrarExpansaoFiliais && setExpandidoId(aberto ? null : p.id)}
+                    >
+                      {mostrarExpansaoFiliais && (
+                        <td className="px-2 py-2 text-muted-foreground">
+                          {aberto ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </td>
+                      )}
+                      <td className="px-3 py-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate font-medium text-foreground">{p.nome}</span>
+                          {emAlerta && <Badge variant="destructive" className="shrink-0 px-1.5 py-0 text-[10px]">Mínimo</Badge>}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                          <span className="truncate">{p.codigo ? `SKU ${p.codigo}` : "Sem SKU"}{p.sku_secundario ? ` • ${p.sku_secundario}` : ""}</span>
+                          <span className="sm:hidden">Mín. {qtd(min)} {un}</span>
+                          {mostrarExpansaoFiliais && <span className="md:hidden">{filiaisComSaldo}/{unidades.length} filiais</span>}
+                        </div>
+                      </td>
+                      <td className="hidden px-3 py-2 text-xs text-muted-foreground md:table-cell">
+                        {filialAtual ? (
+                          <span className="tabular-nums">{qtd(Number(p.estoque ?? 0))} {un}</span>
+                        ) : (
+                          <Badge variant="outline" className="gap-1 font-normal text-[11px]">
+                            <Building2 className="h-3 w-3" />
+                            {filiaisComSaldo}/{unidades.length} com saldo
+                          </Badge>
                         )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button size="icon" variant="outline" title="Registrar entrada" onClick={() => abrirMov(p, "entrada")}>
-                          <ArrowDownCircle className="h-4 w-4 text-primary" />
-                        </Button>
-                        <Button size="icon" variant="outline" title="Registrar saída" onClick={() => abrirMov(p, "saida")}>
-                          <ArrowUpCircle className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {filialId === "todas" && unidades.length > 0 && (
-                    <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {unidades.map((u) => {
-                        const sFilial = saldoNaFilial(p.id, u.id);
-                        const mFilial = minimoNaFilial(p.id, u.id);
-                        const baixoFilial = mFilial > 0 && sFilial < mFilial;
-                        return (
-                          <div key={u.id} className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-3 py-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                                <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                <span className="truncate">{u.nome}</span>
-                              </div>
-                              <p className="truncate text-[11px] text-muted-foreground">
-                                {[u.cidade && u.uf ? `${u.cidade}/${u.uf}` : u.uf, mFilial > 0 ? `Mín. ${qtd(mFilial)} ${un}` : null].filter(Boolean).join(" • ") || "Sem mínimo definido"}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`text-sm font-semibold tabular-nums ${sFilial < 0 || baixoFilial ? "text-destructive" : sFilial > 0 ? "text-foreground" : "text-muted-foreground"}`}>
-                                {qtd(sFilial)} <span className="text-[11px] font-normal text-muted-foreground">{un}</span>
-                              </span>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" title={`Entrada em ${u.nome}`} onClick={() => abrirMov(p, "entrada", u.id)}>
-                                <ArrowDownCircle className="h-3.5 w-3.5 text-primary" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" title={`Saída em ${u.nome}`} onClick={() => abrirMov(p, "saida", u.id)}>
-                                <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />
-                              </Button>
-                            </div>
+                      </td>
+                      <td className="hidden px-3 py-2 text-right text-xs tabular-nums text-muted-foreground sm:table-cell">
+                        {qtd(min)} <span className="text-[10px]">{un}</span>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <span className={`font-semibold tabular-nums ${emAlerta || saldoPrincipal <= 0 ? "text-destructive" : "text-foreground"}`}>
+                          {qtd(saldoPrincipal)}
+                        </span>{" "}
+                        <span className="text-[11px] text-muted-foreground">{un}</span>
+                      </td>
+                      <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1">
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title="Registrar entrada" onClick={() => abrirMov(p, "entrada")}>
+                            <ArrowDownCircle className="h-4 w-4 text-primary" />
+                          </Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title="Registrar saída" onClick={() => abrirMov(p, "saida")}>
+                            <ArrowUpCircle className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                    {aberto && (
+                      <tr className="bg-muted/15">
+                        <td colSpan={6} className="p-2.5">
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                            {unidades.map((u) => {
+                              const sFilial = saldoNaFilial(p.id, u.id);
+                              const mFilial = minimoNaFilial(p.id, u.id);
+                              const baixoFilial = mFilial > 0 && sFilial < mFilial;
+                              return (
+                                <div key={u.id} className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-2.5 py-1.5">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                                      <Building2 className="h-3 w-3 shrink-0 text-muted-foreground" />
+                                      <span className="truncate">{u.nome}</span>
+                                    </div>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                      {[u.cidade && u.uf ? `${u.cidade}/${u.uf}` : u.uf, mFilial > 0 ? `Mín. ${qtd(mFilial)} ${un}` : null].filter(Boolean).join(" • ") || "Sem mínimo"}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <span className={`text-xs font-semibold tabular-nums ${sFilial < 0 || baixoFilial ? "text-destructive" : sFilial > 0 ? "text-foreground" : "text-muted-foreground"}`}>
+                                      {qtd(sFilial)} <span className="text-[10px] font-normal text-muted-foreground">{un}</span>
+                                    </span>
+                                    <Button size="icon" variant="ghost" className="h-6 w-6" title={`Entrada em ${u.nome}`} onClick={() => abrirMov(p, "entrada", u.id)}>
+                                      <ArrowDownCircle className="h-3.5 w-3.5 text-primary" />
+                                    </Button>
+                                    <Button size="icon" variant="ghost" className="h-6 w-6" title={`Saída em ${u.nome}`} onClick={() => abrirMov(p, "saida", u.id)}>
+                                      <ArrowUpCircle className="h-3.5 w-3.5 text-destructive" />
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
+
+      <PaginacaoEstoque
+        paginaAtual={paginacao.paginaAtual}
+        totalPaginas={paginacao.totalPaginas}
+        inicioExibido={paginacao.inicioExibido}
+        fimExibido={paginacao.fimExibido}
+        total={paginacao.total}
+        porPagina={porPagina}
+        onMudarPagina={setPagina}
+        onMudarPorPagina={setPorPagina}
+        rotuloItem="SKUs"
+      />
 
       <Dialog open={!!mov} onOpenChange={(o) => !o && setMov(null)}>
         <DialogContent>

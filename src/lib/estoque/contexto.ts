@@ -27,3 +27,20 @@ export function baixarCsv(nome: string, linhas: (string | number)[][]) {
   a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
   a.download = nome; a.click();
 }
+
+/** Carrega todos os registros em lotes de 1.000 para suportar catálogos acima de 1.000 SKUs. */
+export async function carregarTodosPaginado<T = any>(
+  criarQuery: (inicio: number, fim: number) => PromiseLike<{ data: T[] | null; error?: any }>,
+  tamanhoLote = 1000,
+): Promise<T[]> {
+  const resultado: T[] = [];
+  let inicio = 0;
+  while (true) {
+    const { data, error } = await criarQuery(inicio, inicio + tamanhoLote - 1);
+    if (error || !data?.length) break;
+    resultado.push(...data);
+    if (data.length < tamanhoLote) break;
+    inicio += tamanhoLote;
+  }
+  return resultado;
+}

@@ -16,9 +16,12 @@ import { toast } from "sonner";
 import { AuditoriaEntradaNfe } from "@/components/estoque/AuditoriaEntradaNfe";
 import { SaldosEstoque } from "@/components/estoque/SaldosEstoque";
 import { MovimentacoesEstoque } from "@/components/estoque/MovimentacoesEstoque";
+import { PaginacaoEstoque } from "@/components/estoque/PaginacaoEstoque";
+import { SeletorProdutoBusca } from "@/components/estoque/SeletorProdutoBusca";
 import { errosDesmembramento, expandirPartes, percentuaisIguais, type ParteEntrada } from "@/lib/compras/entradaNfe";
 import { lerNfeXml } from "@/lib/fiscal/nfeXml";
-import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
+import { brl, carregarTodosPaginado, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
+import { paginarLista } from "@/lib/estoque/listagemEstoque";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = { ajuste: "Ajuste", saldo_inicial: "Saldo inicial", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
@@ -31,8 +34,16 @@ export default function Estoque({ secao }: { secao?: "saldos" | "movimentacoes" 
   const [produtos, setProdutos] = useState<any[]>([]);
   const carregarProdutos = async () => {
     if (!ctx.estabelecimentoId) return;
-    const { data } = await sb.from("produtos").select("id, nome, codigo, sku_secundario, unidade, estoque:estoque_saldo, estoque_minimo, ean_13, gtin, ncm, cest, origem, tipo_item_fiscal, preco_tabela").eq("estabelecimento_id", ctx.estabelecimentoId).eq("ativo", true).order("nome");
-    setProdutos(data ?? []);
+    const todos = await carregarTodosPaginado((ini, fim) =>
+      sb
+        .from("produtos")
+        .select("id, nome, codigo, sku_secundario, unidade, estoque:estoque_saldo, estoque_minimo, ean_13, gtin, ncm, cest, origem, tipo_item_fiscal, preco_tabela")
+        .eq("estabelecimento_id", ctx.estabelecimentoId)
+        .eq("ativo", true)
+        .order("nome")
+        .range(ini, fim),
+    );
+    setProdutos(todos);
   };
   useEffect(() => { carregarProdutos(); }, [ctx.estabelecimentoId]);
   if (secao) {
@@ -59,6 +70,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
   const navigate=useNavigate(); const location=useLocation();
   const [unidades,setUnidades]=useState<any[]>([]); const [unidadeId,setUnidadeId]=useState("");
   const [filialFiltro,setFilialFiltro]=useState("todas"); const [buscaNota,setBuscaNota]=useState("");
+  const [pagina, setPagina] = useState(1); const [porPagina, setPorPagina] = useState(25);
   useEffect(()=>{if(!ctx.estabelecimentoId)return;sb.from("unidades").select("id,nome,cnpj,cidade,uf").eq("estabelecimento_id",ctx.estabelecimentoId).order("nome").then(({data}:any)=>setUnidades(data??[]));},[ctx.estabelecimentoId]);
   const [notas, setNotas] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
@@ -146,25 +158,27 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
   const totalNotasValor = useMemo(() => notasFiltradas.reduce((s, n) => s + Number(n.valor_total ?? 0), 0), [notasFiltradas]);
   const totalLancadas = useMemo(() => notasFiltradas.filter((n) => n.status === "lancada").length, [notasFiltradas]);
   const totalRascunhos = useMemo(() => notasFiltradas.filter((n) => n.status !== "lancada" && n.status !== "cancelada").length, [notasFiltradas]);
+  const paginacaoNotas = useMemo(() => paginarLista(notasFiltradas, pagina, porPagina), [notasFiltradas, pagina, porPagina]);
+  useEffect(() => { setPagina(1); }, [filialFiltro, buscaNota, porPagina]);
 
   return (
-    <div className="space-y-4 min-w-0">
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Notas</span><FileText className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{notasFiltradas.length}</p>
+    <div className="space-y-3 min-w-0">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Notas</span><FileText className="h-3.5 w-3.5" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{notasFiltradas.length}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Lançadas</span><CheckCircle2 className="h-3.5 w-3.5 text-primary" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{totalLancadas}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Lançadas</span><CheckCircle2 className="h-3.5 w-3.5 text-primary" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{totalLancadas}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Rascunhos</span><FileText className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-xl font-semibold text-foreground">{totalRascunhos}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Rascunhos</span><FileText className="h-3.5 w-3.5" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{totalRascunhos}</p>
         </div>
-        <div className="rounded-lg border border-border bg-muted/20 p-3">
-          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Valor total</span><DollarSign className="h-3.5 w-3.5" /></div>
-          <p className="mt-1 text-lg font-semibold text-foreground truncate">{brl(totalNotasValor)}</p>
+        <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Valor total</span><DollarSign className="h-3.5 w-3.5" /></div>
+          <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground truncate">{brl(totalNotasValor)}</p>
         </div>
       </div>
 
@@ -172,10 +186,10 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
         <input ref={arq} type="file" accept=".xml" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importarXml(f); e.target.value = ""; }} />
         <div className="relative min-w-0 flex-1 basis-48">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder="Buscar fornecedor ou número da NF..." value={buscaNota} onChange={(e) => setBuscaNota(e.target.value)} />
+          <Input className="h-9 pl-8 text-sm" placeholder="Buscar fornecedor ou número da NF..." value={buscaNota} onChange={(e) => setBuscaNota(e.target.value)} />
         </div>
         <Select value={filialFiltro} onValueChange={setFilialFiltro}>
-          <SelectTrigger className="w-full sm:w-56">
+          <SelectTrigger className="h-9 w-full sm:w-52 text-sm">
             <div className="flex items-center gap-2 truncate"><Building2 className="h-4 w-4 shrink-0 text-muted-foreground" /><SelectValue placeholder="Todas as filiais" /></div>
           </SelectTrigger>
           <SelectContent>
@@ -185,40 +199,76 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
             ))}
           </SelectContent>
         </Select>
-        <Button size="sm" onClick={() => arq.current?.click()}><Upload className="mr-1 h-4 w-4" />Importar XML</Button>
-        <Button size="sm" variant="outline" onClick={() => { if (filialFiltro !== "todas") setUnidadeId(filialFiltro); manual(); }}><Plus className="mr-1 h-4 w-4" />Entrada manual</Button>
-        <Button size="sm" variant="outline" onClick={() => navigate("/entradas/documentos")}><Inbox className="mr-1 h-4 w-4" />Notas recebidas</Button>
+        <Button size="sm" className="h-9" onClick={() => arq.current?.click()}><Upload className="mr-1 h-4 w-4" />Importar XML</Button>
+        <Button size="sm" variant="outline" className="h-9" onClick={() => { if (filialFiltro !== "todas") setUnidadeId(filialFiltro); manual(); }}><Plus className="mr-1 h-4 w-4" />Entrada manual</Button>
+        <Button size="sm" variant="outline" className="h-9" onClick={() => navigate("/entradas/documentos")}><Inbox className="mr-1 h-4 w-4" />Notas recebidas</Button>
       </div>
-      {!notasFiltradas.length && (
+      {!paginacaoNotas.total ? (
         <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           Nenhuma nota de entrada encontrada.
         </div>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <table className="w-full table-fixed border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <th className="w-24 px-3 py-2">NF</th>
+                <th className="px-3 py-2">Fornecedor</th>
+                <th className="hidden w-36 px-3 py-2 md:table-cell">Filial</th>
+                <th className="hidden w-24 px-3 py-2 sm:table-cell">Emissão</th>
+                <th className="w-28 px-3 py-2 text-right">Valor</th>
+                <th className="hidden w-24 px-3 py-2 text-right sm:table-cell">Situação</th>
+                <th className="w-10 px-2 py-2" aria-label="Ações" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {paginacaoNotas.itensPagina.map((n) => (
+                <tr key={n.id} className="cursor-pointer transition-colors hover:bg-muted/30" onClick={() => abrir(n)}>
+                  <td className="px-3 py-2 font-medium tabular-nums text-foreground">
+                    <span className="truncate block">{n.numero || "s/n"}</span>
+                    <span className="text-[10px] font-normal text-muted-foreground">{n.origem === "xml" ? "XML" : "Manual"}</span>
+                  </td>
+                  <td className="px-3 py-2 min-w-0">
+                    <p className="truncate font-medium text-foreground">{n.empresas ? nomeEmpresa(n.empresas) : n.participante_nome}</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground md:hidden">
+                      <span className="truncate">{n.unidades?.nome ?? "Sem filial"}</span>
+                      <span className="sm:hidden">• {dataBr(n.data_emissao)}</span>
+                    </div>
+                  </td>
+                  <td className="hidden px-3 py-2 text-xs text-muted-foreground md:table-cell">
+                    <span className="truncate block">{n.unidades?.nome ?? "Sem filial"}</span>
+                  </td>
+                  <td className="hidden px-3 py-2 text-xs tabular-nums text-muted-foreground sm:table-cell">{dataBr(n.data_emissao)}</td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">{brl(n.valor_total)}</td>
+                  <td className="hidden px-3 py-2 text-right sm:table-cell">
+                    <Badge variant={n.status === "lancada" ? "default" : "outline"} className="text-[11px]">
+                      {n.status === "lancada" ? "Lançada" : n.status === "cancelada" ? "Cancelada" : "Rascunho"}
+                    </Badge>
+                  </td>
+                  <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    {n.status !== "lancada" && (
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setExcluir(n)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-      <div className="space-y-2">
-        {notasFiltradas.map((n) => (
-          <Card key={n.id} className="cursor-pointer transition-colors hover:bg-muted/20" onClick={() => abrir(n)}>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-foreground">NF {n.numero || "s/n"}</span>
-                  <span className="text-muted-foreground">—</span>
-                  <span className="truncate font-medium text-foreground">{n.empresas ? nomeEmpresa(n.empresas) : n.participante_nome}</span>
-                  <Badge variant="outline" className="gap-1 text-[11px] font-normal">
-                    <Building2 className="h-3 w-3" />
-                    {n.unidades?.nome ?? "Sem filial"}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">{dataBr(n.data_emissao)} • {n.origem === "xml" ? "XML" : "Manual"}</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-semibold tabular-nums">{brl(n.valor_total)}</span>
-                <Badge variant={n.status === "lancada" ? "default" : "outline"}>{n.status === "lancada" ? "Lançada" : n.status === "cancelada" ? "Cancelada" : "Rascunho"}</Badge>
-                {n.status !== "lancada" && <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); setExcluir(n); }}><Trash2 className="h-4 w-4" /></Button>}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <PaginacaoEstoque
+        paginaAtual={paginacaoNotas.paginaAtual}
+        totalPaginas={paginacaoNotas.totalPaginas}
+        inicioExibido={paginacaoNotas.inicioExibido}
+        fimExibido={paginacaoNotas.fimExibido}
+        total={paginacaoNotas.total}
+        porPagina={porPagina}
+        onMudarPagina={setPagina}
+        onMudarPorPagina={setPorPagina}
+        rotuloItem="notas"
+      />
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
         <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
@@ -237,7 +287,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
                   <div className="col-span-2 min-w-0 md:col-span-2">
                     {edit.origem === "manual" && !somenteLeitura ? <Input placeholder="Descrição" value={i.descricao} onChange={(e) => setItem(k, { descricao: e.target.value })} /> : <p className="text-sm font-medium">{i.descricao}<span className="block text-xs text-muted-foreground">{i.codigo} • NCM {i.ncm || "—"} • CFOP {i.cfop || "—"}</span></p>}
                   </div>
-                  <div className="col-span-2 space-y-1">{i.partes?.length ? <p className="text-xs font-medium text-primary">Desmembrado em {i.partes.length} produtos</p> : <Select disabled={somenteLeitura} value={i.produto_id} onValueChange={(v) => setItem(k, { produto_id: v, ...(edit.origem === "manual" && !i.descricao ? { descricao: produtos.find((p: any) => p.id === v)?.nome } : {}) })}><SelectTrigger className={i.produto_id ? "" : "border-destructive"}><SelectValue placeholder="Vincular produto" /></SelectTrigger><SelectContent>{produtos.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent></Select>}
+                  <div className="col-span-2 space-y-1">{i.partes?.length ? <p className="text-xs font-medium text-primary">Desmembrado em {i.partes.length} produtos</p> : <SeletorProdutoBusca produtos={produtos} disabled={somenteLeitura} value={i.produto_id} placeholder="Vincular produto" className={`w-full ${i.produto_id ? "" : "border-destructive"}`} onChange={(v) => setItem(k, { produto_id: v, ...(edit.origem === "manual" && !i.descricao ? { descricao: produtos.find((p: any) => p.id === v)?.nome } : {}) })} />}
                     {!somenteLeitura && <div className="flex flex-wrap gap-1">
                       {!i.partes?.length && <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setNovoProd({ idx: k, nome: i.descricao, codigo: i.codigo, unidade: i.unidade ?? "", ncm: i.ncm ?? "" })}><PackagePlus className="mr-1 h-3.5 w-3.5" />Criar produto</Button>}
                       {i.partes?.length ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setItem(k, { partes: undefined })}><X className="mr-1 h-3.5 w-3.5" />Desfazer desmembramento</Button>
@@ -251,7 +301,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
                     <p className="text-xs text-muted-foreground">Informe quanto entra de cada produto (na unidade do estoque) e quanto do custo do item ({brl(i.valorTotal)}) vai para cada um.</p>
                     {i.partes.map((pt, j) => { const upd = (c: Partial<ParteEntrada>) => setItem(k, { partes: i.partes!.map((x, y) => (y === j ? { ...x, ...c } : x)) }); return (
                       <div key={j} className="grid grid-cols-[1fr_auto] gap-1.5 sm:grid-cols-[1fr_7rem_6rem_auto] sm:items-end">
-                        <Select disabled={somenteLeitura} value={pt.produto_id} onValueChange={(v) => upd({ produto_id: v })}><SelectTrigger className={pt.produto_id ? "" : "border-destructive"}><SelectValue placeholder="Produto" /></SelectTrigger><SelectContent>{produtos.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent></Select>
+                        <SeletorProdutoBusca produtos={produtos} disabled={somenteLeitura} value={pt.produto_id} placeholder="Produto" className={`w-full ${pt.produto_id ? "" : "border-destructive"}`} onChange={(v) => upd({ produto_id: v })} />
                         <Button size="icon" variant="ghost" className="sm:order-last" disabled={somenteLeitura || i.partes!.length <= 2} onClick={() => setItem(k, { partes: i.partes!.filter((_, y) => y !== j) })}><Trash2 className="h-4 w-4" /></Button>
                         <div><Label className="text-xs">Qtd ({produtos.find((p: any) => p.id === pt.produto_id)?.unidade ?? "un"})</Label><Input type="number" disabled={somenteLeitura} value={pt.quantidade} onChange={(e) => upd({ quantidade: Number(e.target.value) })} /></div>
                         <div><Label className="text-xs">% do custo</Label><Input type="number" step="0.01" disabled={somenteLeitura} value={pt.percentual} onChange={(e) => upd({ percentual: Number(e.target.value) })} /></div>
