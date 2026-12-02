@@ -15,7 +15,6 @@ export const MENUS_OPERACIONAIS: {id:string; title:string; icon:typeof Settings;
     {id:'Entrada de NF-e', title:'Importar NF-e / XML', url:'/estoque/entrada', icon:FileInput},
     {id:'Painel de Entradas', title:'Painel e Conferência de Entradas', url:'/entradas/painel', icon:ClipboardCheck},
     {id:'Distribuição DF-e', title:'Documentos e Manifestação', url:'/entradas/documentos', icon:Download},
-    {id:'Config Estoque', title:'Configurações', url:'/configuracoes/estoque', icon:Settings},
   ]},
   {id:'Módulo Faturamento', title:'Faturamento', icon:Receipt, subItems:[
     {id:'Painel de Faturamento', title:'Painel', url:'/faturamento/painel', icon:BarChart3},
@@ -56,4 +55,4 @@ export const CONFIGS_OPERACIONAIS: Record<string, {programId:string; titulo:stri
 };
 
 /** Former per-item configuration programs, now tabs inside each hub. */
-export const PROGRAMAS_CONFIG_ANTIGOS = ['Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];
+export const PROGRAMAS_CONFIG_ANTIGOS = ['Config Estoque','Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];

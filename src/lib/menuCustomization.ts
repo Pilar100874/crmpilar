@@ -457,13 +457,14 @@ export function getEffectiveMainCustomization(
 function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization): MenuCustomization {
   const ativos = MENUS_OPERACIONAIS.filter(m => base.some(b => b.id === m.id));
   if (!ativos.length) return custom;
+  const antigos = new Set(PROGRAMAS_CONFIG_ANTIGOS);
   const organizado = ativos.every(menu => {
     const root = custom.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`);
     if (root?.kind !== 'container') return false;
     return menu.subItems.every(s => s.group
       ? root.children.some(n => n.kind === 'container' && n.id === `g-${menu.id}-${s.group}` && n.children.some(c => c.kind === 'program' && c.programId === s.id))
       : root.children.some(n => n.kind === 'program' && n.programId === s.id))
-      && !root.children.some(n => n.kind === 'container' && n.id === `g-${menu.id}-Configurações`);
+      && !root.children.some(n => (n.kind === 'container' && n.id === `g-${menu.id}-Configurações`) || (n.kind === 'program' && antigos.has(n.programId)));
   });
   if (organizado) return custom;
   const ids = new Set(ativos.flatMap(m => m.subItems.map(s => s.id)));
