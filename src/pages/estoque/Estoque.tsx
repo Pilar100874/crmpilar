@@ -22,9 +22,9 @@ const sb = supabase as any;
 const ORIGENS: Record<string, string> = { ajuste: "Ajuste", saldo_inicial: "Saldo inicial", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
 const soDig = (s?: string | null) => (s ?? "").replace(/\D/g, "");
 
-export default function Estoque() {
+export default function Estoque({ secao }: { secao?: "saldos" | "movimentacoes" | "entrada" }) {
   const loc = useLocation(); const nav = useNavigate();
-  const aba = loc.pathname.includes("entrada") ? "entrada" : loc.pathname.includes("movimentacoes") ? "movimentacoes" : "saldos";
+  const aba = secao ?? (loc.pathname.includes("entrada") ? "entrada" : loc.pathname.includes("movimentacoes") ? "movimentacoes" : "saldos");
   const ctx = useContextoInterno();
   const [produtos, setProdutos] = useState<any[]>([]);
   const carregarProdutos = async () => {
@@ -33,6 +33,11 @@ export default function Estoque() {
     setProdutos(data ?? []);
   };
   useEffect(() => { carregarProdutos(); }, [ctx.estabelecimentoId]);
+  if (secao) {
+    if (secao === "movimentacoes") return <Movimentacoes produtos={produtos} ctx={ctx} />;
+    if (secao === "entrada") return <EntradaNfe produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
+    return <Saldos produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
+  }
   return (
     <div className="space-y-4 p-3 sm:p-6">
       <div className="flex items-center gap-2"><Boxes className="h-6 w-6 text-primary" /><h1 className="text-xl font-semibold sm:text-2xl">Estoque</h1></div>

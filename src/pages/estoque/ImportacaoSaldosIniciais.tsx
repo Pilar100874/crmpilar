@@ -41,7 +41,7 @@ const TEMPLATE_SALDOS: TemplateColumnDef[] = [
 
 const STEP_LABELS = ["Configuração", "Origem", "Campos", "Filtros", "Filial", "Mapeamento", "Prévia", "Importar"];
 
-export default function ImportacaoSaldosIniciais() {
+export default function ImportacaoSaldosIniciais({ embedded = false }: { embedded?: boolean }) {
   const ctx = useContextoInterno();
   const [mode, setMode] = useState<"list" | "wizard">("list");
   const [relatorios, setRelatorios] = useState<any[]>([]);
@@ -204,15 +204,17 @@ export default function ImportacaoSaldosIniciais() {
 
   if (mode === "list") {
     return (
-      <div className="space-y-4 p-3 sm:p-6">
+      <div className={embedded ? "space-y-4" : "space-y-4 p-3 sm:p-6"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Upload className="h-6 w-6 shrink-0 text-primary" />
-            <div className="min-w-0">
-              <h1 className="text-xl font-semibold sm:text-2xl">Importar Saldos Iniciais</h1>
-              <p className="text-xs sm:text-sm text-muted-foreground">Importe o saldo inicial dos produtos por filial via planilha ou API</p>
+          {!embedded ? (
+            <div className="flex items-center gap-2 min-w-0">
+              <Upload className="h-6 w-6 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <h1 className="text-xl font-semibold sm:text-2xl">Importar Saldos Iniciais</h1>
+                <p className="text-xs sm:text-sm text-muted-foreground">Importe o saldo inicial dos produtos por filial via planilha ou API</p>
+              </div>
             </div>
-          </div>
+          ) : <div />}
           <Button onClick={() => { resetWizard(); setMode("wizard"); }}>
             <Plus className="mr-2 h-4 w-4" /> Nova Importação
           </Button>
@@ -286,11 +288,11 @@ export default function ImportacaoSaldosIniciais() {
   const progress = ((currentStep + 1) / STEP_LABELS.length) * 100;
 
   return (
-    <div className="space-y-4 p-3 sm:p-6">
+    <div className={embedded ? "space-y-4" : "space-y-4 p-3 sm:p-6"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Button variant="ghost" size="sm" onClick={() => { resetWizard(); setMode("list"); }}><ArrowLeft className="mr-1 h-4 w-4" /> Voltar</Button>
-          <h1 className="text-lg font-semibold sm:text-xl truncate">Importar Saldos Iniciais</h1>
+          {!embedded && <h1 className="text-lg font-semibold sm:text-xl truncate">Importar Saldos Iniciais</h1>}
         </div>
         <Badge variant="secondary">Etapa {currentStep + 1} de {STEP_LABELS.length} — {STEP_LABELS[currentStep]}</Badge>
       </div>

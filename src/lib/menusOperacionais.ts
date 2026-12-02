@@ -2,20 +2,14 @@ import {BarChart3, Boxes, ArrowLeftRight, FileInput, ClipboardList, Send, Receip
 
 /** Shared operational menu catalog; configuration groups use existing screens. */
 type SubItemOperacional = {id:string; title:string; url:string; icon:typeof Settings; group?:string};
-export const MENUS_OPERACIONAIS: {id:string; title:string; icon:typeof Settings; subItems:SubItemOperacional[]}[] = [
+type MenuOperacional = {id:string; title:string; icon:typeof Settings; url?:string; subItems?:SubItemOperacional[]};
+export const MENUS_OPERACIONAIS: MenuOperacional[] = [
   {id:'Compras', title:'Compras', icon:ShoppingCart, subItems:[
     {id:'Necessidade de Compra', title:'Necessidade de Compra', url:'/compras/necessidade', icon:ClipboardList},
     {id:'Cotações de Compra', title:'Cotações', url:'/compras/cotacoes', icon:Send},
     {id:'Config Compras', title:'Configurações', url:'/configuracoes/compras', icon:Settings},
   ]},
-  {id:'Estoque', title:'Estoque', icon:Boxes, subItems:[
-    {id:'Saldos de Estoque', title:'Saldos', url:'/estoque/saldos', icon:Boxes},
-    {id:'Movimentações de Estoque', title:'Movimentações', url:'/estoque/movimentacoes', icon:ArrowLeftRight},
-    {id:'Importar Saldos Iniciais', title:'Importar Saldos Iniciais', url:'/estoque/importar-saldos', icon:Upload},
-    {id:'Entrada de NF-e', title:'Importar NF-e / XML', url:'/estoque/entrada', icon:FileInput},
-    {id:'Painel de Entradas', title:'Painel e Conferência de Entradas', url:'/entradas/painel', icon:ClipboardCheck},
-    {id:'Distribuição DF-e', title:'Documentos e Manifestação', url:'/entradas/documentos', icon:Download},
-  ]},
+  {id:'Estoque', title:'Estoque', url:'/estoque', icon:Boxes},
   {id:'Módulo Faturamento', title:'Faturamento', icon:Receipt, subItems:[
     {id:'Painel de Faturamento', title:'Painel', url:'/faturamento/painel', icon:BarChart3},
     {id:'Faturamento', title:'Faturar Pedidos', url:'/faturamento', icon:Receipt},
@@ -55,4 +49,4 @@ export const CONFIGS_OPERACIONAIS: Record<string, {programId:string; titulo:stri
 };
 
 /** Former per-item configuration programs, now tabs inside each hub. */
-export const PROGRAMAS_CONFIG_ANTIGOS = ['Config Estoque','Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];
+export const PROGRAMAS_CONFIG_ANTIGOS = ['Config Estoque','Saldos de Estoque','Movimentações de Estoque','Importar Saldos Iniciais','Entrada de NF-e','Painel de Entradas','Distribuição DF-e','Config Estab Condicoes Pagamento','Config Estab Produtos','Config Estab Unidades','Séries e Numeração','Tipos de operação','Configuração Systax','Motor próprio NF-e','Notas Canceladas','Devoluções NF-e','Eventos Fiscais','Auditoria Fiscal','Simulador Tributário','Relatórios Fiscais','Monitor Fiscal'];

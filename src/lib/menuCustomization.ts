@@ -458,7 +458,16 @@ function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization)
   const ativos = MENUS_OPERACIONAIS.filter(m => base.some(b => b.id === m.id));
   if (!ativos.length) return custom;
   const antigos = new Set(PROGRAMAS_CONFIG_ANTIGOS);
+  const temPrograma = (nodes: CustomNode[], id: string): boolean =>
+    nodes.some(n => n.kind === 'program' ? n.programId === id : temPrograma(n.children, id));
+  const temContainer = (nodes: CustomNode[], id: string): boolean =>
+    nodes.some(n => n.kind === 'container' && (n.id === id || temContainer(n.children, id)));
+  const temAntigo = (nodes: CustomNode[]): boolean =>
+    nodes.some(n => n.kind === 'program' ? antigos.has(n.programId) : temAntigo(n.children));
   const organizado = ativos.every(menu => {
+    if (!menu.subItems?.length) {
+      return temPrograma(custom.roots, menu.id) && !temContainer(custom.roots, `c-${menu.id}`) && !temAntigo(custom.roots);
+    }
     const root = custom.roots.find(n => n.kind === 'container' && n.id === `c-${menu.id}`);
     if (root?.kind !== 'container') return false;
     return menu.subItems.every(s => s.group
@@ -467,7 +476,7 @@ function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization)
       && !root.children.some(n => (n.kind === 'container' && n.id === `g-${menu.id}-Configurações`) || (n.kind === 'program' && antigos.has(n.programId)));
   });
   if (organizado) return custom;
-  const ids = new Set(ativos.flatMap(m => m.subItems.map(s => s.id)));
+  const ids = new Set(ativos.flatMap(m => m.subItems?.length ? m.subItems.map(s => s.id) : [m.id]));
   ids.add('Importação Fiscal XML'); // duplicate of Entrada de NF-e
   PROGRAMAS_CONFIG_ANTIGOS.forEach(id => ids.add(id));
   const containers = new Set(ativos.flatMap(m => [m.id, `c-${m.id}`]));
@@ -480,6 +489,10 @@ function organizarMenusOperacionais(base: MenuItem[], custom: MenuCustomization)
   });
   const roots = strip(custom.roots);
   for (const menu of ativos) {
+    if (!menu.subItems?.length) {
+      roots.push({kind:'program',programId:menu.id});
+      continue;
+    }
     const children: CustomNode[] = [];
     for (const s of menu.subItems) {
       if (!s.group) { children.push({kind:'program',programId:s.id}); continue; }

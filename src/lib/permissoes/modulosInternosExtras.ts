@@ -8,4 +8,12 @@ export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
   "Config Atendimento": [
     { id: "agentes-voz", label: "Agentes de Voz" },
   ],
+  "Estoque": [
+    { id: "saldos", label: "Saldos" },
+    { id: "movimentacoes", label: "Movimentações" },
+    { id: "importar-saldos", label: "Importar Saldos Iniciais" },
+    { id: "entrada", label: "Importar NF-e / XML" },
+    { id: "painel", label: "Painel e Conferência de Entradas" },
+    { id: "documentos", label: "Documentos e Manifestação" },
+  ],
 };
