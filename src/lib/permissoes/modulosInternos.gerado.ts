@@ -2156,7 +2156,7 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Cotações"
     }
   ],
-  "Saldos de Estoque": [
+  "Estoque": [
     {
       "id": "saldos",
       "label": "Saldos"
@@ -2166,36 +2166,20 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Movimentações"
     },
     {
-      "id": "entrada",
-      "label": "Entrada de NF-e"
-    }
-  ],
-  "Movimentações de Estoque": [
-    {
-      "id": "saldos",
-      "label": "Saldos"
-    },
-    {
-      "id": "movimentacoes",
-      "label": "Movimentações"
+      "id": "importar-saldos",
+      "label": "Importar Saldos Iniciais"
     },
     {
       "id": "entrada",
-      "label": "Entrada de NF-e"
-    }
-  ],
-  "Entrada de NF-e": [
-    {
-      "id": "saldos",
-      "label": "Saldos"
+      "label": "Importar NF-e / XML"
     },
     {
-      "id": "movimentacoes",
-      "label": "Movimentações"
+      "id": "painel",
+      "label": "Painel e Conferência de Entradas"
     },
     {
-      "id": "entrada",
-      "label": "Entrada de NF-e"
+      "id": "documentos",
+      "label": "Documentos e Manifestação"
     }
   ]
 };
