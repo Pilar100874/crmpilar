@@ -25238,6 +25238,7 @@ export type Database = {
           fator_conversao: number
           id: string
           nome_comercial: string | null
+          prazo_reposicao_dias: number
           principal: boolean
           produto_id: string
           qtd_minima_compra: number | null
@@ -25253,6 +25254,7 @@ export type Database = {
           fator_conversao?: number
           id?: string
           nome_comercial?: string | null
+          prazo_reposicao_dias?: number
           principal?: boolean
           produto_id: string
           qtd_minima_compra?: number | null
@@ -25267,6 +25269,7 @@ export type Database = {
           fator_conversao?: number
           id?: string
           nome_comercial?: string | null
+          prazo_reposicao_dias?: number
           principal?: boolean
           produto_id?: string
           qtd_minima_compra?: number | null

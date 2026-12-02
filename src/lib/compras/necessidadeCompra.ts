@@ -72,6 +72,14 @@ export function calcularNecessidades(
 }
 
 export interface FornecedorItem { empresa_id: string; principal: boolean }
+export interface PrazoFornecedor { principal: boolean; prazo_reposicao_dias?: number | null }
+
+/** O fornecedor principal define o prazo; sem vínculo, preserva o prazo histórico do produto. */
+export function prazoReposicaoCompra(fornecedores: PrazoFornecedor[], prazoProduto: number): number {
+  const fornecedor = fornecedores.find((f) => f.principal) ?? fornecedores[0];
+  return Math.max(0, Number(fornecedor?.prazo_reposicao_dias ?? prazoProduto) || 0);
+}
+
 export type EstrategiaCotacao = "todos" | "principal" | "escolhidos";
 
 /** Agrupa itens selecionados por fornecedor: cada fornecedor recebe uma cotação com os itens que fornece. */

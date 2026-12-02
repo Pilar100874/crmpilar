@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularNecessidades, agruparCotacoes } from "./necessidadeCompra";
+import { calcularNecessidades, agruparCotacoes, prazoReposicaoCompra } from "./necessidadeCompra";
 
 const hoje = new Date("2026-11-15T12:00:00Z");
 const base = { estoque_minimo: 0, prazo_reposicao_dias: 0 };
@@ -40,6 +40,18 @@ describe("necessidade de compra", () => {
   });
   it("fora do horizonte não aparece", () => {
     expect(calcularNecessidades([{ id: "a", nome: "A", estoque: 100, estoque_minimo: 10, prazo_reposicao_dias: 5 }], [], { a: 1 }, hoje)).toHaveLength(0);
+  });
+  it("usa o prazo do fornecedor principal, mesmo quando outro aparece antes", () => {
+    expect(prazoReposicaoCompra([
+      { principal: false, prazo_reposicao_dias: 7 },
+      { principal: true, prazo_reposicao_dias: 20 },
+    ], 15)).toBe(20);
+  });
+  it("sem fornecedor principal, usa o primeiro prazo cadastrado", () => {
+    expect(prazoReposicaoCompra([{ principal: false, prazo_reposicao_dias: 9 }], 15)).toBe(9);
+  });
+  it("sem fornecedor, mantém o prazo histórico do produto", () => {
+    expect(prazoReposicaoCompra([], 15)).toBe(15);
   });
   it("agrupa cotações por fornecedor conforme estratégia", () => {
     const itens = [

@@ -12,11 +12,11 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { ShoppingCart, ChevronDown, ChevronUp, FileDown, Send, Trash2, RefreshCw, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { ETAPAS_ABERTAS } from "@/lib/orcamento/pedidosAbertos";
-import { agruparCotacoes, calcularNecessidades, type EstrategiaCotacao, type Necessidade, type Urgencia } from "@/lib/compras/necessidadeCompra";
+import { agruparCotacoes, calcularNecessidades, prazoReposicaoCompra, type EstrategiaCotacao, type Necessidade, type Urgencia } from "@/lib/compras/necessidadeCompra";
 import { baixarCsv, brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 
 const sb = supabase as any;
-type Forn = { produto_id: string; empresa_id: string; principal: boolean; sku_fornecedor: string | null; nome_comercial: string | null; unidade_compra: string | null; fator_conversao: number | null; empresas: any };
+type Forn = { produto_id: string; empresa_id: string; principal: boolean; sku_fornecedor: string | null; nome_comercial: string | null; unidade_compra: string | null; fator_conversao: number | null; prazo_reposicao_dias: number; empresas: any };
 type Ultima = { preco: number; data: string };
 const corUrg: Record<Urgencia, string> = { critico: "bg-destructive text-destructive-foreground", atencao: "bg-accent text-accent-foreground", planejado: "bg-secondary text-secondary-foreground" };
 const rotUrg: Record<Urgencia, string> = { critico: "Comprar hoje", atencao: "Atenção", planejado: "Planejado" };
@@ -56,7 +56,7 @@ function NecessidadeCompra({ onGerou }: { onGerou: () => void }) {
     const desde = new Date(Date.now() - 90 * 864e5).toISOString();
     const [p, f, o, m, u, nf] = await Promise.all([
       sb.from("produtos").select("id, nome, codigo, unidade, estoque:estoque_saldo, estoque_minimo, prazo_reposicao_dias, produzido, ficha_producao").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true),
-      sb.from("produto_fornecedores").select("produto_id, empresa_id, principal, sku_fornecedor, nome_comercial, unidade_compra, fator_conversao, empresas(nome_fantasia, nome, whatsapp, telefone, email)").eq("estabelecimento_id", estabelecimentoId),
+      sb.from("produto_fornecedores").select("produto_id, empresa_id, principal, sku_fornecedor, nome_comercial, unidade_compra, fator_conversao, prazo_reposicao_dias, empresas(nome_fantasia, nome, whatsapp, telefone, email)").eq("estabelecimento_id", estabelecimentoId),
       sb.from("orcamentos").select("id, etapa, created_at, empresas(nome_fantasia, nome), orcamento_itens(produto_id, quantidade)").eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_ABERTAS, "finalizado"]),
       sb.from("estoque_movimentos").select("produto_id, quantidade").eq("estabelecimento_id", estabelecimentoId).eq("tipo", "saida").gte("created_at", desde),
       sb.from("notas_fiscais_itens").select("produto_id, valor_unitario, fator_conversao, notas_fiscais!inner(empresa_id, data_emissao, tipo, status)").eq("estabelecimento_id", estabelecimentoId).eq("notas_fiscais.tipo", "entrada").eq("notas_fiscais.status", "lancada"),
@@ -75,7 +75,7 @@ function NecessidadeCompra({ onGerou }: { onGerou: () => void }) {
       const k = `${x.produto_id}|${x.notas_fiscais.empresa_id}`; const d = x.notas_fiscais.data_emissao ?? "";
       if (!um.has(k) || um.get(k)!.data < d) um.set(k, { preco: Number(x.valor_unitario) / (Number(x.fator_conversao) || 1), data: d });
     }
-    const produtos = (p.data ?? []).map((x: any) => ({ ...x, estoque: Number(x.estoque) || 0, estoque_minimo: Number(x.estoque_minimo) || 0, prazo_reposicao_dias: Number(x.prazo_reposicao_dias) || 0 }));
+    const produtos = (p.data ?? []).map((x: any) => ({ ...x, estoque: Number(x.estoque) || 0, estoque_minimo: Number(x.estoque_minimo) || 0, prazo_reposicao_dias: prazoReposicaoCompra(fm.get(x.id) ?? [], Number(x.prazo_reposicao_dias) || 0) }));
     setLista(calcularNecessidades(produtos, vendas, consumo)); setForn(fm); setUltimas(um); setCarregando(false);
   };
   useEffect(() => { carregar(); }, [estabelecimentoId]);

@@ -15,6 +15,18 @@ interface Props {
 
 export function EstoqueMinimoCampos({ produtoId, minimo, prazo, onChange }: Props) {
   const [vendas, setVendas] = useState<{ data: string; quantidade: number }[] | null>(null);
+  const [prazoFornecedor, setPrazoFornecedor] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!produtoId) { setPrazoFornecedor(null); return; }
+    supabase.from('produto_fornecedores')
+      .select('prazo_reposicao_dias')
+      .eq('produto_id', produtoId)
+      .order('principal', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => setPrazoFornecedor(Number(data?.prazo_reposicao_dias) > 0 ? Number(data.prazo_reposicao_dias) : null));
+  }, [produtoId]);
 
   useEffect(() => {
     if (!produtoId) { setVendas([]); return; }
@@ -29,17 +41,13 @@ export function EstoqueMinimoCampos({ produtoId, minimo, prazo, onChange }: Prop
       });
   }, [produtoId]);
 
-  const s: SugestaoEstoque | null = vendas ? sugerirEstoqueMinimo(vendas, Number(prazo) || 15) : null;
+  const s: SugestaoEstoque | null = vendas ? sugerirEstoqueMinimo(vendas, prazoFornecedor ?? (Number(prazo) || 15)) : null;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm font-medium">Estoque mínimo</Label>
         <Input type="number" min="0" step="any" value={minimo} onChange={e => onChange('estoque_minimo', e.target.value)} className="h-9 sm:h-10 text-sm" />
-      </div>
-      <div className="space-y-1.5 sm:space-y-2">
-        <Label className="text-xs sm:text-sm font-medium">Prazo de reposição (dias)</Label>
-        <Input type="number" min="1" value={prazo} onChange={e => onChange('prazo_reposicao_dias', e.target.value)} className="h-9 sm:h-10 text-sm" />
       </div>
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm font-medium">Estoque mínimo sugerido</Label>
