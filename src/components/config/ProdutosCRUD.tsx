@@ -38,7 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark, Boxes } from "lucide-react";
+import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark, Boxes, AlertTriangle } from "lucide-react";
 import { Produto, ProdutoCategoria, ProdutoGrupo } from "@/types/orcamento";
 import { EmbalagemTab } from "./EmbalagemTab";
 import { ProductPhotoTab, type ProductImage } from "./ProductPhotoTab";
@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { Checkbox } from '@/components/ui/checkbox';
 import { ProdutoFornecedoresTab } from './ProdutoFornecedoresTab';
 import { ProdutoSaldosUnidadeTab } from './ProdutoSaldosUnidadeTab';
+import { ProdutoEstoqueMinimoFilialTab } from './ProdutoEstoqueMinimoFilialTab';
 import { ProdutoProducaoCampos, ProdutoMaquinasCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
 import { abasProducao } from '@/lib/producao/regrasProduto';
 import { FichaProducaoEditor } from './FichaProducaoEditor';
@@ -1007,9 +1008,9 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     }
   };
 
-  const handleEdit = async (produto: Produto) => {
+  const handleEdit = async (produto: Produto, tabInicial = 'basico') => {
     setFicha(lerFicha(produto.ficha_producao));
-    setActiveTab('basico');
+    setActiveTab(tabInicial);
     const vinculos = await supabase.from('produto_maquinas').select('maquina_id').eq('produto_id', produto.id);
     if (vinculos.error) { toast.error('Não foi possível carregar as máquinas do produto'); return false; }
     setMaquinasSelecionadas((vinculos.data || []).map(v => v.maquina_id));
@@ -1113,6 +1114,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       faixa_etaria: p.faixa_etaria || "",
       categoria_google: p.categoria_google || "",
     });
+    setActiveTab(tabInicial);
     setShowDialog(true);
     return true;
   };
@@ -1279,6 +1281,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   { value: 'marketplace', nome: 'Marketplace', icone: Store },
                   { value: 'fornecedores', nome: 'Fornecedores', icone: Building2 },
                   { value: 'saldos_unidade', nome: 'Saldo por unidade', icone: Boxes },
+                  { value: 'minimo_filial', nome: 'Mínimo por filial', icone: AlertTriangle },
                   ...abasProducao(formData).map(aba => ({ value: aba, nome: aba === 'producao' ? 'Produção' : 'Máquinas', icone: aba === 'producao' ? Factory : Cog })),
                 ].map(({ value, nome, icone: Icone }) => (
                   <TabsTrigger key={value} value={value} className="min-w-0 gap-1.5 whitespace-normal rounded-md px-2 py-2 text-xs sm:text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
@@ -1294,6 +1297,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
               <TabsContent value="fornecedores" className="mt-3"><ProdutoFornecedoresTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeProduto={formData.unidade} prazoPadrao={formData.prazo_reposicao_dias} /></TabsContent>
               <TabsContent value="saldos_unidade" className="mt-3"><ProdutoSaldosUnidadeTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} saldoGeral={(editingProduto as any)?.estoque_saldo ?? (editingProduto as any)?.estoque} /></TabsContent>
+              <TabsContent value="minimo_filial" className="mt-3"><ProdutoEstoqueMinimoFilialTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} onTotalAtualizado={(soma) => { setFormData(prev => ({ ...prev, estoque_minimo: String(soma) })); loadData(); }} /></TabsContent>
 
               <TabsContent value="basico" className="mt-4 sm:mt-6">
                 <div className="mb-4 flex flex-wrap gap-2">
@@ -2402,21 +2406,34 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   {[
                     ["Categoria", produto.categoria?.nome || "-"],
                     ["Grupo", produto.grupo?.nome || "-"],
-                    ["Estoque", `${estoque}${p.unidade ? " " + p.unidade : ""}${minimo > 0 ? ` (mín. ${minimo})` : ""}`],
                     ["Preço", preco],
                     ["NCM", p.ncm_ref?.codigo || p.ncm || "-"],
                     ["Unidade", p.unidade || "-"],
                   ].map(([label, valor]) => (
                     <div key={label} className="min-w-0">
                       <dt className="text-[10px] uppercase tracking-wider text-muted-foreground/70">{label}</dt>
-                      <dd className={cn("text-xs break-words", label === "Estoque" && baixo ? "text-destructive font-medium" : "text-foreground")}>{valor}</dd>
+                      <dd className="text-xs break-words text-foreground">{valor}</dd>
                     </div>
                   ))}
                 </dl>
-                <div className="flex flex-wrap justify-end gap-1 pt-2 border-t border-border/40 mt-auto" onClick={(ev) => ev.stopPropagation()}>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-border/40 mt-auto" onClick={(ev) => ev.stopPropagation()}>
+                  <Button
+                    type="button"
+                    variant={baixo ? "destructive" : "outline"}
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    title="Analisar saldo e cálculo de estoque por filial"
+                    onClick={() => handleEdit(produto, "saldos_unidade")}
+                  >
+                    <Boxes className="w-3.5 h-3.5 shrink-0" />
+                    <span>Saldo: {estoque}{p.unidade ? ` ${p.unidade}` : ""}</span>
+                    {minimo > 0 && <span className="opacity-75">(mín. {minimo})</span>}
+                  </Button>
+                  <div className="flex flex-wrap justify-end gap-1">
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleEdit(produto)}><Pencil className="w-4 h-4 mr-1" />Editar</Button>
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleDuplicate(produto)}><Copy className="w-4 h-4 mr-1" />Duplicar</Button>
                   <Button variant="ghost" size="sm" className="h-8 text-destructive hover:text-destructive" onClick={() => handleDelete(produto.id)}><Trash2 className="w-4 h-4 mr-1" />Excluir</Button>
+                  </div>
                 </div>
               </div>
             );

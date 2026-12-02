@@ -10285,6 +10285,7 @@ export type Database = {
       estoque_saldos_unidade: {
         Row: {
           estabelecimento_id: string
+          estoque_minimo: number
           id: string
           produto_id: string
           saldo: number
@@ -10294,6 +10295,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           estabelecimento_id: string
+          estoque_minimo?: number
           id?: string
           produto_id: string
           saldo?: number
@@ -10302,6 +10304,7 @@ export type Database = {
         }
         Update: {
           estabelecimento_id?: string
+          estoque_minimo?: number
           id?: string
           produto_id?: string
           saldo?: number

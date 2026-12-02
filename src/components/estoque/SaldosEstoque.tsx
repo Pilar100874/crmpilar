@@ -33,7 +33,7 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
   const [abaixo, setAbaixo] = useState(false);
   const [filialId, setFilialId] = useState("todas");
   const [unidades, setUnidades] = useState<Unidade[]>([]);
-  const [saldosUnidade, setSaldosUnidade] = useState<Map<string, Map<string, number>>>(new Map());
+  const [saldosUnidade, setSaldosUnidade] = useState<Map<string, Map<string, { saldo: number; minimo: number }>>>(new Map());
   const [mov, setMov] = useState<any | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -41,14 +41,14 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
     if (!ctx.estabelecimentoId) return;
     const [uRes, sRes] = await Promise.all([
       sb.from("unidades").select("id, nome, cidade, uf").eq("estabelecimento_id", ctx.estabelecimentoId).order("nome"),
-      sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", ctx.estabelecimentoId),
+      sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo, estoque_minimo").eq("estabelecimento_id", ctx.estabelecimentoId),
     ]);
     setUnidades(uRes.data ?? []);
-    const mapa = new Map<string, Map<string, number>>();
+    const mapa = new Map<string, Map<string, { saldo: number; minimo: number }>>();
     for (const s of sRes.data ?? []) {
       let porUn = mapa.get(s.produto_id);
       if (!porUn) { porUn = new Map(); mapa.set(s.produto_id, porUn); }
-      porUn.set(s.unidade_id, Number(s.saldo ?? 0));
+      porUn.set(s.unidade_id, { saldo: Number(s.saldo ?? 0), minimo: Number(s.estoque_minimo ?? 0) });
     }
     setSaldosUnidade(mapa);
   };
@@ -57,15 +57,17 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
 
   const filialAtual = useMemo(() => unidades.find((u) => u.id === filialId) ?? null, [unidades, filialId]);
 
-  const saldoNaFilial = (produtoId: string, unidadeId: string) => saldosUnidade.get(produtoId)?.get(unidadeId) ?? 0;
+  const saldoNaFilial = (produtoId: string, unidadeId: string) => saldosUnidade.get(produtoId)?.get(unidadeId)?.saldo ?? 0;
+  const minimoNaFilial = (produtoId: string, unidadeId: string) => saldosUnidade.get(produtoId)?.get(unidadeId)?.minimo ?? 0;
 
   const saldoVisivel = (p: any) => (filialId === "todas" ? Number(p.estoque ?? 0) : saldoNaFilial(p.id, filialId));
+  const minimoVisivel = (p: any) => (filialId === "todas" ? Number(p.estoque_minimo ?? 0) : minimoNaFilial(p.id, filialId));
 
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return produtos.filter((p) => {
       const bateTexto = !termo || `${p.nome} ${p.codigo ?? ""} ${p.sku_secundario ?? ""}`.toLowerCase().includes(termo);
-      const min = Number(p.estoque_minimo ?? 0);
+      const min = minimoVisivel(p);
       const bateMin = !abaixo || (min > 0 ? saldoVisivel(p) <= min : saldoVisivel(p) <= 0);
       return bateTexto && bateMin;
     });
@@ -78,7 +80,7 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
     for (const p of lista) {
       const s = saldoVisivel(p);
       totalItens += s;
-      const min = Number(p.estoque_minimo ?? 0);
+      const min = minimoVisivel(p);
       if (min > 0 && s <= min) emAlerta++;
       if (s <= 0) semEstoque++;
     }
@@ -187,7 +189,7 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
         <div className="space-y-3">
           {lista.map((p) => {
             const saldoPrincipal = saldoVisivel(p);
-            const min = Number(p.estoque_minimo ?? 0);
+            const min = minimoVisivel(p);
             const emAlerta = min > 0 && saldoPrincipal <= min;
             const un = p.unidade || "UN";
             return (
@@ -232,6 +234,8 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
                     <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
                       {unidades.map((u) => {
                         const sFilial = saldoNaFilial(p.id, u.id);
+                        const mFilial = minimoNaFilial(p.id, u.id);
+                        const baixoFilial = mFilial > 0 && sFilial < mFilial;
                         return (
                           <div key={u.id} className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background px-3 py-2">
                             <div className="min-w-0 flex-1">
@@ -239,12 +243,12 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
                                 <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                                 <span className="truncate">{u.nome}</span>
                               </div>
-                              {(u.cidade || u.uf) && (
-                                <p className="truncate text-[11px] text-muted-foreground">{[u.cidade, u.uf].filter(Boolean).join("/")}</p>
-                              )}
+                              <p className="truncate text-[11px] text-muted-foreground">
+                                {[u.cidade && u.uf ? `${u.cidade}/${u.uf}` : u.uf, mFilial > 0 ? `Mín. ${qtd(mFilial)} ${un}` : null].filter(Boolean).join(" • ") || "Sem mínimo definido"}
+                              </p>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`text-sm font-semibold tabular-nums ${sFilial < 0 ? "text-destructive" : sFilial > 0 ? "text-foreground" : "text-muted-foreground"}`}>
+                              <span className={`text-sm font-semibold tabular-nums ${sFilial < 0 || baixoFilial ? "text-destructive" : sFilial > 0 ? "text-foreground" : "text-muted-foreground"}`}>
                                 {qtd(sFilial)} <span className="text-[11px] font-normal text-muted-foreground">{un}</span>
                               </span>
                               <Button size="icon" variant="ghost" className="h-7 w-7" title={`Entrada em ${u.nome}`} onClick={() => abrirMov(p, "entrada", u.id)}>

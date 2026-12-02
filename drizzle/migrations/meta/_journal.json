@@ -442,6 +442,13 @@
       "when": 1796236520135,
       "tag": "0062_estoque_saldos_por_unidade",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796238980629,
+      "tag": "0063_estoque_minimo_por_filial",
+      "breakpoints": true
     }
   ]
 }
