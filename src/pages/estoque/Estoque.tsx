@@ -19,7 +19,7 @@ import { lerNfeXml } from "@/lib/fiscal/nfeXml";
 import { baixarCsv, brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 
 const sb = supabase as any;
-const ORIGENS: Record<string, string> = { ajuste: "Ajuste", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
+const ORIGENS: Record<string, string> = { ajuste: "Ajuste", saldo_inicial: "Saldo inicial", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
 const soDig = (s?: string | null) => (s ?? "").replace(/\D/g, "");
 
 export default function Estoque() {
@@ -95,7 +95,7 @@ function Movimentacoes({ produtos, ctx }: any) {
   const [produtoId, setProdutoId] = useState("todos"); const [lista, setLista] = useState<any[]>([]);
   useEffect(() => { (async () => {
     if (!ctx.estabelecimentoId) return;
-    let q = sb.from("estoque_movimentos").select("*, produtos(nome, unidade)").eq("estabelecimento_id", ctx.estabelecimentoId).order("created_at", { ascending: false }).limit(300);
+    let q = sb.from("estoque_movimentos").select("*, produtos(nome, unidade), unidades(nome)").eq("estabelecimento_id", ctx.estabelecimentoId).order("created_at", { ascending: false }).limit(300);
     if (produtoId !== "todos") q = q.eq("produto_id", produtoId);
     const { data } = await q; setLista(data ?? []);
   })(); }, [ctx.estabelecimentoId, produtoId]);
@@ -107,7 +107,7 @@ function Movimentacoes({ produtos, ctx }: any) {
         {lista.map((m) => (
           <Card key={m.id}><CardContent className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
             {m.tipo === "entrada" ? <ArrowDownCircle className="h-4 w-4 text-primary" /> : <ArrowUpCircle className="h-4 w-4 text-destructive" />}
-            <span className="min-w-0 flex-1"><b>{m.produtos?.nome}</b> — {ORIGENS[m.origem] ?? m.origem}{m.documento ? ` • ${m.documento}` : ""}{m.observacao ? <span className="text-muted-foreground"> • {m.observacao}</span> : null}</span>
+            <span className="min-w-0 flex-1"><b>{m.produtos?.nome}</b> — {ORIGENS[m.origem] ?? m.origem}{m.unidades?.nome ? ` • ${m.unidades.nome}` : ""}{m.documento ? ` • ${m.documento}` : ""}{m.observacao ? <span className="text-muted-foreground"> • {m.observacao}</span> : null}</span>
             <span>{m.tipo === "entrada" ? "+" : "−"}{qtd(m.quantidade)} {m.produtos?.unidade}</span>
             <span className="text-xs text-muted-foreground">saldo {qtd(m.saldo_anterior)} → {qtd(m.saldo_posterior)} • {new Date(m.created_at).toLocaleString("pt-BR")}</span>
           </CardContent></Card>

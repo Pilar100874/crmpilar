@@ -38,7 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark } from "lucide-react";
+import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark, Boxes } from "lucide-react";
 import { Produto, ProdutoCategoria, ProdutoGrupo } from "@/types/orcamento";
 import { EmbalagemTab } from "./EmbalagemTab";
 import { ProductPhotoTab, type ProductImage } from "./ProductPhotoTab";
@@ -47,6 +47,7 @@ import { DynamicProductFields } from "./DynamicProductFields";
 import { cn } from "@/lib/utils";
 import { Checkbox } from '@/components/ui/checkbox';
 import { ProdutoFornecedoresTab } from './ProdutoFornecedoresTab';
+import { ProdutoSaldosUnidadeTab } from './ProdutoSaldosUnidadeTab';
 import { ProdutoProducaoCampos, ProdutoMaquinasCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
 import { abasProducao } from '@/lib/producao/regrasProduto';
 import { FichaProducaoEditor } from './FichaProducaoEditor';
@@ -1277,6 +1278,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   { value: 'embalagem', nome: 'Embalagem', icone: Barcode },
                   { value: 'marketplace', nome: 'Marketplace', icone: Store },
                   { value: 'fornecedores', nome: 'Fornecedores', icone: Building2 },
+                  { value: 'saldos_unidade', nome: 'Saldo por unidade', icone: Boxes },
                   ...abasProducao(formData).map(aba => ({ value: aba, nome: aba === 'producao' ? 'Produção' : 'Máquinas', icone: aba === 'producao' ? Factory : Cog })),
                 ].map(({ value, nome, icone: Icone }) => (
                   <TabsTrigger key={value} value={value} className="min-w-0 gap-1.5 whitespace-normal rounded-md px-2 py-2 text-xs sm:text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
@@ -1291,6 +1293,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               </>}
 
               <TabsContent value="fornecedores" className="mt-3"><ProdutoFornecedoresTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeProduto={formData.unidade} prazoPadrao={formData.prazo_reposicao_dias} /></TabsContent>
+              <TabsContent value="saldos_unidade" className="mt-3"><ProdutoSaldosUnidadeTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} saldoGeral={(editingProduto as any)?.estoque_saldo ?? (editingProduto as any)?.estoque} /></TabsContent>
 
               <TabsContent value="basico" className="mt-4 sm:mt-6">
                 <div className="mb-4 flex flex-wrap gap-2">

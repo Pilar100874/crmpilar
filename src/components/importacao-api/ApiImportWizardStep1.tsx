@@ -42,6 +42,12 @@ interface ApiEndpoint {
   http_method: string;
 }
 
+export interface TemplateColumnDef {
+  header: string;
+  example: string;
+  description: string;
+}
+
 interface Props {
   selectedApiId: string;
   customUrl: string;
@@ -49,6 +55,9 @@ interface Props {
   onDataFetch: (data: any[], headers: string[]) => void;
   apiData: any[];
   apiHeaders: string[];
+  templateColumns?: TemplateColumnDef[];
+  templateSheetName?: string;
+  templateFileName?: string;
 }
 
 type DataSourceType = "api" | "excel";
@@ -60,6 +69,9 @@ export function ApiImportWizardStep1({
   onDataFetch,
   apiData,
   apiHeaders,
+  templateColumns,
+  templateSheetName = "Produtos",
+  templateFileName = "modelo_importacao_produtos.xlsx",
 }: Props) {
   const [apis, setApis] = useState<ApiEndpoint[]>([]);
   const [loading, setLoading] = useState(false);
@@ -223,32 +235,33 @@ export function ApiImportWizardStep1({
 
   // Download Excel template
   const downloadExcelTemplate = () => {
+    const cols = templateColumns && templateColumns.length > 0 ? templateColumns : EXCEL_TEMPLATE_COLUMNS;
     // Create workbook with two sheets: template and instructions
     const wb = XLSX.utils.book_new();
     
     // Sheet 1: Template with headers and example row
     const templateData = [
-      EXCEL_TEMPLATE_COLUMNS.map(col => col.header),
-      EXCEL_TEMPLATE_COLUMNS.map(col => col.example),
+      cols.map(col => col.header),
+      cols.map(col => col.example),
     ];
     const wsTemplate = XLSX.utils.aoa_to_sheet(templateData);
     
     // Set column widths
-    wsTemplate['!cols'] = EXCEL_TEMPLATE_COLUMNS.map(() => ({ wch: 18 }));
+    wsTemplate['!cols'] = cols.map(() => ({ wch: 18 }));
     
-    XLSX.utils.book_append_sheet(wb, wsTemplate, 'Produtos');
+    XLSX.utils.book_append_sheet(wb, wsTemplate, templateSheetName);
     
     // Sheet 2: Instructions
     const instructionsData = [
       ['Campo', 'Descrição', 'Exemplo'],
-      ...EXCEL_TEMPLATE_COLUMNS.map(col => [col.header, col.description, col.example])
+      ...cols.map(col => [col.header, col.description, col.example])
     ];
     const wsInstructions = XLSX.utils.aoa_to_sheet(instructionsData);
     wsInstructions['!cols'] = [{ wch: 20 }, { wch: 40 }, { wch: 25 }];
     XLSX.utils.book_append_sheet(wb, wsInstructions, 'Instruções');
     
     // Download
-    XLSX.writeFile(wb, 'modelo_importacao_produtos.xlsx');
+    XLSX.writeFile(wb, templateFileName);
     toast.success('Modelo de importação baixado com sucesso!');
   };
 

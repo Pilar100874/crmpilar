@@ -10282,6 +10282,56 @@ export type Database = {
           },
         ]
       }
+      estoque_saldos_unidade: {
+        Row: {
+          estabelecimento_id: string
+          id: string
+          produto_id: string
+          saldo: number
+          unidade_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          estabelecimento_id: string
+          id?: string
+          produto_id: string
+          saldo?: number
+          unidade_id: string
+          updated_at?: string
+        }
+        Update: {
+          estabelecimento_id?: string
+          id?: string
+          produto_id?: string
+          saldo?: number
+          unidade_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_saldos_unidade_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_saldos_unidade_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_saldos_unidade_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       etiqueta_config: {
         Row: {
           altura_mm: number | null

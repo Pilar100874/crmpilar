@@ -1,4 +1,4 @@
-import {BarChart3, Boxes, ArrowLeftRight, FileInput, ClipboardList, Send, Receipt, FilePlus2, FileText, FilePen, FileX, Ban, Undo2, History, Hash, ClipboardCheck, Download, ShieldCheck, Calculator, Activity, ListChecks, Scale, Server, Wallet, Package, Building2, ShoppingCart, Settings, MoreHorizontal} from 'lucide-react';
+import {BarChart3, Boxes, ArrowLeftRight, FileInput, ClipboardList, Send, Receipt, FilePlus2, FileText, FilePen, FileX, Ban, Undo2, History, Hash, ClipboardCheck, Download, Upload, ShieldCheck, Calculator, Activity, ListChecks, Scale, Server, Wallet, Package, Building2, ShoppingCart, Settings, MoreHorizontal} from 'lucide-react';
 
 /** Shared operational menu catalog; configuration groups use existing screens. */
 type SubItemOperacional = {id:string; title:string; url:string; icon:typeof Settings; group?:string};
@@ -11,6 +11,7 @@ export const MENUS_OPERACIONAIS: {id:string; title:string; icon:typeof Settings;
   {id:'Estoque', title:'Estoque', icon:Boxes, subItems:[
     {id:'Saldos de Estoque', title:'Saldos', url:'/estoque/saldos', icon:Boxes},
     {id:'Movimentações de Estoque', title:'Movimentações', url:'/estoque/movimentacoes', icon:ArrowLeftRight},
+    {id:'Importar Saldos Iniciais', title:'Importar Saldos Iniciais', url:'/estoque/importar-saldos', icon:Upload},
     {id:'Entrada de NF-e', title:'Importar NF-e / XML', url:'/estoque/entrada', icon:FileInput},
     {id:'Painel de Entradas', title:'Painel e Conferência de Entradas', url:'/entradas/painel', icon:ClipboardCheck},
     {id:'Distribuição DF-e', title:'Documentos e Manifestação', url:'/entradas/documentos', icon:Download},

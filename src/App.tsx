@@ -129,6 +129,7 @@ const PoliticasInternas = React.lazy(() => import("./pages/PoliticasInternas"));
 const ControleEpi = React.lazy(() => import("./pages/dp/ControleEpi"));
 const Compras = React.lazy(() => import("./pages/compras/Compras"));
 const Estoque = React.lazy(() => import("./pages/estoque/Estoque"));
+const ImportacaoSaldosIniciais = React.lazy(() => import("./pages/estoque/ImportacaoSaldosIniciais"));
 const ConfigSystax = React.lazy(() => import("./pages/fiscal/ConfigSystax"));
 const ModuloConfig = React.lazy(() => import("./pages/config/ModuloConfig"));
 const TiposOperacao = React.lazy(() => import("./pages/fiscal/TiposOperacao"));
@@ -748,6 +749,7 @@ const App = () => (
               <Route path="/estoque/saldos" element={<Estoque />} />
               <Route path="/estoque/movimentacoes" element={<Estoque />} />
               <Route path="/estoque/entrada" element={<Estoque />} />
+              <Route path="/estoque/importar-saldos" element={<ImportacaoSaldosIniciais />} />
               <Route path="/fiscal/regras" element={<Navigate to="/fiscal/configuracao-systax" replace />} />
               <Route path="/fiscal/configuracao-systax" element={<ConfigSystax />} />
               <Route path="/faturamento" element={<FaturarPedidos />} />

@@ -435,6 +435,13 @@
       "when": 1796235533926,
       "tag": "0061_adicionar_sku_secundario_produtos",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796236520135,
+      "tag": "0062_estoque_saldos_por_unidade",
+      "breakpoints": true
     }
   ]
 }
