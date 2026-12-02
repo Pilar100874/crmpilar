@@ -11,10 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
-import { Boxes, Upload, Plus, Split, PackagePlus, X, ArrowDownCircle, ArrowUpCircle, Trash2, CheckCircle2, Inbox } from "lucide-react";
+import { Boxes, Upload, Plus, Split, PackagePlus, X, Trash2, CheckCircle2, Inbox, Building2, Search, FileText, DollarSign } from "lucide-react";
 import { toast } from "sonner";
 import { AuditoriaEntradaNfe } from "@/components/estoque/AuditoriaEntradaNfe";
 import { SaldosEstoque } from "@/components/estoque/SaldosEstoque";
+import { MovimentacoesEstoque } from "@/components/estoque/MovimentacoesEstoque";
 import { errosDesmembramento, expandirPartes, percentuaisIguais, type ParteEntrada } from "@/lib/compras/entradaNfe";
 import { lerNfeXml } from "@/lib/fiscal/nfeXml";
 import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
@@ -35,7 +36,7 @@ export default function Estoque({ secao }: { secao?: "saldos" | "movimentacoes" 
   };
   useEffect(() => { carregarProdutos(); }, [ctx.estabelecimentoId]);
   if (secao) {
-    if (secao === "movimentacoes") return <Movimentacoes produtos={produtos} ctx={ctx} />;
+    if (secao === "movimentacoes") return <MovimentacoesEstoque produtos={produtos} ctx={ctx} />;
     if (secao === "entrada") return <EntradaNfe produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
     return <SaldosEstoque produtos={produtos} ctx={ctx} onMudou={carregarProdutos} />;
   }
@@ -45,35 +46,9 @@ export default function Estoque({ secao }: { secao?: "saldos" | "movimentacoes" 
       <Tabs value={aba} onValueChange={(v) => nav(`/estoque/${v}`)}>
         <TabsList className="flex-wrap h-auto"><TabsTrigger value="saldos">Saldos</TabsTrigger><TabsTrigger value="movimentacoes">Movimentações</TabsTrigger><TabsTrigger value="entrada">Entrada de NF-e</TabsTrigger></TabsList>
         <TabsContent value="saldos"><SaldosEstoque produtos={produtos} ctx={ctx} onMudou={carregarProdutos} /></TabsContent>
-        <TabsContent value="movimentacoes"><Movimentacoes produtos={produtos} ctx={ctx} /></TabsContent>
+        <TabsContent value="movimentacoes"><MovimentacoesEstoque produtos={produtos} ctx={ctx} /></TabsContent>
         <TabsContent value="entrada"><EntradaNfe produtos={produtos} ctx={ctx} onMudou={carregarProdutos} /></TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-function Movimentacoes({ produtos, ctx }: any) {
-  const [produtoId, setProdutoId] = useState("todos"); const [lista, setLista] = useState<any[]>([]);
-  useEffect(() => { (async () => {
-    if (!ctx.estabelecimentoId) return;
-    let q = sb.from("estoque_movimentos").select("*, produtos(nome, unidade), unidades(nome)").eq("estabelecimento_id", ctx.estabelecimentoId).order("created_at", { ascending: false }).limit(300);
-    if (produtoId !== "todos") q = q.eq("produto_id", produtoId);
-    const { data } = await q; setLista(data ?? []);
-  })(); }, [ctx.estabelecimentoId, produtoId]);
-  return (
-    <div className="space-y-3">
-      <Select value={produtoId} onValueChange={setProdutoId}><SelectTrigger className="w-full sm:w-80"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos os produtos</SelectItem>{produtos.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent></Select>
-      {!lista.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma movimentação.</p>}
-      <div className="space-y-1.5">
-        {lista.map((m) => (
-          <Card key={m.id}><CardContent className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
-            {m.tipo === "entrada" ? <ArrowDownCircle className="h-4 w-4 text-primary" /> : <ArrowUpCircle className="h-4 w-4 text-destructive" />}
-            <span className="min-w-0 flex-1"><b>{m.produtos?.nome}</b> — {ORIGENS[m.origem] ?? m.origem}{m.unidades?.nome ? ` • ${m.unidades.nome}` : ""}{m.documento ? ` • ${m.documento}` : ""}{m.observacao ? <span className="text-muted-foreground"> • {m.observacao}</span> : null}</span>
-            <span>{m.tipo === "entrada" ? "+" : "−"}{qtd(m.quantidade)} {m.produtos?.unidade}</span>
-            <span className="text-xs text-muted-foreground">saldo {qtd(m.saldo_anterior)} → {qtd(m.saldo_posterior)} • {new Date(m.created_at).toLocaleString("pt-BR")}</span>
-          </CardContent></Card>
-        ))}
-      </div>
     </div>
   );
 }
@@ -83,7 +58,8 @@ type ItemEdit = { codigo: string; descricao: string; ean?: string; ncm?: string;
 function EntradaNfe({ produtos, ctx, onMudou }: any) {
   const navigate=useNavigate(); const location=useLocation();
   const [unidades,setUnidades]=useState<any[]>([]); const [unidadeId,setUnidadeId]=useState("");
-  useEffect(()=>{if(!ctx.estabelecimentoId)return;sb.from("unidades").select("id,nome,cnpj").eq("estabelecimento_id",ctx.estabelecimentoId).order("nome").then(({data}:any)=>setUnidades(data??[]));},[ctx.estabelecimentoId]);
+  const [filialFiltro,setFilialFiltro]=useState("todas"); const [buscaNota,setBuscaNota]=useState("");
+  useEffect(()=>{if(!ctx.estabelecimentoId)return;sb.from("unidades").select("id,nome,cnpj,cidade,uf").eq("estabelecimento_id",ctx.estabelecimentoId).order("nome").then(({data}:any)=>setUnidades(data??[]));},[ctx.estabelecimentoId]);
   const [notas, setNotas] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [edit, setEdit] = useState<any | null>(null);
@@ -94,7 +70,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
   const carregar = async () => {
     if (!ctx.estabelecimentoId) return;
     const [n, f] = await Promise.all([
-      sb.from("notas_fiscais").select("*, empresas(nome_fantasia, nome)").eq("estabelecimento_id", ctx.estabelecimentoId).eq("tipo", "entrada").order("created_at", { ascending: false }).limit(200),
+      sb.from("notas_fiscais").select("*, empresas(nome_fantasia, nome), unidades(nome)").eq("estabelecimento_id", ctx.estabelecimentoId).eq("tipo", "entrada").order("created_at", { ascending: false }).limit(200),
       sb.from("empresas").select("id, nome_fantasia, nome, cnpj, estado").eq("estabelecimento_id", ctx.estabelecimentoId).eq("eh_fornecedor", true).order("nome_fantasia"),
     ]);
     setNotas(n.data ?? []); setFornecedores(f.data ?? []);
@@ -158,24 +134,89 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
   };
   const setItem = (idx: number, campos: Partial<ItemEdit>) => setEdit((e: any) => ({ ...e, itens: e.itens.map((i: ItemEdit, k: number) => (k === idx ? { ...i, ...campos } : i)) }));
   const somenteLeitura = edit?.status === "lancada";
+  const notasFiltradas = useMemo(() => {
+    const termo = buscaNota.trim().toLowerCase();
+    return notas.filter((n) => {
+      const bateFilial = filialFiltro === "todas" || n.unidade_id === filialFiltro;
+      const nomeForn = n.empresas ? nomeEmpresa(n.empresas) : (n.participante_nome ?? "");
+      const bateBusca = !termo || `${n.numero ?? ""} ${nomeForn} ${n.unidades?.nome ?? ""}`.toLowerCase().includes(termo);
+      return bateFilial && bateBusca;
+    });
+  }, [notas, filialFiltro, buscaNota]);
+  const totalNotasValor = useMemo(() => notasFiltradas.reduce((s, n) => s + Number(n.valor_total ?? 0), 0), [notasFiltradas]);
+  const totalLancadas = useMemo(() => notasFiltradas.filter((n) => n.status === "lancada").length, [notasFiltradas]);
+  const totalRascunhos = useMemo(() => notasFiltradas.filter((n) => n.status !== "lancada" && n.status !== "cancelada").length, [notasFiltradas]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4 min-w-0">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Notas</span><FileText className="h-3.5 w-3.5" /></div>
+          <p className="mt-1 text-xl font-semibold text-foreground">{notasFiltradas.length}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Lançadas</span><CheckCircle2 className="h-3.5 w-3.5 text-primary" /></div>
+          <p className="mt-1 text-xl font-semibold text-foreground">{totalLancadas}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Rascunhos</span><FileText className="h-3.5 w-3.5" /></div>
+          <p className="mt-1 text-xl font-semibold text-foreground">{totalRascunhos}</p>
+        </div>
+        <div className="rounded-lg border border-border bg-muted/20 p-3">
+          <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Valor total</span><DollarSign className="h-3.5 w-3.5" /></div>
+          <p className="mt-1 text-lg font-semibold text-foreground truncate">{brl(totalNotasValor)}</p>
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-2">
         <input ref={arq} type="file" accept=".xml" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importarXml(f); e.target.value = ""; }} />
+        <div className="relative min-w-0 flex-1 basis-48">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-8" placeholder="Buscar fornecedor ou número da NF..." value={buscaNota} onChange={(e) => setBuscaNota(e.target.value)} />
+        </div>
+        <Select value={filialFiltro} onValueChange={setFilialFiltro}>
+          <SelectTrigger className="w-full sm:w-56">
+            <div className="flex items-center gap-2 truncate"><Building2 className="h-4 w-4 shrink-0 text-muted-foreground" /><SelectValue placeholder="Todas as filiais" /></div>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas as filiais</SelectItem>
+            {unidades.map((u) => (
+              <SelectItem key={u.id} value={u.id}>{u.nome}{u.uf ? ` (${u.cidade ? `${u.cidade}/${u.uf}` : u.uf})` : ""}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button size="sm" onClick={() => arq.current?.click()}><Upload className="mr-1 h-4 w-4" />Importar XML</Button>
-        <Button size="sm" variant="outline" onClick={manual}><Plus className="mr-1 h-4 w-4" />Entrada manual</Button>
+        <Button size="sm" variant="outline" onClick={() => { if (filialFiltro !== "todas") setUnidadeId(filialFiltro); manual(); }}><Plus className="mr-1 h-4 w-4" />Entrada manual</Button>
         <Button size="sm" variant="outline" onClick={() => navigate("/entradas/documentos")}><Inbox className="mr-1 h-4 w-4" />Notas recebidas</Button>
       </div>
-      {!notas.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma nota de entrada.</p>}
-      <div className="space-y-1.5">
-        {notas.map((n) => (
-          <Card key={n.id} className="cursor-pointer" onClick={() => abrir(n)}><CardContent className="flex flex-wrap items-center gap-2 p-3 text-sm">
-            <span className="min-w-0 flex-1"><b>NF {n.numero || "s/n"}</b> — {n.empresas ? nomeEmpresa(n.empresas) : n.participante_nome} <span className="text-xs text-muted-foreground">{dataBr(n.data_emissao)} • {n.origem === "xml" ? "XML" : "Manual"}</span></span>
-            <span>{brl(n.valor_total)}</span>
-            <Badge variant={n.status === "lancada" ? "default" : "outline"}>{n.status === "lancada" ? "Lançada" : n.status === "cancelada" ? "Cancelada" : "Rascunho"}</Badge>
-            {n.status !== "lancada" && <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); setExcluir(n); }}><Trash2 className="h-4 w-4" /></Button>}
-          </CardContent></Card>
+      {!notasFiltradas.length && (
+        <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          Nenhuma nota de entrada encontrada.
+        </div>
+      )}
+      <div className="space-y-2">
+        {notasFiltradas.map((n) => (
+          <Card key={n.id} className="cursor-pointer transition-colors hover:bg-muted/20" onClick={() => abrir(n)}>
+            <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-foreground">NF {n.numero || "s/n"}</span>
+                  <span className="text-muted-foreground">—</span>
+                  <span className="truncate font-medium text-foreground">{n.empresas ? nomeEmpresa(n.empresas) : n.participante_nome}</span>
+                  <Badge variant="outline" className="gap-1 text-[11px] font-normal">
+                    <Building2 className="h-3 w-3" />
+                    {n.unidades?.nome ?? "Sem filial"}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">{dataBr(n.data_emissao)} • {n.origem === "xml" ? "XML" : "Manual"}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-semibold tabular-nums">{brl(n.valor_total)}</span>
+                <Badge variant={n.status === "lancada" ? "default" : "outline"}>{n.status === "lancada" ? "Lançada" : n.status === "cancelada" ? "Cancelada" : "Rascunho"}</Badge>
+                {n.status !== "lancada" && <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); setExcluir(n); }}><Trash2 className="h-4 w-4" /></Button>}
+              </div>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
