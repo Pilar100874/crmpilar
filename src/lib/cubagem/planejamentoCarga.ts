@@ -702,12 +702,40 @@ export function avaliarSegurancaCarga(
   let apoioParcial = 0;
   let soltos = 0;
 
+  const contencoes = posicoes.map((p, i) => {
+    const outros = posicoes.filter((_, j) => j !== i);
+    return checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
+  });
+  // Propaga apoio frontal ao longo da mesma fileira transversal (volumes encostados lateralmente no mesmo plano Z),
+  // cobrindo trechos onde a seção anterior era mais estreita que a largura do baú sem mascarar pilhas soltas na porta.
+  const apoiadoFrenteFileira = contencoes.map(c => c.apoiadoFrente);
+  let mudouFileira = true;
+  while (mudouFileira) {
+    mudouFileira = false;
+    for (let i = 0; i < posicoes.length; i++) {
+      if (apoiadoFrenteFileira[i]) continue;
+      const p = posicoes[i]!;
+      if (p.formato === 'cilindrico' && p.eixoCilindro === 'x') continue;
+      for (let j = 0; j < posicoes.length; j++) {
+        if (!apoiadoFrenteFileira[j]) continue;
+        const o = posicoes[j]!;
+        if (Math.abs(p.z - o.z) > FOLGA_CONTATO_CM) continue;
+        if (!sobrepoeIntervalo(p.y, p.y + p.altura, o.y, o.y + o.altura, Math.min(p.altura, o.altura) * 0.25)) continue;
+        if (Math.abs(o.x + o.largura - p.x) <= FOLGA_CONTATO_CM || Math.abs(p.x + p.largura - o.x) <= FOLGA_CONTATO_CM) {
+          apoiadoFrenteFileira[i] = true;
+          mudouFileira = true;
+          break;
+        }
+      }
+    }
+  }
+
   for (let i = 0; i < posicoes.length; i++) {
     const p = posicoes[i]!;
     const outros = posicoes.filter((_, j) => j !== i);
-    const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
+    const c = contencoes[i]!;
     const emBerco = estaEmBercoCilindro(p, outros, larguraBau);
-    const frenteOk = c.apoiadoFrente || emBerco;
+    const frenteOk = c.apoiadoFrente || emBerco || apoiadoFrenteFileira[i]!;
     // Cilindro deitado transversal (eixo X) rola no eixo Z (frente/porta), não no eixo X:
     // encostar as pontas nas laterais não trava a rolagem — exige berço ou contenção também atrás.
     const cilindroTransversal = p.formato === 'cilindrico' && p.eixoCilindro === 'x';
@@ -982,7 +1010,19 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         // Segurança física: a carga avança sempre da frente (cabine) para o fundo (porta).
         // Exige apoio frontal (parede da cabine ou volume imediatamente à frente) tanto no piso quanto empilhado
         // (exceto cilindro encaixado em berço entre dois cilindros), evitando pilhas presas/soltas na porta.
-        if (!emBerco && !contencao.apoiadoFrente) {
+        // Permite também completar a mesma fileira transversal de parede a parede quando a seção anterior
+        // era mais estreita que a largura do baú (fronteira de seção ou encostado lateralmente na mesma fileira Z).
+        const naFronteiraSecao =
+          (agruparPrimeiro && zFronteiraBlocoAgrupado > EPS && Math.abs(zCand - zFronteiraBlocoAgrupado) <= FOLGA_CONTATO_CM)
+          || (ordensDistintas > 1 && zFronteiraEntrega > EPS && Math.abs(zCand - zFronteiraEntrega) <= FOLGA_CONTATO_CM);
+        const completaFileiraTransversal =
+          (contencao.apoiadoEsquerda || contencao.apoiadoDireita)
+          && (naFronteiraSecao || alocadasPos.some(v =>
+            Math.abs(v.z - zCand) <= FOLGA_CONTATO_CM
+            && sobrepoeIntervalo(yCand, yCand + o.h, v.y, v.y + v.altura, Math.min(o.h, v.altura) * 0.25)
+            && (Math.abs(v.x + v.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - v.x) <= FOLGA_CONTATO_CM),
+          ));
+        if (!emBerco && !contencao.apoiadoFrente && !completaFileiraTransversal) {
           return;
         }
         if (yCand <= EPS && !contencao.apoiadoEsquerda && !contencao.apoiadoDireita) {
@@ -1063,9 +1103,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         // sem vazar pelo piso em direção à porta antes de subir na seção atual
         const bonusBerco = cilindroDeitado
           ? (yCand <= EPS
-            ? -42
+            ? -48
             : emBerco
-              ? -42 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
+              ? -42 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 2 : 0)
               : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
           : 0;
         // Sempre prioriza cilindros rolando no sentido das laterais do veículo (eixo Z, travados pelas paredes laterais)
@@ -1094,6 +1134,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         // Compactação em paredes da frente para o fundo: avançar em Z custa mais do que subir em altura (Y)
         // dentro da mesma seção, empilhando caixas e rolos na frente para sobrar espaço livre e reto no fundo.
         const custoAvancoZ = (zCand / Math.min(comprimento, 400)) * 220;
+        const pesoAltura = cilindroDeitado ? 40 : (l.permiteEmpilharEmCima ? 20 : 12);
         const score =
           penalidadePedido
           + penalidadeTransversal
@@ -1101,7 +1142,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           + penalidadeSemApoioLateral
           + bonusCilindroLateral
           + custoAvancoZ
-          + (l.permiteEmpilharEmCima ? (yCand / altura) * 20 : (yCand / altura) * 12)
+          + (yCand / altura) * pesoAltura
           + bonusTravamento
           + bonusBerco
           + bonusAgrupamento

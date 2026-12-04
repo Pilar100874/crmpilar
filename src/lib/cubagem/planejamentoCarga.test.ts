@@ -602,4 +602,49 @@ describe('montagem de carga', () => {
    expect(outros.filter(p => p.z < z1 - 5 && p.z + p.comprimento > z0 + 5)).toHaveLength(0);
   }
  }, 120000);
+
+ it('preenche cilindros deitados de parede a parede sem afunilar em pirâmide atrás de caixas mais estreitas que o baú', () => {
+  // Baú 250 cm de largura: caixas de 100 cm ocupam 0..200 cm (deixando 50 cm na lateral).
+  // Os 90 cilindros de 20 cm atrás das caixas devem ocupar toda a largura (12 por camada em berço de parede a parede),
+  // sem afunilar em pirâmide limitada aos 200 cm das caixas da frente.
+  const bau = { comprimento_interno_cm: 1200, largura_interna_cm: 250, altura_interna_cm: 260, capacidade_peso_kg: 12000 };
+  const caixas = {
+   ...linha,
+   id: 'cxEstreita',
+   nome: 'Caixa frente',
+   comprimento: 200,
+   largura: 100,
+   altura: 100,
+   peso: 12,
+   quantidade: 10,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+   manterAgrupado: true,
+  };
+  const cilindros = {
+   ...linha,
+   id: 'cilAtras',
+   nome: 'Rolo longo',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 250,
+   peso: 2,
+   quantidade: 90,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+  };
+  const r = simularCarga(bau, [caixas, cilindros]);
+  expect(r.posicoes).toHaveLength(100);
+  const cils = r.posicoes.filter(p => p.linhaId === 'cilAtras');
+  expect(cils).toHaveLength(90);
+  // Todos os cilindros devem estar deitados no eixo Z em uma única seção (sem desperdiçar espaço nem avançar para a porta)
+  expect(cils.every(c => c.eixoCilindro === 'z')).toBe(true);
+  const piso = cils.filter(c => c.y <= 0.5);
+  expect(piso).toHaveLength(12);
+  // Altura máxima deve ser de 8 camadas (7×12 + 6 = 90 → y <= 130 cm), nunca uma pirâmide de 14 camadas até o teto
+  const maxY = Math.max(...cils.map(c => c.y));
+  expect(maxY).toBeLessThanOrEqual(130);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+ });
 });
