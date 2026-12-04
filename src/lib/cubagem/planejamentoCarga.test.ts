@@ -237,6 +237,34 @@ describe('montagem de carga', () => {
   }
   expect(visitados.size).toBe(4);
  });
+ it('não divide um item agrupado entre o topo de outro produto e o piso atrás quando o topo não comporta todas as unidades', () => {
+  const bauGrande = { comprimento_interno_cm: 1200, largura_interna_cm: 350, altura_interna_cm: 300, capacidade_peso_kg: 15000 };
+  const c1 = { ...linha, id: 'a', nome: 'Caixa A', comprimento: 100, largura: 100, altura: 100, peso: 20, quantidade: 6, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, manterAgrupado: true };
+  const c2 = { ...linha, id: 'b', nome: 'Caixa B', comprimento: 80, largura: 80, altura: 80, peso: 15, quantidade: 6, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, manterAgrupado: true };
+  const res = simularCarga(bauGrande, [c1, c2]);
+  const grupoB = res.posicoes.filter(p => p.linhaId === 'b');
+  expect(grupoB).toHaveLength(6);
+
+  const encostam = (a: typeof grupoB[number], b: typeof grupoB[number]) => {
+   const sobre = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 1;
+   const cx = (Math.abs(a.x + a.largura - b.x) <= 1.5 || Math.abs(b.x + b.largura - a.x) <= 1.5) && sobre(a.z, a.z + a.comprimento, b.z, b.z + b.comprimento) && sobre(a.y, a.y + a.altura, b.y, b.y + b.altura);
+   const cz = (Math.abs(a.z + a.comprimento - b.z) <= 1.5 || Math.abs(b.z + b.comprimento - a.z) <= 1.5) && sobre(a.x, a.x + a.largura, b.x, b.x + b.largura) && sobre(a.y, a.y + a.altura, b.y, b.y + b.altura);
+   const cy = (Math.abs(a.y + a.altura - b.y) <= 1.5 || Math.abs(b.y + b.altura - a.y) <= 1.5) && sobre(a.x, a.x + a.largura, b.x, b.x + b.largura) && sobre(a.z, a.z + a.comprimento, b.z, b.z + b.comprimento);
+   return cx || cz || cy;
+  };
+  const visitados = new Set<number>([0]);
+  const fila = [0];
+  while (fila.length > 0) {
+   const u = fila.shift()!;
+   for (let j = 0; j < grupoB.length; j++) {
+    if (!visitados.has(j) && encostam(grupoB[u]!, grupoB[j]!)) {
+     visitados.add(j);
+     fila.push(j);
+    }
+   }
+  }
+  expect(visitados.size).toBe(6);
+ });
  it('encaixa cilindros deitados no rebaixo (berço) entre dois cilindros, reduzindo altura e travando a carga', () => {
   // Baú com altura 115 cm: 2 camadas retangulares (2 × 60 = 120 cm) não caberiam,
   // mas no rebaixo (60 + 60 × 0,866 ≈ 111,96 cm) os 3 cilindros deitados cabem travados!

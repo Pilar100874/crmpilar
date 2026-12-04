@@ -1011,6 +1011,18 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
             if (!temEspacoGrupo) {
               bonusAgrupamento = 350;
             }
+            // Evita iniciar um bloco agrupado em cima de outros produtos quando a superfície superior não comporta todas as unidades
+            if (yCand > EPS) {
+              const suportesMesmaAltura = alocadas.filter(c =>
+                c.permiteEmpilharEmCima && Math.abs(c.pos.y + c.pos.altura - yCand) <= FOLGA_CONTATO_CM
+              );
+              const areaSuperficie = suportesMesmaAltura.reduce((s, c) => s + c.pos.largura * c.pos.comprimento, 0);
+              const camadasPossiveis = l.permiteEmpilharEmCima ? Math.max(1, Math.floor((altura - yCand + EPS) / o.h)) : 1;
+              const capacidadeEstimada = Math.floor(areaSuperficie / Math.max(o.w * o.d, 1)) * camadasPossiveis;
+              if (capacidadeEstimada < l.quantidade) {
+                bonusAgrupamento += 500;
+              }
+            }
           }
         }
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');

@@ -383,6 +383,8 @@ export default function CVPlanejamentoCargas() {
     worker.current = null;
     setSimulando(false);
     setResultado(null);
+    assinaturaSugestoesRef.current = "";
+    setSugestoesVeiculos([]);
     configurarAnimacao(0, false);
   };
 
@@ -470,8 +472,9 @@ export default function CVPlanejamentoCargas() {
         return;
       }
       const sugAtual = sugestoesVeiculos.find((s) => s.veiculo.id === veiculo.id);
+      const cacheValido = assinaturaSugestoesRef.current === assinaturaSugestoes && Boolean(sugAtual?.resultado);
       setEtapa("simulacao");
-      if (sugAtual?.resultado) {
+      if (cacheValido && sugAtual?.resultado) {
         setResultado(sugAtual.resultado);
         configurarAnimacao(sugAtual.resultado.posicoes.length, true);
       } else if (!resultado) {
@@ -788,7 +791,7 @@ export default function CVPlanejamentoCargas() {
           onAbrirCubagemVeiculo={(id) => navigate(`/controle-veiculos/veiculos?veiculo=${id}&aba=cubagem`)}
         />
       ) : (
-        <div className={cn(maximizado && "fixed inset-0 z-50 flex flex-col bg-sim-bg")}>
+        <div className={cn(maximizado && "fixed inset-0 z-[100] flex flex-col bg-sim-bg")}>
           {/* Barra de controles 3D na Etapa 3 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
             {/* No mobile/tablet exibe os botões de modo aqui; no desktop ficam no menu lateral flutuante sobre o 3D */}
@@ -900,6 +903,8 @@ export default function CVPlanejamentoCargas() {
                   onRecalcular={simular}
                   nomeCompartimento={nomeCompartimento}
                   equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+                  maximizado={maximizado}
+                  onAlternarMaximizar={() => setMaximizado((v) => !v)}
                 />
               }
               className={maximizado ? "h-full min-h-0 flex-1" : "h-[480px] lg:h-[680px]"}

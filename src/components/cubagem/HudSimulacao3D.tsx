@@ -6,6 +6,8 @@ import {
   ListOrdered,
   Loader2,
   MapPin,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -56,6 +58,8 @@ export interface HudSimulacao3DProps {
   onRecalcular: () => void;
   nomeCompartimento?: string;
   equilibrio?: EquilibrioCarga | null;
+  maximizado?: boolean;
+  onAlternarMaximizar?: () => void;
 }
 
 function formatarInteiro(valor: number): string {
@@ -81,6 +85,8 @@ export function HudSimulacao3DOverlay({
   onRecalcular,
   nomeCompartimento = "no veículo",
   equilibrio,
+  maximizado = false,
+  onAlternarMaximizar,
 }: HudSimulacao3DProps) {
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
   const setModoVisualizacao = useSimulador3DStore((s) => s.setModoVisualizacao);
@@ -125,6 +131,19 @@ export function HudSimulacao3DOverlay({
 
   return (
     <>
+      {/* Botão flutuante para maximizar/restaurar a área da simulação 3D */}
+      {onAlternarMaximizar && (
+        <button
+          type="button"
+          onClick={onAlternarMaximizar}
+          title={maximizado ? "Restaurar tamanho da simulação (Esc)" : "Maximizar área da simulação 3D"}
+          className="absolute left-3 top-3 z-30 flex items-center gap-1.5 rounded-lg border border-sim-hudBorder bg-sim-hudBg/90 px-2.5 py-1.5 text-xs font-medium text-sim-hudText shadow-xl backdrop-blur-md transition-colors hover:bg-sim-hudActiveBg hover:text-sim-hudActiveText"
+        >
+          {maximizado ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          <span>{maximizado ? "Restaurar tela" : "Maximizar 3D"}</span>
+        </button>
+      )}
+
       {/* Menu lateral esquerdo flutuante (desktop) */}
       <nav
         aria-label="Modos de visualização 3D"
