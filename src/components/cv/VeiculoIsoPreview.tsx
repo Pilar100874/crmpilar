@@ -1,11 +1,14 @@
 import type { VehicleType } from "@/types/vehicle";
 import { formatarCubagem, numeroPositivo, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
+import { TIPOS_CARROCERIA_VEICULO } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
 interface Props {
   vehicleType: VehicleType;
   comprimentoCm?: number | null;
   larguraCm?: number | null;
   alturaCm?: number | null;
+  numeroEixos?: number | null;
+  tipoCarroceria?: string | null;
 }
 
 const COS30 = 0.866;
@@ -50,7 +53,14 @@ function caixaFaces(x0: number, x1: number, y0: number, y1: number, z0: number, 
   return { topo, lateral, frente };
 }
 
-export function VeiculoIsoPreview({ vehicleType, comprimentoCm, larguraCm, alturaCm }: Props) {
+export function VeiculoIsoPreview({
+  vehicleType,
+  comprimentoCm,
+  larguraCm,
+  alturaCm,
+  numeroEixos,
+  tipoCarroceria,
+}: Props) {
   const cReal = numeroPositivo(comprimentoCm);
   const lReal = numeroPositivo(larguraCm);
   const aReal = numeroPositivo(alturaCm);
@@ -68,15 +78,25 @@ export function VeiculoIsoPreview({ vehicleType, comprimentoCm, larguraCm, altur
   const W = Math.max(26, Math.min(44, lBase * escala * 1.15));
   const H = Math.max(26, Math.min(44, aBase * escala * 1.15));
 
-  const ehCarro = vehicleType === "carro";
-  const cabL = ehCarro ? 24 : vehicleType === "carreta" ? 28 : 24;
-  const cabGap = vehicleType === "carreta" ? 6 : 2;
+  const eixosValidos =
+    numeroEixos !== null && numeroEixos !== undefined && Number.isFinite(Number(numeroEixos))
+      ? Math.max(2, Math.min(9, Math.round(Number(numeroEixos))))
+      : null;
+  const tipoCarr = tipoCarroceria || null;
+  const ehBitrem = tipoCarr === "bitrem";
+  const ehCarreta = ehBitrem || vehicleType === "carreta" || (eixosValidos !== null && eixosValidos >= 5);
+  const ehCarro = !ehCarreta && !tipoCarr && vehicleType === "carro";
+  const cabL = ehCarro ? 24 : ehCarreta ? 28 : 24;
+  const cabGap = ehCarreta ? 6 : 2;
   const cabH = ehCarro ? Math.min(H * 0.88, 26) : Math.min(H * 0.86, 34);
   const chassiZ = ehCarro ? 8 : 11;
   const cabX0 = L + cabGap;
   const cabX1 = cabX0 + cabL;
 
-  const bau = caixaFaces(0, L, 0, W, chassiZ, chassiZ + H);
+  const alturaVisual = tipoCarr === "carroceria" ? Math.max(12, H * 0.42) : tipoCarr === "graneleiro" ? H * 0.82 : H;
+  const bau = caixaFaces(0, L, 0, W, chassiZ, chassiZ + alturaVisual);
+  const bitremMod1 = ehBitrem ? caixaFaces(0, L * 0.47, 0, W, chassiZ, chassiZ + H) : null;
+  const bitremMod2 = ehBitrem ? caixaFaces(L * 0.53, L, 0, W, chassiZ, chassiZ + H) : null;
   const cab = caixaFaces(cabX0, cabX1, 2, W - 2, chassiZ - 2, chassiZ + cabH);
 
   // Para-brisa na face frontal da cabine
@@ -93,12 +113,33 @@ export function VeiculoIsoPreview({ vehicleType, comprimentoCm, larguraCm, altur
     proj(cabX0 + 4, W - 1.8, chassiZ + cabH * 0.86),
   ]);
 
-  const eixosTraseiros = vehicleType === "carreta"
-    ? [L * 0.16, L * 0.28, L * 0.4]
-    : vehicleType === "truck"
-      ? [L * 0.22, L * 0.36]
-      : [L * 0.25];
-  const rodasX = [...eixosTraseiros, cabX0 + cabL * 0.56];
+  const eixosTotais = eixosValidos ?? (ehBitrem ? 7 : ehCarreta ? 5 : vehicleType === "truck" ? 3 : 2);
+  const eixosCavalo = ehCarreta ? (eixosTotais >= 6 ? 3 : 2) : 1;
+  const qtdEixosTras = Math.max(1, eixosTotais - eixosCavalo);
+
+  const distribuirGrupo = (qtd: number, xIni: number, xFim: number) =>
+    qtd === 1
+      ? [(xIni + xFim) / 2]
+      : Array.from({ length: qtd }, (_, i) => xIni + ((xFim - xIni) * i) / (qtd - 1));
+
+  const eixosTraseiros =
+    ehBitrem || qtdEixosTras >= 4
+      ? [
+          ...distribuirGrupo(Math.ceil(qtdEixosTras / 2), L * 0.1, L * 0.34),
+          ...distribuirGrupo(Math.floor(qtdEixosTras / 2), L * 0.58, L * 0.82),
+        ]
+      : distribuirGrupo(qtdEixosTras, L * 0.14, L * Math.min(0.44, 0.14 + (qtdEixosTras - 1) * 0.13));
+
+  const eixosDianteiros =
+    eixosCavalo === 3
+      ? [cabX0 + cabL * 0.1, cabX0 + cabL * 0.34, cabX0 + cabL * 0.72]
+      : eixosCavalo === 2
+        ? [cabX0 + cabL * 0.18, cabX0 + cabL * 0.72]
+        : [cabX0 + cabL * 0.56];
+  const rodasX = [...eixosTraseiros, ...eixosDianteiros];
+
+  const rotuloTipo = tipoCarr ? TIPOS_CARROCERIA_VEICULO.find((t) => t.valor === tipoCarr)?.rotulo : null;
+  const subtituloConfig = [rotuloTipo, eixosValidos ? `${eixosValidos} eixos` : null].filter(Boolean).join(" · ");
 
   // Cotas posicionadas totalmente fora da silhueta do veículo
   const cotaC1 = proj(0, W + 12, 0);
@@ -135,7 +176,9 @@ export function VeiculoIsoPreview({ vehicleType, comprimentoCm, larguraCm, altur
   return (
     <div className="rounded-lg border bg-muted/40 p-2.5 select-none pointer-events-none">
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-[11px] font-medium text-muted-foreground">Visão isométrica</span>
+        <span className="text-[11px] font-medium text-muted-foreground truncate">
+          {subtituloConfig || "Visão isométrica"}
+        </span>
         <span className="text-xs font-semibold text-primary tabular-nums">
           {volume !== null ? formatarCubagem(volume) : "Sem cubagem"}
         </span>
@@ -155,24 +198,75 @@ export function VeiculoIsoPreview({ vehicleType, comprimentoCm, larguraCm, altur
         />
 
         {/* Baú / Compartimento de carga */}
-        <polygon
-          points={bau.topo}
-          className={temMedidas ? "fill-primary/25 stroke-primary" : "fill-muted-foreground/15 stroke-muted-foreground/50"}
-          strokeWidth="1.2"
-          strokeDasharray={temMedidas ? undefined : "3 2"}
-        />
-        <polygon
-          points={bau.lateral}
-          className={temMedidas ? "fill-primary/15 stroke-primary" : "fill-muted-foreground/10 stroke-muted-foreground/50"}
-          strokeWidth="1.2"
-          strokeDasharray={temMedidas ? undefined : "3 2"}
-        />
-        <polygon
-          points={bau.frente}
-          className={temMedidas ? "fill-primary/35 stroke-primary" : "fill-muted-foreground/20 stroke-muted-foreground/50"}
-          strokeWidth="1.2"
-          strokeDasharray={temMedidas ? undefined : "3 2"}
-        />
+        {ehBitrem && bitremMod1 && bitremMod2 ? (
+          <>
+            {[bitremMod1, bitremMod2].map((mod, idx) => (
+              <g key={idx}>
+                <polygon points={mod.topo} className={temMedidas ? "fill-primary/25 stroke-primary" : "fill-muted-foreground/15 stroke-muted-foreground/50"} strokeWidth="1.15" />
+                <polygon points={mod.lateral} className={temMedidas ? "fill-primary/15 stroke-primary" : "fill-muted-foreground/10 stroke-muted-foreground/50"} strokeWidth="1.15" />
+                <polygon points={mod.frente} className={temMedidas ? "fill-primary/35 stroke-primary" : "fill-muted-foreground/20 stroke-muted-foreground/50"} strokeWidth="1.15" />
+              </g>
+            ))}
+          </>
+        ) : tipoCarr === "tanque" ? (
+          (() => {
+            const rZ = Math.min(H, W) * 0.45;
+            const pTras = proj(4, W / 2, chassiZ + rZ);
+            const pFrente = proj(L - 4, W / 2, chassiZ + rZ);
+            const corpo = poly([
+              proj(4, W / 2 - rZ * 0.7, chassiZ + rZ * 1.85),
+              proj(L - 4, W / 2 - rZ * 0.7, chassiZ + rZ * 1.85),
+              proj(L - 4, W / 2 + rZ * 0.7, chassiZ + rZ * 0.15),
+              proj(4, W / 2 + rZ * 0.7, chassiZ + rZ * 0.15),
+            ]);
+            return (
+              <g>
+                <ellipse cx={pTras[0]} cy={pTras[1]} rx={rZ * 0.9} ry={rZ * 0.95} className={temMedidas ? "fill-primary/20 stroke-primary" : "fill-muted-foreground/15 stroke-muted-foreground/50"} strokeWidth="1.2" />
+                <polygon points={corpo} className={temMedidas ? "fill-primary/25 stroke-primary" : "fill-muted-foreground/15 stroke-muted-foreground/50"} strokeWidth="1.2" />
+                <ellipse cx={pFrente[0]} cy={pFrente[1]} rx={rZ * 0.9} ry={rZ * 0.95} className={temMedidas ? "fill-primary/35 stroke-primary" : "fill-muted-foreground/20 stroke-muted-foreground/50"} strokeWidth="1.2" />
+                {[0.25, 0.5, 0.75].map((f, i) => {
+                  const [bx, by] = proj(L * f, W / 2, chassiZ + rZ * 1.9);
+                  return <ellipse key={i} cx={bx} cy={by} rx={3} ry={1.7} className="fill-foreground/45" />;
+                })}
+              </g>
+            );
+          })()
+        ) : (
+          <>
+            <polygon
+              points={bau.topo}
+              className={temMedidas ? "fill-primary/25 stroke-primary" : "fill-muted-foreground/15 stroke-muted-foreground/50"}
+              strokeWidth="1.2"
+              strokeDasharray={temMedidas ? undefined : "3 2"}
+            />
+            <polygon
+              points={bau.lateral}
+              className={temMedidas ? "fill-primary/15 stroke-primary" : "fill-muted-foreground/10 stroke-muted-foreground/50"}
+              strokeWidth="1.2"
+              strokeDasharray={temMedidas ? undefined : "3 2"}
+            />
+            <polygon
+              points={bau.frente}
+              className={temMedidas ? "fill-primary/35 stroke-primary" : "fill-muted-foreground/20 stroke-muted-foreground/50"}
+              strokeWidth="1.2"
+              strokeDasharray={temMedidas ? undefined : "3 2"}
+            />
+            {/* Nervuras verticais de Contêiner */}
+            {tipoCarr === "conteiner" &&
+              [0.16, 0.32, 0.48, 0.64, 0.8].map((f, i) => {
+                const [x1, y1] = proj(L * f, W, chassiZ + 1);
+                const [x2, y2] = proj(L * f, W, chassiZ + alturaVisual - 1);
+                return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-primary/70" strokeWidth="1" />;
+              })}
+            {/* Réguas horizontais de Graneleiro */}
+            {tipoCarr === "graneleiro" &&
+              [0.33, 0.66].map((f, i) => {
+                const [x1, y1] = proj(1, W, chassiZ + alturaVisual * f);
+                const [x2, y2] = proj(L - 1, W, chassiZ + alturaVisual * f);
+                return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-primary/70" strokeWidth="0.9" />;
+              })}
+          </>
+        )}
 
         {/* Cabine */}
         <polygon points={cab.topo} className="fill-muted-foreground/25 stroke-foreground/45" strokeWidth="1" />

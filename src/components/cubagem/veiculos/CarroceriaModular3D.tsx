@@ -312,6 +312,195 @@ export function CarroceriaModular3D({
           )}
         </>
       )}
+
+      {/* 5. CONTÊINER MARÍTIMO / INTERMODAL (corrugado + cantoneiras + travas twist-lock) */}
+      {tipoCarroceria === "conteiner" && mostrarEstrutura && (
+        <group>
+          {/* Cantoneiras ISO nos 4 cantos */}
+          {[-w / 2, w / 2].flatMap((x) =>
+            [-d / 2, d / 2].map((z) => (
+              <mesh key={`iso-${x}-${z}`} position={[x, pisoY + h / 2, z]} castShadow>
+                <boxGeometry args={[0.11, h + 0.06, 0.11]} />
+                <meshStandardMaterial color="#1e3a5f" roughness={0.42} metalness={0.55} />
+              </mesh>
+            )),
+          )}
+          {/* Paredes laterais corrugadas */}
+          {mostrarLaterais &&
+            opacidadeParede > 0.02 &&
+            [-1, 1].map((lado) => (
+              <group key={`cont-lat-${lado}`} position={[lado * (w / 2 + esp / 2), pisoY + h / 2, 0]}>
+                <mesh castShadow={!transparente}>
+                  <boxGeometry args={[esp, h, d]} />
+                  <meshPhysicalMaterial
+                    color="#1d4ed8"
+                    roughness={0.45}
+                    metalness={0.45}
+                    transparent={transparente}
+                    opacity={opacidadeParede}
+                    depthWrite={!transparente}
+                    clippingPlanes={clippingPlanes}
+                    side={DoubleSide}
+                  />
+                </mesh>
+                {colunasZ.map((z, i) => (
+                  <mesh key={i} position={[lado * 0.025, 0, z]}>
+                    <boxGeometry args={[0.025, h * 0.94, 0.06]} />
+                    <meshStandardMaterial color="#1e40af" roughness={0.5} metalness={0.5} transparent={transparente} opacity={Math.max(0.25, opacidadeParede)} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+          {/* Parede frontal e teto do contêiner */}
+          {opacidadeParede > 0.02 && (
+            <mesh position={[0, pisoY + h / 2, -d / 2 - esp / 2]} castShadow={!transparente}>
+              <boxGeometry args={[w + esp * 2, h, esp]} />
+              <meshPhysicalMaterial color="#1e40af" roughness={0.45} metalness={0.45} transparent={transparente} opacity={opacidadeParede} depthWrite={!transparente} />
+            </mesh>
+          )}
+          {mostrarTeto && opacidadeParede > 0.02 && (
+            <mesh position={[0, pisoY + h + esp / 2, 0]} castShadow={!transparente}>
+              <boxGeometry args={[w + esp * 2, esp, d + esp * 2]} />
+              <meshPhysicalMaterial color="#1d4ed8" roughness={0.48} metalness={0.42} transparent={transparente} opacity={Math.min(opacidadeParede, 0.85)} depthWrite={!transparente} clippingPlanes={clippingPlanes} />
+            </mesh>
+          )}
+        </group>
+      )}
+
+      {/* 6. GRANELEIRO (tampas laterais altas com réguas horizontais + arcos de lona) */}
+      {tipoCarroceria === "graneleiro" && mostrarEstrutura && (
+        <group>
+          {/* Guarda-corpo frontal alto */}
+          <mesh position={[0, pisoY + h * 0.45, -d / 2 - esp / 2]} castShadow>
+            <boxGeometry args={[w + esp * 2, h * 0.9, esp * 1.2]} />
+            <meshStandardMaterial color="#92400e" roughness={0.68} metalness={0.18} />
+          </mesh>
+          {/* Tampas laterais altas divididas em réguas horizontais */}
+          {mostrarLaterais &&
+            opacidadeParede > 0.02 &&
+            [-1, 1].map((lado) => (
+              <group key={`gran-${lado}`} position={[lado * (w / 2 + esp / 2), pisoY, 0]}>
+                <mesh position={[0, h * 0.42, 0]} castShadow={!transparente}>
+                  <boxGeometry args={[esp, h * 0.84, d]} />
+                  <meshPhysicalMaterial
+                    color="#b45309"
+                    roughness={0.72}
+                    metalness={0.12}
+                    transparent={transparente}
+                    opacity={Math.max(0.22, opacidadeParede)}
+                    depthWrite={!transparente}
+                    clippingPlanes={clippingPlanes}
+                  />
+                </mesh>
+                {[0.28, 0.56, 0.84].map((f) => (
+                  <mesh key={f} position={[lado * 0.02, h * f, 0]}>
+                    <boxGeometry args={[0.02, 0.04, d]} />
+                    <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.7} />
+                  </mesh>
+                ))}
+                {colunasZ.map((z, i) => (
+                  <mesh key={i} position={[lado * 0.02, h * 0.44, z]}>
+                    <boxGeometry args={[0.04, h * 0.88, 0.05]} />
+                    <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.72} />
+                  </mesh>
+                ))}
+              </group>
+            ))}
+          {/* Arcos superiores de sustentação de lona */}
+          {mostrarTeto &&
+            colunasZ.map((z, i) => (
+              <mesh key={`arco-${i}`} position={[0, pisoY + h * 0.92, z]}>
+                <boxGeometry args={[w + 0.08, 0.04, 0.04]} />
+                <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.75} />
+              </mesh>
+            ))}
+        </group>
+      )}
+
+      {/* 7. TANQUE (cilindro metálico horizontal com anéis estruturais e bocas de inspeção) */}
+      {tipoCarroceria === "tanque" && mostrarEstrutura && (
+        <group position={[0, pisoY + Math.min(w, h) * 0.48, 0]}>
+          <mesh rotation={[Math.PI / 2, 0, 0]} castShadow={!transparente}>
+            <cylinderGeometry args={[Math.min(w, h) * 0.46, Math.min(w, h) * 0.46, d * 0.96, 28]} />
+            <meshPhysicalMaterial
+              color="#cbd5e1"
+              roughness={0.22}
+              metalness={0.82}
+              transparent={transparente}
+              opacity={Math.max(0.28, opacidadeParede)}
+              depthWrite={!transparente}
+              clippingPlanes={clippingPlanes}
+            />
+          </mesh>
+          {/* Anéis de reforço ao longo do tanque */}
+          {[-0.36, -0.12, 0.12, 0.36].map((f, i) => (
+            <mesh key={`anel-${i}`} position={[0, 0, d * f]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[Math.min(w, h) * 0.472, Math.min(w, h) * 0.472, 0.07, 28]} />
+              <meshStandardMaterial color="#64748b" roughness={0.35} metalness={0.8} />
+            </mesh>
+          ))}
+          {/* Bocas de inspeção (tampas superiores) */}
+          {[-0.25, 0, 0.25].map((f, i) => (
+            <mesh key={`boca-${i}`} position={[0, Math.min(w, h) * 0.48, d * f]}>
+              <cylinderGeometry args={[0.2, 0.22, 0.12, 16]} />
+              <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.75} />
+            </mesh>
+          ))}
+          {/* Passarela superior */}
+          <mesh position={[0, Math.min(w, h) * 0.5, 0]}>
+            <boxGeometry args={[0.42, 0.03, d * 0.84]} />
+            <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.7} />
+          </mesh>
+        </group>
+      )}
+
+      {/* 8. BITREM (duas composições acopladas em sequência com vão de engate no centro) */}
+      {tipoCarroceria === "bitrem" && mostrarEstrutura && (
+        <group>
+          {[-d * 0.255, d * 0.255].map((zCentroMod, modIdx) => {
+            const dMod = d * 0.47;
+            return (
+              <group key={`bitrem-mod-${modIdx}`} position={[0, pisoY + h / 2, zCentroMod]}>
+                {mostrarLaterais &&
+                  opacidadeParede > 0.02 &&
+                  [-1, 1].map((lado) => (
+                    <mesh key={lado} position={[lado * (w / 2 + esp / 2), 0, 0]} castShadow={!transparente}>
+                      <boxGeometry args={[esp, h, dMod]} />
+                      <meshPhysicalMaterial
+                        map={chapaMap}
+                        color="#e2e8f0"
+                        roughness={0.36}
+                        metalness={0.28}
+                        transparent={transparente}
+                        opacity={opacidadeParede}
+                        depthWrite={!transparente}
+                        clippingPlanes={clippingPlanes}
+                        side={DoubleSide}
+                      />
+                    </mesh>
+                  ))}
+                {opacidadeParede > 0.02 && (
+                  <mesh position={[0, 0, -dMod / 2 - esp / 2]} castShadow={!transparente}>
+                    <boxGeometry args={[w + esp * 2, h, esp]} />
+                    <meshPhysicalMaterial color="#cbd5e1" roughness={0.38} metalness={0.3} transparent={transparente} opacity={opacidadeParede} depthWrite={!transparente} />
+                  </mesh>
+                )}
+                {mostrarTeto && opacidadeParede > 0.02 && (
+                  <mesh position={[0, h / 2 + esp / 2, 0]} castShadow={!transparente}>
+                    <boxGeometry args={[w + esp * 2, esp, dMod + esp * 2]} />
+                    <meshPhysicalMaterial color="#e2e8f0" roughness={0.4} metalness={0.25} transparent={transparente} opacity={Math.min(opacidadeParede, 0.8)} depthWrite={!transparente} clippingPlanes={clippingPlanes} />
+                  </mesh>
+                )}
+              </group>
+            );
+          })}
+          {/* Acoplamento / 5ª roda intermediária entre os dois módulos do bitrem */}
+          <mesh position={[0, pisoY - 0.08, 0]}>
+            <cylinderGeometry args={[0.38, 0.42, 0.14, 18]} />
+            <meshStandardMaterial color="#1f2937" roughness={0.5} metalness={0.75} />
+          </mesh>
+        </group>
+      )}
     </group>
   );
 }

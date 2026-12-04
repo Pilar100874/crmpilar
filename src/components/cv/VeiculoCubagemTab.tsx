@@ -1,25 +1,42 @@
+import { useMemo } from "react";
 import { AlertTriangle, Box, Gauge, Scale, Truck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VisualizadorCubagem3D } from "@/components/cubagem/VisualizadorCubagem3D";
 import { capacidadeEfetivaPesoKg, formatarCubagem, numeroPositivo, volumeVeiculoM3, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { inferirConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
 interface VeiculoCubagemTabProps {
   dados: DadosCubagemVeiculo;
   onChange: (alterado: Partial<DadosCubagemVeiculo>) => void;
+  nome?: string;
+  vehicleType?: string;
+  numeroEixos?: number | string | null;
+  tipoCarroceria?: string | null;
 }
 
 function Campo({ id, label, valor, onChange }: { id: string; label: string; valor: string | number | null | undefined; onChange: (valor: string) => void }) {
   return <div className="space-y-1.5"><Label htmlFor={id} className="whitespace-nowrap text-xs sm:text-sm">{label}</Label><Input id={id} type="number" inputMode="decimal" min="0" step="0.01" value={valor ?? ""} onChange={evento => onChange(evento.target.value)} placeholder="0,00" /></div>;
 }
 
-export function VeiculoCubagemTab({ dados, onChange }: VeiculoCubagemTabProps) {
+export function VeiculoCubagemTab({ dados, onChange, nome, vehicleType, numeroEixos, tipoCarroceria }: VeiculoCubagemTabProps) {
   const volume = volumeVeiculoM3(dados);
   const capacidade = capacidadeEfetivaPesoKg(dados);
   const tara = numeroPositivo(dados.tara_kg);
   const pbt = numeroPositivo(dados.peso_bruto_maximo_kg);
   const pbtMenorOuIgualTara = tara !== null && pbt !== null && pbt <= tara;
+  const configVeiculo = useMemo(
+    () =>
+      inferirConfigVeiculo3D({
+        comprimentoCm: numeroPositivo(dados.comprimento_interno_cm) ?? 600,
+        nome,
+        tipoVeiculo: vehicleType,
+        numeroEixos: numeroEixos !== "" && numeroEixos !== null && numeroEixos !== undefined ? Number(numeroEixos) : null,
+        tipoCarroceria: tipoCarroceria || null,
+      }),
+    [dados.comprimento_interno_cm, nome, vehicleType, numeroEixos, tipoCarroceria],
+  );
   return (
     <div className="space-y-4">
       <div><h3 className="flex items-center gap-2 text-base font-semibold"><Truck className="h-5 w-5 text-primary" />Compartimento de carga</h3><p className="mt-1 text-sm text-muted-foreground">Use as medidas internas úteis, descontando caixas de roda e outras áreas indisponíveis.</p></div>
@@ -32,7 +49,7 @@ export function VeiculoCubagemTab({ dados, onChange }: VeiculoCubagemTabProps) {
             <Campo id="veiculo-altura-interna" label="Altura (cm)" valor={dados.altura_interna_cm} onChange={valor => onChange({ altura_interna_cm: valor })} />
           </CardContent>
         </Card>
-        <VisualizadorCubagem3D modo="veiculo" comprimento={dados.comprimento_interno_cm} largura={dados.largura_interna_cm} altura={dados.altura_interna_cm} titulo="Volume útil do baú" />
+        <VisualizadorCubagem3D modo="veiculo" comprimento={dados.comprimento_interno_cm} largura={dados.largura_interna_cm} altura={dados.altura_interna_cm} configVeiculo={configVeiculo} titulo="Volume útil do baú" />
       </div>
       <Card>
         <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-sm"><Scale className="h-4 w-4 text-primary" />Pesos e capacidade</CardTitle><CardDescription>A capacidade efetiva considera também PBT menos tara, quando ambos forem informados.</CardDescription></CardHeader>

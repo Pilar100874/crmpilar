@@ -1,4 +1,5 @@
 export type VehicleType = 'vuc' | 'truck' | 'carro' | 'carreta' | 'outro';
+export type TipoCarroceriaCadastro = 'bau' | 'bitrem' | 'carroceria' | 'conteiner' | 'graneleiro' | 'tanque';
 export type DefectCategory = 'mechanical' | 'electrical' | 'bodywork' | 'safety' | 'other';
 export type DefectStatus = 'pending' | 'in_progress' | 'resolved';
 export type MovementStatus = 'out' | 'returned';
@@ -22,6 +23,8 @@ export interface Vehicle {
   capacidade_peso_kg?: number | null;
   tara_kg?: number | null;
   peso_bruto_maximo_kg?: number | null;
+  numero_eixos?: number | null;
+  tipo_carroceria?: TipoCarroceriaCadastro | null;
 }
 
 export interface Driver {

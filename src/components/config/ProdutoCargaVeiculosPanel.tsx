@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 
 interface VeiculoCapacidadeComModelo extends VeiculoParaCapacidade {
   modelo_3d_config?: Partial<ConfigVeiculo3D> | null;
+  numero_eixos?: number | null;
+  tipo_carroceria?: string | null;
 }
 
 interface Props {
@@ -66,7 +68,7 @@ export function ProdutoCargaVeiculosPanel({
       try {
         let query = supabase
           .from("cv_vehicles")
-          .select("id,name,plate,vehicle_type,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config")
+          .select("id,name,plate,vehicle_type,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config,numero_eixos,tipo_carroceria")
           .eq("active", true)
           .order("name");
         if (estabelecimentoId) query = query.eq("estabelecimento_id", estabelecimentoId);
@@ -117,6 +119,8 @@ export function ProdutoCargaVeiculosPanel({
       comprimentoCm: Number(capSelecionada.veiculo.comprimento_interno_cm) || 600,
       nome: capSelecionada.veiculo.name,
       tipoVeiculo: capSelecionada.veiculo.vehicle_type,
+      numeroEixos: v?.numero_eixos ?? null,
+      tipoCarroceria: v?.tipo_carroceria ?? null,
       configSalva: v?.modelo_3d_config ?? null,
     });
   }, [capSelecionada, veiculos]);

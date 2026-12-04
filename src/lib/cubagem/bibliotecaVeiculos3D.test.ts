@@ -47,4 +47,23 @@ describe("bibliotecaVeiculos3D", () => {
     expect(inferirConfigVeiculo3D({ nome: "Truck Grade Aberta", comprimentoCm: 820 }).modeloCodigo).toBe("truck_aberta_6x2");
     expect(inferirConfigVeiculo3D({ nome: "Carreta Sider 14m", comprimentoCm: 1460 }).modeloCodigo).toBe("carreta_sider");
   });
+
+  it("respeita numeroEixos e tipoCarroceria do cadastro de veículos", () => {
+    const bitrem = inferirConfigVeiculo3D({ comprimentoCm: 1500, numeroEixos: 7, tipoCarroceria: "bitrem" });
+    expect(bitrem.tipoCarroceria).toBe("bitrem");
+    expect(bitrem.ehCarreta).toBe(true);
+    expect(bitrem.eixosTraseiros).toBe(4);
+
+    const tanque = inferirConfigVeiculo3D({ comprimentoCm: 800, numeroEixos: 3, tipoCarroceria: "tanque" });
+    expect(tanque.tipoCarroceria).toBe("tanque");
+    expect(tanque.eixosTraseiros).toBe(2);
+
+    const graneleiro = inferirConfigVeiculo3D({ comprimentoCm: 1200, numeroEixos: 6, tipoCarroceria: "graneleiro" });
+    expect(graneleiro.tipoCarroceria).toBe("graneleiro");
+    expect(graneleiro.eixosTraseiros).toBe(3);
+
+    const conteiner = inferirConfigVeiculo3D({ comprimentoCm: 1200, numeroEixos: 5, tipoCarroceria: "conteiner" });
+    expect(conteiner.tipoCarroceria).toBe("conteiner");
+    expect(conteiner.eixosTraseiros).toBe(3);
+  });
 });

@@ -8,6 +8,7 @@ interface ChassiEEixos3DProps {
   raioRoda: number;
   eixosTraseiros: number;
   ehCarreta: boolean;
+  ehBitrem?: boolean;
   rodagemSimples?: boolean;
   refletivaMap?: Texture;
 }
@@ -91,12 +92,23 @@ export function ChassiEEixos3D({
   raioRoda,
   eixosTraseiros,
   ehCarreta,
+  ehBitrem = false,
   rodagemSimples = false,
   refletivaMap,
 }: ChassiEEixos3DProps) {
-  const qtdEixos = Math.max(1, Math.min(3, Math.round(eixosTraseiros)));
+  const qtdEixos = Math.max(1, Math.min(6, Math.round(eixosTraseiros)));
 
   const posicoesEixosZ = useMemo(() => {
+    if (ehBitrem || qtdEixos >= 4) {
+      const qtdFrente = Math.floor(qtdEixos / 2);
+      const qtdTras = qtdEixos - qtdFrente;
+      const esp = Math.min(1.18, Math.max(0.92, d * 0.085));
+      const centroFrente = -d * 0.04;
+      const centroTras = d * 0.34;
+      const gerarGrupo = (qtd: number, centro: number) =>
+        Array.from({ length: qtd }, (_, i) => centro + (i - (qtd - 1) / 2) * esp);
+      return [...gerarGrupo(qtdFrente, centroFrente), ...gerarGrupo(qtdTras, centroTras)];
+    }
     if (qtdEixos === 3) {
       const esp = Math.min(1.28, Math.max(0.98, d * 0.1));
       const centro = d * 0.28;
@@ -108,7 +120,7 @@ export function ChassiEEixos3D({
       return [centro - esp / 2, centro + esp / 2];
     }
     return [d * 0.24];
-  }, [d, qtdEixos]);
+  }, [d, qtdEixos, ehBitrem]);
 
   const primeiroEixoZ = posicoesEixosZ[0]!;
   const ultimoEixoZ = posicoesEixosZ[posicoesEixosZ.length - 1]!;

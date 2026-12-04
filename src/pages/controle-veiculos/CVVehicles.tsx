@@ -14,6 +14,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { VeiculoCubagemTab } from "@/components/cv/VeiculoCubagemTab";
 import { VeiculoIsoPreview } from "@/components/cv/VeiculoIsoPreview";
 import { validarCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { OPCOES_NUMERO_EIXOS, TIPOS_CARROCERIA_VEICULO } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
@@ -46,6 +47,7 @@ const empty = {
   unidade_id: null as string | null,
   comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
   capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
+  numero_eixos: "", tipo_carroceria: "",
 };
 
 
@@ -233,6 +235,8 @@ export default function CVVehicles() {
       capacidade_peso_kg: (v as any).capacidade_peso_kg?.toString() ?? "",
       tara_kg: (v as any).tara_kg?.toString() ?? "",
       peso_bruto_maximo_kg: (v as any).peso_bruto_maximo_kg?.toString() ?? "",
+      numero_eixos: (v as any).numero_eixos?.toString() ?? "",
+      tipo_carroceria: (v as any).tipo_carroceria ?? "",
     });
 
     setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
@@ -288,6 +292,8 @@ export default function CVVehicles() {
       capacidade_peso_kg: form.capacidade_peso_kg !== "" ? Number(form.capacidade_peso_kg) : null,
       tara_kg: form.tara_kg !== "" ? Number(form.tara_kg) : null,
       peso_bruto_maximo_kg: form.peso_bruto_maximo_kg !== "" ? Number(form.peso_bruto_maximo_kg) : null,
+      numero_eixos: form.numero_eixos !== "" ? Number(form.numero_eixos) : null,
+      tipo_carroceria: form.tipo_carroceria || null,
 
     };
 
@@ -550,6 +556,8 @@ export default function CVVehicles() {
                     comprimentoCm={v.comprimento_interno_cm}
                     larguraCm={v.largura_interna_cm}
                     alturaCm={v.altura_interna_cm}
+                    numeroEixos={v.numero_eixos}
+                    tipoCarroceria={v.tipo_carroceria}
                   />
 
                   <div className="flex items-center justify-between gap-2 text-sm min-w-0">
@@ -619,6 +627,38 @@ export default function CVVehicles() {
                 </Select>
               </div>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Tipo de carroceria</Label>
+                <Select
+                  value={form.tipo_carroceria || "__none__"}
+                  onValueChange={v => setForm({ ...form, tipo_carroceria: v === "__none__" ? "" : v })}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecione a carroceria" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Não informado</SelectItem>
+                    {TIPOS_CARROCERIA_VEICULO.map(t => (
+                      <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Número de eixos</Label>
+                <Select
+                  value={form.numero_eixos || "__none__"}
+                  onValueChange={v => setForm({ ...form, numero_eixos: v === "__none__" ? "" : v })}
+                >
+                  <SelectTrigger><SelectValue placeholder="Selecione os eixos" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Não informado</SelectItem>
+                    {OPCOES_NUMERO_EIXOS.map(n => (
+                      <SelectItem key={n} value={String(n)}>{n} eixos</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div>
               <Label>Unidade / Filial</Label>
               <Select
@@ -674,7 +714,14 @@ export default function CVVehicles() {
           </div>
             </TabsContent>
             <TabsContent value="cubagem" className="mt-4">
-              <VeiculoCubagemTab dados={form} onChange={alterado => setForm((atual: any) => ({ ...atual, ...alterado }))} />
+              <VeiculoCubagemTab
+                dados={form}
+                nome={form.name}
+                vehicleType={form.vehicle_type}
+                numeroEixos={form.numero_eixos}
+                tipoCarroceria={form.tipo_carroceria}
+                onChange={alterado => setForm((atual: any) => ({ ...atual, ...alterado }))}
+              />
             </TabsContent>
           </Tabs>
           <DialogFooter>

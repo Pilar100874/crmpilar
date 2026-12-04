@@ -149,6 +149,7 @@ export function Veiculo3D({
           raioRoda={raioRoda}
           eixosTraseiros={config.eixosTraseiros}
           ehCarreta={config.ehCarreta}
+          ehBitrem={config.tipoCarroceria === "bitrem"}
           rodagemSimples={rodagemSimples}
           refletivaMap={refletiva.map}
         />

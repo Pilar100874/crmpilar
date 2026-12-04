@@ -20,6 +20,7 @@ import { GalpaoIndustrial3D } from "./GalpaoIndustrial3D";
 import { Veiculo3D, alturaPisoVeiculo } from "./Veiculo3D";
 import { PecaMercadoria3D } from "./Mercadorias3D";
 import { CameraControlador3D, CuboNavegacao3D } from "./CameraENavegacao3D";
+import type { ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { cn } from "@/lib/utils";
 
 export type VistaCubagem = VistaCamera3D;
@@ -37,6 +38,7 @@ interface VisualizadorCubagem3DProps {
   posicoes?: PosicaoCarga[];
   selecionado?: string;
   onSelecionar?: (linhaId: string) => void;
+  configVeiculo?: ConfigVeiculo3D | null;
 }
 
 class LimiteErro3D extends Component<{ children: ReactNode }, { erro: boolean }> {
@@ -204,6 +206,7 @@ export function VisualizadorCubagem3D(props: VisualizadorCubagem3DProps) {
                 modoRaioX={modoRaioX}
                 transparencia={opacidadePadraoRaioX(modoRaioX)}
                 portasAbertas={modoRaioX !== "fechado"}
+                configVeiculo={props.configVeiculo ?? null}
                 valido={dimensoes.valido}
               />
             ) : (

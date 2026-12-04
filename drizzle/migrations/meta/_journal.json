@@ -484,6 +484,13 @@
       "when": 1796402473799,
       "tag": "0068_biblioteca_veiculos_3d_glb",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796405509750,
+      "tag": "0069_cv_vehicles_eixos_tipo_carroceria",
+      "breakpoints": true
     }
   ]
 }

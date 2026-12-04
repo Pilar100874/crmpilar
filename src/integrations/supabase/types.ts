@@ -7951,10 +7951,12 @@ export type Database = {
           modelo_3d_config: Json | null
           name: string
           next_oil_change_km: number
+          numero_eixos: number | null
           oil_change_interval: number
           peso_bruto_maximo_kg: number | null
           plate: string
           tara_kg: number | null
+          tipo_carroceria: string | null
           unidade_id: string | null
           updated_at: string
           vehicle_type: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -7977,10 +7979,12 @@ export type Database = {
           modelo_3d_config?: Json | null
           name: string
           next_oil_change_km?: number
+          numero_eixos?: number | null
           oil_change_interval?: number
           peso_bruto_maximo_kg?: number | null
           plate: string
           tara_kg?: number | null
+          tipo_carroceria?: string | null
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -8002,10 +8006,12 @@ export type Database = {
           modelo_3d_config?: Json | null
           name?: string
           next_oil_change_km?: number
+          numero_eixos?: number | null
           oil_change_interval?: number
           peso_bruto_maximo_kg?: number | null
           plate?: string
           tara_kg?: number | null
+          tipo_carroceria?: string | null
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]

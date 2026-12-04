@@ -18,10 +18,42 @@ export type CodigoModeloVeiculo3D =
   | "carreta_aberta"
   | "carreta_sider";
 
-export type TipoCarroceria3D = "bau" | "aberta" | "sider";
+export type TipoCarroceria3D = "bau" | "aberta" | "sider" | "bitrem" | "conteiner" | "graneleiro" | "tanque";
 export type TipoPiso3D = "madeira" | "metal";
 export type CodigoCavalo3D = "sleeper_4x2" | "day_cab_6x4";
 export type StatusImportacaoModelo = "glb_importado" | "adaptado_modular";
+
+export type TipoCarroceriaCadastro = "bau" | "bitrem" | "carroceria" | "conteiner" | "graneleiro" | "tanque";
+
+export const TIPOS_CARROCERIA_VEICULO: { valor: TipoCarroceriaCadastro; rotulo: string }[] = [
+  { valor: "bau", rotulo: "Baú" },
+  { valor: "bitrem", rotulo: "Bitrem" },
+  { valor: "carroceria", rotulo: "Carroceria" },
+  { valor: "conteiner", rotulo: "Contêiner" },
+  { valor: "graneleiro", rotulo: "Graneleiro" },
+  { valor: "tanque", rotulo: "Tanque" },
+];
+
+export const OPCOES_NUMERO_EIXOS = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+export function mapearTipoCarroceriaCadastro(tipo?: string | null): TipoCarroceria3D | null {
+  switch (tipo) {
+    case "bau":
+      return "bau";
+    case "bitrem":
+      return "bitrem";
+    case "carroceria":
+      return "aberta";
+    case "conteiner":
+      return "conteiner";
+    case "graneleiro":
+      return "graneleiro";
+    case "tanque":
+      return "tanque";
+    default:
+      return null;
+  }
+}
 
 export interface DefinicaoCabineGlb {
   id: string;
@@ -340,6 +372,8 @@ export function inferirConfigVeiculo3D(params: {
   comprimentoCm?: number | null;
   nome?: string | null;
   tipoVeiculo?: string | null;
+  numeroEixos?: number | null;
+  tipoCarroceria?: string | null;
   configSalva?: Partial<ConfigVeiculo3D> | null;
 }): ConfigVeiculo3D {
   const texto = `${params.nome ?? ""} ${params.tipoVeiculo ?? ""}`
@@ -347,31 +381,50 @@ export function inferirConfigVeiculo3D(params: {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   const c = Number(params.comprimentoCm ?? 600);
+  const eixosCadastro =
+    params.numeroEixos !== null && params.numeroEixos !== undefined && Number.isFinite(Number(params.numeroEixos))
+      ? Math.max(2, Math.min(9, Math.round(Number(params.numeroEixos))))
+      : null;
+  const tipoCadastro = mapearTipoCarroceriaCadastro(params.tipoCarroceria);
 
   let codigo: CodigoModeloVeiculo3D = "toco_bau_4x2";
-  const ehAberta = /abert|grade|prancha|carroceria|flatbed|graneleir/.test(texto);
+  const ehAberta = tipoCadastro === "aberta" || tipoCadastro === "graneleiro" || /abert|grade|prancha|carroceria|flatbed|graneleir/.test(texto);
   const ehSider = /sider|lonad|curtain/.test(texto);
+  const ehBitrem = tipoCadastro === "bitrem" || /bitrem|rodotrem/.test(texto);
 
   if (params.configSalva?.modeloCodigo && BIBLIOTECA_VEICULOS_3D.some((m) => m.codigo === params.configSalva?.modeloCodigo)) {
     codigo = params.configSalva.modeloCodigo;
-  } else if (/carreta|bitrem|semirreboque|cavalo/.test(texto) || c >= 1000) {
+  } else if (ehBitrem || (eixosCadastro !== null && eixosCadastro >= 5) || /carreta|semirreboque|cavalo/.test(texto) || c >= 1000) {
     codigo = ehSider ? "carreta_sider" : ehAberta ? "carreta_aberta" : "carreta_bau";
-  } else if (/van|furgao|sprinter|ducato|master|hr|bongo|iveco daily/.test(texto) || c <= 420) {
+  } else if ((eixosCadastro === null || eixosCadastro <= 2) && (/van|furgao|sprinter|ducato|master|hr|bongo|iveco daily/.test(texto) || c <= 420)) {
     codigo = ehAberta ? "van_aberta" : "van_furgao";
-  } else if (/truck|6x2|3 eixos|bitruck/.test(texto) || c >= 720) {
+  } else if ((eixosCadastro !== null && eixosCadastro >= 3) || /truck|6x2|3 eixos|bitruck/.test(texto) || c >= 720) {
     codigo = ehAberta ? "truck_aberta_6x2" : "truck_bau_6x2";
   } else {
     codigo = ehAberta ? "toco_aberta_4x2" : "toco_bau_4x2";
   }
 
   const modelo = obterModeloBiblioteca(codigo);
+  const ehCarreta = ehBitrem || (eixosCadastro !== null && eixosCadastro >= 5) ? true : (params.configSalva?.ehCarreta ?? modelo.ehCarreta);
+  const cavaloCodigo: CodigoCavalo3D =
+    params.configSalva?.cavaloCodigo ?? (ehBitrem || (eixosCadastro !== null && eixosCadastro >= 6) ? "day_cab_6x4" : "sleeper_4x2");
+  const eixosCavalo = cavaloCodigo === "day_cab_6x4" ? 3 : 2;
+  const eixosTraseiros =
+    eixosCadastro !== null
+      ? ehCarreta
+        ? Math.max(2, Math.min(6, eixosCadastro - eixosCavalo))
+        : Math.max(1, Math.min(4, eixosCadastro - 1))
+      : ehBitrem
+        ? 4
+        : (params.configSalva?.eixosTraseiros ?? modelo.eixosTraseiros);
+
   return {
     modeloCodigo: modelo.codigo,
-    tipoCarroceria: params.configSalva?.tipoCarroceria ?? modelo.tipoCarroceria,
-    eixosTraseiros: params.configSalva?.eixosTraseiros ?? modelo.eixosTraseiros,
-    ehCarreta: params.configSalva?.ehCarreta ?? modelo.ehCarreta,
-    cavaloCodigo: params.configSalva?.cavaloCodigo ?? "sleeper_4x2",
-    tipoPiso: params.configSalva?.tipoPiso ?? modelo.tipoPisoPadrao,
+    tipoCarroceria: tipoCadastro ?? params.configSalva?.tipoCarroceria ?? modelo.tipoCarroceria,
+    eixosTraseiros,
+    ehCarreta,
+    cavaloCodigo,
+    tipoPiso: params.configSalva?.tipoPiso ?? (tipoCadastro === "conteiner" || tipoCadastro === "tanque" ? "metal" : modelo.tipoPisoPadrao),
     modeloCustomId: params.configSalva?.modeloCustomId ?? null,
     modeloCustomGlbUrl: params.configSalva?.modeloCustomGlbUrl ?? null,
     modeloCustomNome: params.configSalva?.modeloCustomNome ?? null,
