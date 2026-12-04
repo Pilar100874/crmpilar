@@ -1690,7 +1690,12 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             </TabsContent>
 
             <TabsContent value="cubagem" className="mt-4">
-              <ProdutoCubagemTab dados={formData} onChange={atualizarCubagem} />
+              <ProdutoCubagemTab
+                dados={formData}
+                onChange={atualizarCubagem}
+                estabelecimentoId={estabelecimentoId}
+                unidade={formData.unidade}
+              />
             </TabsContent>
 
             <TabsContent value="frete" className="mt-4">
