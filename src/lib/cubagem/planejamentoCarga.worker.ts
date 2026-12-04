@@ -1,5 +1,6 @@
 import { simularCarga } from './planejamentoCarga';
 import { sugerirVeiculosParaCarga } from './sugerirVeiculoCarga';
+import { analisarCargaOrcamento, calcularSugestoesAumentoItem } from './otimizacaoCargaOrcamento';
 
 self.onmessage = (e) => {
   try {
@@ -8,6 +9,18 @@ self.onmessage = (e) => {
         self.postMessage({ tipo: 'progresso', ...progresso });
       });
       self.postMessage({ tipo: 'concluido', sugestoes });
+      return;
+    }
+    if (e.data?.tipo === 'analisar_orcamento') {
+      const analise = analisarCargaOrcamento(e.data.veiculos, e.data.linhas, (progresso) => {
+        self.postMessage({ tipo: 'progresso', ...progresso });
+      });
+      self.postMessage({ tipo: 'analise_orcamento', analise });
+      return;
+    }
+    if (e.data?.tipo === 'sugestoes_aumento') {
+      const sugestoesAumento = calcularSugestoesAumentoItem(e.data.veiculo, e.data.linhas, e.data.resultadoBase ?? null);
+      self.postMessage({ tipo: 'sugestoes_aumento', sugestoesAumento });
       return;
     }
     self.postMessage({ resultado: simularCarga(e.data.veiculo, e.data.linhas) });

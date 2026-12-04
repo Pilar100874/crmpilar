@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -94,6 +94,7 @@ import { EmpresaFormSheet } from "@/components/atendimento/EmpresaFormSheet";
 import { ContatoFormSheet } from "@/components/atendimento/ContatoFormSheet";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { podeComercializar } from '@/lib/producao/regrasProduto';
+import { SimulacaoCargaOrcamentoDialog } from "./SimulacaoCargaOrcamentoDialog";
 
 interface POSViewProps {
   estabelecimentoId: string;
@@ -159,6 +160,7 @@ export default function POSView({
   const [showShareModal, setShowShareModal] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showConjuntoDialog, setShowConjuntoDialog] = useState(false);
+  const [showCarga3DDialog, setShowCarga3DDialog] = useState(false);
   const [conjuntoSelecionado, setConjuntoSelecionado] = useState<string | null>(null);
   const [conjuntoItens, setConjuntoItens] = useState<Array<{
     id: string;
@@ -1161,6 +1163,10 @@ export default function POSView({
   };
 
   const cartArray = Array.from(cartItems.values());
+  const itensCarga3D = useMemo(
+    () => cartArray.map(({ produto, quantity }) => ({ produtoId: produto.id, nome: produto.nome, quantidade: quantity })),
+    [cartItems],
+  );
 
   const handleCopyLink = () => {
     if (shareLink) {
@@ -1292,9 +1298,17 @@ export default function POSView({
           conjuntoItens={conjuntoItens}
           setConjuntoSelecionado={setConjuntoSelecionado}
           setConjuntoItens={setConjuntoItens}
+          onAbrirSimulacaoCarga3D={() => setShowCarga3DDialog(true)}
         /></>
         
         {/* Dialogs também para mobile */}
+        <SimulacaoCargaOrcamentoDialog
+          open={showCarga3DDialog}
+          onOpenChange={setShowCarga3DDialog}
+          estabelecimentoId={estabelecimentoId}
+          itens={itensCarga3D}
+          onAjustarQuantidade={updateQuantity}
+        />
         <ConjuntoSelectorDialog
           open={showConjuntoDialog}
           onClose={() => setShowConjuntoDialog(false)}
@@ -1334,6 +1348,16 @@ export default function POSView({
                 className={`pl-10 bg-background border-border placeholder:text-muted-foreground ${isCompact ? 'h-10 text-sm' : 'h-12 text-base'}`}
               />
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowCarga3DDialog(true)}
+              className={`shrink-0 gap-1.5 bg-background border-border hover:bg-muted ${isCompact ? 'h-10 px-2.5 text-xs' : 'h-12 px-3.5 text-sm'}`}
+              title="Simular carga 3D, melhor veículo e sugestões de aproveitamento"
+            >
+              <Truck className="w-4 h-4 text-primary" />
+              <span>Carga 3D</span>
+            </Button>
             
             {/* Botões de ação - compactados em mobile */}
             <div className={`flex gap-1.5 ${isCompact ? 'flex-shrink-0' : 'gap-2'}`}>
@@ -3228,6 +3252,14 @@ export default function POSView({
         title="Excluir Orçamento"
         description={`Tem certeza que deseja excluir este orçamento? Todos os itens serão removidos. Esta ação não pode ser desfeita.`}
         isLoading={isDeleting}
+      />
+
+      <SimulacaoCargaOrcamentoDialog
+        open={showCarga3DDialog}
+        onOpenChange={setShowCarga3DDialog}
+        estabelecimentoId={estabelecimentoId}
+        itens={itensCarga3D}
+        onAjustarQuantidade={updateQuantity}
       />
 
     </div>

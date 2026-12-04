@@ -134,6 +134,7 @@ interface MobilePOSLayoutProps {
   conjuntoItens: ConjuntoItem[];
   setConjuntoSelecionado: (id: string | null) => void;
   setConjuntoItens: React.Dispatch<React.SetStateAction<ConjuntoItem[]>>;
+  onAbrirSimulacaoCarga3D?: () => void;
 }
 
 type MobileView = 'produtos' | 'carrinho' | 'detalhes' | 'empresa';
@@ -184,7 +185,8 @@ export default function MobilePOSLayout({
   conjuntoSelecionado,
   conjuntoItens,
   setConjuntoSelecionado,
-  setConjuntoItens
+  setConjuntoItens,
+  onAbrirSimulacaoCarga3D,
 }: MobilePOSLayoutProps) {
   const [activeView, setActiveView] = useState<MobileView>('produtos');
   const [openEmpresaCombobox, setOpenEmpresaCombobox] = useState(false);
@@ -599,6 +601,18 @@ export default function MobilePOSLayout({
                 Filtros
                 {hasActiveFilters && <span className="ml-1 text-xs">•</span>}
               </Button>
+              {onAbrirSimulacaoCarga3D && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onAbrirSimulacaoCarga3D}
+                  className="h-10 px-2.5 gap-1.5"
+                  title="Simulação de carga 3D e sugestão de veículo"
+                >
+                  <Truck className="w-4 h-4 text-primary" />
+                  <span className="hidden xs:inline">Carga 3D</span>
+                </Button>
+              )}
             </div>
 
             {/* Painel de Filtros - Igual ao cadastro de produtos */}
