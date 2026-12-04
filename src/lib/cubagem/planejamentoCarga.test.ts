@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { simularCarga, volumeDoProduto, consolidarVolumes } from './planejamentoCarga';
+import { simularCarga, volumeDoProduto, consolidarVolumes, avaliarSegurancaCarga } from './planejamentoCarga';
 const veiculo = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220, capacidade_peso_kg: 8000 };
 const linha = { id:'1', nome:'Caixa', sku:'1', produtoIds:['p1'], quantidade:2, comprimento:120, largura:100, altura:80, peso:30, formato:'retangular' as const, tipo:'caixa' as const, destino:'' };
 describe('montagem de carga', () => {
@@ -156,5 +156,30 @@ describe('montagem de carga', () => {
   // 2ª entrega vai embaixo (y=0) e 1ª entrega em cima (y=80), para sair primeiro sem tirar a 2ª
   expect(pos2.y).toBe(0);
   expect(pos1.y).toBe(80);
+ });
+ it('trava volumes mutuamente quando fecham a largura do baú e marca a carga como segura', () => {
+  const bau = { comprimento_interno_cm: 400, largura_interna_cm: 240, altura_interna_cm: 200, capacidade_peso_kg: 5000 };
+  const caixa80 = { ...linha, id: 'c80', nome: 'Caixa 80cm', comprimento: 100, largura: 80, altura: 80, peso: 100, quantidade: 3, sentidoObrigatorio: 'longitudinal' as const };
+  const r = simularCarga(bau, [caixa80]);
+  expect(r.posicoes).toHaveLength(3);
+  expect(r.equilibrio?.seguranca.status).toBe('segura');
+  expect(r.equilibrio?.seguranca.travados).toBe(3);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+ });
+ it('alerta quando há vão lateral livre e detecta volume solto sem apoio', () => {
+  const bau = { comprimento_interno_cm: 400, largura_interna_cm: 240, altura_interna_cm: 200, capacidade_peso_kg: 5000 };
+  const unico = { ...linha, id: 'u1', nome: 'Caixa única', comprimento: 100, largura: 80, altura: 80, peso: 50, quantidade: 1 };
+  const r = simularCarga(bau, [unico]);
+  expect(r.posicoes).toHaveLength(1);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+  expect(r.equilibrio?.seguranca.apoioParcial).toBe(1);
+  expect(r.equilibrio?.seguranca.status).toBe('atencao');
+
+  // Simula posição solta no meio do baú sem encostar em paredes nem em outros volumes
+  const seg = avaliarSegurancaCarga(bau, [{
+   id: 'solto', linhaId: 'u1', nome: 'Solto', x: 80, y: 0, z: 150, largura: 60, comprimento: 60, altura: 60, peso: 30, formato: 'retangular', tipo: 'caixa',
+  }]);
+  expect(seg.status).toBe('instavel');
+  expect(seg.soltos).toBe(1);
  });
 });

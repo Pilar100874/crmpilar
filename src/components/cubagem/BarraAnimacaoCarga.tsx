@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpFromLine, Pause, Play, RotateCcw, Scale, SkipBack, SkipForward } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Pause, Play, RotateCcw, Scale, ShieldAlert, ShieldCheck, SkipBack, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
@@ -200,6 +200,19 @@ export function BarraAnimacaoCarga({
                   <div className="bg-primary/75 transition-all" style={{ width: `${Math.min(100, Math.max(0, equilibrio.frentePct))}%` }} />
                 </div>
               </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-sim-border/60 pt-1.5 text-[11px]">
+              <span className="flex items-center gap-1.5 text-sim-text">
+                {equilibrio.seguranca.status === "segura" ? (
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                ) : (
+                  <ShieldAlert className={cn("h-3.5 w-3.5 shrink-0", equilibrio.seguranca.status === "instavel" ? "text-destructive" : "text-primary")} />
+                )}
+                <span>{equilibrio.seguranca.mensagem}</span>
+              </span>
+              <span className="text-[10px] text-sim-muted">
+                {equilibrio.seguranca.travados}/{alocados} travados
+              </span>
             </div>
           </div>
 

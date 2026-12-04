@@ -50,6 +50,16 @@ export interface ResumoPedidoCarga {
   saidaDe: number;
   saidaAte: number;
 }
+export interface SegurancaCarga {
+  /** Volumes com apoio na frente e nos dois lados (paredes ou outros volumes). */
+  travados: number;
+  /** Volumes apoiados na frente e em um lado, mas com vão lateral livre do outro (requerem cinta/calço). */
+  apoioParcial: number;
+  /** Volumes sem apoio frontal ou sem nenhum apoio lateral. */
+  soltos: number;
+  status: 'segura' | 'atencao' | 'instavel';
+  mensagem: string;
+}
 export interface EquilibrioCarga {
   esquerdaPct: number;
   direitaPct: number;
@@ -57,6 +67,7 @@ export interface EquilibrioCarga {
   traseiraPct: number;
   desvioLateralPct: number;
   status: 'equilibrada' | 'atencao' | 'desbalanceada';
+  seguranca: SegurancaCarga;
   resumoPedidos: ResumoPedidoCarga[];
 }
 export interface ResultadoCarga {
@@ -327,6 +338,98 @@ function verificarApoioEPeso(
   return { ok: true, suportes, acrescimos };
 }
 
+const FOLGA_CONTATO_CM = 1.5;
+
+function sobrepoeIntervalo(a0: number, a1: number, b0: number, b1: number, minSobreposicao = 1): boolean {
+  return Math.min(a1, b1) - Math.max(a0, b0) >= minSobreposicao;
+}
+
+/** Verifica se um volume em (x, y, z, w, d, h) está apoiado na frente/fundo e nas laterais por paredes ou outros volumes. */
+function checarContencaoVolume(
+  x: number, y: number, z: number, w: number, d: number, h: number,
+  larguraBau: number,
+  outros: { x: number; y: number; z: number; largura: number; comprimento: number; altura: number }[],
+) {
+  let apoiadoFrente = z <= FOLGA_CONTATO_CM;
+  let apoiadoEsquerda = x <= FOLGA_CONTATO_CM;
+  let apoiadoDireita = x + w >= larguraBau - FOLGA_CONTATO_CM;
+  let encostaOutroLateral = false;
+
+  for (const o of outros) {
+    const sobrepoeY = sobrepoeIntervalo(y, y + h, o.y, o.y + o.altura, Math.min(h, o.altura) * 0.25);
+    if (!sobrepoeY) continue;
+    if (!apoiadoFrente && Math.abs(o.z + o.comprimento - z) <= FOLGA_CONTATO_CM && sobrepoeIntervalo(x, x + w, o.x, o.x + o.largura, Math.min(w, o.largura) * 0.25)) {
+      apoiadoFrente = true;
+    }
+    const sobrepoeZ = sobrepoeIntervalo(z, z + d, o.z, o.z + o.comprimento, Math.min(d, o.comprimento) * 0.25);
+    if (sobrepoeZ) {
+      if (Math.abs(o.x + o.largura - x) <= FOLGA_CONTATO_CM) {
+        apoiadoEsquerda = true;
+        encostaOutroLateral = true;
+      }
+      if (Math.abs(x + w - o.x) <= FOLGA_CONTATO_CM) {
+        apoiadoDireita = true;
+        encostaOutroLateral = true;
+      }
+    }
+  }
+  return { apoiadoFrente, apoiadoEsquerda, apoiadoDireita, encostaOutroLateral };
+}
+
+/** Avalia a segurança física da carga: quantos volumes estão totalmente travados entre si/paredes, parcialmente apoiados ou soltos. */
+export function avaliarSegurancaCarga(
+  veiculo: Pick<DadosCubagemVeiculo, 'largura_interna_cm'>,
+  posicoes: PosicaoCarga[],
+): SegurancaCarga {
+  const larguraBau = Number(veiculo.largura_interna_cm) || 1;
+  let travados = 0;
+  let apoioParcial = 0;
+  let soltos = 0;
+
+  for (let i = 0; i < posicoes.length; i++) {
+    const p = posicoes[i]!;
+    const outros = posicoes.filter((_, j) => j !== i);
+    const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
+    const frenteOk = c.apoiadoFrente || p.y > EPS;
+    if (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita) {
+      travados++;
+    } else if (frenteOk && (c.apoiadoEsquerda || c.apoiadoDireita)) {
+      apoioParcial++;
+    } else {
+      soltos++;
+    }
+  }
+
+  if (posicoes.length === 0) {
+    return { travados: 0, apoioParcial: 0, soltos: 0, status: 'segura', mensagem: 'Nenhum volume alocado.' };
+  }
+  if (soltos > 0) {
+    return {
+      travados,
+      apoioParcial,
+      soltos,
+      status: 'instavel',
+      mensagem: `${soltos} volume(s) sem apoio adequado — ajuste ou amarre antes de sair.`,
+    };
+  }
+  if (apoioParcial > 0) {
+    return {
+      travados,
+      apoioParcial,
+      soltos,
+      status: 'atencao',
+      mensagem: `${apoioParcial} volume(s) com vão lateral livre — use cinta ou calço para travar.`,
+    };
+  }
+  return {
+    travados,
+    apoioParcial,
+    soltos,
+    status: 'segura',
+    mensagem: 'Todos os volumes estão apoiados entre si e nas paredes do baú.',
+  };
+}
+
 /** Calcula o equilíbrio de peso (esquerda/direita e frente/traseira) e a sequência de entrada/saída por pedido. */
 export function calcularEquilibrioCarga(
   veiculo: Pick<DadosCubagemVeiculo, 'comprimento_interno_cm' | 'largura_interna_cm'>,
@@ -397,7 +500,8 @@ export function calcularEquilibrioCarga(
       saidaAte: r.saiMax,
     }));
 
-  return { esquerdaPct, direitaPct, frentePct, traseiraPct, desvioLateralPct, status, resumoPedidos };
+  const seguranca = avaliarSegurancaCarga(veiculo, posicoes);
+  return { esquerdaPct, direitaPct, frentePct, traseiraPct, desvioLateralPct, status, seguranca, resumoPedidos };
 }
 
 /** Empilhamento 3D respeitando permissão de empilhamento, limite de peso suportado em cima (com propagação entre camadas) e sustentação física. */
@@ -507,15 +611,34 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           if (pt.z + o.d > comprimento + EPS) continue;
 
           // No modo balanceado, testa também encostar na lateral direita (largura - o.w) no mesmo (y, z)
-          const xsCandidatos = balancearLateral && pt.y <= EPS && Math.abs(pt.x) <= EPS && largura - o.w > EPS
-            ? [pt.x, Math.round((largura - o.w) * 100) / 100]
-            : [pt.x];
+          const xsSet = new Set<number>([pt.x]);
+          if (balancearLateral && pt.y <= EPS) {
+            if (Math.abs(pt.x) <= EPS && largura - o.w > EPS) {
+              xsSet.add(Math.round((largura - o.w) * 100) / 100);
+            }
+            // Permite encostar à esquerda de volumes já colocados na lateral direita, fechando vãos e travando um no outro
+            for (const c of alocadas) {
+              if (Math.abs(c.pos.y - pt.y) <= EPS && sobrepoeIntervalo(pt.z, pt.z + o.d, c.pos.z, c.pos.z + c.pos.comprimento, 1)) {
+                const xEncostoEsq = Math.round((c.pos.x - o.w) * 100) / 100;
+                if (xEncostoEsq >= -EPS) xsSet.add(Math.max(0, xEncostoEsq));
+              }
+            }
+          }
 
-          for (const xCand of xsCandidatos) {
+          for (const xCand of xsSet) {
             if (xCand < -EPS || xCand + o.w > largura + EPS) continue;
             if (colide3D(xCand, pt.y, pt.z, o.w, o.h, o.d, alocadas)) continue;
             const checagem = verificarApoioEPeso(xCand, pt.y, pt.z, o.w, o.d, l.peso, ordemEntrega, alocadas);
             if (!checagem.ok) continue;
+
+            const contencao = checarContencaoVolume(
+              xCand, pt.y, pt.z, o.w, o.d, o.h, largura,
+              alocadas.map(a => a.pos),
+            );
+            // Segurança física: no piso, exige apoio frontal (parede da cabine ou volume atrás) e ao menos um apoio lateral
+            if (pt.y <= EPS && (!contencao.apoiadoFrente || (!contencao.apoiadoEsquerda && !contencao.apoiadoDireita))) {
+              continue;
+            }
 
             if (!balancearLateral) {
               melhor = {
@@ -532,10 +655,15 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
             const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
             // Penaliza colocar um pedido que sai antes atrás da fronteira de um pedido que sai depois
             const penalidadePedido = ordensDistintas > 1 && pt.y <= EPS && pt.z + EPS < zFronteiraEntrega ? 1000 : 0;
-            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > equilíbrio lateral
+            // Bônus de segurança: prioriza travamento completo (dois lados apoiados) e apoio mútuo entre produtos
+            const bonusTravamento =
+              (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -8 : 0)
+              + (contencao.encostaOutroLateral ? -2 : 0);
+            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > travamento mútuo > equilíbrio lateral
             const score =
               penalidadePedido
               + (l.permiteEmpilharEmCima ? (pt.y / altura) * 50 + (pt.z / comprimento) * 20 : (pt.z / comprimento) * 30 + (pt.y / altura) * 15)
+              + bonusTravamento
               + desvioX * 12;
 
             if (!melhor || score < melhor.score - EPS) {
@@ -622,6 +750,12 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     }
     const eqCur = calcularEquilibrioCarga(veiculo, cur.alocadas.map(a => a.pos));
     const eqBest = calcularEquilibrioCarga(veiculo, best.alocadas.map(a => a.pos));
+    if (eqCur.seguranca.soltos !== eqBest.seguranca.soltos) {
+      return eqCur.seguranca.soltos < eqBest.seguranca.soltos ? cur : best;
+    }
+    if (eqCur.seguranca.travados !== eqBest.seguranca.travados) {
+      return eqCur.seguranca.travados > eqBest.seguranca.travados ? cur : best;
+    }
     return eqCur.desvioLateralPct < eqBest.desvioLateralPct - 0.1 ? cur : best;
   });
 
