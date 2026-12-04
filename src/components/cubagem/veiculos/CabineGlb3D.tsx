@@ -16,6 +16,8 @@ interface CabineGlb3DProps {
   offsetX?: number;
 }
 
+const NOS_TRASEIROS_OCULTAR = /^(Sliding_Door|Rear_Door|Roller_Door|Tail_Lift|Side_Left_|Side_Right_|Tailgate|Wheel_Rear|Wheel_2_|Wheel_3_)/i;
+
 function clonarMaterialComCorte(mat: Material, planes: Plane[]): Material {
   const clone = mat.clone();
   clone.clippingPlanes = planes;
@@ -48,8 +50,8 @@ export function CabineGlb3D({
     box.getSize(tamanho);
     box.getCenter(centro);
 
-    // Escala uniforme preservando 100% das proporções originais da cabine e rodas
-    const larguraAlvo = Math.min(Math.max(cabine.larguraCabineM, larguraCarroceria * 0.92), 2.75);
+    // Escala uniforme preservando 100% das proporções originais da cabine e rodas (retrovisores ampliam a largura total)
+    const larguraAlvo = Math.min(Math.max(cabine.larguraCabineM, larguraCarroceria * 1.05), 3.12);
     const escala = tamanho.x > 0.01 ? larguraAlvo / tamanho.x : 1;
     c.scale.setScalar(escala);
     c.updateMatrixWorld(true);
@@ -75,17 +77,21 @@ export function CabineGlb3D({
     } else {
       // Cabine recortada cirurgicamente atrás do encosto para acoplar à carroceria modular
       const compCabine = tamEsc.z * cabine.fracaoCabineFrente;
-      const folga = 0.08;
+      const folga = 0.06;
       const zFrenteCabineDesejada = zFrenteCarroceria - folga - compCabine;
       c.position.z += zFrenteCabineDesejada - boxEsc.min.z;
-      // Plano em coordenadas de mundo: mantém tudo com z <= zFrenteCarroceria - 0.04
+      // Plano em coordenadas de mundo: mantém exatamente a cabine completa (z <= zFrenteCarroceria - folga)
       // Normal (0, 0, -1) e constante +zCorte => (-z + zCorte >= 0 => z <= zCorte)
-      const zCorte = zFrenteCarroceria - 0.04;
+      const zCorte = zFrenteCarroceria - folga;
       planes.push(new Plane(new Vector3(0, 0, -1), zCorte));
     }
 
     const mats: Material[] = [];
     c.traverse((obj) => {
+      if (!completo && !cabine.cavaloCompleto && NOS_TRASEIROS_OCULTAR.test(obj.name)) {
+        obj.visible = false;
+        return;
+      }
       if ((obj as Mesh).isMesh) {
         const mesh = obj as Mesh;
         mesh.castShadow = true;

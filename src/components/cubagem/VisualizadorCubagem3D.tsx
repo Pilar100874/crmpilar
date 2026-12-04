@@ -193,6 +193,7 @@ export function VisualizadorCubagem3D(props: VisualizadorCubagem3DProps) {
               toneMapping: ACESFilmicToneMapping,
               toneMappingExposure: 1.05,
               outputColorSpace: SRGBColorSpace,
+              localClippingEnabled: true,
             }}
           >
             <GalpaoIndustrial3D qualidade="medio" compacto estudioEscuro={ehVeiculo} />
