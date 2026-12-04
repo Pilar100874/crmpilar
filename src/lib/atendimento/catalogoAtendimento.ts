@@ -85,7 +85,7 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
     id: "menu-radial", modulo: "Fila e organização", titulo: "Atalhos do Atendimento",
     oQueE: "Menu circular com atalhos de Contatos, Minha agenda, Disparo em massa, cadastro e ações do cliente selecionado.",
     regraNegocio: "Ações individuais só aparecem com cliente selecionado e respeitam canais, endereço e registros existentes. Ferramentas de mensagens só aparecem com conversa aberta e configuração habilitada. Navegar não encerra ligações nem finaliza contatos.",
-    comoUsar: ["Clique no ícone de atalhos no canto inferior ou use o botão direito fora dos campos de texto.", "Escolha Contatos para trocar a aba da fila ou Cliente selecionado para abrir seus registros e canais.", "Clique no centro para voltar ou fechar; Esc também fecha."],
+    comoUsar: ["Use o botão direito fora dos campos de texto para abrir os atalhos.", "Escolha Contatos para trocar a aba da fila ou Cliente selecionado para abrir seus registros e canais.", "Clique no centro para voltar ou fechar; Esc também fecha."],
     simular: () => [passo("Sem cliente não oferece ações individuais", !montarMenuRadial({ cliente: false, whatsapp: false, telefone: false, email: false, visita: false, historico: false, tarefa: false, agenda: false, orcamentos: false }, []).some(i => i.id === "cliente"))],
   },
   {
