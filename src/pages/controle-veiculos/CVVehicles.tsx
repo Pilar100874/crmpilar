@@ -564,9 +564,6 @@ export default function CVVehicles() {
                   </div>
 
                   <div className="pt-2 border-t">
-                    <Button variant="outline" size="sm" className="mb-2 w-full h-8 text-xs" onClick={() => openEdit(v, "cubagem")}>
-                      <Truck className="h-3.5 w-3.5 mr-1" /> Cubagem 3D e peso
-                    </Button>
                     <Button variant="outline" size="sm" className="w-full h-8 text-xs" onClick={() => abrirHistorico(v)}>
                       <History className="h-3.5 w-3.5 mr-1" /> Últimas manutenções
                     </Button>
