@@ -66,6 +66,7 @@ type Veiculo = DadosCubagemVeiculo & {
   id: string;
   name: string;
   plate: string;
+  vehicle_type?: string | null;
   unidade_id: string | null;
   modelo_3d_config?: Json | null;
   numero_eixos?: number | null;
@@ -279,6 +280,7 @@ export default function CVPlanejamentoCargas() {
     return inferirConfigVeiculo3D({
       comprimentoCm: Number(veiculoComp.comprimento_interno_cm) || 600,
       nome: veiculoComp.name,
+      tipoVeiculo: veiculoComp.vehicle_type,
       numeroEixos: veiculoComp.numero_eixos,
       tipoCarroceria: veiculoComp.tipo_carroceria,
       configSalva: (veiculoComp.modelo_3d_config as Partial<ConfigVeiculo3D> | null) ?? null,
@@ -305,7 +307,7 @@ export default function CVPlanejamentoCargas() {
         const [v, p] = await Promise.all([
           supabase
             .from("cv_vehicles")
-            .select("id,name,plate,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config,numero_eixos,tipo_carroceria")
+            .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config,numero_eixos,tipo_carroceria")
             .eq("estabelecimento_id", estabelecimentoId)
             .eq("active", true)
             .order("name"),
@@ -350,12 +352,13 @@ export default function CVPlanejamentoCargas() {
     const inferida = inferirConfigVeiculo3D({
       comprimentoCm: numeroPositivo(veiculo.comprimento_interno_cm),
       nome: veiculo.name,
+      tipoVeiculo: veiculo.vehicle_type,
       numeroEixos: veiculo.numero_eixos,
       tipoCarroceria: veiculo.tipo_carroceria,
       configSalva,
     });
     setConfigVeiculo(inferida);
-  }, [veiculo?.id, veiculo?.comprimento_interno_cm, veiculo?.name, veiculo?.numero_eixos, veiculo?.tipo_carroceria, veiculo?.modelo_3d_config, setConfigVeiculo]);
+  }, [veiculo?.id, veiculo?.comprimento_interno_cm, veiculo?.name, veiculo?.vehicle_type, veiculo?.numero_eixos, veiculo?.tipo_carroceria, veiculo?.modelo_3d_config, setConfigVeiculo]);
 
   const invalidar = () => {
     worker.current?.terminate();

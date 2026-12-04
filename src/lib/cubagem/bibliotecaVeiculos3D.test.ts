@@ -66,4 +66,26 @@ describe("bibliotecaVeiculos3D", () => {
     expect(conteiner.tipoCarroceria).toBe("conteiner");
     expect(conteiner.eixosTraseiros).toBe(3);
   });
+
+  it("nunca renderiza como carreta um veículo cadastrado como truck com 3 eixos mesmo acima de 10m", () => {
+    const mb2013 = inferirConfigVeiculo3D({
+      nome: "BWH2A05 - MB2013",
+      tipoVeiculo: "truck",
+      numeroEixos: 3,
+      comprimentoCm: 1200,
+    });
+    expect(mb2013.modeloCodigo).toBe("truck_bau_6x2");
+    expect(mb2013.ehCarreta).toBe(false);
+    expect(mb2013.eixosTraseiros).toBe(2);
+
+    const vw7110 = inferirConfigVeiculo3D({
+      nome: "BWZ7131 - VW7110",
+      tipoVeiculo: "truck",
+      numeroEixos: 2,
+      comprimentoCm: 300,
+    });
+    expect(vw7110.modeloCodigo).toBe("toco_bau_4x2");
+    expect(vw7110.ehCarreta).toBe(false);
+    expect(vw7110.eixosTraseiros).toBe(1);
+  });
 });

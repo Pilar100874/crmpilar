@@ -380,6 +380,11 @@ export function inferirConfigVeiculo3D(params: {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
+  const tipoVeiculoNorm = (params.tipoVeiculo ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
   const c = Number(params.comprimentoCm ?? 600);
   const eixosCadastro =
     params.numeroEixos !== null && params.numeroEixos !== undefined && Number.isFinite(Number(params.numeroEixos))
@@ -391,12 +396,33 @@ export function inferirConfigVeiculo3D(params: {
   const ehAberta = tipoCadastro === "aberta" || tipoCadastro === "graneleiro" || /abert|grade|prancha|carroceria|flatbed|graneleir/.test(texto);
   const ehSider = /sider|lonad|curtain/.test(texto);
   const ehBitrem = tipoCadastro === "bitrem" || /bitrem|rodotrem/.test(texto);
+  const nomeEhVan = /van|furgao|sprinter|ducato|master|\bhr\b|bongo|iveco daily/.test(texto);
+  const tipoEhCarreta = tipoVeiculoNorm === "carreta" || /carreta|semirreboque|cavalo/.test(texto);
+  const tipoEhTruck = tipoVeiculoNorm === "truck";
+  const tipoEhVuc = tipoVeiculoNorm === "vuc";
+  const tipoExplicitoNaoCarreta = tipoEhTruck || tipoEhVuc || tipoVeiculoNorm === "carro";
 
   if (params.configSalva?.modeloCodigo && BIBLIOTECA_VEICULOS_3D.some((m) => m.codigo === params.configSalva?.modeloCodigo)) {
     codigo = params.configSalva.modeloCodigo;
-  } else if (ehBitrem || (eixosCadastro !== null && eixosCadastro >= 5) || /carreta|semirreboque|cavalo/.test(texto) || c >= 1000) {
+  } else if (
+    ehBitrem ||
+    tipoEhCarreta ||
+    (eixosCadastro !== null && eixosCadastro >= 5) ||
+    (!tipoExplicitoNaoCarreta && c >= 1000)
+  ) {
     codigo = ehSider ? "carreta_sider" : ehAberta ? "carreta_aberta" : "carreta_bau";
-  } else if ((eixosCadastro === null || eixosCadastro <= 2) && (/van|furgao|sprinter|ducato|master|hr|bongo|iveco daily/.test(texto) || c <= 420)) {
+  } else if (tipoEhTruck) {
+    if (eixosCadastro !== null && eixosCadastro <= 2) {
+      codigo = ehAberta ? "toco_aberta_4x2" : "toco_bau_4x2";
+    } else if (eixosCadastro === null && nomeEhVan) {
+      codigo = ehAberta ? "van_aberta" : "van_furgao";
+    } else {
+      codigo = ehAberta ? "truck_aberta_6x2" : "truck_bau_6x2";
+    }
+  } else if (
+    tipoEhVuc ||
+    ((eixosCadastro === null || eixosCadastro <= 2) && (nomeEhVan || c <= 420))
+  ) {
     codigo = ehAberta ? "van_aberta" : "van_furgao";
   } else if ((eixosCadastro !== null && eixosCadastro >= 3) || /truck|6x2|3 eixos|bitruck/.test(texto) || c >= 720) {
     codigo = ehAberta ? "truck_aberta_6x2" : "truck_bau_6x2";
