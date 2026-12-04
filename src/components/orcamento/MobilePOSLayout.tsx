@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { UnifiedDetailsPanel } from "@/components/atendimento/UnifiedDetailsPanel";
 import { GlobalFilter } from "@/components/atendimento/GlobalClientFilter";
 import { EmpresaDetailsView } from "./EmpresaDetailsView";
+import { BotaoTelaCheiaOrcamento } from "./OrcamentoTelaCheia";
 import {
   Search,
   Plus,
@@ -572,6 +573,7 @@ export default function MobilePOSLayout({
           <div className="mt-3 space-y-2">
             {/* Header com botão de filtros */}
             <div className="flex flex-wrap gap-2">
+              <BotaoTelaCheiaOrcamento className="h-10 w-10 rounded-md" />
               <div className="relative min-w-0 flex-[1_1_150px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input

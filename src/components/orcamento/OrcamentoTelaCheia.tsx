@@ -1,7 +1,35 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+type TelaCheiaOrcamento = { maximizado: boolean; alternar: () => void };
+
+const ContextoTelaCheiaOrcamento = createContext<TelaCheiaOrcamento | null>(null);
+
+export function usarTelaCheiaOrcamento() {
+  return useContext(ContextoTelaCheiaOrcamento);
+}
+
+/** Botão de maximizar/restaurar usado dentro do orçamento (ao lado da busca). */
+export function BotaoTelaCheiaOrcamento({ className = "" }: { className?: string }) {
+  const contexto = usarTelaCheiaOrcamento();
+  if (!contexto) return null;
+  const { maximizado, alternar } = contexto;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      className={`shrink-0 ${className}`}
+      onClick={alternar}
+      aria-label={maximizado ? "Restaurar orçamento" : "Maximizar orçamento"}
+      title={maximizado ? "Restaurar orçamento" : "Maximizar orçamento"}
+    >
+      {maximizado ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+    </Button>
+  );
+}
 
 export function OrcamentoTelaCheia({ children }: { children: ReactNode }) {
   const [maximizado, setMaximizado] = useState(false);
@@ -31,26 +59,15 @@ export function OrcamentoTelaCheia({ children }: { children: ReactNode }) {
     };
   }, [maximizado]);
 
+  const contexto: TelaCheiaOrcamento = { maximizado, alternar: () => setMaximizado(atual => !atual) };
+
   return <>
     <div ref={setEncaixe} className="h-full min-h-0 min-w-0 flex-1" />
     {createPortal(<>
       {maximizado && <style>{`body > [data-radix-portal], body > [role="dialog"], body > [data-state][class*="fixed"] { z-index: 10020 !important; }`}</style>}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-card px-3 py-2">
-        <span className="text-sm font-semibold">Orçamento</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0 gap-1.5"
-          onClick={() => setMaximizado(atual => !atual)}
-          aria-label={maximizado ? "Restaurar orçamento" : "Maximizar orçamento"}
-          title={maximizado ? "Restaurar orçamento" : "Maximizar orçamento"}
-        >
-          {maximizado ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-          {maximizado ? "Restaurar" : "Maximizar"}
-        </Button>
-      </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+      <ContextoTelaCheiaOrcamento.Provider value={contexto}>
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+      </ContextoTelaCheiaOrcamento.Provider>
     </>, destino)}
   </>;
 }

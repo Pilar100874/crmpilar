@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { OrcamentoTelaCheia } from "./OrcamentoTelaCheia";
+import { OrcamentoTelaCheia, BotaoTelaCheiaOrcamento } from "./OrcamentoTelaCheia";
 import { ProdutoGridCard } from "./ProdutoGridCard";
 import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
@@ -1376,6 +1376,7 @@ export default function POSView({
                 <PanelLeft className={`${isCompact ? 'h-4 w-4' : 'h-5 w-5'}`} />
               </Button>
             )}
+            <BotaoTelaCheiaOrcamento className={`${isCompact ? 'h-10 w-10' : 'h-12 w-12'} rounded-md`} />
             <div className="relative min-w-0 flex-[1_1_180px]">
               <Search className={`absolute left-3 top-1/2 -translate-y-1/2 ${isCompact ? 'w-4 h-4' : 'w-5 h-5'} text-muted-foreground`} />
               <Input
