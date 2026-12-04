@@ -1,33 +1,49 @@
 import { ArrowDownToLine, ArrowUpFromLine, Pause, Play, RotateCcw, Scale, ShieldAlert, ShieldCheck, SkipBack, SkipForward } from "lucide-react";
+import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useSimulador3DStore, type VelocidadeAnimacao } from "@/lib/cubagem/simuladorStore";
-import type { EquilibrioCarga } from "@/lib/cubagem/planejamentoCarga";
+import type { EquilibrioCarga, PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
+import { calcularMetricasCarregamentoAoVivo, montarResumoSimulacao } from "@/lib/cubagem/coresModos";
 import { qtd } from "@/lib/estoque/contexto";
 import { cn } from "@/lib/utils";
 
 interface BarraAnimacaoCargaProps {
+  posicoes: PosicaoCarga[];
   alocados: number;
   totalVolumes: number;
   pesoKg: number | null;
   capacidadeKg: number | null;
+  volumeCompartimentoM3: number | null;
   ocupacao: number | null;
   pendentes: number;
   simulado: boolean;
+  nomeCompartimento?: string;
   equilibrio?: EquilibrioCarga | null;
 }
 
 const VELOCIDADES: VelocidadeAnimacao[] = [0.5, 1, 2, 4];
 
+function formatarInteiro(valor: number): string {
+  return Math.round(valor).toLocaleString("pt-BR");
+}
+
+function formatarVolumeM3(valor: number): string {
+  return valor.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 export function BarraAnimacaoCarga({
+  posicoes,
   alocados,
   totalVolumes,
   pesoKg,
   capacidadeKg,
+  volumeCompartimentoM3,
   ocupacao,
   pendentes,
   simulado,
+  nomeCompartimento = "no veículo",
   equilibrio,
 }: BarraAnimacaoCargaProps) {
   const reproduzindo = useSimulador3DStore((s) => s.reproduzindo);
@@ -50,32 +66,93 @@ export function BarraAnimacaoCarga({
     setReproduzindo(!reproduzindo);
   };
 
+  const metricas = useMemo(
+    () =>
+      calcularMetricasCarregamentoAoVivo(
+        posicoes,
+        etapaAtual,
+        capacidadeKg,
+        volumeCompartimentoM3,
+        pendentes,
+      ),
+    [posicoes, etapaAtual, capacidadeKg, volumeCompartimentoM3, pendentes],
+  );
+
+  const textoResumo = useMemo(() => {
+    if (!simulado) return "";
+    return montarResumoSimulacao({
+      alocados,
+      totalVolumes,
+      nomeCompartimento,
+      pesoTotalKg: pesoKg ?? metricas.pesoTotalKg,
+      ocupacaoTotalPct: ocupacao ?? metricas.aproveitamentoTotalPct,
+      naoAlocadas: pendentes,
+    });
+  }, [simulado, alocados, totalVolumes, nomeCompartimento, pesoKg, metricas.pesoTotalKg, ocupacao, metricas.aproveitamentoTotalPct, pendentes]);
+
   return (
     <div className="border-t border-sim-border bg-sim-panel px-3 py-2.5 text-sim-text">
+      {simulado && (
+        <div className="mb-3 grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          {/* Quadro 1: Métricas em tempo real do carregamento (grade 3x2) */}
+          <div className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-sim-border bg-sim-bg px-4 py-3 text-sim-text sm:grid-cols-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Carregados</p>
+              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.carregados)}</p>
+              <p className="truncate text-[11px] text-sim-muted">de {formatarInteiro(alocados)} volumes</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Restantes</p>
+              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.restantes)}</p>
+              <p className="truncate text-[11px] text-sim-muted">fora do veículo</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Peso</p>
+              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.pesoCarregadoKg)} kg</p>
+              <p className="truncate text-[11px] text-sim-muted">
+                {capacidadeKg !== null ? `limite ${formatarInteiro(capacidadeKg)} kg` : "sem limite informado"}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Volume</p>
+              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarVolumeM3(metricas.volumeCarregadoM3)} m³</p>
+              <p className="truncate text-[11px] text-sim-muted">
+                {metricas.volumeCompartimentoM3 !== null ? `de ${formatarVolumeM3(metricas.volumeCompartimentoM3)} m³` : "compartimento"}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Aproveitamento</p>
+              <p className="truncate text-lg font-bold leading-tight text-sim-text">{Math.round(metricas.aproveitamentoPct)}%</p>
+              <p className="truncate text-[11px] text-sim-muted">do compartimento</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Não alocadas</p>
+              <p className={cn("truncate text-lg font-bold leading-tight", pendentes > 0 ? "text-destructive" : "text-sim-text")}>
+                {formatarInteiro(pendentes)}
+              </p>
+              <p className="truncate text-[11px] text-sim-muted">{pendentes === 0 ? "tudo coube" : "ficaram de fora"}</p>
+            </div>
+          </div>
+
+          {/* Quadro 2: Resumo textual da simulação */}
+          <div className="flex flex-col justify-center rounded-lg border border-sim-border bg-sim-bg px-4 py-3 text-sim-text">
+            <p className="text-xs font-medium text-sim-muted">
+              {reproduzindo
+                ? `Carregando volume ${Math.min(metricas.carregados + 1, alocados)} de ${alocados} do lado do veículo...`
+                : metricas.restantes > 0
+                  ? "Carga pronta ao lado do veículo — pressione reproduzir para carregar um a um"
+                  : "Organização da carga concluída"}
+            </p>
+            <p className="mt-1 text-sm font-semibold leading-snug text-sim-text">{textoResumo}</p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        {/* Indicadores de carga */}
-        <div className="grid grid-cols-2 gap-x-5 gap-y-1 sm:grid-cols-4">
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-sim-muted">Alocados</p>
-            <p className="truncate text-sm font-semibold">{simulado ? `${alocados} / ${totalVolumes}` : "—"}</p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-sim-muted">Peso carregado</p>
-            <p className="truncate text-sm font-semibold">
-              {simulado && pesoKg !== null ? `${qtd(pesoKg)} kg` : "—"}
-              {capacidadeKg !== null && <span className="ml-1 text-[11px] font-normal text-sim-muted">/ {qtd(capacidadeKg)}</span>}
-            </p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-sim-muted">Ocupação</p>
-            <p className="truncate text-sm font-semibold">{simulado && ocupacao !== null ? `${qtd(ocupacao)}%` : "—"}</p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wider text-sim-muted">Não alocados</p>
-            <p className={cn("truncate text-sm font-semibold", pendentes > 0 && "text-destructive")}>
-              {simulado ? pendentes : "—"}
-            </p>
-          </div>
+        <div className="text-xs text-sim-muted">
+          {simulado
+            ? "Simulação de carregamento um a um (da lateral para dentro do veículo)"
+            : "Aguardando cálculo da simulação para iniciar o carregamento"}
         </div>
 
         {/* Controles de animação de carregamento */}

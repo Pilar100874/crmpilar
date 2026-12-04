@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { calcularPosicoesEspera, corPorPeso, progressoVolumeAnimado, resolverCorModo } from "./coresModos";
+import {
+  calcularMetricasCarregamentoAoVivo,
+  calcularPosicoesEspera,
+  corPorPeso,
+  montarResumoSimulacao,
+  progressoVolumeAnimado,
+  resolverCorModo,
+} from "./coresModos";
 import { inferirTipoMercadoria, type PosicaoCarga } from "./planejamentoCarga";
 import { opacidadePadraoRaioX } from "./simuladorStore";
 
@@ -39,11 +46,63 @@ describe("Visualização 3D - modos, cores e animação", () => {
     expect(resolverCorModo(amostra, "sequencia", 10, 100)).toBeTruthy();
   });
 
-  it("organiza os volumes iniciais fora da traseira do veículo no piso do galpão", () => {
+  it("organiza os volumes iniciais ao lado direito do veículo no piso do galpão", () => {
     const espera = calcularPosicoesEspera([amostra, { ...amostra, id: "v2" }], 2.4, 6.0, 0.01);
     expect(espera).toHaveLength(2);
-    expect(espera[0]!.z).toBeGreaterThan(3.0);
+    expect(espera[0]!.x).toBeGreaterThan(2.4 / 2 + 1.0);
+    expect(espera[1]!.x).toBeGreaterThan(2.4 / 2 + 1.0);
     expect(espera[0]!.y).toBeCloseTo(0.25, 3);
+    expect(espera[1]!.z).toBeGreaterThan(espera[0]!.z);
+  });
+
+  it("calcula as métricas ao vivo dos quadros durante o carregamento um a um", () => {
+    const lista: PosicaoCarga[] = [
+      amostra,
+      { ...amostra, id: "v2", peso: 35 },
+      { ...amostra, id: "v3", peso: 40 },
+    ];
+    const inicio = calcularMetricasCarregamentoAoVivo(lista, 0, 1000, 10, 0);
+    expect(inicio.carregados).toBe(0);
+    expect(inicio.restantes).toBe(3);
+    expect(inicio.pesoCarregadoKg).toBe(0);
+    expect(inicio.volumeCarregadoM3).toBe(0);
+
+    const parcial = calcularMetricasCarregamentoAoVivo(lista, 2, 1000, 10, 1);
+    expect(parcial.carregados).toBe(2);
+    expect(parcial.restantes).toBe(1);
+    expect(parcial.pesoCarregadoKg).toBe(60);
+    expect(parcial.volumeCarregadoM3).toBeCloseTo(0.48, 3);
+    expect(parcial.aproveitamentoPct).toBeCloseTo(4.8, 2);
+    expect(parcial.naoAlocadas).toBe(1);
+
+    const fim = calcularMetricasCarregamentoAoVivo(lista, 3, 1000, 10, 0);
+    expect(fim.carregados).toBe(3);
+    expect(fim.restantes).toBe(0);
+    expect(fim.pesoCarregadoKg).toBe(100);
+  });
+
+  it("monta o texto do resumo da simulação com e sem volumes pendentes", () => {
+    const completo = montarResumoSimulacao({
+      alocados: 180,
+      totalVolumes: 180,
+      nomeCompartimento: "no semirreboque",
+      pesoTotalKg: 15119,
+      ocupacaoTotalPct: 58,
+      naoAlocadas: 0,
+    });
+    expect(completo).toBe(
+      "Carga calculada. 180 de 180 volumes no semirreboque, 15.119 kg e 58% do volume. Nada ficou de fora.",
+    );
+
+    const parcial = montarResumoSimulacao({
+      alocados: 10,
+      totalVolumes: 12,
+      nomeCompartimento: "no baú",
+      pesoTotalKg: 500,
+      ocupacaoTotalPct: 92,
+      naoAlocadas: 2,
+    });
+    expect(parcial).toContain("2 volumes ficaram de fora.");
   });
 
   it("interpola suavemente cada volume na sequência de animação", () => {

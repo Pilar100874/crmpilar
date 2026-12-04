@@ -110,7 +110,7 @@ function StepperAnimacao({
     }
     const dt = Math.min(delta, 0.05);
     // Duração base proporcional à quantidade de volumes (entre 4s e 16s em 1x)
-    const duracaoBase = Math.max(3.5, Math.min(16, totalVolumes * 0.45));
+    const duracaoBase = Math.max(4, Math.min(18, totalVolumes * 0.55));
     const proximo = Math.min(1, progressoRef.current + (dt * estado.velocidade) / duracaoBase);
     progressoRef.current = proximo;
     ultimoSync.current += dt;
@@ -179,7 +179,7 @@ export function SimuladorCargaCanvas3D({
   const dpr: [number, number] =
     qualidade === "baixo" ? [0.75, 1] : qualidade === "medio" ? [1, 1.25] : qualidade === "alto" ? [1, 1.5] : [1.25, 2];
 
-  const distanciaCamera = Math.max(bau.d * 1.45, 7.5) * (comparando ? 1.35 : 1);
+  const distanciaCamera = Math.max(bau.d * 1.55, 8.6) * (comparando ? 1.35 : 1);
 
   return (
     <div
@@ -288,7 +288,7 @@ export function SimuladorCargaCanvas3D({
         </span>
         {posicoes.length === 0 && linhas.length > 0 && (
           <span className="rounded border border-primary/40 bg-sim-panel/90 px-2 py-1 text-[11px] text-sim-text">
-            Mercadorias aguardando simulação no piso do galpão
+            Carga organizada ao lado do veículo aguardando simulação
           </span>
         )}
       </div>

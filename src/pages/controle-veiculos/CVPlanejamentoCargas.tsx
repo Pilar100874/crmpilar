@@ -56,7 +56,7 @@ import {
   useSimulador3DStore,
   type TipoMercadoria3D,
 } from "@/lib/cubagem/simuladorStore";
-import { inferirConfigVeiculo3D, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
+import { inferirConfigVeiculo3D, obterModeloBiblioteca, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { useContextoInterno, baixarCsv, qtd } from "@/lib/estoque/contexto";
 import { useEtapasPendentes, useConfirmarSaidaEtapas } from "@/contexts/UnsavedChangesContext";
 import { cn } from "@/lib/utils";
@@ -351,6 +351,8 @@ export default function CVPlanejamentoCargas() {
         configurarAnimacao(sugAtual.resultado.posicoes.length, true);
       } else if (!resultado) {
         simularNoWorker(veiculo);
+      } else {
+        configurarAnimacao(resultado.posicoes.length, true);
       }
       return;
     }
@@ -487,6 +489,14 @@ export default function CVPlanejamentoCargas() {
   const pendentes = resultado?.pendentes.reduce((n, p) => n + p.quantidade, 0) ?? 0;
   const dadosCena = resultado?.veiculo ?? veiculo;
   const idxEtapa = ETAPAS_WIZARD.findIndex((e) => e.id === etapa);
+  const nomeCompartimento = useMemo(() => {
+    if (!configVeiculo) return "no veículo";
+    const modelo = obterModeloBiblioteca(configVeiculo.modeloCodigo);
+    if (modelo.ehCarreta) return "no semirreboque";
+    if (modelo.tipoCarroceria === "aberta") return "na carroceria";
+    if (modelo.categoria === "Van") return "no furgão";
+    return "no baú";
+  }, [configVeiculo]);
 
   return (
     <div className="p-3 sm:p-6">
@@ -937,13 +947,16 @@ export default function CVPlanejamentoCargas() {
 
           {/* BARRA INFERIOR: Indicadores e controles de animação */}
           <BarraAnimacaoCarga
+            posicoes={resultado?.posicoes ?? []}
             alocados={resultado?.posicoes.length ?? 0}
             totalVolumes={totalVolumes}
             pesoKg={resultado?.peso ?? null}
             capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
+            volumeCompartimentoM3={veiculo ? volumeVeiculoM3(veiculo) : null}
             ocupacao={resultado?.ocupacao ?? null}
             pendentes={pendentes}
             simulado={Boolean(resultado)}
+            nomeCompartimento={nomeCompartimento}
             equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
           />
         </>

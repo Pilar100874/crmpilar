@@ -67,8 +67,10 @@ export interface Ponto3D {
 }
 
 /**
- * Posiciona os volumes organizados sobre o piso do galpão, atrás da traseira do veículo,
+ * Posiciona os volumes organizados sobre o piso do galpão, ao lado direito (+X) do veículo,
  * para o estado inicial e ponto de partida da animação ilustrativa de carregamento.
+ * As fileiras acompanham o comprimento do compartimento (eixo Z) e avançam lateralmente (+X),
+ * mantendo todos os volumes visíveis na câmera isométrica e sem nenhum item flutuando ao remover um a um.
  */
 export function calcularPosicoesEspera(
   posicoes: PosicaoCarga[],
@@ -76,31 +78,118 @@ export function calcularPosicoesEspera(
   bauComprimentoM: number,
   escalaCmParaM: number,
 ): Ponto3D[] {
-  const inicioZ = bauComprimentoM / 2 + 1.15;
-  const larguraFaixa = Math.max(bauLarguraM * 1.45, 3.2);
-  let cursorX = -larguraFaixa / 2;
-  let cursorZ = inicioZ;
-  let maxProfLinha = 0;
+  const inicioX = bauLarguraM / 2 + 1.15;
+  const comprimentoFaixa = Math.max(bauComprimentoM * 1.05, 4.2);
+  const zMin = -comprimentoFaixa / 2;
+  const zMax = comprimentoFaixa / 2;
   const folga = 0.14;
+  let cursorX = inicioX;
+  let cursorZ = zMin;
+  let maxLarguraColuna = 0;
 
   return posicoes.map((p) => {
     const w = p.largura * escalaCmParaM;
     const h = p.altura * escalaCmParaM;
     const d = p.comprimento * escalaCmParaM;
-    if (cursorX + w > larguraFaixa / 2 && cursorX > -larguraFaixa / 2) {
-      cursorX = -larguraFaixa / 2;
-      cursorZ += maxProfLinha + folga;
-      maxProfLinha = 0;
+    if (cursorZ + d > zMax && cursorZ > zMin) {
+      cursorZ = zMin;
+      cursorX += maxLarguraColuna + folga;
+      maxLarguraColuna = 0;
     }
     const ponto: Ponto3D = {
       x: cursorX + w / 2,
       y: h / 2,
       z: cursorZ + d / 2,
     };
-    cursorX += w + folga;
-    maxProfLinha = Math.max(maxProfLinha, d);
+    cursorZ += d + folga;
+    maxLarguraColuna = Math.max(maxLarguraColuna, w);
     return ponto;
   });
+}
+
+export interface MetricasCarregamentoAoVivo {
+  carregados: number;
+  restantes: number;
+  totalAlocados: number;
+  pesoCarregadoKg: number;
+  pesoTotalKg: number;
+  capacidadeKg: number | null;
+  volumeCarregadoM3: number;
+  volumeTotalAlocadoM3: number;
+  volumeCompartimentoM3: number | null;
+  aproveitamentoPct: number;
+  aproveitamentoTotalPct: number;
+  naoAlocadas: number;
+}
+
+/**
+ * Calcula os indicadores ao vivo do quadro de métricas da simulação conforme os volumes
+ * são removidos um a um do lado do veículo e colocados no compartimento.
+ */
+export function calcularMetricasCarregamentoAoVivo(
+  posicoes: PosicaoCarga[],
+  etapaAtual: number,
+  capacidadeKg: number | null,
+  volumeCompartimentoM3: number | null,
+  naoAlocadas: number,
+): MetricasCarregamentoAoVivo {
+  const totalAlocados = posicoes.length;
+  const carregados = Math.max(0, Math.min(totalAlocados, Math.round(etapaAtual)));
+  const restantes = Math.max(0, totalAlocados - carregados);
+
+  let pesoCarregadoKg = 0;
+  let pesoTotalKg = 0;
+  let volumeCarregadoM3 = 0;
+  let volumeTotalAlocadoM3 = 0;
+
+  for (let i = 0; i < totalAlocados; i++) {
+    const p = posicoes[i]!;
+    const vol = (p.comprimento * p.largura * p.altura) / 1e6;
+    pesoTotalKg += p.peso;
+    volumeTotalAlocadoM3 += vol;
+    if (i < carregados) {
+      pesoCarregadoKg += p.peso;
+      volumeCarregadoM3 += vol;
+    }
+  }
+
+  const capVol = volumeCompartimentoM3 && volumeCompartimentoM3 > 0 ? volumeCompartimentoM3 : null;
+  const aproveitamentoPct = capVol ? (volumeCarregadoM3 / capVol) * 100 : 0;
+  const aproveitamentoTotalPct = capVol ? (volumeTotalAlocadoM3 / capVol) * 100 : 0;
+
+  return {
+    carregados,
+    restantes,
+    totalAlocados,
+    pesoCarregadoKg,
+    pesoTotalKg,
+    capacidadeKg,
+    volumeCarregadoM3,
+    volumeTotalAlocadoM3,
+    volumeCompartimentoM3: capVol,
+    aproveitamentoPct,
+    aproveitamentoTotalPct,
+    naoAlocadas: Math.max(0, Math.round(naoAlocadas)),
+  };
+}
+
+export function montarResumoSimulacao(params: {
+  alocados: number;
+  totalVolumes: number;
+  nomeCompartimento: string;
+  pesoTotalKg: number;
+  ocupacaoTotalPct: number;
+  naoAlocadas: number;
+}): string {
+  const pesoFmt = Math.round(params.pesoTotalKg).toLocaleString("pt-BR");
+  const ocupacaoFmt = Math.round(params.ocupacaoTotalPct);
+  const sufixo =
+    params.naoAlocadas <= 0
+      ? "Nada ficou de fora."
+      : params.naoAlocadas === 1
+        ? "1 volume ficou de fora."
+        : `${params.naoAlocadas.toLocaleString("pt-BR")} volumes ficaram de fora.`;
+  return `Carga calculada. ${params.alocados.toLocaleString("pt-BR")} de ${params.totalVolumes.toLocaleString("pt-BR")} volumes ${params.nomeCompartimento}, ${pesoFmt} kg e ${ocupacaoFmt}% do volume. ${sufixo}`;
 }
 
 /**
