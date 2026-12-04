@@ -51,6 +51,7 @@ import { ProdutoFornecedoresTab } from './ProdutoFornecedoresTab';
 import { ProdutoSaldosUnidadeTab } from './ProdutoSaldosUnidadeTab';
 import { ProdutoEstoqueMinimoFilialTab } from './ProdutoEstoqueMinimoFilialTab';
 import { ProdutoCubagemTab } from './ProdutoCubagemTab';
+import { ProdutoCargaVeiculosPanel } from './ProdutoCargaVeiculosPanel';
 import { resumoCubagemProduto, validarCubagemProduto, type DadosCubagemProduto } from '@/lib/cubagem/calculosCubagem';
 import { ProdutoProducaoCampos, ProdutoMaquinasCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
 import { abasProducao } from '@/lib/producao/regrasProduto';
@@ -267,6 +268,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
   const [editingProduto, setEditingProduto] = useState<Produto | null>(null);
+  const [produtoCargaVisual, setProdutoCargaVisual] = useState<Produto | null>(null);
   const [produtoExcluir, setProdutoExcluir] = useState<Produto | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -1293,6 +1295,37 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     return <div className="text-sm text-muted-foreground">Carregando produtos...</div>;
   }
 
+  if (produtoCargaVisual) {
+    const pc = produtoCargaVisual as any;
+    return (
+      <ProdutoCargaVeiculosPanel
+        produtoId={produtoCargaVisual.id}
+        nomeProduto={produtoCargaVisual.nome}
+        codigoProduto={pc.codigo}
+        dados={{
+          formato_geometrico: pc.formato_geometrico || "retangular",
+          comprimento: pc.comprimento,
+          largura: pc.largura,
+          altura: pc.altura,
+          diametro: pc.diametro,
+          peso_unitario: pc.peso_unitario,
+          tipo_agrupamento: pc.tipo_agrupamento || "individual",
+          quantidade_por_agrupamento: pc.quantidade_por_agrupamento,
+          embalagem_comprimento: pc.embalagem_comprimento,
+          embalagem_largura: pc.embalagem_largura,
+          embalagem_altura: pc.embalagem_altura,
+          embalagem_peso: pc.embalagem_peso,
+          permite_empilhamento_acima: Boolean(pc.permite_empilhamento_acima),
+          sem_limite_peso_empilhamento: pc.peso_maximo_empilhamento_kg === null || pc.peso_maximo_empilhamento_kg === undefined,
+          peso_maximo_empilhamento_kg: pc.peso_maximo_empilhamento_kg,
+        }}
+        estabelecimentoId={estabelecimentoId}
+        unidade={pc.unidade}
+        onFechar={() => setProdutoCargaVisual(null)}
+      />
+    );
+  }
+
   const formularioProduto = (
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="produto-editor-abas grid w-full grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4 h-auto gap-1 rounded-lg border border-border/40 bg-muted/30 p-1">
@@ -1690,12 +1723,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             </TabsContent>
 
             <TabsContent value="cubagem" className="mt-4">
-              <ProdutoCubagemTab
-                dados={formData}
-                onChange={atualizarCubagem}
-                estabelecimentoId={estabelecimentoId}
-                unidade={formData.unidade}
-              />
+              <ProdutoCubagemTab dados={formData} onChange={atualizarCubagem} />
             </TabsContent>
 
             <TabsContent value="frete" className="mt-4">
@@ -2452,18 +2480,31 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   ))}
                 </dl>
                 <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-border/40 mt-auto" onClick={(ev) => ev.stopPropagation()}>
-                  <Button
-                    type="button"
-                    variant={baixo ? "destructive" : "outline"}
-                    size="sm"
-                    className="h-8 gap-1.5 text-xs"
-                    title="Analisar saldo e cálculo de estoque por filial"
-                    onClick={() => handleEdit(produto, "saldos_unidade")}
-                  >
-                    <Boxes className="w-3.5 h-3.5 shrink-0" />
-                    <span>Saldo: {estoque}{p.unidade ? ` ${p.unidade}` : ""}</span>
-                    {minimo > 0 && <span className="opacity-75">(mín. {minimo})</span>}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant={baixo ? "destructive" : "outline"}
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      title="Analisar saldo e cálculo de estoque por filial"
+                      onClick={() => handleEdit(produto, "saldos_unidade")}
+                    >
+                      <Boxes className="w-3.5 h-3.5 shrink-0" />
+                      <span>Saldo: {estoque}{p.unidade ? ` ${p.unidade}` : ""}</span>
+                      {minimo > 0 && <span className="opacity-75">(mín. {minimo})</span>}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      title="Visualizar carga máxima em 3D e veículo ideal"
+                      onClick={() => setProdutoCargaVisual(produto)}
+                    >
+                      <Truck className="w-3.5 h-3.5 shrink-0 text-primary" />
+                      <span>Carga</span>
+                    </Button>
+                  </div>
                   <div className="flex flex-wrap justify-end gap-1">
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleEdit(produto)}><Pencil className="w-4 h-4 mr-1" />Editar</Button>
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleDuplicate(produto)}><Copy className="w-4 h-4 mr-1" />Duplicar</Button>

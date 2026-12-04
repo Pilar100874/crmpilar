@@ -1,20 +1,16 @@
-import { useState } from "react";
-import { Box, Boxes, Cylinder, Layers, Package, Scale, Truck } from "lucide-react";
+import { Box, Boxes, Cylinder, Layers, Package, Scale } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { VisualizadorCubagem3D } from "@/components/cubagem/VisualizadorCubagem3D";
-import { ProdutoCargaVeiculosPanel } from "./ProdutoCargaVeiculosPanel";
 import { formatarCubagem, resumoCubagemProduto, type DadosCubagemProduto } from "@/lib/cubagem/calculosCubagem";
 import { cn } from "@/lib/utils";
 
 interface ProdutoCubagemTabProps {
   dados: DadosCubagemProduto;
   onChange: (alterado: Partial<DadosCubagemProduto>) => void;
-  estabelecimentoId?: string | null;
-  unidade?: string;
 }
 
 function CampoMedida({ id, label, valor, aoMudar, obrigatorio = false, passo = "0.01" }: { id: string; label: string; valor: string | number | null | undefined; aoMudar: (valor: string) => void; obrigatorio?: boolean; passo?: string }) {
@@ -30,8 +26,7 @@ function Indicador({ titulo, valor, detalhe }: { titulo: string; valor: string; 
   return <div className="rounded-lg border bg-muted/30 p-3"><p className="text-xs text-muted-foreground">{titulo}</p><p className="mt-1 break-words text-lg font-semibold text-foreground">{valor}</p><p className="mt-0.5 text-xs text-muted-foreground">{detalhe}</p></div>;
 }
 
-export function ProdutoCubagemTab({ dados, onChange, estabelecimentoId, unidade }: ProdutoCubagemTabProps) {
-  const [verCargaVeiculos, setVerCargaVeiculos] = useState(false);
+export function ProdutoCubagemTab({ dados, onChange }: ProdutoCubagemTabProps) {
   const resumo = resumoCubagemProduto(dados);
   const cilindro = dados.formato_geometrico === "cilindrico";
   const agrupamento = dados.tipo_agrupamento || "individual";
@@ -47,31 +42,10 @@ export function ProdutoCubagemTab({ dados, onChange, estabelecimentoId, unidade 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="flex items-center gap-2 text-base font-semibold"><Boxes className="h-5 w-5 text-primary" />Cubagem e separação</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Informe as medidas reais e veja a geometria proporcional antes de salvar.</p>
-        </div>
-        <Button
-          type="button"
-          variant={verCargaVeiculos ? "default" : "outline"}
-          size="sm"
-          className="self-start sm:self-auto"
-          onClick={() => setVerCargaVeiculos(v => !v)}
-        >
-          <Truck className="mr-2 h-4 w-4" />
-          Carga máxima por veículo
-        </Button>
+      <div>
+        <h3 className="flex items-center gap-2 text-base font-semibold"><Boxes className="h-5 w-5 text-primary" />Cubagem e separação</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Informe as medidas reais e veja a geometria proporcional antes de salvar.</p>
       </div>
-
-      {verCargaVeiculos && (
-        <ProdutoCargaVeiculosPanel
-          dados={dados}
-          estabelecimentoId={estabelecimentoId}
-          unidade={unidade}
-          onFechar={() => setVerCargaVeiculos(false)}
-        />
-      )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <Card>
