@@ -81,4 +81,42 @@ describe('montagem de carga', () => {
   expect(r.posicoes[0].altura).toBe(60);
   expect(['x', 'z']).toContain(r.posicoes[0].eixoCilindro);
  });
+ it('respeita sentido obrigatório longitudinal e transversal sem girar o volume automaticamente', () => {
+  const caixa = { ...linha, id: 's1', nome: 'Caixa longa', comprimento: 180, largura: 80, altura: 60, quantidade: 2 };
+
+  const long = simularCarga(veiculo, [{ ...caixa, sentidoObrigatorio: 'longitudinal' }]);
+  expect(long.posicoes).toHaveLength(2);
+  expect(long.posicoes.every(p => p.comprimento === 180 && p.largura === 80 && p.altura === 60)).toBe(true);
+
+  const trans = simularCarga(veiculo, [{ ...caixa, sentidoObrigatorio: 'transversal' }]);
+  expect(trans.posicoes).toHaveLength(2);
+  expect(trans.posicoes.every(p => p.largura === 180 && p.comprimento === 80 && p.altura === 60)).toBe(true);
+ });
+ it('recusa volume quando o sentido obrigatório escolhido não cabe no baú', () => {
+  const bauEstreito = { comprimento_interno_cm: 300, largura_interna_cm: 120, altura_interna_cm: 150, capacidade_peso_kg: 1000 };
+  const barra = { ...linha, id: 'b1', nome: 'Barra 180cm', comprimento: 180, largura: 60, altura: 50, quantidade: 1 };
+
+  const travadaAtravessada = simularCarga(bauEstreito, [{ ...barra, sentidoObrigatorio: 'transversal' }]);
+  expect(travadaAtravessada.posicoes).toHaveLength(0);
+  expect(travadaAtravessada.pendentes[0].motivo).toBe('Não cabe no sentido obrigatório escolhido');
+
+  const travadaAoLongo = simularCarga(bauEstreito, [{ ...barra, sentidoObrigatorio: 'longitudinal' }]);
+  expect(travadaAoLongo.posicoes).toHaveLength(1);
+ });
+ it('trava cilindro deitado no eixo escolhido quando permite qualquer ângulo', () => {
+  const bauBaixo = { comprimento_interno_cm: 240, largura_interna_cm: 200, altura_interna_cm: 100, capacidade_peso_kg: 1000 };
+  const bobina = volumeDoProduto({
+   id: 'c2', nome: 'Bobina 150cm', formato_geometrico: 'cilindrico', diametro: 60, altura: 150, peso_unitario: 40,
+   permite_girar_qualquer_angulo: true,
+  });
+  const rX = simularCarga(bauBaixo, [{ ...bobina, sentidoObrigatorio: 'deitado_transversal' }]);
+  expect(rX.posicoes).toHaveLength(1);
+  expect(rX.posicoes[0].eixoCilindro).toBe('x');
+  expect(rX.posicoes[0].largura).toBe(150);
+
+  const rZ = simularCarga(bauBaixo, [{ ...bobina, sentidoObrigatorio: 'deitado_longitudinal' }]);
+  expect(rZ.posicoes).toHaveLength(1);
+  expect(rZ.posicoes[0].eixoCilindro).toBe('z');
+  expect(rZ.posicoes[0].comprimento).toBe(150);
+ });
 });

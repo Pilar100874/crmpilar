@@ -1,6 +1,13 @@
 import { capacidadeEfetivaPesoKg, numeroPositivo, type DadosCubagemProduto, type DadosCubagemVeiculo } from './calculosCubagem';
 import type { TipoMercadoria3D } from './simuladorStore';
 
+export type SentidoObrigatorioCarga =
+  | 'livre'
+  | 'longitudinal'
+  | 'transversal'
+  | 'deitado_longitudinal'
+  | 'deitado_transversal';
+
 export interface VolumeCarga {
   id: string; nome: string; sku: string; produtoIds: string[]; quantidade: number;
   comprimento: number; largura: number; altura: number; peso: number;
@@ -15,6 +22,8 @@ export interface VolumeCarga {
   pesoMaximoEmCimaKg?: number | null;
   /** false/undefined = manter lado para cima (só gira na horizontal); true = pode girar/deitar em qualquer ângulo. */
   permiteQualquerAngulo?: boolean;
+  /** Trava opcional de sentido dentro do baú ('livre' ou undefined = automático). */
+  sentidoObrigatorio?: SentidoObrigatorioCarga;
 }
 export interface PosicaoCarga {
   id: string; linhaId: string; nome: string; x: number; y: number; z: number;
@@ -22,6 +31,7 @@ export interface PosicaoCarga {
   embalagem?: TipoMercadoria3D;
   /** Para volumes cilíndricos, indica em qual eixo a altura do cilindro foi posicionada ('y' = em pé, 'x'/'z' = deitado). */
   eixoCilindro?: 'y' | 'x' | 'z';
+  sentidoObrigatorio?: SentidoObrigatorioCarga;
   destino?: string;
   cliente?: string;
   fragil?: boolean;
@@ -111,6 +121,31 @@ interface Orientacao3D {
   eixoCilindro?: 'y' | 'x' | 'z';
 }
 
+/** Calcula as dimensões resultantes no baú (w = lateral X, d = frente-fundo Z, h = altura Y) para um sentido obrigatório específico. */
+export function dimensoesNoSentido(
+  l: Pick<VolumeCarga, 'comprimento' | 'largura' | 'altura' | 'formato' | 'permiteQualquerAngulo'>,
+  sentido: Exclude<SentidoObrigatorioCarga, 'livre'>,
+): Orientacao3D | null {
+  const { largura: W, comprimento: D, altura: H, formato, permiteQualquerAngulo } = l;
+  const cilindro = formato === 'cilindrico';
+  const diam = Math.max(W, D);
+
+  if (sentido === 'longitudinal') {
+    return cilindro ? { w: diam, d: diam, h: H, eixoCilindro: 'y' } : { w: W, d: D, h: H };
+  }
+  if (sentido === 'transversal') {
+    return cilindro ? { w: diam, d: diam, h: H, eixoCilindro: 'y' } : { w: D, d: W, h: H };
+  }
+  if (!permiteQualquerAngulo) return null;
+  if (sentido === 'deitado_longitudinal') {
+    return cilindro ? { w: diam, d: H, h: diam, eixoCilindro: 'z' } : { w: W, d: H, h: D };
+  }
+  if (sentido === 'deitado_transversal') {
+    return cilindro ? { w: H, d: diam, h: diam, eixoCilindro: 'x' } : { w: H, d: W, h: D };
+  }
+  return null;
+}
+
 /** Retorna as orientações (largura, comprimento, altura) permitidas para o volume conforme sua regra de orientação. */
 export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = false): Orientacao3D[] {
   const { largura: W, comprimento: D, altura: H, formato, permiteQualquerAngulo } = l;
@@ -123,6 +158,14 @@ export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = fals
     vistos.add(chave);
     lista.push({ w, d, h, ...(eixoCilindro ? { eixoCilindro } : {}) });
   };
+
+  if (l.sentidoObrigatorio && l.sentidoObrigatorio !== 'livre') {
+    const travada = dimensoesNoSentido(l, l.sentidoObrigatorio);
+    if (travada) {
+      adicionar(travada.w, travada.d, travada.h, travada.eixoCilindro);
+      return lista;
+    }
+  }
 
   const cilindro = formato === 'cilindrico';
   if (!permiteQualquerAngulo) {
@@ -274,7 +317,14 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       o => o.w <= largura + EPS && o.d <= comprimento + EPS && o.h <= altura + EPS,
     );
     if (!cabeAlgumaOrientacao) {
-      pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: l.quantidade, motivo: 'Dimensões maiores que o compartimento' }); continue;
+      const temTrava = Boolean(l.sentidoObrigatorio && l.sentidoObrigatorio !== 'livre');
+      pendentes.push({
+        linhaId: l.id,
+        nome: l.nome,
+        quantidade: l.quantidade,
+        motivo: temTrava ? 'Não cabe no sentido obrigatório escolhido' : 'Dimensões maiores que o compartimento',
+      });
+      continue;
     }
     for (let i = 0; i < l.quantidade; i++) {
       if (pesoCandidato + l.peso > capacidade + 1e-8) { excesso++; continue; }
@@ -361,6 +411,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         formato: l.formato, tipo: l.tipo,
         embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
         ...(melhor.eixoCilindro ? { eixoCilindro: melhor.eixoCilindro } : {}),
+        ...(l.sentidoObrigatorio && l.sentidoObrigatorio !== 'livre' ? { sentidoObrigatorio: l.sentidoObrigatorio } : {}),
         destino: l.destino || '',
         cliente: l.cliente || '',
         fragil: Boolean(l.fragil),

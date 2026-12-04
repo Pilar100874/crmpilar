@@ -35,6 +35,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
 import { PainelRaioXECamera } from "@/components/cubagem/PainelRaioXECamera";
 import { BarraAnimacaoCarga } from "@/components/cubagem/BarraAnimacaoCarga";
+import { SeletorSentidoVisual, rotuloSentidoObrigatorio } from "@/components/cubagem/SeletorSentidoVisual";
 import {
   capacidadeEfetivaPesoKg,
   formatarCubagem,
@@ -84,6 +85,7 @@ const novoVolume = (): VolumeCarga => ({
   permiteEmpilharEmCima: false,
   pesoMaximoEmCimaKg: null,
   permiteQualquerAngulo: false,
+  sentidoObrigatorio: "livre",
 });
 
 const vazioConsolidacao = {
@@ -650,6 +652,11 @@ export default function CVPlanejamentoCargas() {
                         {l.quantidade} × {l.tipo === "individual" ? "item" : l.tipo} · {qtd(l.peso * l.quantidade)} kg
                         {l.destino ? ` · ${l.destino}` : ""}
                       </span>
+                      {l.sentidoObrigatorio && l.sentidoObrigatorio !== "livre" && (
+                        <span className="mt-0.5 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                          Sentido: {rotuloSentidoObrigatorio(l.sentidoObrigatorio, l.formato)}
+                        </span>
+                      )}
                     </button>
                     <Button
                       type="button"
@@ -810,7 +817,14 @@ export default function CVPlanejamentoCargas() {
                     <Label className="text-[11px] text-sim-muted">Representação 3D (PBR)</Label>
                     <Select
                       value={atual.embalagem ?? "caixa_papelao"}
-                      onValueChange={(v) => alterar(atual.id, { embalagem: v as TipoMercadoria3D, formato: v === "tambor" || v === "bobina" ? "cilindrico" : "retangular" })}
+                      onValueChange={(v) => {
+                        const formato = v === "tambor" || v === "bobina" ? "cilindrico" : "retangular";
+                        alterar(atual.id, {
+                          embalagem: v as TipoMercadoria3D,
+                          formato,
+                          ...(formato === "cilindrico" && atual.sentidoObrigatorio === "transversal" ? { sentidoObrigatorio: "longitudinal" } : {}),
+                        });
+                      }}
                     >
                       <SelectTrigger className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text" aria-label="Tipo visual 3D do volume">
                         <SelectValue />
@@ -881,7 +895,14 @@ export default function CVPlanejamentoCargas() {
                         size="sm"
                         variant={!atual.permiteQualquerAngulo ? "default" : "outline"}
                         className="h-7 text-[11px]"
-                        onClick={() => alterar(atual.id, { permiteQualquerAngulo: false })}
+                        onClick={() =>
+                          alterar(atual.id, {
+                            permiteQualquerAngulo: false,
+                            ...(atual.sentidoObrigatorio === "deitado_longitudinal" || atual.sentidoObrigatorio === "deitado_transversal"
+                              ? { sentidoObrigatorio: "livre" }
+                              : {}),
+                          })
+                        }
                       >
                         Lado p/ cima
                       </Button>
@@ -896,6 +917,10 @@ export default function CVPlanejamentoCargas() {
                       </Button>
                     </div>
                   </div>
+                  <SeletorSentidoVisual
+                    volume={atual}
+                    onChange={(sentidoObrigatorio) => alterar(atual.id, { sentidoObrigatorio })}
+                  />
                   <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <Label htmlFor="volume-empilhar" className="text-xs text-sim-text">Permite empilhar em cima</Label>
