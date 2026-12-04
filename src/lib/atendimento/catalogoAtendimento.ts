@@ -70,7 +70,7 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
     id: "sentido-carga-pedido", modulo: "Atendimento e finalização", titulo: "Sentido de transporte por item",
     oQueE: "Cada item do pedido permite escolher seu sentido no veículo, como em pé ou deitado.",
     regraNegocio: "A escolha fica salva no item e obrigatória na montagem, na sugestão de veículo e nas sugestões de quantidade. Deitar respeita a permissão do cadastro; se não couber no sentido escolhido, o sistema informa a pendência sem girar o produto.",
-    comoUsar: ["No carrinho do orçamento, escolha Sentido no veículo em cada produto e confira o exemplo nas vistas de cima e lateral.", "Confira o indicador Travado no pedido.", "Abra Carga 3D para analisar a carga com esse sentido obrigatório. O planejamento de carga apresenta o mesmo exemplo ao expandir o sentido do item.", "Salve o pedido para preservar as escolhas."],
+    comoUsar: ["No carrinho do orçamento, abra Sentido no veículo e confira o desenho do caminhão com o produto em cada opção antes de escolher.", "Confira o indicador Travado no pedido.", "Abra Carga 3D para analisar a carga com esse sentido obrigatório. No planejamento de carga, expanda o sentido do item e abra a lista para ver os mesmos exemplos.", "Salve o pedido para preservar as escolhas."],
     simular: () => {
       const volume = volumeDoItemPedido({ id: "rolo", nome: "Rolo", formato_geometrico: "cilindrico", diametro: 40, altura: 90, peso_unitario: 20, permite_girar_qualquer_angulo: true }, 2, "deitado_longitudinal");
       const opcoes = orientacoesPermitidas(volume);

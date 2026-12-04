@@ -1,9 +1,7 @@
 import { Lock, RotateCw } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Produto } from "@/types/orcamento";
-import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
-import { ExemploSentidoCarga } from "@/components/cubagem/ExemploSentidoCarga";
+import { DropdownSentidoCarga } from "@/components/cubagem/DropdownSentidoCarga";
 
 export function SentidoCargaItem({ produto, value, onChange }: {
   produto: Produto;
@@ -19,20 +17,8 @@ export function SentidoCargaItem({ produto, value, onChange }: {
         {atual === "livre" ? <RotateCw className="h-3 w-3" /> : <Lock className="h-3 w-3 text-primary" />}
         Sentido no veículo
       </span>
-      <Select value={atual} onValueChange={v => onChange(lerSentidoCarga(v))}>
-        <SelectTrigger aria-label={`Sentido no veículo: ${produto.nome}`} className="h-7 min-w-0 flex-1 basis-36 text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="livre">Automático</SelectItem>
-          <SelectItem value="longitudinal">{cilindro ? "Em pé" : "Em pé · ao longo"}</SelectItem>
-          {!cilindro && <SelectItem value="transversal">Em pé · atravessado</SelectItem>}
-          <SelectItem value="deitado_longitudinal" disabled={!deitar}>Deitado · ao longo</SelectItem>
-          <SelectItem value="deitado_transversal" disabled={!deitar}>Deitado · atravessado</SelectItem>
-        </SelectContent>
-      </Select>
+      <DropdownSentidoCarga value={atual} onChange={onChange} cilindro={cilindro} permiteDeitar={deitar} ariaLabel={`Sentido no veículo: ${produto.nome}`} className="h-7 min-w-0 flex-1 basis-36 text-xs" />
       {atual !== "livre" && <span className="text-[10px] font-medium text-primary">Travado no pedido</span>}
-      <ExemploSentidoCarga sentido={atual} cilindro={cilindro} />
     </div>
   );
 }
