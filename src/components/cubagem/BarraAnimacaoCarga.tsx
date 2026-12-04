@@ -1,7 +1,9 @@
-import { Pause, Play, RotateCcw, SkipBack, SkipForward } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Pause, Play, RotateCcw, Scale, SkipBack, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useSimulador3DStore, type VelocidadeAnimacao } from "@/lib/cubagem/simuladorStore";
+import type { EquilibrioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { qtd } from "@/lib/estoque/contexto";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +15,7 @@ interface BarraAnimacaoCargaProps {
   ocupacao: number | null;
   pendentes: number;
   simulado: boolean;
+  equilibrio?: EquilibrioCarga | null;
 }
 
 const VELOCIDADES: VelocidadeAnimacao[] = [0.5, 1, 2, 4];
@@ -25,6 +28,7 @@ export function BarraAnimacaoCarga({
   ocupacao,
   pendentes,
   simulado,
+  equilibrio,
 }: BarraAnimacaoCargaProps) {
   const reproduzindo = useSimulador3DStore((s) => s.reproduzindo);
   const velocidade = useSimulador3DStore((s) => s.velocidade);
@@ -157,9 +161,84 @@ export function BarraAnimacaoCarga({
           </div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-sim-muted">
-        Trajetória de entrada ilustrativa · Posição final validada pelo motor espacial (apoio no piso, sem empilhamento automático).
-      </p>
+      {simulado && equilibrio && alocados > 0 ? (
+        <div className="mt-2.5 grid gap-2.5 border-t border-sim-border/70 pt-2.5 lg:grid-cols-2">
+          {/* Distribuição e equilíbrio de peso */}
+          <div className="space-y-1.5 rounded-md border border-sim-border/70 bg-sim-bg/70 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-sim-text">
+                <Scale className="h-3.5 w-3.5 text-primary" />
+                Distribuição de peso no veículo
+              </span>
+              <Badge
+                variant={equilibrio.status === "desbalanceada" ? "destructive" : equilibrio.status === "atencao" ? "secondary" : "default"}
+                className="h-5 text-[10px]"
+              >
+                {equilibrio.status === "equilibrada"
+                  ? "Carga equilibrada"
+                  : equilibrio.status === "atencao"
+                    ? "Atenção ao equilíbrio"
+                    : "Carga desbalanceada"}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-sim-muted">
+                  <span>Esq. <strong className="text-sim-text">{Math.round(equilibrio.esquerdaPct)}%</strong></span>
+                  <span>Dir. <strong className="text-sim-text">{Math.round(equilibrio.direitaPct)}%</strong></span>
+                </div>
+                <div className="flex h-2 overflow-hidden rounded-full bg-sim-border">
+                  <div className="bg-primary transition-all" style={{ width: `${Math.min(100, Math.max(0, equilibrio.esquerdaPct))}%` }} />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-sim-muted">
+                  <span>Frente <strong className="text-sim-text">{Math.round(equilibrio.frentePct)}%</strong></span>
+                  <span>Traseira <strong className="text-sim-text">{Math.round(equilibrio.traseiraPct)}%</strong></span>
+                </div>
+                <div className="flex h-2 overflow-hidden rounded-full bg-sim-border">
+                  <div className="bg-primary/75 transition-all" style={{ width: `${Math.min(100, Math.max(0, equilibrio.frentePct))}%` }} />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Sequenciamento de entrada e saída dos pedidos */}
+          <div className="space-y-1.5 rounded-md border border-sim-border/70 bg-sim-bg/70 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-sim-text">
+                <ArrowDownToLine className="h-3.5 w-3.5 text-primary" />
+                Sequência de entrada e saída ({equilibrio.resumoPedidos.length} {equilibrio.resumoPedidos.length === 1 ? "entrega" : "entregas"})
+              </span>
+              <span className="text-[10px] text-sim-muted">Última entra 1º (fundo) · 1ª sai 1º (porta)</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[...equilibrio.resumoPedidos].reverse().map((p) => (
+                <div
+                  key={p.ordemEntrega}
+                  className="flex items-center gap-1.5 rounded border border-sim-border bg-sim-panel px-2 py-1 text-[11px]"
+                >
+                  <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-semibold">
+                    {p.ordemEntrega}ª entrega
+                  </Badge>
+                  <span className="text-sim-muted">
+                    Entra #{p.entradaDe === p.entradaAte ? p.entradaDe : `${p.entradaDe}–${p.entradaAte}`}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 font-medium text-primary">
+                    <ArrowUpFromLine className="h-3 w-3" />
+                    Sai #{p.saidaDe === p.saidaAte ? p.saidaDe : `${p.saidaDe}–${p.saidaAte}`}
+                  </span>
+                  <span className="text-sim-muted">({p.volumes} vol. · {qtd(p.pesoKg)} kg)</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-[11px] text-sim-muted">
+          O motor equilibra o peso entre as laterais e sequencia os pedidos automaticamente (última entrega no fundo, 1ª entrega próxima à porta).
+        </p>
+      )}
     </div>
   );
 }

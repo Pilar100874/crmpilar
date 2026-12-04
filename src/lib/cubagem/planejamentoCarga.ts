@@ -36,11 +36,33 @@ export interface PosicaoCarga {
   cliente?: string;
   fragil?: boolean;
   ordemEntrega?: number;
+  /** Ordem de entrada no veículo (1 = entra primeiro, mais ao fundo). */
   sequencia?: number;
+  /** Ordem de saída/descarga (1 = sai primeiro, mais perto da porta). */
+  ordemSaida?: number;
+}
+export interface ResumoPedidoCarga {
+  ordemEntrega: number;
+  volumes: number;
+  pesoKg: number;
+  entradaDe: number;
+  entradaAte: number;
+  saidaDe: number;
+  saidaAte: number;
+}
+export interface EquilibrioCarga {
+  esquerdaPct: number;
+  direitaPct: number;
+  frentePct: number;
+  traseiraPct: number;
+  desvioLateralPct: number;
+  status: 'equilibrada' | 'atencao' | 'desbalanceada';
+  resumoPedidos: ResumoPedidoCarga[];
 }
 export interface ResultadoCarga {
   posicoes: PosicaoCarga[]; pendentes: { linhaId: string; nome: string; quantidade: number; motivo: string }[];
   peso: number; volume: number; ocupacao: number; capacidade: number; veiculo: DadosCubagemVeiculo;
+  equilibrio?: EquilibrioCarga;
 }
 
 export function inferirTipoMercadoria(formato: string, tipo: string, embalagem?: TipoMercadoria3D): TipoMercadoria3D {
@@ -214,6 +236,7 @@ interface CaixaAlocada {
   permiteEmpilharEmCima: boolean;
   pesoMaximoEmCimaKg: number | null;
   pesoAcimaKg: number;
+  ordemEntrega: number;
   suportes: { idx: number; fracao: number }[];
 }
 
@@ -268,6 +291,7 @@ function propagarPeso(
 
 function verificarApoioEPeso(
   x: number, y: number, z: number, w: number, d: number, peso: number,
+  ordemEntregaNova: number,
   alocadas: CaixaAlocada[],
 ): { ok: boolean; suportes: { idx: number; fracao: number }[]; acrescimos?: Map<number, number> } {
   if (y <= EPS) return { ok: true, suportes: [] };
@@ -281,6 +305,8 @@ function verificarApoioEPeso(
     const area = areaSobreposicaoXZ(x, w, z, d, p.x, p.largura, p.z, p.comprimento);
     if (area <= EPS) continue;
     if (!c.permiteEmpilharEmCima) return { ok: false, suportes: [] };
+    // Nunca empilha um pedido que sai depois em cima de um pedido que precisa sair antes
+    if (ordemEntregaNova > c.ordemEntrega) return { ok: false, suportes: [] };
     areaApoiada += area;
     contatos.push({ idx: c.idx, area });
   }
@@ -299,6 +325,79 @@ function verificarApoioEPeso(
     }
   }
   return { ok: true, suportes, acrescimos };
+}
+
+/** Calcula o equilíbrio de peso (esquerda/direita e frente/traseira) e a sequência de entrada/saída por pedido. */
+export function calcularEquilibrioCarga(
+  veiculo: Pick<DadosCubagemVeiculo, 'comprimento_interno_cm' | 'largura_interna_cm'>,
+  posicoes: PosicaoCarga[],
+): EquilibrioCarga {
+  const largura = Number(veiculo.largura_interna_cm) || 1;
+  const comprimento = Number(veiculo.comprimento_interno_cm) || 1;
+  const meioX = largura / 2;
+  const meioZ = comprimento / 2;
+
+  let pesoTotal = 0;
+  let pesoEsq = 0;
+  let pesoFrente = 0;
+  let somaMomentoX = 0;
+
+  const porPedido = new Map<number, { volumes: number; pesoKg: number; entMin: number; entMax: number; saiMin: number; saiMax: number }>();
+
+  for (const p of posicoes) {
+    const peso = Math.max(0, p.peso);
+    pesoTotal += peso;
+    const cx = p.x + p.largura / 2;
+    somaMomentoX += peso * cx;
+
+    const fracaoEsq = p.largura > EPS ? Math.max(0, Math.min(p.x + p.largura, meioX) - p.x) / p.largura : 0.5;
+    const fracaoFrente = p.comprimento > EPS ? Math.max(0, Math.min(p.z + p.comprimento, meioZ) - p.z) / p.comprimento : 0.5;
+    pesoEsq += peso * fracaoEsq;
+    pesoFrente += peso * fracaoFrente;
+
+    const ord = Math.max(1, Math.round(p.ordemEntrega ?? 1));
+    const ent = p.sequencia ?? 1;
+    const sai = p.ordemSaida ?? 1;
+    const atual = porPedido.get(ord);
+    if (!atual) {
+      porPedido.set(ord, { volumes: 1, pesoKg: peso, entMin: ent, entMax: ent, saiMin: sai, saiMax: sai });
+    } else {
+      atual.volumes += 1;
+      atual.pesoKg += peso;
+      atual.entMin = Math.min(atual.entMin, ent);
+      atual.entMax = Math.max(atual.entMax, ent);
+      atual.saiMin = Math.min(atual.saiMin, sai);
+      atual.saiMax = Math.max(atual.saiMax, sai);
+    }
+  }
+
+  const esquerdaPct = pesoTotal > EPS ? (pesoEsq / pesoTotal) * 100 : 50;
+  const direitaPct = pesoTotal > EPS ? 100 - esquerdaPct : 50;
+  const frentePct = pesoTotal > EPS ? (pesoFrente / pesoTotal) * 100 : 50;
+  const traseiraPct = pesoTotal > EPS ? 100 - frentePct : 50;
+  const cgX = pesoTotal > EPS ? somaMomentoX / pesoTotal : meioX;
+  const desvioLateralPct = meioX > EPS ? (Math.abs(cgX - meioX) / meioX) * 100 : 0;
+
+  const status: EquilibrioCarga['status'] =
+    desvioLateralPct <= 10 && traseiraPct <= 62
+      ? 'equilibrada'
+      : desvioLateralPct <= 22 && traseiraPct <= 75
+        ? 'atencao'
+        : 'desbalanceada';
+
+  const resumoPedidos: ResumoPedidoCarga[] = [...porPedido.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([ordemEntrega, r]) => ({
+      ordemEntrega,
+      volumes: r.volumes,
+      pesoKg: r.pesoKg,
+      entradaDe: r.entMin,
+      entradaAte: r.entMax,
+      saidaDe: r.saiMin,
+      saidaAte: r.saiMax,
+    }));
+
+  return { esquerdaPct, direitaPct, frentePct, traseiraPct, desvioLateralPct, status, resumoPedidos };
 }
 
 /** Empilhamento 3D respeitando permissão de empilhamento, limite de peso suportado em cima (com propagação entre camadas) e sustentação física. */
@@ -333,27 +432,37 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     if (excesso) pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: excesso, motivo: 'Limite de peso atingido' });
   }
 
-  // Ordena itens para alocar primeiro bases empilháveis (maior resistência e peso/base) e por último não-empilháveis
+  // Ordena itens por ordem de entrega decrescente (última entrega entra primeiro no fundo; 1ª entrega fica perto da porta),
+  // e dentro de cada entrega prioriza bases empilháveis e itens mais pesados embaixo para manter o centro de gravidade baixo.
   candidatos.sort((a, b) => {
+    const ordA = Math.max(1, Math.round(a.linha.ordemEntrega ?? 1));
+    const ordB = Math.max(1, Math.round(b.linha.ordemEntrega ?? 1));
+    if (ordA !== ordB) return ordB - ordA;
     const empA = a.linha.permiteEmpilharEmCima ? 1 : 0;
     const empB = b.linha.permiteEmpilharEmCima ? 1 : 0;
     if (empA !== empB) return empB - empA;
     const capA = a.linha.permiteEmpilharEmCima ? (a.linha.pesoMaximoEmCimaKg ?? Number.POSITIVE_INFINITY) : -1;
     const capB = b.linha.permiteEmpilharEmCima ? (b.linha.pesoMaximoEmCimaKg ?? Number.POSITIVE_INFINITY) : -1;
     if (capA !== capB) return capB - capA;
+    if (Math.abs(a.linha.peso - b.linha.peso) > EPS) return b.linha.peso - a.linha.peso;
     const areaA = a.linha.largura * a.linha.comprimento;
     const areaB = b.linha.largura * b.linha.comprimento;
-    if (Math.abs(areaA - areaB) > EPS) return areaB - areaA;
-    return b.linha.peso - a.linha.peso;
+    return areaB - areaA;
   });
 
   const motivoSemEspaco = algumPermiteEmpilhar ? 'Sem espaço livre (piso e empilhamento)' : 'Sem espaço livre no piso';
+  const meioX = largura / 2;
+  const ordensDistintas = new Set(candidatos.map(c => Math.max(1, Math.round(c.linha.ordemEntrega ?? 1)))).size;
 
-  const rodarTentativa = (preferirRotacionado: boolean) => {
+  const rodarTentativa = (preferirRotacionado: boolean, balancearLateral: boolean) => {
     const alocadas: CaixaAlocada[] = [];
     const naoAlocados: VolumeCarga[] = [];
     const pontos: { x: number; y: number; z: number }[] = [{ x: 0, y: 0, z: 0 }];
     const pontosVistos = new Set<string>(['0|0|0']);
+    let pesoAcumulado = 0;
+    let momentoXAcumulado = 0;
+    let ordemAnterior: number | null = null;
+    let zFronteiraEntrega = 0;
 
     const adicionarPonto = (x: number, y: number, z: number) => {
       if (x < -EPS || y < -EPS || z < -EPS || x >= largura - EPS || y >= altura - EPS || z >= comprimento - EPS) return;
@@ -368,6 +477,14 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
     for (const cand of candidatos) {
       const l = cand.linha;
+      const ordemEntrega = Math.max(1, Math.round(l.ordemEntrega ?? 1));
+      if (ordemAnterior !== null && ordemEntrega < ordemAnterior && alocadas.length > 0) {
+        // Avança a fronteira longitudinal para que o próximo pedido (que sai antes) fique mais perto da porta
+        zFronteiraEntrega = alocadas.reduce((m, c) => Math.max(m, c.pos.z + c.pos.comprimento), 0);
+        adicionarPonto(0, 0, zFronteiraEntrega);
+      }
+      ordemAnterior = ordemEntrega;
+
       const orientacoes = orientacoesPermitidas(l, preferirRotacionado);
 
       // Bases empilháveis preenchem camada por camada (piso primeiro); não-empilháveis aproveitam topos próximos ao fundo
@@ -381,29 +498,67 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         x: number; y: number; z: number; w: number; d: number; h: number; eixoCilindro?: 'y' | 'x' | 'z';
         suportes: { idx: number; fracao: number }[];
         acrescimos?: Map<number, number>;
+        score: number;
       } | null = null;
 
       for (const pt of pontosOrdenados) {
         for (const o of orientacoes) {
           if (pt.y + o.h > altura + EPS) continue;
-          if (pt.x + o.w > largura + EPS || pt.z + o.d > comprimento + EPS) continue;
-          if (colide3D(pt.x, pt.y, pt.z, o.w, o.h, o.d, alocadas)) continue;
-          const checagem = verificarApoioEPeso(pt.x, pt.y, pt.z, o.w, o.d, l.peso, alocadas);
-          if (!checagem.ok) continue;
-          melhor = {
-            x: pt.x, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
-            ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
-            suportes: checagem.suportes, acrescimos: checagem.acrescimos,
-          };
-          break;
+          if (pt.z + o.d > comprimento + EPS) continue;
+
+          // No modo balanceado, testa também encostar na lateral direita (largura - o.w) no mesmo (y, z)
+          const xsCandidatos = balancearLateral && pt.y <= EPS && Math.abs(pt.x) <= EPS && largura - o.w > EPS
+            ? [pt.x, Math.round((largura - o.w) * 100) / 100]
+            : [pt.x];
+
+          for (const xCand of xsCandidatos) {
+            if (xCand < -EPS || xCand + o.w > largura + EPS) continue;
+            if (colide3D(xCand, pt.y, pt.z, o.w, o.h, o.d, alocadas)) continue;
+            const checagem = verificarApoioEPeso(xCand, pt.y, pt.z, o.w, o.d, l.peso, ordemEntrega, alocadas);
+            if (!checagem.ok) continue;
+
+            if (!balancearLateral) {
+              melhor = {
+                x: xCand, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
+                ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
+                suportes: checagem.suportes, acrescimos: checagem.acrescimos,
+                score: 0,
+              };
+              break;
+            }
+
+            const novoPeso = pesoAcumulado + l.peso;
+            const novoCgX = novoPeso > EPS ? (momentoXAcumulado + l.peso * (xCand + o.w / 2)) / novoPeso : meioX;
+            const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
+            // Penaliza colocar um pedido que sai antes atrás da fronteira de um pedido que sai depois
+            const penalidadePedido = ordensDistintas > 1 && pt.y <= EPS && pt.z + EPS < zFronteiraEntrega ? 1000 : 0;
+            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > equilíbrio lateral
+            const score =
+              penalidadePedido
+              + (l.permiteEmpilharEmCima ? (pt.y / altura) * 50 + (pt.z / comprimento) * 20 : (pt.z / comprimento) * 30 + (pt.y / altura) * 15)
+              + desvioX * 12;
+
+            if (!melhor || score < melhor.score - EPS) {
+              melhor = {
+                x: xCand, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
+                ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
+                suportes: checagem.suportes, acrescimos: checagem.acrescimos,
+                score,
+              };
+            }
+          }
+          if (!balancearLateral && melhor) break;
         }
-        if (melhor) break;
+        if (!balancearLateral && melhor) break;
       }
 
       if (!melhor) {
         naoAlocados.push(l);
         continue;
       }
+
+      pesoAcumulado += l.peso;
+      momentoXAcumulado += l.peso * (melhor.x + melhor.w / 2);
 
       const pos: PosicaoCarga = {
         id: cand.id, linhaId: l.id, nome: l.nome, x: melhor.x, y: melhor.y, z: melhor.z,
@@ -415,7 +570,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         destino: l.destino || '',
         cliente: l.cliente || '',
         fragil: Boolean(l.fragil),
-        ordemEntrega: l.ordemEntrega ?? 1,
+        ordemEntrega,
       };
       const idxNova = alocadas.length;
       alocadas.push({
@@ -424,6 +579,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         permiteEmpilharEmCima: Boolean(l.permiteEmpilharEmCima),
         pesoMaximoEmCimaKg: l.permiteEmpilharEmCima ? (l.pesoMaximoEmCimaKg ?? null) : null,
         pesoAcimaKg: 0,
+        ordemEntrega,
         suportes: melhor.suportes,
       });
       if (melhor.acrescimos) {
@@ -433,7 +589,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       }
 
       adicionarPonto(melhor.x + melhor.w, melhor.y, melhor.z);
+      if (melhor.x > EPS) adicionarPonto(0, melhor.y, melhor.z);
       adicionarPonto(melhor.x, melhor.y, melhor.z + melhor.d);
+      adicionarPonto(0, melhor.y, melhor.z + melhor.d);
       if (melhor.y > EPS) {
         adicionarPonto(melhor.x + melhor.w, 0, melhor.z);
         adicionarPonto(melhor.x, 0, melhor.z + melhor.d);
@@ -450,9 +608,22 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     return { alocadas, naoAlocados };
   };
 
-  const tNormal = rodarTentativa(false);
-  const tRotacionada = tNormal.naoAlocados.length > 0 ? rodarTentativa(true) : tNormal;
-  const escolhida = tRotacionada.alocadas.length > tNormal.alocadas.length ? tRotacionada : tNormal;
+  const tentativas = [
+    rodarTentativa(false, true),
+    rodarTentativa(true, true),
+  ];
+  if (tentativas.every(t => t.naoAlocados.length > 0)) {
+    tentativas.push(rodarTentativa(false, false));
+    tentativas.push(rodarTentativa(true, false));
+  }
+  const escolhida = tentativas.reduce((best, cur) => {
+    if (cur.alocadas.length !== best.alocadas.length) {
+      return cur.alocadas.length > best.alocadas.length ? cur : best;
+    }
+    const eqCur = calcularEquilibrioCarga(veiculo, cur.alocadas.map(a => a.pos));
+    const eqBest = calcularEquilibrioCarga(veiculo, best.alocadas.map(a => a.pos));
+    return eqCur.desvioLateralPct < eqBest.desvioLateralPct - 0.1 ? cur : best;
+  });
 
   for (const l of escolhida.naoAlocados) {
     const existente = pendentes.find(p => p.linhaId === l.id && p.motivo === motivoSemEspaco);
@@ -461,10 +632,15 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   }
 
   const posicoes = escolhida.alocadas.map(a => a.pos);
-  // Sequência de carregamento: do fundo para a porta, de baixo para cima, da esquerda para a direita
-  posicoes.sort((a, b) => a.z - b.z || a.y - b.y || a.x - b.x || b.peso - a.peso);
-  posicoes.forEach((p, idx) => { p.sequencia = idx + 1; });
+  // Sequência de entrada (carregamento): último pedido primeiro, do fundo para a porta, de baixo para cima
+  posicoes.sort((a, b) => (b.ordemEntrega ?? 1) - (a.ordemEntrega ?? 1) || a.z - b.z || a.y - b.y || a.x - b.x || b.peso - a.peso);
+  const totalAlocadas = posicoes.length;
+  posicoes.forEach((p, idx) => {
+    p.sequencia = idx + 1;
+    p.ordemSaida = totalAlocadas - idx;
+  });
   const peso = posicoes.reduce((n,p) => n+p.peso,0);
   const volume = posicoes.reduce((n,p) => n+p.comprimento*p.largura*p.altura/1e6,0);
-  return { posicoes, pendentes, peso, volume, ocupacao: volume / (comprimento*largura*altura/1e6) * 100, capacidade, veiculo: { ...veiculo } };
+  const equilibrio = calcularEquilibrioCarga(veiculo, posicoes);
+  return { posicoes, pendentes, peso, volume, ocupacao: volume / (comprimento*largura*altura/1e6) * 100, capacidade, veiculo: { ...veiculo }, equilibrio };
 }

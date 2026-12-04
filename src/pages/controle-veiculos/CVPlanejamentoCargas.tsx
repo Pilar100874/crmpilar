@@ -49,6 +49,7 @@ import {
   type DadosCubagemVeiculo,
 } from "@/lib/cubagem/calculosCubagem";
 import {
+  calcularEquilibrioCarga,
   consolidarVolumes,
   simularCarga,
   validarMontagem,
@@ -724,6 +725,51 @@ export default function CVPlanejamentoCargas() {
                         </div>
                       </div>
 
+                      {/* Ordem de entrega / pedido diretamente no produto */}
+                      <div className="flex items-center justify-between gap-2 rounded-md border border-sim-border/70 bg-sim-panel/70 px-2 py-1.5">
+                        <div className="min-w-0">
+                          <Label htmlFor={`entrega-prod-${l.id}`} className="block text-[11px] font-medium text-sim-muted">
+                            Ordem de entrega
+                          </Label>
+                          <span className="block text-[10px] text-sim-muted">
+                            {(l.ordemEntrega ?? 1) === 1 ? "1ª a sair (porta)" : `${l.ordemEntrega}ª parada na rota`}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={`Diminuir ordem de entrega de ${l.nome}`}
+                            className="h-7 w-7 border-sim-border bg-sim-bg"
+                            disabled={(l.ordemEntrega ?? 1) <= 1}
+                            onClick={() => alterar(l.id, { ordemEntrega: Math.max(1, (l.ordemEntrega ?? 1) - 1) })}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <Input
+                            id={`entrega-prod-${l.id}`}
+                            aria-label={`Ordem de entrega de ${l.nome}`}
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={l.ordemEntrega ?? 1}
+                            onChange={(e) => alterar(l.id, { ordemEntrega: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
+                            className="h-7 w-14 border-sim-border bg-sim-bg px-1.5 text-center text-xs font-medium text-sim-text"
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={`Aumentar ordem de entrega de ${l.nome}`}
+                            className="h-7 w-7 border-sim-border bg-sim-bg"
+                            onClick={() => alterar(l.id, { ordemEntrega: (l.ordemEntrega ?? 1) + 1 })}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+
                       {/* Orientação diretamente no produto */}
                       <div className="space-y-1.5">
                         <div className="grid grid-cols-2 gap-1.5">
@@ -1062,6 +1108,7 @@ export default function CVPlanejamentoCargas() {
         ocupacao={resultado?.ocupacao ?? null}
         pendentes={pendentes}
         simulado={Boolean(resultado)}
+        equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
       />
 
       <DeleteConfirmDialog

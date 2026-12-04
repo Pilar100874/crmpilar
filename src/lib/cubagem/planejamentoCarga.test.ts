@@ -119,4 +119,42 @@ describe('montagem de carga', () => {
   expect(rZ.posicoes[0].eixoCilindro).toBe('z');
   expect(rZ.posicoes[0].comprimento).toBe(150);
  });
+ it('equilibra o peso lateralmente entre esquerda e direita do baú', () => {
+  const bauLargo = { comprimento_interno_cm: 400, largura_interna_cm: 240, altura_interna_cm: 200, capacidade_peso_kg: 5000 };
+  const pesado = { ...linha, id: 'pesado', nome: 'Palete pesado', comprimento: 120, largura: 80, altura: 100, peso: 500, quantidade: 2 };
+  const r = simularCarga(bauLargo, [pesado]);
+  expect(r.posicoes).toHaveLength(2);
+  expect(r.equilibrio?.status).toBe('equilibrada');
+  expect(Math.abs((r.equilibrio?.esquerdaPct ?? 0) - 50)).toBeLessThanOrEqual(5);
+  // Um volume deve ficar na lateral esquerda e o outro na direita
+  const xs = r.posicoes.map(p => p.x).sort((a, b) => a - b);
+  expect(xs[0]).toBe(0);
+  expect(xs[1]).toBeGreaterThanOrEqual(120);
+ });
+ it('sequencia entrada e saída (LIFO) para vários pedidos: última entrega no fundo, 1ª entrega perto da porta', () => {
+  const bau = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220, capacidade_peso_kg: 8000 };
+  const ped1 = { ...linha, id: 'p1', nome: 'Pedido 1 (1ª entrega)', comprimento: 120, largura: 100, altura: 80, peso: 100, quantidade: 2, ordemEntrega: 1 };
+  const ped2 = { ...linha, id: 'p2', nome: 'Pedido 2 (2ª entrega)', comprimento: 120, largura: 100, altura: 80, peso: 100, quantidade: 2, ordemEntrega: 2 };
+  const r = simularCarga(bau, [ped1, ped2]);
+  expect(r.posicoes).toHaveLength(4);
+  const posP1 = r.posicoes.filter(p => p.linhaId === 'p1');
+  const posP2 = r.posicoes.filter(p => p.linhaId === 'p2');
+  // Pedido 2 (sai por último) fica mais ao fundo (z menor) e entra primeiro (sequencia menor)
+  expect(Math.max(...posP2.map(p => p.z))).toBeLessThan(Math.min(...posP1.map(p => p.z)));
+  expect(Math.max(...posP2.map(p => p.sequencia!))).toBeLessThan(Math.min(...posP1.map(p => p.sequencia!)));
+  // Pedido 1 (1ª entrega) tem ordemSaida menor (sai primeiro da porta)
+  expect(Math.max(...posP1.map(p => p.ordemSaida!))).toBeLessThan(Math.min(...posP2.map(p => p.ordemSaida!)));
+ });
+ it('impede empilhar pedido que sai depois em cima de pedido que sai primeiro', () => {
+  const bauPequeno = { comprimento_interno_cm: 120, largura_interna_cm: 100, altura_interna_cm: 200, capacidade_peso_kg: 1000 };
+  const saiPrimeiro = { ...linha, id: 'e1', nome: '1ª entrega', quantidade: 1, peso: 40, altura: 80, ordemEntrega: 1, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: 200 };
+  const saiDepois = { ...linha, id: 'e2', nome: '2ª entrega', quantidade: 1, peso: 40, altura: 80, ordemEntrega: 2, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: 200 };
+  const r = simularCarga(bauPequeno, [saiPrimeiro, saiDepois]);
+  expect(r.posicoes).toHaveLength(2);
+  const pos1 = r.posicoes.find(p => p.linhaId === 'e1')!;
+  const pos2 = r.posicoes.find(p => p.linhaId === 'e2')!;
+  // 2ª entrega vai embaixo (y=0) e 1ª entrega em cima (y=80), para sair primeiro sem tirar a 2ª
+  expect(pos2.y).toBe(0);
+  expect(pos1.y).toBe(80);
+ });
 });
