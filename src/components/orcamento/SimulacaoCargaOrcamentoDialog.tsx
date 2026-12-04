@@ -549,6 +549,7 @@ export function SimulacaoCargaOrcamentoDialog({
                 ocultarControlesPadrao
                 ignorarEstadoAvancadoStore
                 apresentacaoEstatica
+                permitirRotacaoEstatica
                 className="h-full min-h-0"
               />
             </div>

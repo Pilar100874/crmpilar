@@ -49,6 +49,7 @@ export interface SimuladorCargaCanvas3DProps {
   configVeiculoComparacao?: ConfigVeiculo3D | null;
   ignorarEstadoAvancadoStore?: boolean;
   apresentacaoEstatica?: boolean;
+  permitirRotacaoEstatica?: boolean;
 }
 
 function normalizarBauMetros(v?: DadosCubagemVeiculo | null) {
@@ -158,6 +159,7 @@ export function SimuladorCargaCanvas3D({
   configVeiculoComparacao = null,
   ignorarEstadoAvancadoStore = false,
   apresentacaoEstatica = false,
+  permitirRotacaoEstatica = false,
 }: SimuladorCargaCanvas3DProps) {
   const [pronto, setPronto] = useState(false);
   const modoVisualizacao = useSimulador3DStore((s) => apresentacaoEstatica ? "realista" : s.modoVisualizacao);
@@ -332,6 +334,7 @@ export function SimuladorCargaCanvas3D({
             alvo={[0, pisoY + bau.h * 0.45, 0]}
             distancia={distanciaCamera}
             estatico={apresentacaoEstatica}
+            permitirRotacaoEstatica={permitirRotacaoEstatica}
           />
           <StepperAnimacao
             progressoRef={progressoRef}

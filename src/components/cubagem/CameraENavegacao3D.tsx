@@ -12,9 +12,10 @@ interface CameraControladorProps {
   alvo: [number, number, number];
   distancia?: number;
   estatico?: boolean;
+  permitirRotacaoEstatica?: boolean;
 }
 
-export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5, estatico = false }: CameraControladorProps) {
+export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5, estatico = false, permitirRotacaoEstatica = false }: CameraControladorProps) {
   const controlesRef = useRef<any>(null);
   const camera = useThree((s) => s.camera);
   const animando = useRef(false);
@@ -69,12 +70,14 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
       ) : (
         <PerspectiveCamera makeDefault position={[distancia * 0.76, distancia * 0.46, distancia * 0.78]} fov={38} near={0.05} far={140} />
       )}
-      {!estatico && <OrbitControls
+      {(!estatico || permitirRotacaoEstatica) && <OrbitControls
         ref={controlesRef}
         makeDefault
+        target={alvo}
         enableDamping
         dampingFactor={0.08}
-        enablePan
+        enablePan={!estatico}
+        enableZoom={!estatico}
         minDistance={2.2}
         maxDistance={34}
         maxPolarAngle={Math.PI / 2.02}
