@@ -996,9 +996,11 @@ export default function CVPlanejamentoCargas() {
                       value={atual.embalagem ?? "caixa_papelao"}
                       onValueChange={(v) => {
                         const formato = v === "tambor" || v === "bobina" ? "cilindrico" : "retangular";
+                        const diam = Math.max(atual.largura, atual.comprimento);
                         alterar(atual.id, {
                           embalagem: v as TipoMercadoria3D,
                           formato,
+                          ...(formato === "cilindrico" ? { largura: diam, comprimento: diam } : {}),
                           ...(formato === "cilindrico" && atual.sentidoObrigatorio === "transversal" ? { sentidoObrigatorio: "longitudinal" } : {}),
                         });
                       }}

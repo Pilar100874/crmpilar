@@ -204,12 +204,15 @@ export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = fals
 
   const cilindro = formato === 'cilindrico';
   if (!permiteQualquerAngulo) {
-    if (preferirRotacionado) {
-      adicionar(D, W, H, cilindro ? 'y' : undefined);
-      adicionar(W, D, H, cilindro ? 'y' : undefined);
+    if (cilindro) {
+      const diam = Math.max(W, D);
+      adicionar(diam, diam, H, 'y');
+    } else if (preferirRotacionado) {
+      adicionar(D, W, H, undefined);
+      adicionar(W, D, H, undefined);
     } else {
-      adicionar(W, D, H, cilindro ? 'y' : undefined);
-      adicionar(D, W, H, cilindro ? 'y' : undefined);
+      adicionar(W, D, H, undefined);
+      adicionar(D, W, H, undefined);
     }
     return lista;
   }

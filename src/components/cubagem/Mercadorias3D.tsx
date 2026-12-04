@@ -22,6 +22,26 @@ export interface PecaMercadoriaProps {
 }
 
 /**
+ * Resolve o eixo real de um cilindro ('x', 'y' ou 'z').
+ * Mesmo em planejamentos salvos antigos sem `eixoCilindro`, infere pelas dimensões
+ * (as duas dimensões iguais formam a seção circular; a diferente é o comprimento do cilindro).
+ */
+export function resolverEixoCilindro(
+  p: Pick<PosicaoCarga, "eixoCilindro" | "largura" | "altura" | "comprimento">,
+): "x" | "y" | "z" {
+  if (p.eixoCilindro === "x" || p.eixoCilindro === "y" || p.eixoCilindro === "z") {
+    return p.eixoCilindro;
+  }
+  const diffXY = Math.abs(p.largura - p.altura);
+  const diffYZ = Math.abs(p.altura - p.comprimento);
+  const diffXZ = Math.abs(p.largura - p.comprimento);
+  if (diffYZ <= 0.5 && diffXY > 0.5) return "x";
+  if (diffXY <= 0.5 && diffYZ > 0.5) return "z";
+  if (diffXZ <= 0.5) return "y";
+  return "y";
+}
+
+/**
  * Representação 3D detalhada em escala física real para cada uma das 10 famílias de mercadorias.
  * Não deforma dimensões externas: toda geometria respeita exatamente (w, h, d).
  */
@@ -344,14 +364,21 @@ export function CargaAnimada3D({
             espera.y + (fy - espera.y) * t + arcoY,
             espera.z + (fz - espera.z) * t,
           );
-          if (p.formato === "cilindrico" && p.eixoCilindro === "x") {
-            dummy.rotation.set(0, (1 - t) * 0.15, Math.PI / 2);
-            const diam = Math.min(p.altura, p.comprimento) * escala * 0.985;
-            dummy.scale.set(diam, p.largura * escala * 0.992, diam);
-          } else if (p.formato === "cilindrico" && p.eixoCilindro === "z") {
-            dummy.rotation.set(Math.PI / 2, (1 - t) * 0.15, 0);
-            const diam = Math.min(p.largura, p.altura) * escala * 0.985;
-            dummy.scale.set(diam, p.comprimento * escala * 0.992, diam);
+          if (p.formato === "cilindrico") {
+            const eixo = resolverEixoCilindro(p);
+            if (eixo === "x") {
+              dummy.rotation.set(0, (1 - t) * 0.15, Math.PI / 2);
+              const diam = Math.min(p.altura, p.comprimento) * escala * 0.985;
+              dummy.scale.set(diam, p.largura * escala * 0.992, diam);
+            } else if (eixo === "z") {
+              dummy.rotation.set(Math.PI / 2, (1 - t) * 0.15, 0);
+              const diam = Math.min(p.largura, p.altura) * escala * 0.985;
+              dummy.scale.set(diam, p.comprimento * escala * 0.992, diam);
+            } else {
+              dummy.rotation.set(0, (1 - t) * 0.15, 0);
+              const diam = Math.min(p.largura, p.comprimento) * escala * 0.985;
+              dummy.scale.set(diam, p.altura * escala * 0.992, diam);
+            }
           } else {
             dummy.rotation.set(0, (1 - t) * 0.15, 0);
             dummy.scale.set(p.largura * escala * 0.985, p.altura * escala * 0.992, p.comprimento * escala * 0.985);
@@ -457,7 +484,7 @@ export function CargaAnimada3D({
               modoTecnico={modoVisualizacao === "tecnico"}
               sequencia={p.sequencia ?? idx + 1}
               mostrarNumero={modoVisualizacao === "sequencia"}
-              eixoCilindro={p.eixoCilindro ?? "y"}
+              eixoCilindro={p.formato === "cilindrico" ? resolverEixoCilindro(p) : "y"}
             />
           </group>
         );

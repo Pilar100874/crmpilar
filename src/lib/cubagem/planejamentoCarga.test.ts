@@ -284,4 +284,32 @@ describe('montagem de carga', () => {
   expect(maxZ).toBeLessThan(bauLongo.comprimento_interno_cm - 100);
   expect(r.equilibrio?.seguranca.soltos).toBe(0);
  });
+ it('preserva exatamente o formato e as medidas reais do cilindro ao girar para qualquer posição', () => {
+  const bau = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 240, capacidade_peso_kg: 15000 };
+  const tubo = {
+   ...linha,
+   id: 'tubo1',
+   nome: 'Tubo 20x100',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 100,
+   peso: 12,
+   quantidade: 120,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+  };
+  const r = simularCarga(bau, [tubo]);
+  expect(r.posicoes.length).toBe(120);
+  for (const p of r.posicoes) {
+   // As 3 dimensões do cilindro nunca podem deformar: sempre 20, 20 e 100
+   const dims = [p.largura, p.altura, p.comprimento].sort((a, b) => a - b);
+   expect(dims).toEqual([20, 20, 100]);
+   // eixoCilindro sempre definido e coerente com o eixo de comprimento 100
+   expect(['x', 'y', 'z']).toContain(p.eixoCilindro);
+   if (p.eixoCilindro === 'x') expect(p.largura).toBe(100);
+   if (p.eixoCilindro === 'y') expect(p.altura).toBe(100);
+   if (p.eixoCilindro === 'z') expect(p.comprimento).toBe(100);
+  }
+ });
 });

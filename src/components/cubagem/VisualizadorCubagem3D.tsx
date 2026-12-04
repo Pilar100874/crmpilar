@@ -77,7 +77,7 @@ function normalizarDimensoes(props: VisualizadorCubagem3DProps) {
 
   const wReal = largura ?? 60;
   const hReal = altura ?? 50;
-  const dReal = profundidade ?? 80;
+  const dReal = profundidade ?? (cilindro ? wReal : 80);
   const maximo = Math.max(wReal, hReal, dReal);
   const escala = 2.6 / maximo;
   return { w: wReal * escala, h: hReal * escala, d: dReal * escala, valido, cilindro };
