@@ -11,9 +11,10 @@ interface CameraControladorProps {
   reinicio: number;
   alvo: [number, number, number];
   distancia?: number;
+  estatico?: boolean;
 }
 
-export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5 }: CameraControladorProps) {
+export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5, estatico = false }: CameraControladorProps) {
   const controlesRef = useRef<any>(null);
   const camera = useThree((s) => s.camera);
   const animando = useRef(false);
@@ -31,8 +32,14 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
     const [x, y, z] = mapa[vista];
     posAlvo.current.set(alvo[0] + x, y, alvo[2] + z);
     targetAlvo.current.set(...alvo);
+    if (estatico) {
+      camera.position.copy(posAlvo.current);
+      camera.lookAt(targetAlvo.current);
+      animando.current = false;
+      return;
+    }
     animando.current = true;
-  }, [vista, reinicio, projecao, alvo[0], alvo[1], alvo[2], distancia]);
+  }, [vista, reinicio, projecao, alvo[0], alvo[1], alvo[2], distancia, estatico, camera]);
 
   useFrame((_, delta) => {
     if (!animando.current) return;
@@ -62,7 +69,7 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
       ) : (
         <PerspectiveCamera makeDefault position={[distancia * 0.76, distancia * 0.46, distancia * 0.78]} fov={38} near={0.05} far={140} />
       )}
-      <OrbitControls
+      {!estatico && <OrbitControls
         ref={controlesRef}
         makeDefault
         enableDamping
@@ -74,7 +81,7 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
         onStart={() => {
           animando.current = false;
         }}
-      />
+      />}
     </>
   );
 }

@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
-import { HudSimulacao3DOverlay } from "@/components/cubagem/HudSimulacao3D";
 import {
   capacidadeEfetivaPesoKg,
   numeroPositivo,
@@ -26,7 +25,6 @@ import {
 } from "@/lib/cubagem/calculosCubagem";
 import { inferirConfigVeiculo3D, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import {
-  calcularEquilibrioCarga,
   volumeDoProduto,
   type VolumeCarga,
 } from "@/lib/cubagem/planejamentoCarga";
@@ -34,7 +32,6 @@ import type {
   AnaliseCargaOrcamento,
   SugestaoAumentoItem,
 } from "@/lib/cubagem/otimizacaoCargaOrcamento";
-import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
 
 export interface ItemCarrinhoCarga {
   produtoId: string;
@@ -87,9 +84,6 @@ export function SimulacaoCargaOrcamentoDialog({
   const workerRef = useRef<Worker | null>(null);
   const workerAumentoRef = useRef<Worker | null>(null);
 
-  const configurarAnimacao = useSimulador3DStore((s) => s.configurarAnimacao);
-  const setModoVisualizacao = useSimulador3DStore((s) => s.setModoVisualizacao);
-  const restaurarDescargaVirtual = useSimulador3DStore((s) => s.restaurarDescargaVirtual);
 
   const produtoIdsChave = useMemo(
     () => [...new Set(itens.map((i) => i.produtoId))].sort().join(","),
@@ -98,8 +92,6 @@ export function SimulacaoCargaOrcamentoDialog({
 
   useEffect(() => {
     if (!open || !estabelecimentoId) return;
-    setModoVisualizacao("realista");
-    restaurarDescargaVirtual();
     let ativo = true;
     (async () => {
       setCarregandoDados(true);
@@ -137,7 +129,7 @@ export function SimulacaoCargaOrcamentoDialog({
     return () => {
       ativo = false;
     };
-  }, [open, estabelecimentoId, produtoIdsChave, setModoVisualizacao, restaurarDescargaVirtual]);
+  }, [open, estabelecimentoId, produtoIdsChave]);
 
   const { linhas, unidadesPorVolumeMap, semMedidas } = useMemo(() => {
     const ls: VolumeCarga[] = [];
@@ -198,9 +190,6 @@ export function SimulacaoCargaOrcamentoDialog({
         setVeiculoSelecionadoId(melhorId);
         setSugestoesAumentoAtuais(res.sugestoesAumento);
         setCalculando(false);
-        if (res.melhorVeiculo?.resultado) {
-          configurarAnimacao(res.melhorVeiculo.resultado.posicoes.length, true);
-        }
         w.terminate();
         workerRef.current = null;
         return;
@@ -229,7 +218,7 @@ export function SimulacaoCargaOrcamentoDialog({
         workerRef.current = null;
       }
     };
-  }, [open, carregandoDados, assinatura, configurarAnimacao]);
+  }, [open, carregandoDados, assinatura]);
 
   const sugestaoAtiva = useMemo(() => {
     if (!analise) return null;
@@ -243,9 +232,6 @@ export function SimulacaoCargaOrcamentoDialog({
   const handleTrocarVeiculo = (novoId: string) => {
     setVeiculoSelecionadoId(novoId);
     const sug = analise?.sugestoes.find((s) => s.veiculo.id === novoId);
-    if (sug?.resultado) {
-      configurarAnimacao(sug.resultado.posicoes.length, true);
-    }
     if (!sug || !sug.cabeTudo) {
       setSugestoesAumentoAtuais([]);
       return;
@@ -300,7 +286,6 @@ export function SimulacaoCargaOrcamentoDialog({
     });
   }, [sugestaoAtiva]);
 
-  const totalVolumes = linhas.reduce((acc, l) => acc + l.quantidade, 0);
   const resultadoAtivo = sugestaoAtiva?.resultado ?? null;
   const veiculoAtivo = sugestaoAtiva?.veiculo ?? null;
 
@@ -326,11 +311,11 @@ export function SimulacaoCargaOrcamentoDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[92vh] w-[96vw] max-w-6xl flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[90dvh] w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b px-4 py-3 pr-12">
           <div className="flex items-center gap-2 min-w-0">
             <Truck className="h-5 w-5 shrink-0 text-primary" />
-            <DialogTitle className="truncate text-base">Simulação de Carga 3D do Orçamento</DialogTitle>
+            <DialogTitle className="truncate text-base">Carga do orçamento</DialogTitle>
           </div>
           {analise && analise.sugestoes.some((s) => s.disponivel) && (
             <div className="flex items-center gap-2">
@@ -388,9 +373,9 @@ export function SimulacaoCargaOrcamentoDialog({
             </p>
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[360px_minmax(0,1fr)] lg:overflow-hidden">
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[280px_minmax(0,1fr)]">
             {/* Coluna esquerda: Recomendações inteligentes */}
-            <aside className="flex flex-col gap-3 border-b bg-muted/20 p-4 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+            <aside className="flex flex-col gap-3 border-b bg-muted/20 p-4 md:border-b-0 md:border-r">
               {semMedidas.length > 0 && (
                 <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
                   <strong>Sem cubagem cadastrada (ignorados):</strong> {semMedidas.join(", ")}
@@ -399,7 +384,7 @@ export function SimulacaoCargaOrcamentoDialog({
 
               {/* Melhor veículo */}
               {sugestaoAtiva && veiculoAtivo && (
-                <div className="rounded-xl border bg-card p-3 space-y-2">
+                <div className="rounded-lg border bg-card p-3 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -436,9 +421,24 @@ export function SimulacaoCargaOrcamentoDialog({
                 </div>
               )}
 
+              {sugestaoAtiva && veiculoAtivo && (
+                <dl className="grid grid-cols-2 gap-3 border-t pt-3 text-xs">
+                  <div>
+                    <dt className="text-muted-foreground">Espaço livre</dt>
+                    <dd className="mt-1 font-semibold">{(volumeVeiculoM3(veiculoAtivo) * Math.max(0, 1 - sugestaoAtiva.ocupacaoPct / 100)).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m³</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Peso disponível</dt>
+                    <dd className="mt-1 font-semibold">{Math.max(0, (capacidadeEfetivaPesoKg(veiculoAtivo) ?? 0) - sugestaoAtiva.pesoCargaKg).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} kg</dd>
+                  </div>
+                </dl>
+              )}
+              <details className="border-t pt-3">
+                <summary className="cursor-pointer text-xs font-medium text-primary">Sugestões de quantidade</summary>
+                <div className="mt-3 space-y-3">
               {/* Sugestão de REDUÇÃO para caminhão menor */}
               {analise?.sugestaoReducao && (
-                <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-3 space-y-2">
+                <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 space-y-2">
                   <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
                     <ArrowDownCircle className="h-4 w-4 shrink-0" />
                     <h4 className="text-xs font-semibold">Economize usando um veículo menor</h4>
@@ -467,7 +467,7 @@ export function SimulacaoCargaOrcamentoDialog({
               )}
 
               {/* Sugestão de AUMENTO para aproveitar espaço e peso */}
-              <div className="rounded-xl border bg-card p-3 space-y-2.5">
+              <div className="rounded-lg border bg-card p-3 space-y-2.5">
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 shrink-0 text-primary" />
                   <div>
@@ -526,49 +526,20 @@ export function SimulacaoCargaOrcamentoDialog({
                   </div>
                 )}
               </div>
+                </div>
+              </details>
             </aside>
 
-            {/* Coluna direita: Simulação 3D interativa */}
-            <div className="relative min-h-[420px] bg-sim-bg lg:min-h-0">
+            <div className="relative h-[320px] min-w-0 bg-sim-bg md:h-[480px]" role="img" aria-label="Veículo com a carga do orçamento acomodada no interior">
               <SimuladorCargaCanvas3D
                 veiculo={veiculoAtivo}
                 configVeiculo={configVeiculoAtivo}
                 linhas={linhas}
                 posicoes={resultadoAtivo?.posicoes ?? []}
                 ocultarControlesPadrao
-                hudOverlay={
-                  <HudSimulacao3DOverlay
-                    posicoes={resultadoAtivo?.posicoes ?? []}
-                    alocados={resultadoAtivo?.posicoes.length ?? 0}
-                    totalVolumes={totalVolumes}
-                    pesoKg={resultadoAtivo?.peso ?? null}
-                    capacidadeKg={veiculoAtivo ? capacidadeEfetivaPesoKg(veiculoAtivo) : null}
-                    volumeCompartimentoM3={veiculoAtivo ? volumeVeiculoM3(veiculoAtivo) : null}
-                    ocupacao={resultadoAtivo?.ocupacao ?? null}
-                    pendentes={Math.max(0, totalVolumes - (resultadoAtivo?.posicoes.length ?? 0))}
-                    simulado={Boolean(resultadoAtivo)}
-                    simulando={calculando}
-                    podeRecalcular={false}
-                    onRecalcular={() => {}}
-                    nomeCompartimento={veiculoAtivo ? `${veiculoAtivo.plate} · ${veiculoAtivo.name}` : "no veículo"}
-                    equilibrio={
-                      resultadoAtivo
-                        ? (resultadoAtivo.equilibrio ?? calcularEquilibrioCarga(resultadoAtivo.veiculo, resultadoAtivo.posicoes))
-                        : null
-                    }
-                    veiculoDim={
-                      veiculoAtivo
-                        ? {
-                            comprimento: numeroPositivo(veiculoAtivo.comprimento_interno_cm) ?? 600,
-                            largura: numeroPositivo(veiculoAtivo.largura_interna_cm) ?? 230,
-                            altura: numeroPositivo(veiculoAtivo.altura_interna_cm) ?? 220,
-                          }
-                        : null
-                    }
-                    configVeiculo={configVeiculoAtivo}
-                  />
-                }
-                className="h-full min-h-[420px]"
+                ignorarEstadoAvancadoStore
+                apresentacaoEstatica
+                className="h-full min-h-0"
               />
             </div>
           </div>

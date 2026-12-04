@@ -48,6 +48,7 @@ export interface SimuladorCargaCanvas3DProps {
   configVeiculo?: ConfigVeiculo3D | null;
   configVeiculoComparacao?: ConfigVeiculo3D | null;
   ignorarEstadoAvancadoStore?: boolean;
+  apresentacaoEstatica?: boolean;
 }
 
 function normalizarBauMetros(v?: DadosCubagemVeiculo | null) {
@@ -101,10 +102,12 @@ function StepperAnimacao({
   progressoRef,
   totalVolumes,
   aoDesenhar,
+  estatico = false,
 }: {
   progressoRef: React.MutableRefObject<number>;
   totalVolumes: number;
   aoDesenhar: () => void;
+  estatico?: boolean;
 }) {
   const desenhado = useRef(false);
   const ultimoSync = useRef(0);
@@ -113,6 +116,10 @@ function StepperAnimacao({
     if (!desenhado.current) {
       desenhado.current = true;
       aoDesenhar();
+    }
+    if (estatico) {
+      progressoRef.current = 1;
+      return;
     }
     const estado = useSimulador3DStore.getState();
     if (!estado.reproduzindo || totalVolumes <= 0) {
@@ -150,29 +157,31 @@ export function SimuladorCargaCanvas3D({
   configVeiculo: configVeiculoProp = null,
   configVeiculoComparacao = null,
   ignorarEstadoAvancadoStore = false,
+  apresentacaoEstatica = false,
 }: SimuladorCargaCanvas3DProps) {
   const [pronto, setPronto] = useState(false);
-  const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
-  const modoRaioX = useSimulador3DStore((s) => s.modoRaioX);
-  const transparencia = useSimulador3DStore((s) => s.transparencia);
+  const modoVisualizacao = useSimulador3DStore((s) => apresentacaoEstatica ? "realista" : s.modoVisualizacao);
+  const modoRaioX = useSimulador3DStore((s) => apresentacaoEstatica ? "sem_laterais" : s.modoRaioX);
+  const transparencia = useSimulador3DStore((s) => apresentacaoEstatica ? 65 : s.transparencia);
   const planoCorteAtivo = useSimulador3DStore((s) => s.planoCorteAtivo);
   const planoCorte = useSimulador3DStore((s) => s.planoCorte);
-  const portasAbertas = useSimulador3DStore((s) => s.portasAbertas);
-  const entregaDestacada = useSimulador3DStore((s) => s.entregaDestacada);
-  const idsDescarregados = useSimulador3DStore((s) => s.idsDescarregados);
-  const vista = useSimulador3DStore((s) => s.vista);
+  const portasAbertas = useSimulador3DStore((s) => apresentacaoEstatica ? false : s.portasAbertas);
+  const entregaDestacada = useSimulador3DStore((s) => apresentacaoEstatica ? null : s.entregaDestacada);
+  const idsDescarregadosStore = useSimulador3DStore((s) => s.idsDescarregados);
+  const idsDescarregados = useMemo(() => apresentacaoEstatica ? [] : idsDescarregadosStore, [apresentacaoEstatica, idsDescarregadosStore]);
+  const vista = useSimulador3DStore((s) => apresentacaoEstatica ? "isometrica" : s.vista);
   const projecao = useSimulador3DStore((s) => s.projecao);
   const qualidade = useSimulador3DStore((s) => s.qualidade);
   const reinicioCamera = useSimulador3DStore((s) => s.reinicioCamera);
-  const progressoAnimacao = useSimulador3DStore((s) => s.progressoAnimacao);
+  const progressoAnimacao = useSimulador3DStore((s) => apresentacaoEstatica ? 1 : s.progressoAnimacao);
   const modeloGlbUrl = useSimulador3DStore((s) => s.modeloGlbUrl);
   const configVeiculoStore = useSimulador3DStore((s) => s.configVeiculo);
   const setVista = useSimulador3DStore((s) => s.setVista);
 
   const progressoRef = useRef(progressoAnimacao);
   useEffect(() => {
-    progressoRef.current = posicoes.length > 0 ? progressoAnimacao : 0;
-  }, [progressoAnimacao, posicoes.length]);
+    progressoRef.current = apresentacaoEstatica ? 1 : posicoes.length > 0 ? progressoAnimacao : 0;
+  }, [progressoAnimacao, posicoes.length, apresentacaoEstatica]);
 
   const bau = useMemo(() => normalizarBauMetros(veiculo), [veiculo]);
   const bauComp = useMemo(() => normalizarBauMetros(veiculoComparacao), [veiculoComparacao]);
@@ -232,7 +241,7 @@ export function SimuladorCargaCanvas3D({
         >
           <GalpaoIndustrial3D
             qualidade={qualidade}
-            centroLogistico
+            centroLogistico={!apresentacaoEstatica}
             bauLargura={bau.w}
             bauComprimento={bau.d}
             posicoesEspera={volumesCena}
@@ -322,11 +331,13 @@ export function SimuladorCargaCanvas3D({
             reinicio={reinicioCamera}
             alvo={[0, pisoY + bau.h * 0.45, 0]}
             distancia={distanciaCamera}
+            estatico={apresentacaoEstatica}
           />
           <StepperAnimacao
             progressoRef={progressoRef}
             totalVolumes={posicoes.length}
             aoDesenhar={() => setPronto(true)}
+            estatico={apresentacaoEstatica}
           />
         </Canvas>
       </LimiteErroCena3D>
