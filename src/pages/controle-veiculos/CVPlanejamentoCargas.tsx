@@ -357,11 +357,16 @@ export default function CVPlanejamentoCargas() {
 
   useEffect(() => {
     if (!maximizado) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMaximizado(false);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [maximizado]);
 
   // Sincroniza a configuração modular 3D (cabine GLB, eixos, carroceria) ao selecionar um veículo
@@ -794,7 +799,7 @@ export default function CVPlanejamentoCargas() {
       ) : (
         (() => {
           const conteudoSimulacao = (
-        <div className={cn(maximizado && "fixed inset-0 z-[100] flex h-screen w-screen flex-col overflow-hidden bg-sim-bg")}>
+        <div className={cn(maximizado && "fixed inset-0 z-[10000] flex h-dvh w-screen flex-col overflow-hidden bg-sim-bg")}>
           {/* Barra de controles 3D na Etapa 3 (oculta no modo maximizado para usar 100% da tela) */}
           {!maximizado && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
@@ -1123,7 +1128,8 @@ export default function CVPlanejamentoCargas() {
           )}
         </div>
 
-          {/* BARRA INFERIOR: exibida em telas menores onde o HUD flutuante sobre o 3D é ocultado */}
+          {/* BARRA INFERIOR: exibida em telas menores onde o HUD flutuante sobre o 3D é ocultado (oculta no modo maximizado) */}
+          {!maximizado && (
           <div className="lg:hidden">
             <BarraAnimacaoCarga
               posicoes={resultado?.posicoes ?? []}
@@ -1139,6 +1145,7 @@ export default function CVPlanejamentoCargas() {
               equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
             />
           </div>
+          )}
         </div>
           );
           return maximizado && typeof document !== "undefined"
