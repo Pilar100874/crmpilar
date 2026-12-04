@@ -100,16 +100,17 @@ export default function CVLayout() {
     const Icon = item.icon;
     const active = isItemActive(pathname, item);
     const button = (
-      <Button variant="ghost"
+      <button
         key={item.to}
+        type="button"
         onClick={() => navigate(item.to)}
-        className={`hub-menu-item flex items-center gap-3 px-3 py-2.5 text-left w-full text-muted-foreground rounded-md ${
+        className={`hub-menu-item flex items-center gap-3 px-3 py-2.5 text-left w-full text-muted-foreground ${
           active ? "is-active" : ""
         } ${isMenuCollapsed ? "justify-center" : ""}`}
       >
         <Icon className={`h-4 w-4 shrink-0 ${active ? "" : "opacity-70"}`} />
-        {!isMenuCollapsed && <span className="truncate text-sm">{item.label}</span>}
-      </Button>
+        {!isMenuCollapsed && <span className="truncate">{item.label}</span>}
+      </button>
     );
     if (isMenuCollapsed) {
       return (
@@ -175,7 +176,7 @@ export default function CVLayout() {
 
           {/* Desktop: collapsible sidebar */}
           <div
-            className={`hub-menu hidden lg:flex lg:flex-col lg:p-3 lg:gap-1 lg:overflow-y-auto lg:shrink-0 lg:border-r transition-all duration-300 ${
+            className={`hub-menu hidden lg:flex lg:flex-col lg:p-3 lg:gap-1 lg:overflow-y-auto lg:shrink-0 transition-all duration-300 ${
               isMenuCollapsed ? "lg:w-16" : "lg:w-64"
             }`}
           >
