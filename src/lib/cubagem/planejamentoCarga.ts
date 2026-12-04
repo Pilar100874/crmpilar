@@ -1005,7 +1005,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         const bonusCilindroLateral = cilindroLongitudinal ? -30 : 0;
         // Cilindro deitado no eixo X (transversal) tende a rolar longitudinalmente em direção à porta ao acelerar;
         // penaliza forte frente ao eixo Z (travado pelas paredes laterais fixas) e ao cilindro em pé.
-        const penalidadeTransversal = cilindroTransversal ? 45 : 0;
+        const penalidadeTransversal = cilindroTransversal ? 140 : 0;
         // Proteção contra excesso de peso no eixo dianteiro: só evita empilhar mais na metade da frente
         // quando o peso na metade dianteira já ultrapassaria 55% da capacidade útil do veículo.
         const meioZ = comprimento / 2;
@@ -1014,9 +1014,15 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         const penalidadeEixoDianteiro = excessoEixoDianteiro ? 120 : 0;
         // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
         // (para cilindro transversal, encostar as pontas nas laterais não impede rolagem longitudinal)
+        const encostaParedeLateral = xCand <= FOLGA_CONTATO_CM || xCand + o.w >= largura - FOLGA_CONTATO_CM;
+        // Fileiras superiores parciais também devem apoiar na lateral do veículo (ou em volume já apoiado),
+        // evitando ilhas soltas no centro do baú.
+        const penalidadeSemApoioLateral =
+          !emBerco && !contencao.apoiadoEsquerda && !contencao.apoiadoDireita ? 150 : 0;
         const bonusTravamento =
           (!cilindroTransversal && contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
           + (contencao.encostaOutroLateral ? -15 : 0)
+          + (!cilindroTransversal && !contencao.encostaOutroLateral && encostaParedeLateral ? -10 : 0)
           + (yCand > EPS && contencao.apoiadoFrente ? -5 : 0);
         // Compactação em paredes da frente para o fundo: avançar em Z custa mais do que subir em altura (Y)
         // dentro da mesma seção, empilhando caixas e rolos na frente para sobrar espaço livre e reto no fundo.
@@ -1025,6 +1031,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           penalidadePedido
           + penalidadeTransversal
           + penalidadeEixoDianteiro
+          + penalidadeSemApoioLateral
           + bonusCilindroLateral
           + custoAvancoZ
           + (l.permiteEmpilharEmCima ? (yCand / altura) * 20 : (yCand / altura) * 12)
@@ -1062,10 +1069,11 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           if (pt.y + o.h > altura + EPS) continue;
           if (pt.z + o.d > comprimento + EPS) continue;
 
-          // Testa o ponto atual e, se fechar vão encostando em outro volume, encostar na lateral direita
+          // Testa o ponto atual, a lateral direita e encostos à esquerda de volumes já colocados na mesma altura
           const xsSet = new Set<number>([pt.x]);
-          if (balancearLateral && pt.y <= EPS) {
-            // Permite encostar à esquerda de volumes já colocados na lateral direita, fechando vãos e travando um no outro
+          if (balancearLateral) {
+            const xDir = Math.round((largura - o.w) * 100) / 100;
+            if (xDir >= -EPS) xsSet.add(Math.max(0, xDir));
             for (const c of alocadas) {
               if (Math.abs(c.pos.y - pt.y) <= EPS && sobrepoeIntervalo(pt.z, pt.z + o.d, c.pos.z, c.pos.z + c.pos.comprimento, 1)) {
                 const xEncostoEsq = Math.round((c.pos.x - o.w) * 100) / 100;

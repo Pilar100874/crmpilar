@@ -457,4 +457,45 @@ describe('montagem de carga', () => {
   expect(maxZTotal).toBeLessThanOrEqual(460);
   expect(r.equilibrio?.seguranca.soltos).toBe(0);
  });
+ it('apoia na lateral do veículo os volumes restantes de uma fileira superior parcial (nunca isolados no centro)', () => {
+  // Baú 200 cm de largura: 10 bobinas em pé (diâmetro 20 cm, altura 90 cm) por fileira.
+  // Com 33 bobinas: 1ª fileira completa (20: 10 piso + 10 topo) e 2ª fileira com 10 no piso e 3 no topo.
+  // As 3 bobinas da fileira superior devem ficar apoiadas em uma lateral do baú, nunca soltas no centro.
+  const bau = { comprimento_interno_cm: 400, largura_interna_cm: 200, altura_interna_cm: 200, capacidade_peso_kg: 5000 };
+  const caixas = {
+   ...linha,
+   id: 'cxFrente',
+   nome: 'Caixa branca',
+   comprimento: 100,
+   largura: 100,
+   altura: 100,
+   peso: 80,
+   quantidade: 4,
+   permiteEmpilharEmCima: true,
+  };
+  const bobinas = {
+   ...linha,
+   id: 'bobPe',
+   nome: 'Bobina verde',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 90,
+   peso: 25,
+   quantidade: 33,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: false,
+  };
+  const r = simularCarga(bau, [caixas, bobinas]);
+  expect(r.posicoes).toHaveLength(37);
+  const bobinasPos = r.posicoes.filter(p => p.linhaId === 'bobPe');
+  const maxZBob = Math.max(...bobinasPos.map(p => p.z));
+  const ultimaFileiraTopo = bobinasPos.filter(p => Math.abs(p.z - maxZBob) <= 1 && p.y > 1);
+  expect(ultimaFileiraTopo).toHaveLength(3);
+  // Pelo menos uma das 3 bobinas do topo precisa encostar na parede esquerda (x <= 1.5) ou direita (x + w >= 198.5)
+  const encostaParede = ultimaFileiraTopo.some(p => p.x <= 1.5 || p.x + p.largura >= 198.5);
+  expect(encostaParede).toBe(true);
+  // Nenhuma bobina pode ficar solta
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+ });
 });
