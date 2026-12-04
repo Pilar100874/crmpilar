@@ -2509,6 +2509,7 @@ export default function Atendimento() {
           preco_original: item.preco_original || item.preco_unitario,
           subtotal: item.subtotal,
           desconto: item.desconto || 0,
+          sentido_carga: item.sentido_carga ?? "livre",
         }));
 
         await supabase.from('orcamento_itens').insert(itensParaDuplicar);

@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
+import { volumeDoItemPedido } from "@/lib/cubagem/sentidoCargaPedido";
 import {
   capacidadeEfetivaPesoKg,
   numeroPositivo,
@@ -25,7 +26,7 @@ import {
 } from "@/lib/cubagem/calculosCubagem";
 import { inferirConfigVeiculo3D, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import {
-  volumeDoProduto,
+  type SentidoObrigatorioCarga,
   type VolumeCarga,
 } from "@/lib/cubagem/planejamentoCarga";
 import type {
@@ -34,6 +35,7 @@ import type {
 } from "@/lib/cubagem/otimizacaoCargaOrcamento";
 
 export interface ItemCarrinhoCarga {
+  sentidoCarga?: SentidoObrigatorioCarga;
   produtoId: string;
   nome: string;
   quantidade: number;
@@ -145,7 +147,7 @@ export function SimulacaoCargaOrcamentoDialog({
     for (const item of itens) {
       const prod = produtosMap.get(item.produtoId);
       if (!prod) continue;
-      const vol = volumeDoProduto(prod);
+      const vol = volumeDoItemPedido(prod, item.quantidade, item.sentidoCarga);
       const agrupado = prod.tipo_agrupamento === "caixa" || prod.tipo_agrupamento === "palete";
       const unPorVol = agrupado ? (numeroPositivo(prod.quantidade_por_agrupamento) ?? 1) : 1;
       const qtdVolumes = Math.max(1, Math.ceil(item.quantidade / unPorVol));
@@ -162,7 +164,7 @@ export function SimulacaoCargaOrcamentoDialog({
   }, [itens, produtosMap]);
 
   const assinatura = useMemo(
-    () => JSON.stringify({ linhas: linhas.map((l) => [l.id, l.quantidade]), veiculos: veiculos.map((v) => v.id) }),
+    () => JSON.stringify({ linhas: linhas.map((l) => [l.id, l.quantidade, l.sentidoObrigatorio]), veiculos: veiculos.map((v) => v.id) }),
     [linhas, veiculos],
   );
 

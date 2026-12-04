@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
-import { numeroPositivo, type DadosCubagemProduto } from "./calculosCubagem";
-import { volumeDoProduto, type VolumeCarga } from "./planejamentoCarga";
+import { type DadosCubagemProduto } from "./calculosCubagem";
+import { type SentidoObrigatorioCarga, type VolumeCarga } from "./planejamentoCarga";
+import { volumeDoItemPedido } from "./sentidoCargaPedido";
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
 
 export interface SugestaoVeiculoPedido {
@@ -36,7 +37,7 @@ export function selecionarVeiculoPadraoPedido(
 
 export async function calcularVeiculoPadraoPedido(
   estabelecimentoId: string,
-  itens: { produtoId: string; quantidade: number }[],
+  itens: { produtoId: string; quantidade: number; sentidoCarga?: SentidoObrigatorioCarga }[],
   preferidoId?: string | null,
 ): Promise<SugestaoVeiculoPedido | null> {
   if (!itens.length) return null;
@@ -55,11 +56,9 @@ export async function calcularVeiculoPadraoPedido(
   for (const item of itens) {
     const produto = mapa.get(item.produtoId);
     if (!produto || item.quantidade <= 0) return null;
-    const volume = volumeDoProduto(produto);
+    const volume = volumeDoItemPedido(produto, item.quantidade, item.sentidoCarga);
     if (![volume.comprimento, volume.largura, volume.altura, volume.peso].every(n => Number.isFinite(n) && n > 0)) return null;
-    const agrupado = produto.tipo_agrupamento === "caixa" || produto.tipo_agrupamento === "palete";
-    const unidades = agrupado ? numeroPositivo(produto.quantidade_por_agrupamento) ?? 1 : 1;
-    linhas.push({ ...volume, id: item.produtoId, quantidade: Math.ceil(item.quantidade / unidades) });
+    linhas.push(volume);
   }
   if (!frota.data?.length) return null;
   return new Promise((resolve, reject) => {

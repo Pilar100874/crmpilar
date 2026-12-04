@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { OrcamentoTelaCheia, BotaoTelaCheiaOrcamento } from "./OrcamentoTelaCheia";
 import { ProdutoGridCard } from "./ProdutoGridCard";
 import { ProdutoListaRow } from "./ProdutoListaRow";
+import { SentidoCargaItem } from "./SentidoCargaItem";
+import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
+import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
@@ -148,7 +151,7 @@ export default function POSView({
   const [selectedCliente, setSelectedCliente] = useState<string>("");
   const [openEmpresaCombobox, setOpenEmpresaCombobox] = useState(false);
   const [openClienteCombobox, setOpenClienteCombobox] = useState(false);
-  const [cartItems, setCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number }>>(new Map());
+  const [cartItems, setCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("cart");
   const [currentOrcamentoId, setCurrentOrcamentoId] = useState<string | null>(null);
@@ -211,7 +214,7 @@ export default function POSView({
   const [showCartDialog, setShowCartDialog] = useState(false);
   const [cartSearchQuery, setCartSearchQuery] = useState("");
   const [cartSortBy, setCartSortBy] = useState<"nome" | "quantidade" | "preco" | "subtotal">("nome");
-  const [tempCartItems, setTempCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number }>>(new Map());
+  const [tempCartItems, setTempCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
   const [showRegrasDialog, setShowRegrasDialog] = useState(false);
   const [gruposQuantities, setGruposQuantities] = useState<Map<string, number>>(new Map());
   const [selectedProduto, setSelectedProduto] = useState<Produto | null>(null);
@@ -818,13 +821,14 @@ export default function POSView({
         }
         
         // Preencher carrinho com itens
-        const newCart = new Map<string, { produto: Produto; quantity: number; preco: number }>();
+        const newCart = new Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>();
         data.itens?.forEach((item: any) => {
           if (item.produto) {
             newCart.set(item.produto.id, {
               produto: item.produto,
               quantity: item.quantidade,
-              preco: item.preco_unitario || 10
+              preco: item.preco_unitario || 10,
+              sentidoCarga: lerSentidoCarga(item.sentido_carga)
             });
           }
         });
@@ -926,6 +930,7 @@ export default function POSView({
       
       if (existing) {
         newCart.set(produto.id, {
+          ...existing,
           produto,
           quantity: existing.quantity + 1,
           preco: existing.preco
@@ -1105,7 +1110,7 @@ export default function POSView({
       try {
         sugestaoTransporte = await calcularVeiculoPadraoPedido(
           estabelecimentoId,
-          Array.from(cartItems.values()).map(item => ({ produtoId: item.produto.id, quantidade: item.quantity })),
+          Array.from(cartItems.values()).map(item => ({ produtoId: item.produto.id, quantidade: item.quantity, sentidoCarga: item.sentidoCarga })),
           veiculoCargaPreferidoId,
         );
       } catch {
@@ -1140,6 +1145,7 @@ export default function POSView({
         preco_original: item.preco,
         desconto: 0,
         subtotal: item.quantity * item.preco,
+        sentido_carga: item.sentidoCarga ?? "livre",
       }));
 
       const { error: itensError } = await supabase
@@ -1188,7 +1194,7 @@ export default function POSView({
 
   const cartArray = Array.from(cartItems.values());
   const itensCarga3D = useMemo(
-    () => cartArray.map(({ produto, quantity }) => ({ produtoId: produto.id, nome: produto.nome, quantidade: quantity })),
+    () => cartArray.map(({ produto, quantity, sentidoCarga }) => ({ produtoId: produto.id, nome: produto.nome, quantidade: quantity, sentidoCarga })),
     [cartItems],
   );
 
@@ -1727,6 +1733,7 @@ export default function POSView({
                                       
                                       if (existing) {
                                         newCart.set(produto.id, {
+                                          ...existing,
                                           produto,
                                           quantity: existing.quantity + item.quantidade,
                                           preco: item.preco
@@ -1915,7 +1922,7 @@ export default function POSView({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {cartArray.map(({ produto, quantity, preco }) => (
+                  {cartArray.map(({ produto, quantity, preco, sentidoCarga }) => (
                     <div key={produto.id} className="bg-muted/50 rounded p-2 border border-border/50">
                       <div className="flex items-center gap-2">
                         <div 
@@ -2013,6 +2020,15 @@ export default function POSView({
                           }).format(quantity * preco)}
                         </span>
                       </div>
+                      <SentidoCargaItem produto={produto} value={sentidoCarga} onChange={sentido => {
+                        setCartItems(prev => {
+                          const proximo = new Map(prev);
+                          const item = proximo.get(produto.id);
+                          if (item) proximo.set(produto.id, { ...item, sentidoCarga: sentido });
+                          return proximo;
+                        });
+                        setVeiculoCargaSugestao(null);
+                      }} />
                     </div>
                   ))}
                 </div>
@@ -2621,7 +2637,7 @@ export default function POSView({
                     const newCart = new Map(prev);
                     const existing = newCart.get(produto.id);
                     if (existing) {
-                      newCart.set(produto.id, { produto, quantity: existing.quantity + quantity, preco: existing.preco });
+                      newCart.set(produto.id, { ...existing, produto, quantity: existing.quantity + quantity, preco: existing.preco });
                     } else {
                       newCart.set(produto.id, { produto, quantity, preco: 10 });
                     }

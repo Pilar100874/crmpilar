@@ -198,8 +198,9 @@ export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = fals
     const travada = dimensoesNoSentido(l, l.sentidoObrigatorio);
     if (travada) {
       adicionar(travada.w, travada.d, travada.h, travada.eixoCilindro);
-      return lista;
     }
+    // Uma trava incompatível com o cadastro não autoriza girar o item silenciosamente.
+    return lista;
   }
 
   const cilindro = formato === 'cilindrico';

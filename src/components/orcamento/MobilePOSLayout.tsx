@@ -12,6 +12,8 @@ import { GlobalFilter } from "@/components/atendimento/GlobalClientFilter";
 import { EmpresaDetailsView } from "./EmpresaDetailsView";
 import { BotaoTelaCheiaOrcamento } from "./OrcamentoTelaCheia";
 import { ProdutoListaRow } from "./ProdutoListaRow";
+import { SentidoCargaItem } from "./SentidoCargaItem";
+import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import {
   Search,
   Plus,
@@ -93,7 +95,7 @@ interface MobilePOSLayoutProps {
   produtos: Produto[];
   grupos: any[];
   empresas: any[];
-  cartItems: Map<string, { produto: Produto; quantity: number; preco: number }>;
+  cartItems: Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedEmpresa: string;
@@ -110,7 +112,7 @@ interface MobilePOSLayoutProps {
   addToCart: (produto: Produto) => void;
   removeFromCart: (produtoId: string) => void;
   updateQuantity: (produtoId: string, delta: number) => void;
-  setCartItems: React.Dispatch<React.SetStateAction<Map<string, { produto: Produto; quantity: number; preco: number }>>>;
+  setCartItems: React.Dispatch<React.SetStateAction<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>>;
   getTotal: () => number;
   valorComRegras: number;
   regrasAplicadas: Array<{ nome: string; detalhes: string; desconto?: number; percentual?: number }>;
@@ -1094,7 +1096,7 @@ export default function MobilePOSLayout({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {cartArray.map(({ produto, quantity, preco }) => (
+                  {cartArray.map(({ produto, quantity, preco, sentidoCarga }) => (
                     <Card key={produto.id} className="p-3">
                       <div className="flex gap-3">
                         <div className="w-16 h-16 bg-muted rounded flex-shrink-0 overflow-hidden">
@@ -1162,6 +1164,14 @@ export default function MobilePOSLayout({
                           </div>
                         </div>
                       </div>
+                      <SentidoCargaItem produto={produto} value={sentidoCarga} onChange={sentido => {
+                        setCartItems(prev => {
+                          const proximo = new Map(prev);
+                          const item = proximo.get(produto.id);
+                          if (item) proximo.set(produto.id, { ...item, sentidoCarga: sentido });
+                          return proximo;
+                        });
+                      }} />
                     </Card>
                   ))}
 

@@ -16,6 +16,9 @@ export interface ProdutoCategoria {
 }
 
 export interface Produto {
+  formato_geometrico?: string | null;
+  tipo_agrupamento?: string | null;
+  permite_girar_qualquer_angulo?: boolean | null;
   unidade?: string | null;
   sku_secundario?: string | null;
   materia_prima?: boolean;
@@ -117,6 +120,7 @@ export interface Orcamento {
 }
 
 export interface OrcamentoItem {
+  sentido_carga?: import("@/lib/cubagem/planejamentoCarga").SentidoObrigatorioCarga;
   id: string;
   orcamento_id: string;
   produto_id: string;

@@ -1,0 +1,2 @@
+ALTER TABLE public.orcamento_itens ADD COLUMN sentido_carga text NOT NULL DEFAULT 'livre' CHECK (sentido_carga IN ('livre', 'longitudinal', 'transversal', 'deitado_longitudinal', 'deitado_transversal'));
+COMMENT ON COLUMN public.orcamento_itens.sentido_carga IS 'Sentido obrigatório do item na carga; livre mantém a orientação automática e as restrições do produto.';

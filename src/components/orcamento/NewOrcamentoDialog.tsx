@@ -192,6 +192,7 @@ export default function NewOrcamentoDialog({
             preco_original: item.preco_original,
             desconto: item.desconto,
             subtotal: item.subtotal,
+            sentido_carga: item.sentido_carga,
           }));
 
           await supabase.from('orcamento_itens').insert(novosItens);

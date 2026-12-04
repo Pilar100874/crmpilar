@@ -1,5 +1,10 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Sentido de transporte no pedido
+- [x] Informar e salvar o sentido por item no pedido (desktop e Atendimento/celular).
+- [x] Aplicar a trava nas simulações, sugestões de veículo e ajustes de quantidade.
+- [x] Validar persistência e orientações com testes e navegador.
+
 - [x] Baixar, validar e hospedar modelos GLB gratuitos (`vinish.dev`, CC BY 4.0) via CDN de assets (`src/assets/models/*.glb.asset.json`)
 - [x] Criar bucket privado `modelos-veiculos-3d`, tabela `veiculos_modelos_3d` e coluna `cv_vehicles.modelo_3d_config` com RLS
 - [x] Criar `src/assets/models/CREDITS.md` e catálogo modular `src/lib/cubagem/bibliotecaVeiculos3D.ts` (+ testes)

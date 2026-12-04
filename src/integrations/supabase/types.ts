@@ -18225,6 +18225,7 @@ export type Database = {
           preco_unitario: number
           produto_id: string | null
           quantidade: number
+          sentido_carga: string
           subtotal: number
           updated_at: string | null
         }
@@ -18238,6 +18239,7 @@ export type Database = {
           preco_unitario: number
           produto_id?: string | null
           quantidade: number
+          sentido_carga?: string
           subtotal: number
           updated_at?: string | null
         }
@@ -18250,6 +18252,7 @@ export type Database = {
           preco_unitario?: number
           produto_id?: string | null
           quantidade?: number
+          sentido_carga?: string
           subtotal?: number
           updated_at?: string | null
         }

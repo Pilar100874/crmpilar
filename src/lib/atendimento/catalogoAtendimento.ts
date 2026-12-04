@@ -1,5 +1,7 @@
 import { analisarHabitos } from "./auxiliarVendas";
 import { instalarProtecaoNavegacao } from "@/lib/navigationGuard";
+import { volumeDoItemPedido } from "@/lib/cubagem/sentidoCargaPedido";
+import { orientacoesPermitidas } from "@/lib/cubagem/planejamentoCarga";
 /**
  * Catálogo central dos recursos do Atendimento.
  * Fonte única para o Tutorial do atendente e para as Simulações do administrador:
@@ -64,6 +66,17 @@ const passo = (descricao: string, ok: boolean, detalhe?: string): PassoSimulacao
 const iso = (diasAtras: number, hoje: number) => new Date(hoje - diasAtras * DIA).toISOString();
 
 export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
+  {
+    id: "sentido-carga-pedido", modulo: "Atendimento e finalização", titulo: "Sentido de transporte por item",
+    oQueE: "Cada item do pedido permite escolher seu sentido no veículo, como em pé ou deitado.",
+    regraNegocio: "A escolha fica salva no item e obrigatória na montagem, na sugestão de veículo e nas sugestões de quantidade. Deitar respeita a permissão do cadastro; se não couber no sentido escolhido, o sistema informa a pendência sem girar o produto.",
+    comoUsar: ["No carrinho do orçamento, escolha Sentido no veículo em cada produto.", "Confira o indicador Travado no pedido.", "Abra Carga 3D para analisar a carga com esse sentido obrigatório.", "Salve o pedido para preservar as escolhas."],
+    simular: () => {
+      const volume = volumeDoItemPedido({ id: "rolo", nome: "Rolo", formato_geometrico: "cilindrico", diametro: 40, altura: 90, peso_unitario: 20, permite_girar_qualquer_angulo: true }, 2, "deitado_longitudinal");
+      const opcoes = orientacoesPermitidas(volume);
+      return [passo("Mantém o sentido escolhido no pedido", volume.sentidoObrigatorio === "deitado_longitudinal"), passo("Só permite montar deitado ao longo", opcoes.length === 1 && opcoes[0]?.eixoCilindro === "z")];
+    },
+  },
   {
     id: "saida-etapas", modulo: "Disparo em massa", titulo: "Sair de um preenchimento por etapas",
     oQueE: "Ao trocar de módulo durante a montagem de um disparo, o sistema avisa que os dados não salvos serão perdidos.",

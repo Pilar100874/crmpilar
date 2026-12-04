@@ -498,6 +498,13 @@
       "when": 1796412562428,
       "tag": "0070_orcamento_sugestao_veiculo_carga",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796414376741,
+      "tag": "0071_sentido_transporte_item_pedido",
+      "breakpoints": true
     }
   ]
 }
