@@ -1365,84 +1365,84 @@ export default function POSView({
         {/* Header de Busca e Filtros - Responsivo */}
         <div className={`${isCompact ? 'p-2' : 'p-4'} border-b border-border bg-card/80 dark:bg-card/80`}>
           {/* Primeira linha: Busca + Botões principais */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-nowrap items-center gap-1.5">
             {showPanelToggle && onTogglePanel && (
               <Button
                 size="icon"
                 variant="ghost"
                 onClick={onTogglePanel}
-                className={`${isCompact ? 'h-10 w-10' : 'h-12 w-12'} p-0 rounded-full bg-card/90 dark:bg-card/90 shadow-md hover:bg-card dark:hover:bg-card border border-border/50 flex-shrink-0`}
+                className="h-9 w-9 p-0 rounded-full bg-card/90 dark:bg-card/90 shadow-md hover:bg-card dark:hover:bg-card border border-border/50 flex-shrink-0"
                 title="Abrir painel"
               >
-                <PanelLeft className={`${isCompact ? 'h-4 w-4' : 'h-5 w-5'}`} />
+                <PanelLeft className="h-4 w-4" />
               </Button>
             )}
-            <BotaoTelaCheiaOrcamento className={`${isCompact ? 'h-10 w-10' : 'h-12 w-12'} rounded-md`} />
-            <div className="relative min-w-0 flex-[1_1_180px]">
-              <Search className={`absolute left-3 top-1/2 -translate-y-1/2 ${isCompact ? 'w-4 h-4' : 'w-5 h-5'} text-muted-foreground`} />
+            <BotaoTelaCheiaOrcamento className="h-9 w-9 rounded-md" />
+            <div className="relative min-w-0 flex-[1_1_160px]">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Buscar por nome, EAN ou código..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`pl-10 bg-background border-border placeholder:text-muted-foreground ${isCompact ? 'h-10 text-sm' : 'h-12 text-base'}`}
+                className="pl-8 bg-background border-border placeholder:text-muted-foreground h-9 text-sm"
               />
             </div>
             <Button
               type="button"
               variant="outline"
               onClick={() => setShowCarga3DDialog(true)}
-              className={`shrink-0 gap-1.5 bg-background border-border hover:bg-muted ${isCompact ? 'h-10 px-2.5 text-xs' : 'h-12 px-3.5 text-sm'}`}
+              className="shrink-0 gap-1 bg-background border-border hover:bg-muted h-9 px-2.5 text-xs"
               title="Simular carga 3D, melhor veículo e sugestões de aproveitamento"
             >
-              <Truck className="w-4 h-4 text-primary" />
+              <Truck className="h-3.5 w-3.5 text-primary" />
               <span>Carga 3D</span>
             </Button>
             
             {/* Botões de ação - compactados em mobile */}
-            <div className={`flex gap-1.5 ${isCompact ? 'flex-shrink-0' : 'gap-2'}`}>
+            <div className="flex shrink-0 gap-1.5">
               <Button
                 variant="outline"
                 size="icon"
-                className={`bg-background border-border hover:bg-muted ${isCompact ? 'h-10 w-10' : ''}`}
+                className="h-9 w-9 bg-background border-border hover:bg-muted"
                 onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
               >
-                {viewMode === 'grid' ? <List className="w-4 h-4" /> : <Grid className="w-4 h-4" />}
+                {viewMode === 'grid' ? <List className="h-3.5 w-3.5" /> : <Grid className="h-3.5 w-3.5" />}
               </Button>
               <Button
                 variant="outline"
                 size="icon"
-                className={`bg-background border-border hover:bg-muted ${isCompact ? 'h-10 w-10' : ''}`}
+                className="h-9 w-9 bg-background border-border hover:bg-muted"
                 onClick={() => setShowFilters(!showFilters)}
               >
-                <Filter className="w-4 h-4" />
+                <Filter className="h-3.5 w-3.5" />
               </Button>
               <Button
                 variant="outline"
                 size="icon"
-                className={`bg-background border-border hover:bg-muted ${isCompact ? 'h-10 w-10' : ''}`}
+                className="h-9 w-9 bg-background border-border hover:bg-muted"
                 onClick={() => setShowConjuntoDialog(true)}
               >
-                <Package className="w-4 h-4" />
+                <Package className="h-3.5 w-3.5" />
               </Button>
               {orcamentoId && (
                 <Button 
                   variant="outline" 
                   size="icon"
-                  className={`bg-background border-border hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 ${isCompact ? 'h-10 w-10' : ''}`}
+                  className="h-9 w-9 bg-background border-border hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
                   onClick={() => setShowDeleteDialog(true)}
                   title="Excluir orçamento"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
               {onClose && (
                 <Button 
                   variant="outline" 
                   size="icon"
-                  className={`bg-background border-border hover:bg-muted ${isCompact ? 'h-10 w-10' : ''}`}
+                  className="h-9 w-9 bg-background border-border hover:bg-muted"
                   onClick={onClose}
                 >
-                  <X className="w-4 h-4" />
+                  <X className="h-3.5 w-3.5" />
                 </Button>
               )}
             </div>

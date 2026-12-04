@@ -573,15 +573,15 @@ export default function MobilePOSLayout({
         {activeView === 'produtos' && (
           <div className="mt-3 space-y-2">
             {/* Header com botão de filtros */}
-            <div className="flex flex-wrap gap-2">
-              <BotaoTelaCheiaOrcamento className="h-10 w-10 rounded-md" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <BotaoTelaCheiaOrcamento className="h-9 w-9 rounded-md" />
               <div className="relative min-w-0 flex-[1_1_150px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Buscar por nome, EAN ou código..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 pr-8 h-10 bg-background"
+                  className="pl-8 pr-8 h-9 text-sm bg-background"
                 />
                 {searchQuery && (
                   <Button
@@ -599,10 +599,10 @@ export default function MobilePOSLayout({
                   variant="outline"
                   size="sm"
                   onClick={onAbrirSimulacaoCarga3D}
-                  className="h-10 shrink-0 px-2.5 gap-1.5"
+                  className="h-9 shrink-0 px-2 gap-1 text-xs"
                   title="Simulação de carga 3D e sugestão de veículo"
                 >
-                  <Truck className="w-4 h-4 text-primary" />
+                  <Truck className="h-3.5 w-3.5 text-primary" />
                   <span>Carga 3D</span>
                 </Button>
               )}
@@ -610,9 +610,9 @@ export default function MobilePOSLayout({
                 variant={showFilters ? "secondary" : "outline"}
                 size="sm"
                 onClick={() => setShowFilters(!showFilters)}
-                className={cn("h-10 shrink-0 px-3", hasActiveFilters && !showFilters && "border-primary text-primary")}
+                className={cn("h-9 shrink-0 px-2.5 text-xs", hasActiveFilters && !showFilters && "border-primary text-primary")}
               >
-                <Filter className="w-4 h-4 mr-2" />
+                <Filter className="h-3.5 w-3.5 mr-1.5" />
                 Filtros
                 {hasActiveFilters && <span className="ml-1 text-xs">•</span>}
               </Button>
