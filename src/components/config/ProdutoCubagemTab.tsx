@@ -1,4 +1,4 @@
-import { Box, Boxes, Cylinder, Layers, Package, Scale } from "lucide-react";
+import { ArrowUp, Box, Boxes, Cylinder, Layers, Package, Rotate3D, Scale } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +33,7 @@ export function ProdutoCubagemTab({ dados, onChange }: ProdutoCubagemTabProps) {
   const consolidado = agrupamento !== "individual";
   const permiteEmpilhar = Boolean(dados.permite_empilhamento_acima);
   const semLimitePeso = dados.sem_limite_peso_empilhamento ?? true;
+  const permiteQualquerAngulo = Boolean(dados.permite_girar_qualquer_angulo);
   const visualizacao = consolidado ? {
     comprimento: dados.embalagem_comprimento,
     largura: dados.embalagem_largura,
@@ -159,6 +160,35 @@ export function ProdutoCubagemTab({ dados, onChange }: ProdutoCubagemTabProps) {
               )}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm"><Rotate3D className="h-4 w-4 text-primary" />Orientação na armazenagem e carga</CardTitle>
+          <CardDescription>Informe se o material precisa permanecer com o lado para cima ou se pode ser acomodado em qualquer ângulo.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onChange({ permite_girar_qualquer_angulo: false })}
+              className={cn("rounded-lg border p-3 text-left transition-colors", !permiteQualquerAngulo ? "border-primary bg-accent" : "bg-card hover:bg-muted/50")}
+            >
+              <ArrowUp className={cn("mb-2 h-5 w-5", !permiteQualquerAngulo ? "text-primary" : "text-muted-foreground")} />
+              <span className="block text-sm font-medium">Manter lado para cima</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Sempre em pé; pode girar apenas na horizontal.</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange({ permite_girar_qualquer_angulo: true })}
+              className={cn("rounded-lg border p-3 text-left transition-colors", permiteQualquerAngulo ? "border-primary bg-accent" : "bg-card hover:bg-muted/50")}
+            >
+              <Rotate3D className={cn("mb-2 h-5 w-5", permiteQualquerAngulo ? "text-primary" : "text-muted-foreground")} />
+              <span className="block text-sm font-medium">Qualquer ângulo</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">Pode deitar ou girar em qualquer eixo no veículo.</span>
+            </button>
+          </div>
         </CardContent>
       </Card>
 

@@ -18,6 +18,8 @@ export interface DadosCubagemProduto {
   permite_empilhamento_acima?: boolean;
   sem_limite_peso_empilhamento?: boolean;
   peso_maximo_empilhamento_kg?: NumeroInformado;
+  /** false = manter lado para cima (altura fixa na vertical); true = permite armazenar/carregar em qualquer ângulo. */
+  permite_girar_qualquer_angulo?: boolean;
 }
 
 export interface DadosCubagemVeiculo {

@@ -56,4 +56,29 @@ describe('montagem de carga', () => {
   expect(v.permiteEmpilharEmCima).toBe(true);
   expect(v.pesoMaximoEmCimaKg).toBe(80);
  });
+ it('recusa volume mais alto que o baú quando exige lado para cima e aloca deitado quando permite qualquer ângulo', () => {
+  const bauBaixo = { comprimento_interno_cm: 240, largura_interna_cm: 120, altura_interna_cm: 100, capacidade_peso_kg: 1000 };
+  const tuboAlto = { ...linha, id: 'alto', nome: 'Tubo alto', comprimento: 50, largura: 50, altura: 180, peso: 20, quantidade: 2 };
+
+  const travado = simularCarga(bauBaixo, [{ ...tuboAlto, permiteQualquerAngulo: false }]);
+  expect(travado.posicoes).toHaveLength(0);
+  expect(travado.pendentes[0].motivo).toBe('Dimensões maiores que o compartimento');
+
+  const livre = simularCarga(bauBaixo, [{ ...tuboAlto, permiteQualquerAngulo: true }]);
+  expect(livre.posicoes).toHaveLength(2);
+  expect(livre.pendentes).toHaveLength(0);
+  expect(livre.posicoes.every(p => p.altura === 50)).toBe(true);
+ });
+ it('define eixoCilindro ao deitar cilindro quando permite qualquer ângulo e herda flag em volumeDoProduto', () => {
+  const v = volumeDoProduto({
+   id: 'c1', nome: 'Bobina longa', formato_geometrico: 'cilindrico', diametro: 60, altura: 150, peso_unitario: 40,
+   permite_girar_qualquer_angulo: true,
+  });
+  expect(v.permiteQualquerAngulo).toBe(true);
+  const bauBaixo = { comprimento_interno_cm: 200, largura_interna_cm: 120, altura_interna_cm: 100, capacidade_peso_kg: 1000 };
+  const r = simularCarga(bauBaixo, [v]);
+  expect(r.posicoes).toHaveLength(1);
+  expect(r.posicoes[0].altura).toBe(60);
+  expect(['x', 'z']).toContain(r.posicoes[0].eixoCilindro);
+ });
 });

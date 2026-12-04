@@ -83,6 +83,7 @@ const novoVolume = (): VolumeCarga => ({
   ordemEntrega: 1,
   permiteEmpilharEmCima: false,
   pesoMaximoEmCimaKg: null,
+  permiteQualquerAngulo: false,
 });
 
 const vazioConsolidacao = {
@@ -187,7 +188,7 @@ export default function CVPlanejamentoCargas() {
             for (let inicio = 0; ; inicio += 1000) {
               const { data, error } = await supabase
                 .from("produtos")
-                .select("id,nome,sku:codigo,sku_secundario,formato_geometrico,comprimento,largura,altura,diametro,peso_unitario,tipo_agrupamento,quantidade_por_agrupamento,embalagem_comprimento,embalagem_largura,embalagem_altura,embalagem_peso,permite_empilhamento_acima,peso_maximo_empilhamento_kg")
+                .select("id,nome,sku:codigo,sku_secundario,formato_geometrico,comprimento,largura,altura,diametro,peso_unitario,tipo_agrupamento,quantidade_por_agrupamento,embalagem_comprimento,embalagem_largura,embalagem_altura,embalagem_peso,permite_empilhamento_acima,peso_maximo_empilhamento_kg,permite_girar_qualquer_angulo")
                 .eq("estabelecimento_id", estabelecimentoId)
                 .order("id")
                 .range(inicio, inicio + 999);
@@ -871,6 +872,29 @@ export default function CVPlanejamentoCargas() {
                   <div className="flex items-center justify-between rounded-md border border-sim-border bg-sim-bg/60 px-2.5 py-2">
                     <Label htmlFor="volume-fragil" className="text-xs text-sim-text">Mercadoria frágil</Label>
                     <Switch id="volume-fragil" checked={Boolean(atual.fragil)} onCheckedChange={(fragil) => alterar(atual.id, { fragil })} />
+                  </div>
+                  <div className="space-y-1.5 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
+                    <Label className="text-xs text-sim-text">Orientação na carga</Label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={!atual.permiteQualquerAngulo ? "default" : "outline"}
+                        className="h-7 text-[11px]"
+                        onClick={() => alterar(atual.id, { permiteQualquerAngulo: false })}
+                      >
+                        Lado p/ cima
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={atual.permiteQualquerAngulo ? "default" : "outline"}
+                        className="h-7 text-[11px]"
+                        onClick={() => alterar(atual.id, { permiteQualquerAngulo: true })}
+                      >
+                        Qualquer ângulo
+                      </Button>
+                    </div>
                   </div>
                   <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
                     <div className="flex items-center justify-between gap-2">

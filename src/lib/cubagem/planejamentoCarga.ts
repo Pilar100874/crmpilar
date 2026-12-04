@@ -13,11 +13,15 @@ export interface VolumeCarga {
   permiteEmpilharEmCima?: boolean;
   /** Peso máximo suportado em cima (kg); null/undefined quando permiteEmpilharEmCima = true significa sem limite. */
   pesoMaximoEmCimaKg?: number | null;
+  /** false/undefined = manter lado para cima (só gira na horizontal); true = pode girar/deitar em qualquer ângulo. */
+  permiteQualquerAngulo?: boolean;
 }
 export interface PosicaoCarga {
   id: string; linhaId: string; nome: string; x: number; y: number; z: number;
   comprimento: number; largura: number; altura: number; peso: number; formato: string; tipo: string;
   embalagem?: TipoMercadoria3D;
+  /** Para volumes cilíndricos, indica em qual eixo a altura do cilindro foi posicionada ('y' = em pé, 'x'/'z' = deitado). */
+  eixoCilindro?: 'y' | 'x' | 'z';
   destino?: string;
   cliente?: string;
   fragil?: boolean;
@@ -45,6 +49,7 @@ export function volumeDoProduto(p: DadosCubagemProduto & { id: string; nome: str
   const tipo = agrupado ? (p.tipo_agrupamento as 'caixa' | 'palete') : 'individual';
   const permiteEmpilharEmCima = Boolean(p.permite_empilhamento_acima);
   const pesoMaximoEmCimaKg = permiteEmpilharEmCima ? numeroPositivo(p.peso_maximo_empilhamento_kg) : null;
+  const permiteQualquerAngulo = Boolean(p.permite_girar_qualquer_angulo);
   return {
     id: crypto.randomUUID(), produtoIds: [p.id], nome: p.nome, sku: p.sku ?? '', quantidade: 1,
     comprimento: numeroPositivo(agrupado ? p.embalagem_comprimento : cilindro ? p.diametro : p.comprimento) ?? 0,
@@ -58,6 +63,7 @@ export function volumeDoProduto(p: DadosCubagemProduto & { id: string; nome: str
     ordemEntrega: 1,
     permiteEmpilharEmCima,
     pesoMaximoEmCimaKg,
+    permiteQualquerAngulo,
   };
 }
 export function validarMontagem(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]): string | null {
@@ -91,11 +97,73 @@ export function consolidarVolumes(linhas: VolumeCarga[], dados: Pick<VolumeCarga
     embalagem: dados.tipo === 'palete' ? 'palete_stretch' : 'caixa_papelao',
     permiteEmpilharEmCima: false,
     pesoMaximoEmCimaKg: null,
+    permiteQualquerAngulo: linhas.every(l => Boolean(l.permiteQualquerAngulo)),
   };
 }
 
 const EPS = 1e-6;
 const APOIO_MINIMO_RATIO = 0.8;
+
+interface Orientacao3D {
+  w: number;
+  d: number;
+  h: number;
+  eixoCilindro?: 'y' | 'x' | 'z';
+}
+
+/** Retorna as orientações (largura, comprimento, altura) permitidas para o volume conforme sua regra de orientação. */
+export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = false): Orientacao3D[] {
+  const { largura: W, comprimento: D, altura: H, formato, permiteQualquerAngulo } = l;
+  const lista: Orientacao3D[] = [];
+  const vistos = new Set<string>();
+
+  const adicionar = (w: number, d: number, h: number, eixoCilindro?: 'y' | 'x' | 'z') => {
+    const chave = `${Math.round(w * 100)}|${Math.round(d * 100)}|${Math.round(h * 100)}|${eixoCilindro ?? ''}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    lista.push({ w, d, h, ...(eixoCilindro ? { eixoCilindro } : {}) });
+  };
+
+  const cilindro = formato === 'cilindrico';
+  if (!permiteQualquerAngulo) {
+    if (preferirRotacionado) {
+      adicionar(D, W, H, cilindro ? 'y' : undefined);
+      adicionar(W, D, H, cilindro ? 'y' : undefined);
+    } else {
+      adicionar(W, D, H, cilindro ? 'y' : undefined);
+      adicionar(D, W, H, cilindro ? 'y' : undefined);
+    }
+    return lista;
+  }
+
+  if (cilindro) {
+    const diam = Math.max(W, D);
+    if (preferirRotacionado) {
+      adicionar(H, diam, diam, 'x');
+      adicionar(diam, H, diam, 'z');
+      adicionar(diam, diam, H, 'y');
+    } else {
+      adicionar(diam, diam, H, 'y');
+      adicionar(diam, H, diam, 'z');
+      adicionar(H, diam, diam, 'x');
+    }
+    return lista;
+  }
+
+  const combinacoes: [number, number, number][] = preferirRotacionado
+    ? [
+        [D, W, H], [W, D, H],
+        [H, D, W], [D, H, W],
+        [H, W, D], [W, H, D],
+      ]
+    : [
+        [W, D, H], [D, W, H],
+        [W, H, D], [H, W, D],
+        [D, H, W], [H, D, W],
+      ];
+  for (const [w, d, h] of combinacoes) adicionar(w, d, h);
+  return lista;
+}
 
 interface CaixaAlocada {
   idx: number;
@@ -202,7 +270,10 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   for (const l of linhas) {
     if (l.permiteEmpilharEmCima) algumPermiteEmpilhar = true;
     let excesso = 0;
-    if (l.altura > altura || !((l.largura <= largura && l.comprimento <= comprimento) || (l.comprimento <= largura && l.largura <= comprimento))) {
+    const cabeAlgumaOrientacao = orientacoesPermitidas(l).some(
+      o => o.w <= largura + EPS && o.d <= comprimento + EPS && o.h <= altura + EPS,
+    );
+    if (!cabeAlgumaOrientacao) {
       pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: l.quantidade, motivo: 'Dimensões maiores que o compartimento' }); continue;
     }
     for (let i = 0; i < l.quantidade; i++) {
@@ -247,9 +318,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
     for (const cand of candidatos) {
       const l = cand.linha;
-      const orientacoes: [number, number][] = Math.abs(l.largura - l.comprimento) > EPS
-        ? (preferirRotacionado ? [[l.comprimento, l.largura], [l.largura, l.comprimento]] : [[l.largura, l.comprimento], [l.comprimento, l.largura]])
-        : [[l.largura, l.comprimento]];
+      const orientacoes = orientacoesPermitidas(l, preferirRotacionado);
 
       // Bases empilháveis preenchem camada por camada (piso primeiro); não-empilháveis aproveitam topos próximos ao fundo
       const pontosOrdenados = [...pontos].sort((a, b) => (
@@ -259,19 +328,23 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       ));
 
       let melhor: {
-        x: number; y: number; z: number; w: number; d: number;
+        x: number; y: number; z: number; w: number; d: number; h: number; eixoCilindro?: 'y' | 'x' | 'z';
         suportes: { idx: number; fracao: number }[];
         acrescimos?: Map<number, number>;
       } | null = null;
 
       for (const pt of pontosOrdenados) {
-        if (pt.y + l.altura > altura + EPS) continue;
-        for (const [w, d] of orientacoes) {
-          if (pt.x + w > largura + EPS || pt.z + d > comprimento + EPS) continue;
-          if (colide3D(pt.x, pt.y, pt.z, w, l.altura, d, alocadas)) continue;
-          const checagem = verificarApoioEPeso(pt.x, pt.y, pt.z, w, d, l.peso, alocadas);
+        for (const o of orientacoes) {
+          if (pt.y + o.h > altura + EPS) continue;
+          if (pt.x + o.w > largura + EPS || pt.z + o.d > comprimento + EPS) continue;
+          if (colide3D(pt.x, pt.y, pt.z, o.w, o.h, o.d, alocadas)) continue;
+          const checagem = verificarApoioEPeso(pt.x, pt.y, pt.z, o.w, o.d, l.peso, alocadas);
           if (!checagem.ok) continue;
-          melhor = { x: pt.x, y: pt.y, z: pt.z, w, d, suportes: checagem.suportes, acrescimos: checagem.acrescimos };
+          melhor = {
+            x: pt.x, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
+            ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
+            suportes: checagem.suportes, acrescimos: checagem.acrescimos,
+          };
           break;
         }
         if (melhor) break;
@@ -284,9 +357,10 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
       const pos: PosicaoCarga = {
         id: cand.id, linhaId: l.id, nome: l.nome, x: melhor.x, y: melhor.y, z: melhor.z,
-        largura: melhor.w, comprimento: melhor.d, altura: l.altura, peso: l.peso,
+        largura: melhor.w, comprimento: melhor.d, altura: melhor.h, peso: l.peso,
         formato: l.formato, tipo: l.tipo,
         embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
+        ...(melhor.eixoCilindro ? { eixoCilindro: melhor.eixoCilindro } : {}),
         destino: l.destino || '',
         cliente: l.cliente || '',
         fragil: Boolean(l.fragil),
@@ -314,7 +388,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         adicionarPonto(melhor.x, 0, melhor.z + melhor.d);
       }
       if (l.permiteEmpilharEmCima) {
-        adicionarPonto(melhor.x, melhor.y + l.altura, melhor.z);
+        adicionarPonto(melhor.x, melhor.y + melhor.h, melhor.z);
       }
 
       if (pontos.length > 600) {

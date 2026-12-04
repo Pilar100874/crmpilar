@@ -25618,6 +25618,7 @@ export type Database = {
           observacoes_frete: string | null
           origem: string | null
           permite_empilhamento_acima: boolean
+          permite_girar_qualquer_angulo: boolean
           peso_frete_tipo: string | null
           peso_maximo_empilhamento_kg: number | null
           peso_unitario: number | null
@@ -25697,6 +25698,7 @@ export type Database = {
           observacoes_frete?: string | null
           origem?: string | null
           permite_empilhamento_acima?: boolean
+          permite_girar_qualquer_angulo?: boolean
           peso_frete_tipo?: string | null
           peso_maximo_empilhamento_kg?: number | null
           peso_unitario?: number | null
@@ -25775,6 +25777,7 @@ export type Database = {
           observacoes_frete?: string | null
           origem?: string | null
           permite_empilhamento_acima?: boolean
+          permite_girar_qualquer_angulo?: boolean
           peso_frete_tipo?: string | null
           peso_maximo_empilhamento_kg?: number | null
           peso_unitario?: number | null

@@ -94,4 +94,23 @@ describe("capacidade máxima do produto nos veículos", () => {
     expect(analise3.viagensNecessarias).toBe(2);
     expect(analise3.faltamUnidades).toBe(180);
   });
+
+  it("considera orientação em qualquer ângulo para acomodar produto mais alto que o baú", () => {
+    const produtoAlto = {
+      tipo_agrupamento: "individual",
+      formato_geometrico: "retangular",
+      comprimento: 50,
+      largura: 50,
+      altura: 250,
+      peso_unitario: 20,
+      permite_empilhamento_acima: false,
+      permite_girar_qualquer_angulo: false,
+    };
+    const capsTravado = calcularCapacidadeNosVeiculos(produtoAlto, [vuc]);
+    expect(capsTravado[0].maxVolumes).toBe(0);
+    expect(capsTravado[0].limitante).toBe("dimensao");
+
+    const capsLivre = calcularCapacidadeNosVeiculos({ ...produtoAlto, permite_girar_qualquer_angulo: true }, [vuc]);
+    expect(capsLivre[0].maxVolumes).toBeGreaterThan(0);
+  });
 });

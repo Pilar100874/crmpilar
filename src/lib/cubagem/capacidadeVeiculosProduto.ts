@@ -70,6 +70,7 @@ export function extrairVolumeEfetivoProduto(dados: DadosCubagemProduto) {
   const permiteEmpilhar = Boolean(dados.permite_empilhamento_acima);
   const semLimite = dados.sem_limite_peso_empilhamento ?? (dados.peso_maximo_empilhamento_kg === null || dados.peso_maximo_empilhamento_kg === undefined || String(dados.peso_maximo_empilhamento_kg).trim() === "");
   const pesoMaximoAcimaKg = permiteEmpilhar && !semLimite ? numeroPositivo(dados.peso_maximo_empilhamento_kg) : null;
+  const permiteQualquerAngulo = Boolean(dados.permite_girar_qualquer_angulo);
   return {
     agrupado,
     tipoAgrupamento: agrupado ? (dados.tipo_agrupamento as "caixa" | "palete") : "individual" as const,
@@ -81,6 +82,7 @@ export function extrairVolumeEfetivoProduto(dados: DadosCubagemProduto) {
     volumeM3,
     permiteEmpilhar,
     pesoMaximoAcimaKg,
+    permiteQualquerAngulo,
   };
 }
 
@@ -105,21 +107,38 @@ export function calcularCapacidadeNosVeiculos(
     const vL = Number(v.largura_interna_cm);
     const vA = Number(v.altura_interna_cm);
 
-    const volumesPorCamada = vol.altura <= vA + 1e-6 ? maximoNaCamada(vL, vC, vol.largura, vol.comprimento) : 0;
+    const orientacoesVerticais: [number, number, number][] = vol.permiteQualquerAngulo
+      ? [
+          [vol.largura, vol.comprimento, vol.altura],
+          [vol.largura, vol.altura, vol.comprimento],
+          [vol.altura, vol.comprimento, vol.largura],
+        ]
+      : [[vol.largura, vol.comprimento, vol.altura]];
+
+    let volumesPorCamada = 0;
     let maxCamadas = 0;
-    if (volumesPorCamada > 0) {
-      if (!vol.permiteEmpilhar) {
-        maxCamadas = 1;
-      } else {
-        const porAltura = Math.floor((vA + 1e-6) / vol.altura);
+    let maxPorEspaco = 0;
+
+    for (const [oL, oC, oA] of orientacoesVerticais) {
+      if (oA > vA + 1e-6) continue;
+      const naCamada = maximoNaCamada(vL, vC, oL, oC);
+      if (naCamada <= 0) continue;
+      let camadas = 1;
+      if (vol.permiteEmpilhar) {
+        const porAltura = Math.floor((vA + 1e-6) / oA);
         const porPesoEmp = vol.pesoMaximoAcimaKg !== null
           ? 1 + Math.floor((vol.pesoMaximoAcimaKg + 1e-6) / vol.peso)
           : porAltura;
-        maxCamadas = Math.max(1, Math.min(porAltura, porPesoEmp));
+        camadas = Math.max(1, Math.min(porAltura, porPesoEmp));
+      }
+      const totalEspaco = naCamada * camadas;
+      if (totalEspaco > maxPorEspaco) {
+        maxPorEspaco = totalEspaco;
+        volumesPorCamada = naCamada;
+        maxCamadas = camadas;
       }
     }
 
-    const maxPorEspaco = volumesPorCamada * maxCamadas;
     const maxPorPeso = Math.floor((capKg + 1e-6) / vol.peso);
     const maxVolumes = Math.min(maxPorEspaco, maxPorPeso);
     const maxUnidades = maxVolumes * vol.itensPorVolume;

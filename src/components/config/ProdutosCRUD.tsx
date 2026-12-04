@@ -122,6 +122,7 @@ interface FormData {
   permite_empilhamento_acima: boolean;
   sem_limite_peso_empilhamento: boolean;
   peso_maximo_empilhamento_kg: string;
+  permite_girar_qualquer_angulo: boolean;
   numero_folhas: string;
   foto_url: string;
   categoria_id: string;
@@ -202,6 +203,7 @@ const initialFormData: FormData = {
   permite_empilhamento_acima: false,
   sem_limite_peso_empilhamento: true,
   peso_maximo_empilhamento_kg: "",
+  permite_girar_qualquer_angulo: false,
   numero_folhas: "",
   foto_url: "",
   categoria_id: "",
@@ -859,6 +861,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         peso_maximo_empilhamento_kg: formData.permite_empilhamento_acima && !formData.sem_limite_peso_empilhamento && formData.peso_maximo_empilhamento_kg
           ? parseFloat(formData.peso_maximo_empilhamento_kg)
           : null,
+        permite_girar_qualquer_angulo: formData.permite_girar_qualquer_angulo,
         numero_folhas: formData.numero_folhas ? parseInt(formData.numero_folhas) : null,
         foto_url: fotoUrl || null,
         categoria_id: formData.categoria_id || null,
@@ -1084,6 +1087,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       permite_empilhamento_acima: Boolean(p.permite_empilhamento_acima),
       sem_limite_peso_empilhamento: p.peso_maximo_empilhamento_kg === null || p.peso_maximo_empilhamento_kg === undefined,
       peso_maximo_empilhamento_kg: p.peso_maximo_empilhamento_kg?.toString() || "",
+      permite_girar_qualquer_angulo: Boolean(p.permite_girar_qualquer_angulo),
       numero_folhas: p.numero_folhas?.toString() || "",
       foto_url: produto.foto_url || "",
       categoria_id: produto.categoria_id || "",
@@ -1318,6 +1322,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
           permite_empilhamento_acima: Boolean(pc.permite_empilhamento_acima),
           sem_limite_peso_empilhamento: pc.peso_maximo_empilhamento_kg === null || pc.peso_maximo_empilhamento_kg === undefined,
           peso_maximo_empilhamento_kg: pc.peso_maximo_empilhamento_kg,
+          permite_girar_qualquer_angulo: Boolean(pc.permite_girar_qualquer_angulo),
         }}
         estabelecimentoId={estabelecimentoId}
         unidade={pc.unidade}

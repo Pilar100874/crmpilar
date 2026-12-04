@@ -18,6 +18,7 @@ export interface PecaMercadoriaProps {
   modoTecnico?: boolean;
   sequencia?: number;
   mostrarNumero?: boolean;
+  eixoCilindro?: "y" | "x" | "z";
 }
 
 /**
@@ -34,6 +35,7 @@ export function PecaMercadoria3D({
   modoTecnico = false,
   sequencia,
   mostrarNumero = false,
+  eixoCilindro = "y",
 }: PecaMercadoriaProps) {
   const papelao = useMemo(() => obterTexturaPbr("papelao"), []);
   const industrial = useMemo(() => obterTexturaPbr("industrial"), []);
@@ -45,12 +47,22 @@ export function PecaMercadoria3D({
 
   const renderizarCorpo = () => {
     if (tipo === "tambor" || tipo === "bobina") {
-      const raio = Math.min(w, d) / 2;
+      const comprimentoCil = eixoCilindro === "x" ? w : eixoCilindro === "z" ? d : h;
+      const raio = eixoCilindro === "x"
+        ? Math.min(h, d) / 2
+        : eixoCilindro === "z"
+          ? Math.min(w, h) / 2
+          : Math.min(w, d) / 2;
+      const rotacaoCil: [number, number, number] = eixoCilindro === "x"
+        ? [0, 0, Math.PI / 2]
+        : eixoCilindro === "z"
+          ? [Math.PI / 2, 0, 0]
+          : [0, 0, 0];
       const corPadrao = tipo === "tambor" ? "#1d4ed8" : "#64748b";
       return (
-        <group>
+        <group rotation={rotacaoCil}>
           <mesh castShadow receiveShadow>
-            <cylinderGeometry args={[raio, raio, h, 28]} />
+            <cylinderGeometry args={[raio, raio, comprimentoCil, 28]} />
             <meshStandardMaterial
               color={corAtiva || corPadrao}
               roughness={tipo === "tambor" ? 0.36 : 0.48}
@@ -59,7 +71,7 @@ export function PecaMercadoria3D({
             {modoTecnico && <Edges color="#94a3b8" />}
           </mesh>
           {tipo === "tambor" ? (
-            [-h * 0.3, 0, h * 0.3].map((y) => (
+            [-comprimentoCil * 0.3, 0, comprimentoCil * 0.3].map((y) => (
               <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
                 <torusGeometry args={[raio * 1.005, Math.max(raio * 0.035, 0.008), 8, 28]} />
                 <meshStandardMaterial color="#0f172a" roughness={0.45} metalness={0.75} />
@@ -67,14 +79,14 @@ export function PecaMercadoria3D({
             ))
           ) : (
             <>
-              {[-h * 0.46, h * 0.46].map((y) => (
+              {[-comprimentoCil * 0.46, comprimentoCil * 0.46].map((y) => (
                 <mesh key={y} position={[0, y, 0]}>
-                  <cylinderGeometry args={[raio * 1.01, raio * 1.01, Math.min(h * 0.08, 0.06), 28]} />
+                  <cylinderGeometry args={[raio * 1.01, raio * 1.01, Math.min(comprimentoCil * 0.08, 0.06), 28]} />
                   <meshStandardMaterial color="#b4834b" roughness={0.82} />
                 </mesh>
               ))}
               <mesh>
-                <cylinderGeometry args={[raio * 0.28, raio * 0.28, h * 1.01, 18]} />
+                <cylinderGeometry args={[raio * 0.28, raio * 0.28, comprimentoCil * 1.01, 18]} />
                 <meshStandardMaterial color="#1e293b" roughness={0.7} />
               </mesh>
             </>
@@ -435,6 +447,7 @@ export function CargaAnimada3D({
               modoTecnico={modoVisualizacao === "tecnico"}
               sequencia={p.sequencia ?? idx + 1}
               mostrarNumero={modoVisualizacao === "sequencia"}
+              eixoCilindro={p.eixoCilindro ?? "y"}
             />
           </group>
         );
