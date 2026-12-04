@@ -19,7 +19,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Veiculo } from '@/types/logistica';
 import { buildTrackerParametersSms, configurarRastreador, getTrackerRenderedCommands, TrackerModelLite } from '@/lib/trackerConfig';
 import { OPERADORAS_APN, findOperadoraByApn } from '@/lib/operadorasSms';
-import { VeiculosBulkImportDialog } from './VeiculosBulkImportDialog';
 import DispositivosRastreamento from './DispositivosRastreamento';
 import { GrupoFilterSelect } from './GrupoFilterSelect';
 import { useGrupoFilter, filterByGrupo, GRUPO_ALL } from '@/lib/logistica/grupoFilter';
@@ -147,7 +146,6 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
       setVerificandoEntrega(false);
     }
   };
-  const [bulkOpen, setBulkOpen] = useState(false);
   const [mainTab, setMainTab] = useState<'veiculos' | 'dispositivos'>('veiculos');
   const [urlCopiada, setUrlCopiada] = useState(false);
   const [formData, setFormData] = useState({
@@ -944,10 +942,6 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
           <GrupoFilterSelect value={grupoId} onChange={setGrupoId} unidades={unidades} />
         </div>
         <div className="grid grid-cols-1 sm:flex sm:flex-row gap-2 w-full sm:w-auto">
-          <Button variant="outline" onClick={() => setBulkOpen(true)} className="w-full sm:w-auto justify-center">
-            <Plus className="h-4 w-4 mr-2" />
-            Cadastro em massa
-          </Button>
           <Button onClick={() => handleOpenDialog()} className="w-full sm:w-auto justify-center">
             <Plus className="h-4 w-4 mr-2" />
             Veículo / Pessoa
@@ -1701,18 +1695,6 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
         estabelecimentoId={estabelecimentoId}
       />
 
-      <VeiculosBulkImportDialog
-        open={bulkOpen}
-        onOpenChange={setBulkOpen}
-        estabelecimentoId={estabelecimentoId}
-        trackerModels={trackerModels}
-        cvVehicles={cvVehicles}
-        veiculosExistentes={veiculos}
-        onDone={() => {
-          fetchVeiculos();
-          fetchCvVehicles();
-        }}
-      />
     </div>
   );
 };
