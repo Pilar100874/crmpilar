@@ -5,26 +5,18 @@ import {
   Box,
   Truck,
   Plus,
-  Minus,
   Save,
   Play,
   Loader2,
-  Search,
-  Trash2,
-  Package,
   Download,
-  Layers,
   History,
-  PanelLeftClose,
-  PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   RotateCcw,
   SlidersHorizontal,
-  ChevronDown,
-  ChevronUp,
-  Lock,
-  RotateCw,
+  ArrowLeft,
+  ArrowRight,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,20 +24,18 @@ import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
 import { PainelRaioXECamera } from "@/components/cubagem/PainelRaioXECamera";
 import { BarraAnimacaoCarga } from "@/components/cubagem/BarraAnimacaoCarga";
-import { SeletorSentidoVisual, rotuloSentidoObrigatorio } from "@/components/cubagem/SeletorSentidoVisual";
+import { EtapaVolumesWizard, type GrupoConsolidacao, type ProdutoWizard } from "@/components/cubagem/EtapaVolumesWizard";
+import { EtapaVeiculoWizard } from "@/components/cubagem/EtapaVeiculoWizard";
 import {
   capacidadeEfetivaPesoKg,
   formatarCubagem,
   volumeVeiculoM3,
-  type DadosCubagemProduto,
   type DadosCubagemVeiculo,
 } from "@/lib/cubagem/calculosCubagem";
 import {
@@ -53,10 +43,10 @@ import {
   consolidarVolumes,
   simularCarga,
   validarMontagem,
-  volumeDoProduto,
   type VolumeCarga,
   type ResultadoCarga,
 } from "@/lib/cubagem/planejamentoCarga";
+import { sugerirVeiculosParaCarga, type SugestaoVeiculo } from "@/lib/cubagem/sugerirVeiculoCarga";
 import {
   MODOS_VISUALIZACAO_3D,
   TIPOS_MERCADORIA_3D,
@@ -68,8 +58,14 @@ import { useEtapasPendentes, useConfirmarSaidaEtapas } from "@/contexts/UnsavedC
 import { cn } from "@/lib/utils";
 
 type Veiculo = DadosCubagemVeiculo & { id: string; name: string; plate: string; unidade_id: string | null };
-type Produto = DadosCubagemProduto & { id: string; nome: string; sku: string | null; sku_secundario: string | null };
 type Plano = { id: string; nome: string; vehicle_id: string; itens: Json; resultado: Json; updated_at: string };
+type EtapaWizard = "volumes" | "veiculo" | "simulacao";
+
+const ETAPAS_WIZARD: { id: EtapaWizard; titulo: string }[] = [
+  { id: "volumes", titulo: "Volumes da carga" },
+  { id: "veiculo", titulo: "Veículo (ou sugestão)" },
+  { id: "simulacao", titulo: "Simulação 3D" },
+];
 
 const novoVolume = (): VolumeCarga => ({
   id: crypto.randomUUID(),
@@ -95,9 +91,9 @@ const novoVolume = (): VolumeCarga => ({
   manterAgrupado: false,
 });
 
-const vazioConsolidacao = {
+const vazioConsolidacao: GrupoConsolidacao = {
   nome: "",
-  tipo: "caixa" as "caixa" | "palete",
+  tipo: "caixa",
   comprimento: 0,
   largura: 0,
   altura: 0,
@@ -112,8 +108,9 @@ export default function CVPlanejamentoCargas() {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
 
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
-  const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [produtos, setProdutos] = useState<ProdutoWizard[]>([]);
   const [planos, setPlanos] = useState<Plano[]>([]);
+  const [etapa, setEtapa] = useState<EtapaWizard>("volumes");
   const [vehicleId, setVehicleId] = useState(params.get("veiculo") ?? "");
   const [veiculoCompId, setVeiculoCompId] = useState("");
   const [nome, setNome] = useState("");
@@ -130,10 +127,8 @@ export default function CVPlanejamentoCargas() {
   const [agrupando, setAgrupando] = useState(false);
   const [grupo, setGrupo] = useState(vazioConsolidacao);
   const [salvo, setSalvo] = useState("");
-  const [painelEsqAberto, setPainelEsqAberto] = useState(true);
   const [painelDirAberto, setPainelDirAberto] = useState(false);
   const [abaDireita, setAbaDireita] = useState<"visual" | "volume">("visual");
-  const [sentidoAbertoId, setSentidoAbertoId] = useState<string | null>(null);
 
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
   const projecao = useSimulador3DStore((s) => s.projecao);
@@ -158,6 +153,11 @@ export default function CVPlanejamentoCargas() {
       .filter((p) => !b || normalizar(`${p.nome} ${p.sku ?? ""} ${p.sku_secundario ?? ""}`).includes(b))
       .slice(0, 30);
   }, [produtos, busca]);
+
+  const sugestoesVeiculos = useMemo<SugestaoVeiculo<Veiculo>[]>(() => {
+    if (etapa !== "veiculo" || !linhas.length || !veiculos.length) return [];
+    return sugerirVeiculosParaCarga(veiculos, linhas);
+  }, [etapa, veiculos, linhas]);
 
   const resultadoComparacao = useMemo(() => {
     if (modoVisualizacao !== "comparacao" || !veiculoComp || !linhas.length) return null;
@@ -194,7 +194,7 @@ export default function CVPlanejamentoCargas() {
             .eq("active", true)
             .order("name"),
           (async () => {
-            const todos: Produto[] = [];
+            const todos: ProdutoWizard[] = [];
             for (let inicio = 0; ; inicio += 1000) {
               const { data, error } = await supabase
                 .from("produtos")
@@ -244,19 +244,15 @@ export default function CVPlanejamentoCargas() {
     invalidar();
     setLinhas((ls) => [...ls, l]);
     setSelecionado(l.id);
-    setAbaDireita("volume");
-    setPainelDirAberto(true);
   };
 
-  const simular = () => {
-    if (!veiculo) return toast.error("Selecione o veículo.");
-    const erro = validarMontagem(veiculo, linhas);
+  const simularNoWorker = (veicAlvo: Veiculo) => {
+    const erro = validarMontagem(veicAlvo, linhas);
     if (erro) {
       const faltante = linhas.find((l) => ![l.comprimento, l.largura, l.altura, l.peso].every((n) => Number.isFinite(n) && n > 0));
       if (faltante) {
         setSelecionado(faltante.id);
-        setAbaDireita("volume");
-        setPainelDirAberto(true);
+        setEtapa("volumes");
       }
       return toast.error(erro);
     }
@@ -284,12 +280,79 @@ export default function CVPlanejamentoCargas() {
       w.terminate();
       worker.current = null;
     };
-    w.postMessage({ veiculo, linhas });
+    w.postMessage({ veiculo: veicAlvo, linhas });
+  };
+
+  const simular = () => {
+    if (!veiculo) return toast.error("Selecione o veículo.");
+    simularNoWorker(veiculo);
+  };
+
+  const validarVolumesParaAvancar = () => {
+    if (!linhas.length) {
+      toast.error("Adicione pelo menos um volume antes de escolher o veículo.");
+      return false;
+    }
+    const faltante = linhas.find(
+      (l) => !Number.isFinite(l.quantidade) || l.quantidade < 1 || ![l.comprimento, l.largura, l.altura, l.peso].every((n) => Number.isFinite(n) && n > 0),
+    );
+    if (faltante) {
+      setSelecionado(faltante.id);
+      toast.error(`Preencha medidas, peso e quantidade válidos para "${faltante.nome}".`);
+      return false;
+    }
+    return true;
+  };
+
+  const irParaEtapa = (alvo: EtapaWizard) => {
+    if (alvo === etapa) return;
+    if (alvo === "veiculo") {
+      if (!validarVolumesParaAvancar()) return;
+      setEtapa("veiculo");
+      return;
+    }
+    if (alvo === "simulacao") {
+      if (!validarVolumesParaAvancar()) return;
+      if (!veiculo) {
+        setEtapa("veiculo");
+        toast.error("Escolha um veículo ou aceite a sugestão do sistema.");
+        return;
+      }
+      const sugAtual = sugestoesVeiculos.find((s) => s.veiculo.id === veiculo.id);
+      setEtapa("simulacao");
+      if (sugAtual?.resultado) {
+        setResultado(sugAtual.resultado);
+        configurarAnimacao(sugAtual.resultado.posicoes.length, true);
+      } else if (!resultado) {
+        simularNoWorker(veiculo);
+      }
+      return;
+    }
+    setEtapa("volumes");
+  };
+
+  const selecionarSugestaoVeiculo = (s: SugestaoVeiculo<Veiculo>, avancar = false) => {
+    setVehicleId(s.veiculo.id);
+    if (s.resultado) {
+      setResultado(s.resultado);
+      configurarAnimacao(s.resultado.posicoes.length, avancar);
+    } else {
+      invalidar();
+    }
+    if (avancar) setEtapa("simulacao");
+  };
+
+  const usarRecomendadoEAvancar = () => {
+    const rec = sugestoesVeiculos.find((s) => s.recomendado);
+    if (!rec) return;
+    selecionarSugestaoVeiculo(rec, true);
   };
 
   const salvar = async () => {
     if (!veiculo || !estabelecimentoId || !usuarioId) return toast.error("Selecione o veículo.");
     if (!nome.trim()) {
+      toast.error("Informe um nome para salvar o planejamento.");
+      document.getElementById("carga-nome-salvar")?.focus();
       document.getElementById("carga-nome")?.focus();
       return;
     }
@@ -334,6 +397,7 @@ export default function CVPlanejamentoCargas() {
     setSelecionado("");
     setSelecoes([]);
     setAgrupando(false);
+    setEtapa(res ? "simulacao" : itens.length > 0 ? "veiculo" : "volumes");
     setSalvo(JSON.stringify({ nome: p.nome, vehicleId: p.vehicle_id, linhas: p.itens, resultado: p.resultado }));
   };
 
@@ -345,6 +409,7 @@ export default function CVPlanejamentoCargas() {
     setSelecionado("");
     setSelecoes([]);
     setAgrupando(false);
+    setEtapa("volumes");
     setSalvo("");
   };
 
@@ -395,12 +460,13 @@ export default function CVPlanejamentoCargas() {
   const totalVolumes = linhas.reduce((n, l) => n + (Number(l.quantidade) || 0), 0);
   const pendentes = resultado?.pendentes.reduce((n, p) => n + p.quantidade, 0) ?? 0;
   const dadosCena = resultado?.veiculo ?? veiculo;
+  const idxEtapa = ETAPAS_WIZARD.findIndex((e) => e.id === etapa);
 
   return (
     <div className="p-3 sm:p-6">
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-sim-border bg-sim-bg text-sim-text shadow-sm">
-      {/* BARRA SUPERIOR: Veículo, Planejamento, Modos de visualização e Ações */}
-      <header className="space-y-2.5 border-b border-sim-border bg-sim-panel px-3 py-3">
+      {/* BARRA SUPERIOR: Título, Planos salvos e Ações gerais */}
+      <header className="space-y-3 border-b border-sim-border bg-sim-panel px-3 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
@@ -411,11 +477,24 @@ export default function CVPlanejamentoCargas() {
               <p className="truncate text-[11px] text-sim-muted">
                 {veiculo
                   ? `${veiculo.plate} · ${formatarCubagem(volumeVeiculoM3(veiculo))} · Cap. ${qtd(capacidadeEfetivaPesoKg(veiculo))} kg`
-                  : "Selecione um veículo para iniciar a simulação"}
+                  : "Monte os volumes e escolha ou deixe o sistema sugerir o veículo ideal"}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <Select value={planId} onValueChange={trocarPlano}>
+              <SelectTrigger className="h-8 w-48 border-sim-border bg-sim-bg text-xs text-sim-text sm:w-56" aria-label="Planejamentos salvos">
+                <History className="mr-1.5 h-3.5 w-3.5 shrink-0 text-sim-muted" />
+                <SelectValue placeholder="Abrir planejamento salvo" />
+              </SelectTrigger>
+              <SelectContent>
+                {planos.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button type="button" size="sm" variant="outline" className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border" onClick={iniciarNovo}>
               <Plus className="mr-1 h-3.5 w-3.5" />
               Novo
@@ -430,78 +509,108 @@ export default function CVPlanejamentoCargas() {
               <Truck className="mr-1 h-3.5 w-3.5" />
               Cubagem e peso
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={!resultado} className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border" onClick={exportar}>
-              <Download className="mr-1 h-3.5 w-3.5" />
-              Exportar
-            </Button>
-            <Button type="button" size="sm" disabled={salvando || simulando || !linhas.length} className="h-8 text-xs" onClick={salvar}>
-              {salvando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1 h-3.5 w-3.5" />}
-              Salvar
-            </Button>
-            <Button type="button" size="sm" disabled={simulando || !veiculo || !linhas.length} className="h-8 text-xs" onClick={simular}>
-              {simulando ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1 h-3.5 w-3.5" />}
-              Simular carga
-            </Button>
           </div>
         </div>
 
-        {/* Linha de seleção de carga, veículo e planos */}
-        <div className="grid gap-2 md:grid-cols-3">
-          <Input
-            id="carga-nome"
-            aria-label="Nome do planejamento"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Nome do planejamento *"
-            className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text placeholder:text-sim-muted"
-          />
-          <Select
-            value={vehicleId}
-            onValueChange={(id) => {
-              invalidar();
-              setVehicleId(id);
-            }}
-          >
-            <SelectTrigger className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text" aria-label="Veículo da carga">
-              <SelectValue placeholder="Selecione o veículo *" />
-            </SelectTrigger>
-            <SelectContent>
-              {veiculos.map((v) => (
-                <SelectItem key={v.id} value={v.id}>
-                  {v.plate} · {v.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={planId} onValueChange={trocarPlano}>
-            <SelectTrigger className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text" aria-label="Planejamentos salvos">
-              <History className="mr-1.5 h-3.5 w-3.5 text-sim-muted" />
-              <SelectValue placeholder="Abrir planejamento salvo" />
-            </SelectTrigger>
-            <SelectContent>
-              {planos.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {/* Barra de etapas do Wizard em setas */}
+        <nav aria-label="Etapas do planejamento de carga" className="space-y-1.5">
+          <div className="flex w-full flex-wrap gap-1">
+            {ETAPAS_WIZARD.map((item, k) => {
+              const ativa = item.id === etapa;
+              const concluida = k < idxEtapa;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => irParaEtapa(item.id)}
+                  style={{
+                    clipPath:
+                      k === 0
+                        ? "polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%)"
+                        : "polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%)",
+                  }}
+                  className={cn(
+                    "flex min-w-0 flex-1 basis-[9rem] items-center justify-center gap-1.5 py-2 pl-5 pr-4 text-xs font-semibold transition-colors sm:text-sm",
+                    ativa
+                      ? "bg-primary text-primary-foreground"
+                      : concluida
+                        ? "bg-primary/25 text-sim-text hover:bg-primary/35"
+                        : "bg-sim-bg text-sim-muted hover:text-sim-text",
+                  )}
+                >
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/85 text-[11px] font-bold text-foreground">
+                    {k + 1}
+                  </span>
+                  <span className="truncate">{item.titulo}</span>
+                  {item.id === "volumes" && totalVolumes > 0 && (
+                    <span className="rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground">{totalVolumes}</span>
+                  )}
+                  {item.id === "veiculo" && veiculo && (
+                    <span className="hidden rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground sm:inline">{veiculo.plate}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-sim-muted">
+            Etapa {idxEtapa + 1} de {ETAPAS_WIZARD.length} ·{" "}
+            {etapa === "volumes"
+              ? "Adicione os produtos, quantidades, ordem de entrega e regras de orientação."
+              : etapa === "veiculo"
+                ? "Use o veículo sugerido pelo sistema ou escolha manualmente outro veículo da frota."
+                : "Confira o carregamento em 3D, exporte a sequência ou salve o planejamento."}
+          </p>
+        </nav>
+      </header>
 
-        {/* Modos de visualização + Projeção + Alternadores de painéis */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sim-border/70 pt-2">
-          <div className="flex flex-wrap items-center gap-1">
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
-              title={painelEsqAberto ? "Recolher painel de mercadorias" : "Abrir painel de mercadorias"}
-              onClick={() => setPainelEsqAberto((v) => !v)}
-            >
-              {painelEsqAberto ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
-            </Button>
-            {MODOS_VISUALIZACAO_3D.map((m) => (
+      {carregando ? (
+        <div className="flex items-center justify-center gap-2 py-20 text-sm text-sim-muted">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Carregando produtos, veículos e planejamentos…
+        </div>
+      ) : etapa === "volumes" ? (
+        <EtapaVolumesWizard
+          nomePlano={nome}
+          onChangeNomePlano={setNome}
+          produtosFiltrados={produtosFiltrados}
+          busca={busca}
+          onChangeBusca={setBusca}
+          linhas={linhas}
+          selecionado={selecionado}
+          onSelecionar={setSelecionado}
+          selecoes={selecoes}
+          onChangeSelecoes={setSelecoes}
+          onAdicionar={adicionar}
+          onAdicionarAvulso={() => adicionar(novoVolume())}
+          onAlterar={alterar}
+          onSolicitarExclusao={setExcluir}
+          agrupando={agrupando}
+          onChangeAgrupando={setAgrupando}
+          grupo={grupo}
+          onChangeGrupo={setGrupo}
+          onConfirmarConsolidacao={consolidar}
+          onIniciarConsolidacao={() => {
+            setGrupo({
+              ...vazioConsolidacao,
+              peso: linhas.filter((l) => selecoes.includes(l.id)).reduce((n, l) => n + l.peso * l.quantidade, 0),
+            });
+            setAgrupando(true);
+          }}
+        />
+      ) : etapa === "veiculo" ? (
+        <EtapaVeiculoWizard
+          sugestoes={sugestoesVeiculos}
+          vehicleId={vehicleId}
+          onSelecionarVeiculo={(s) => selecionarSugestaoVeiculo(s, false)}
+          onUsarRecomendado={usarRecomendadoEAvancar}
+          onAbrirCubagemVeiculo={(id) => navigate(`/controle-veiculos/veiculos?veiculo=${id}&aba=cubagem`)}
+        />
+      ) : (
+        <>
+          {/* Barra de controles 3D na Etapa 3 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
+            <div className="flex flex-wrap items-center gap-1">
+              {MODOS_VISUALIZACAO_3D.map((m) => (
               <button
                 key={m.valor}
                 type="button"
@@ -517,346 +626,47 @@ export default function CVPlanejamentoCargas() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-muted hover:text-sim-text"
-              onClick={() => setProjecao(projecao === "perspectiva" ? "ortografica" : "perspectiva")}
-            >
-              {projecao === "perspectiva" ? "Perspectiva" : "Ortográfica"}
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
-              title="Restaurar câmera"
-              onClick={resetarCamera}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
-              title={painelDirAberto ? "Recolher propriedades e raio-X" : "Abrir propriedades e raio-X"}
-              onClick={() => setPainelDirAberto((v) => !v)}
-            >
-              {painelDirAberto ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      {carregando ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-sm text-sim-muted">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Carregando produtos, veículos e planejamentos…
-        </div>
-      ) : (
-        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
-          {/* PAINEL ESQUERDO RECOLHÍVEL: Mercadorias e volumes */}
-          {painelEsqAberto && (
-            <aside className="flex w-full flex-col gap-3 border-b border-sim-border bg-sim-panel p-3 lg:w-80 lg:border-b-0 lg:border-r">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
-                  <Package className="h-3.5 w-3.5 text-primary" />
-                  Mercadorias
-                </h2>
-                <Badge variant="secondary" className="border-sim-border bg-sim-bg text-[11px] text-sim-text">
-                  {totalVolumes} vol.
-                </Badge>
-              </div>
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-sim-muted" />
-                <Input
-                  aria-label="Buscar produtos para carga"
-                  placeholder="Buscar nome ou SKU"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  className="h-8 border-sim-border bg-sim-bg pl-8 text-xs text-sim-text placeholder:text-sim-muted"
-                />
-              </div>
-              <div className="max-h-40 divide-y divide-sim-border/60 overflow-y-auto rounded-md border border-sim-border bg-sim-bg/70">
-                {produtosFiltrados.map((p) => (
-                  <div key={p.id} className="flex min-w-0 items-center gap-2 p-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-sim-text" title={p.nome}>
-                        {p.nome}
-                      </p>
-                      <p className="truncate text-[10px] text-sim-muted">{p.sku || p.sku_secundario || "Sem SKU"}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6 shrink-0 text-sim-text hover:bg-sim-border"
-                      title={`Adicionar ${p.nome}`}
-                      onClick={() => adicionar(volumeDoProduto(p))}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
-                {!produtosFiltrados.length && <p className="p-3 text-xs text-sim-muted">Nenhum produto encontrado.</p>}
-              </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Input
+                id="carga-nome-salvar"
+                aria-label="Nome do planejamento"
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Nome para salvar *"
+                className="h-7 w-40 border-sim-border bg-sim-bg text-xs text-sim-text placeholder:text-sim-muted sm:w-48"
+              />
+              <Button type="button" size="sm" variant="outline" className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-muted hover:text-sim-text" onClick={() => setProjecao(projecao === "perspectiva" ? "ortografica" : "perspectiva")}>
+                {projecao === "perspectiva" ? "Perspectiva" : "Ortográfica"}
+              </Button>
+              <Button type="button" size="icon" variant="outline" className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text" title="Restaurar câmera" onClick={resetarCamera}>
+                <RotateCcw className="h-3.5 w-3.5" />
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={simulando || !veiculo || !linhas.length} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text" onClick={simular}>
+                {simulando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Play className="mr-1 h-3 w-3" />}
+                Recalcular
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={!resultado} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text" onClick={exportar}>
+                <Download className="mr-1 h-3 w-3" />
+                CSV
+              </Button>
+              <Button type="button" size="sm" disabled={salvando || simulando || !linhas.length} className="h-7 px-2.5 text-[11px]" onClick={salvar}>
+                {salvando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Save className="mr-1 h-3 w-3" />}
+                Salvar
+              </Button>
               <Button
                 type="button"
+                size="icon"
                 variant="outline"
-                size="sm"
-                className="h-8 w-full border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border"
-                onClick={() => adicionar(novoVolume())}
+                className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
+                title={painelDirAberto ? "Recolher propriedades e raio-X" : "Abrir propriedades e raio-X"}
+                onClick={() => setPainelDirAberto((v) => !v)}
               >
-                <Plus className="mr-1 h-3.5 w-3.5" />
-                Volume avulso / embalagem
+                {painelDirAberto ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
               </Button>
+            </div>
+          </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-sim-border pt-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-sim-text">Volumes na carga</h3>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!selecoes.length}
-                  className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text hover:bg-sim-border"
-                  onClick={() => {
-                    setGrupo({
-                      ...vazioConsolidacao,
-                      peso: linhas.filter((l) => selecoes.includes(l.id)).reduce((n, l) => n + l.peso * l.quantidade, 0),
-                    });
-                    setAgrupando(true);
-                    setAbaDireita("volume");
-                    setPainelDirAberto(true);
-                  }}
-                >
-                  <Layers className="mr-1 h-3 w-3" />
-                  Consolidar
-                </Button>
-              </div>
-
-              <div className="space-y-2">
-                {linhas.map((l) => {
-                  const sentidoTravado = Boolean(l.sentidoObrigatorio && l.sentidoObrigatorio !== "livre");
-                  const sentidoExpandido = sentidoAbertoId === l.id;
-                  return (
-                    <div
-                      key={l.id}
-                      className={cn(
-                        "space-y-2.5 rounded-lg border p-2.5 transition-colors",
-                        l.id === selecionado
-                          ? "border-primary/60 bg-primary/5"
-                          : "border-sim-border bg-sim-bg/70",
-                      )}
-                    >
-                      <div className="flex min-w-0 items-start gap-2">
-                        <Checkbox
-                          aria-label={`Selecionar ${l.nome}`}
-                          checked={selecoes.includes(l.id)}
-                          onCheckedChange={(v) => setSelecoes((s) => (v ? [...s, l.id] : s.filter((id) => id !== l.id)))}
-                          className="mt-0.5"
-                        />
-                        <button
-                          type="button"
-                          className="min-w-0 flex-1 text-left"
-                          onClick={() => {
-                            setSelecionado(l.id);
-                            setAgrupando(false);
-                            setAbaDireita("volume");
-                            setPainelDirAberto(true);
-                          }}
-                        >
-                          <span className="block break-words text-xs font-semibold leading-snug text-sim-text">{l.nome}</span>
-                          <span className="mt-0.5 block text-[11px] text-sim-muted">
-                            {qtd(l.comprimento)}×{qtd(l.largura)}×{qtd(l.altura)} cm · {qtd(l.peso * l.quantidade)} kg
-                            {l.destino ? ` · ${l.destino}` : ""}
-                          </span>
-                        </button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 shrink-0 text-destructive hover:bg-sim-border"
-                          title={`Remover ${l.nome}`}
-                          onClick={() => setExcluir(l)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-
-                      {/* Quantidade diretamente no produto */}
-                      <div className="flex items-center justify-between gap-2 rounded-md border border-sim-border/70 bg-sim-panel/70 px-2 py-1.5">
-                        <Label htmlFor={`qtd-prod-${l.id}`} className="text-[11px] font-medium text-sim-muted">
-                          Quantidade ({l.tipo === "individual" ? "un" : l.tipo})
-                        </Label>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            aria-label={`Diminuir quantidade de ${l.nome}`}
-                            className="h-7 w-7 border-sim-border bg-sim-bg"
-                            disabled={l.quantidade <= 1}
-                            onClick={() => alterar(l.id, { quantidade: Math.max(1, l.quantidade - 1) })}
-                          >
-                            <Minus className="h-3 w-3" />
-                          </Button>
-                          <Input
-                            id={`qtd-prod-${l.id}`}
-                            aria-label={`Quantidade de ${l.nome}`}
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={l.quantidade}
-                            onChange={(e) => alterar(l.id, { quantidade: Number(e.target.value) })}
-                            className="h-7 w-14 border-sim-border bg-sim-bg px-1.5 text-center text-xs font-medium text-sim-text"
-                          />
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            aria-label={`Aumentar quantidade de ${l.nome}`}
-                            className="h-7 w-7 border-sim-border bg-sim-bg"
-                            onClick={() => alterar(l.id, { quantidade: l.quantidade + 1 })}
-                          >
-                            <Plus className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Ordem de entrega / pedido diretamente no produto */}
-                      <div className="flex items-center justify-between gap-2 rounded-md border border-sim-border/70 bg-sim-panel/70 px-2 py-1.5">
-                        <div className="min-w-0">
-                          <Label htmlFor={`entrega-prod-${l.id}`} className="block text-[11px] font-medium text-sim-muted">
-                            Ordem de entrega
-                          </Label>
-                          <span className="block text-[10px] text-sim-muted">
-                            {(l.ordemEntrega ?? 1) === 1 ? "1ª a sair (porta)" : `${l.ordemEntrega}ª parada na rota`}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            aria-label={`Diminuir ordem de entrega de ${l.nome}`}
-                            className="h-7 w-7 border-sim-border bg-sim-bg"
-                            disabled={(l.ordemEntrega ?? 1) <= 1}
-                            onClick={() => alterar(l.id, { ordemEntrega: Math.max(1, (l.ordemEntrega ?? 1) - 1) })}
-                          >
-                            <Minus className="h-3 w-3" />
-                          </Button>
-                          <Input
-                            id={`entrega-prod-${l.id}`}
-                            aria-label={`Ordem de entrega de ${l.nome}`}
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={l.ordemEntrega ?? 1}
-                            onChange={(e) => alterar(l.id, { ordemEntrega: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
-                            className="h-7 w-14 border-sim-border bg-sim-bg px-1.5 text-center text-xs font-medium text-sim-text"
-                          />
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="outline"
-                            aria-label={`Aumentar ordem de entrega de ${l.nome}`}
-                            className="h-7 w-7 border-sim-border bg-sim-bg"
-                            onClick={() => alterar(l.id, { ordemEntrega: (l.ordemEntrega ?? 1) + 1 })}
-                          >
-                            <Plus className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Opção de manter o produto agrupado ou livre na distribuição */}
-                      <div className="flex items-center justify-between gap-2 rounded-md border border-sim-border/70 bg-sim-panel/70 px-2 py-1.5">
-                        <div className="min-w-0">
-                          <Label htmlFor={`agrupar-prod-${l.id}`} className="block text-[11px] font-medium text-sim-muted">
-                            Manter agrupado
-                          </Label>
-                          <span className="block text-[10px] text-sim-muted">
-                            {l.manterAgrupado ? "Unidades juntas no baú" : "Pode intercalar na carga"}
-                          </span>
-                        </div>
-                        <Switch
-                          id={`agrupar-prod-${l.id}`}
-                          aria-label={`Manter ${l.nome} agrupado`}
-                          checked={Boolean(l.manterAgrupado)}
-                          onCheckedChange={(manterAgrupado) => alterar(l.id, { manterAgrupado })}
-                        />
-                      </div>
-
-                      {/* Orientação diretamente no produto */}
-                      <div className="space-y-1.5">
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={!l.permiteQualquerAngulo ? "default" : "outline"}
-                            className="h-8 px-2 text-xs"
-                            onClick={() =>
-                              alterar(l.id, {
-                                permiteQualquerAngulo: false,
-                                ...(l.sentidoObrigatorio === "deitado_longitudinal" || l.sentidoObrigatorio === "deitado_transversal"
-                                  ? { sentidoObrigatorio: "livre" }
-                                  : {}),
-                              })
-                            }
-                          >
-                            Lado para cima
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={l.permiteQualquerAngulo ? "default" : "outline"}
-                            className="h-8 px-2 text-xs"
-                            onClick={() => alterar(l.id, { permiteQualquerAngulo: true })}
-                          >
-                            Qualquer ângulo
-                          </Button>
-                        </div>
-
-                        <button
-                          type="button"
-                          aria-expanded={sentidoExpandido}
-                          onClick={() => setSentidoAbertoId((curr) => (curr === l.id ? null : l.id))}
-                          className={cn(
-                            "flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
-                            sentidoTravado
-                              ? "border-primary/50 bg-primary/15 text-primary"
-                              : "border-sim-border bg-sim-panel/70 text-sim-muted hover:text-sim-text",
-                          )}
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                            {sentidoTravado ? <Lock className="h-3.5 w-3.5 shrink-0" /> : <RotateCw className="h-3.5 w-3.5 shrink-0" />}
-                            <span>Sentido: {rotuloSentidoObrigatorio(l.sentidoObrigatorio, l.formato)}</span>
-                          </span>
-                          {sentidoExpandido ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
-                        </button>
-                      </div>
-
-                      {sentidoExpandido && (
-                        <SeletorSentidoVisual
-                          volume={l}
-                          onChange={(sentidoObrigatorio) => alterar(l.id, { sentidoObrigatorio })}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-                {!linhas.length && (
-                  <div className="rounded-lg border border-dashed border-sim-border bg-sim-bg/50 py-8 text-center text-sim-muted">
-                    <Box className="mx-auto mb-1.5 h-6 w-6 opacity-60" />
-                    <p className="text-xs">Nenhum volume adicionado.</p>
-                  </div>
-                )}
-              </div>
-            </aside>
-          )}
-
+          <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto]">
           {/* ÁREA CENTRAL AMPLA: Visualização 3D Industrial */}
           <main className="relative min-w-0 flex-1">
             <SimuladorCargaCanvas3D
@@ -943,46 +753,6 @@ export default function CVPlanejamentoCargas() {
                     </div>
                   )}
                   <PainelRaioXECamera />
-                </div>
-              ) : agrupando ? (
-                <div className="space-y-2.5 overflow-y-auto">
-                  <h3 className="text-xs font-semibold text-sim-text">Consolidar {selecoes.length} item(ns)</h3>
-                  <div>
-                    <Label htmlFor="grupo-nome" className="text-[11px] text-sim-muted">Identificação *</Label>
-                    <Input id="grupo-nome" value={grupo.nome} onChange={(e) => setGrupo((g) => ({ ...g, nome: e.target.value }))} className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text" />
-                  </div>
-                  <div>
-                    <Label className="text-[11px] text-sim-muted">Tipo</Label>
-                    <Select value={grupo.tipo} onValueChange={(tipo) => setGrupo((g) => ({ ...g, tipo: tipo as "caixa" | "palete" }))}>
-                      <SelectTrigger className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="caixa">Caixa</SelectItem>
-                        <SelectItem value="palete">Palete</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(["comprimento", "largura", "altura", "peso"] as const).map((c) => (
-                      <div key={c}>
-                        <Label htmlFor={`grupo-${c}`} className="text-[11px] text-sim-muted">
-                          {c === "peso" ? "Peso bruto (kg)" : `${c[0]!.toUpperCase()}${c.slice(1)} (cm)`} *
-                        </Label>
-                        <Input
-                          id={`grupo-${c}`}
-                          type="number"
-                          min="0.01"
-                          step="0.01"
-                          value={grupo[c] || ""}
-                          onChange={(e) => setGrupo((g) => ({ ...g, [c]: Number(e.target.value) }))}
-                          className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex gap-2 pt-1">
-                    <Button type="button" size="sm" className="flex-1 text-xs" onClick={consolidar}>Confirmar</Button>
-                    <Button type="button" size="sm" variant="outline" className="border-sim-border bg-sim-bg text-xs text-sim-text" onClick={() => setAgrupando(false)}>Cancelar</Button>
-                  </div>
                 </div>
               ) : atual ? (
                 <div className="space-y-2.5 overflow-y-auto">
@@ -1118,19 +888,67 @@ export default function CVPlanejamentoCargas() {
             </aside>
           )}
         </div>
+
+          {/* BARRA INFERIOR: Indicadores e controles de animação */}
+          <BarraAnimacaoCarga
+            alocados={resultado?.posicoes.length ?? 0}
+            totalVolumes={totalVolumes}
+            pesoKg={resultado?.peso ?? null}
+            capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
+            ocupacao={resultado?.ocupacao ?? null}
+            pendentes={pendentes}
+            simulado={Boolean(resultado)}
+            equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+          />
+        </>
       )}
 
-      {/* BARRA INFERIOR: Indicadores e controles de animação */}
-      <BarraAnimacaoCarga
-        alocados={resultado?.posicoes.length ?? 0}
-        totalVolumes={totalVolumes}
-        pesoKg={resultado?.peso ?? null}
-        capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
-        ocupacao={resultado?.ocupacao ?? null}
-        pendentes={pendentes}
-        simulado={Boolean(resultado)}
-        equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
-      />
+      {/* RODAPÉ DE NAVEGAÇÃO DO WIZARD */}
+      {!carregando && (
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-sim-border bg-sim-panel px-3 py-3 sm:px-5">
+          <div>
+            {etapa !== "volumes" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="border-sim-border bg-sim-bg text-sim-text hover:bg-sim-border"
+                onClick={() => setEtapa(etapa === "simulacao" ? "veiculo" : "volumes")}
+              >
+                <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                {etapa === "simulacao" ? "Voltar para veículo" : "Voltar para volumes"}
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {etapa === "volumes" && (
+              <Button type="button" size="sm" onClick={() => irParaEtapa("veiculo")}>
+                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                Próxima etapa: Escolher ou sugerir veículo
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            )}
+            {etapa === "veiculo" && (
+              <Button type="button" size="sm" disabled={!veiculo} onClick={() => irParaEtapa("simulacao")}>
+                Simular em 3D
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            )}
+            {etapa === "simulacao" && (
+              <>
+                <Button type="button" size="sm" variant="outline" disabled={!resultado} className="border-sim-border bg-sim-bg text-sim-text" onClick={exportar}>
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  Exportar CSV
+                </Button>
+                <Button type="button" size="sm" disabled={salvando || simulando || !linhas.length} onClick={salvar}>
+                  {salvando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+                  Salvar planejamento
+                </Button>
+              </>
+            )}
+          </div>
+        </footer>
+      )}
 
       <DeleteConfirmDialog
         open={!!excluir}
