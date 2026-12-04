@@ -35,10 +35,11 @@ import {
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark, Boxes, AlertTriangle } from "lucide-react";
+import { Trash2, Pencil, Plus, Image as ImageIcon, Upload, Package, Truck, Barcode, Check, ChevronsUpDown, Search, DollarSign, ArrowUpDown, ArrowUp, ArrowDown, ArrowLeft, Filter, X, Store, Sparkles, Loader2, Camera, Factory, Cog, Copy, ClipboardPaste, Building2, Landmark, Boxes, AlertTriangle, Box } from "lucide-react";
 import { Produto, ProdutoCategoria, ProdutoGrupo } from "@/types/orcamento";
 import { EmbalagemTab } from "./EmbalagemTab";
 import { ProductPhotoTab, type ProductImage } from "./ProductPhotoTab";
@@ -49,6 +50,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ProdutoFornecedoresTab } from './ProdutoFornecedoresTab';
 import { ProdutoSaldosUnidadeTab } from './ProdutoSaldosUnidadeTab';
 import { ProdutoEstoqueMinimoFilialTab } from './ProdutoEstoqueMinimoFilialTab';
+import { ProdutoCubagemTab } from './ProdutoCubagemTab';
+import { resumoCubagemProduto, validarCubagemProduto, type DadosCubagemProduto } from '@/lib/cubagem/calculosCubagem';
 import { ProdutoProducaoCampos, ProdutoMaquinasCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
 import { abasProducao } from '@/lib/producao/regrasProduto';
 import { FichaProducaoEditor } from './FichaProducaoEditor';
@@ -111,6 +114,10 @@ interface FormData {
   gramatura: string;
   comprimento: string;
   peso_unitario: string;
+  formato_geometrico: string;
+  diametro: string;
+  tipo_agrupamento: string;
+  quantidade_por_agrupamento: string;
   numero_folhas: string;
   foto_url: string;
   categoria_id: string;
@@ -184,6 +191,10 @@ const initialFormData: FormData = {
   gramatura: "",
   comprimento: "",
   peso_unitario: "",
+  formato_geometrico: "retangular",
+  diametro: "",
+  tipo_agrupamento: "individual",
+  quantidade_por_agrupamento: "1",
   numero_folhas: "",
   foto_url: "",
   categoria_id: "",
@@ -250,6 +261,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
   const [editingProduto, setEditingProduto] = useState<Produto | null>(null);
+  const [produtoExcluir, setProdutoExcluir] = useState<Produto | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -639,32 +651,17 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     }
   };
 
-  // Calcula cubagem automaticamente
-  const calcularCubagem = (largura: string, altura: string, comprimento: string): string => {
-    const l = parseFloat(largura) || 0;
-    const a = parseFloat(altura) || 0;
-    const c = parseFloat(comprimento) || 0;
-    if (l > 0 && a > 0 && c > 0) {
-      // Converte de cm³ para m³
-      const cubagem = (l * a * c) / 1000000;
-      return cubagem.toFixed(6);
-    }
-    return "";
+  // A cubagem acompanha o volume efetivamente separado: item, caixa ou palete.
+  const atualizarCubagem = (alterado: Partial<FormData> | Partial<DadosCubagemProduto>) => {
+    setFormData(anterior => {
+      const seguinte = { ...anterior, ...alterado } as FormData;
+      const volume = resumoCubagemProduto(seguinte).volumeSeparacaoM3;
+      return { ...seguinte, cubagem: volume === null ? seguinte.cubagem : volume.toFixed(6) };
+    });
   };
 
-  const handleEmbalagemChange = (field: string, value: string) => {
-    const newFormData = { ...formData, [field]: value };
-    
-    // Recalcula cubagem quando dimensões da embalagem mudam
-    if (field === 'embalagem_largura' || field === 'embalagem_altura' || field === 'embalagem_comprimento') {
-      newFormData.cubagem = calcularCubagem(
-        field === 'embalagem_largura' ? value : newFormData.embalagem_largura,
-        field === 'embalagem_altura' ? value : newFormData.embalagem_altura,
-        field === 'embalagem_comprimento' ? value : newFormData.embalagem_comprimento
-      );
-    }
-    
-    setFormData(newFormData);
+  const handleEmbalagemChange = (field: 'embalagem_largura' | 'embalagem_altura' | 'embalagem_comprimento', value: string) => {
+    atualizarCubagem({ [field]: value });
   };
 
   // Valida unicidade de nome e código
@@ -721,6 +718,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   };
 
   const handleSave = async () => {
+    const falhaCubagem = validarCubagemProduto(formData);
+    if (falhaCubagem) {
+      setActiveTab('cubagem');
+      toast.error(falhaCubagem.mensagem);
+      requestAnimationFrame(() => document.getElementById(`produto-cubagem-${falhaCubagem.campo}`)?.focus());
+      return;
+    }
     if (!minimoVendaValido(lerMinimoVenda(formData.campos_customizados))) {
       setActiveTab('basico');
       toast.error('Informe uma quantidade mínima para venda maior que zero.');
@@ -839,6 +843,10 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         gramatura: formData.gramatura ? parseFloat(formData.gramatura) : null,
         comprimento: formData.comprimento ? parseFloat(formData.comprimento) : null,
         peso_unitario: formData.peso_unitario ? parseFloat(formData.peso_unitario) : null,
+        formato_geometrico: formData.formato_geometrico,
+        diametro: formData.diametro ? parseFloat(formData.diametro) : null,
+        tipo_agrupamento: formData.tipo_agrupamento,
+        quantidade_por_agrupamento: formData.tipo_agrupamento === 'individual' ? 1 : parseInt(formData.quantidade_por_agrupamento),
         numero_folhas: formData.numero_folhas ? parseInt(formData.numero_folhas) : null,
         foto_url: fotoUrl || null,
         categoria_id: formData.categoria_id || null,
@@ -851,7 +859,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         embalagem_peso: formData.embalagem_peso ? parseFloat(formData.embalagem_peso) : null,
         ncm_id: formData.ncm_id || null,
         ncm: selectedNcm?.codigo || formData.ncm || null,
-        cubagem: formData.cubagem ? parseFloat(formData.cubagem) : null,
+        cubagem: resumoCubagemProduto(formData).volumeSeparacaoM3 ?? (formData.cubagem ? parseFloat(formData.cubagem) : null),
         fragil: formData.fragil,
         empilhamento_maximo: formData.empilhamento_maximo ? parseInt(formData.empilhamento_maximo) : 1,
         valor_seguro: formData.valor_seguro ? parseFloat(formData.valor_seguro) : null,
@@ -1057,6 +1065,10 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       gramatura: produto.gramatura?.toString() || "",
       comprimento: produto.comprimento?.toString() || "",
       peso_unitario: produto.peso_unitario?.toString() || "",
+      formato_geometrico: p.formato_geometrico || "retangular",
+      diametro: p.diametro?.toString() || "",
+      tipo_agrupamento: p.tipo_agrupamento || "individual",
+      quantidade_por_agrupamento: p.quantidade_por_agrupamento?.toString() || "1",
       numero_folhas: p.numero_folhas?.toString() || "",
       foto_url: produto.foto_url || "",
       categoria_id: produto.categoria_id || "",
@@ -1226,17 +1238,17 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     toast.success('Dados colados; nome, SKU, códigos de barras e estoque foram mantidos. Salve para confirmar.');
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Tem certeza que deseja excluir este produto?")) return;
-
+  const handleDelete = async () => {
+    if (!produtoExcluir) return;
     try {
       const { error } = await supabase
         .from('produtos')
         .delete()
-        .eq('id', id);
+        .eq('id', produtoExcluir.id);
 
       if (error) throw error;
       toast.success("Produto excluído!");
+      setProdutoExcluir(null);
       loadData();
     } catch (error: any) {
       console.error('Erro ao excluir produto:', error);
@@ -1277,6 +1289,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   { value: 'foto', nome: 'Fotos', icone: Camera },
                   { value: 'preco', nome: 'Preço', icone: DollarSign },
                   { value: 'frete', nome: 'Frete', icone: Truck },
+                  { value: 'cubagem', nome: 'Cubagem 3D', icone: Box },
                   { value: 'embalagem', nome: 'Embalagem', icone: Barcode },
                   { value: 'marketplace', nome: 'Marketplace', icone: Store },
                   { value: 'fornecedores', nome: 'Fornecedores', icone: Building2 },
@@ -1663,6 +1676,10 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               </div>
             </TabsContent>
 
+            <TabsContent value="cubagem" className="mt-4">
+              <ProdutoCubagemTab dados={formData} onChange={atualizarCubagem} />
+            </TabsContent>
+
             <TabsContent value="frete" className="mt-4">
               <div className="space-y-6">
                 {/* Dimensões da Embalagem */}
@@ -1762,12 +1779,12 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                       <Input
                         type="number"
                         step="0.000001"
-                        value={formData.cubagem}
-                        onChange={(e) => setFormData({ ...formData, cubagem: e.target.value })}
+                        value={resumoCubagemProduto(formData).volumeSeparacaoM3?.toFixed(6) ?? formData.cubagem}
+                        readOnly
                         placeholder="Calculado automaticamente"
                         className="bg-muted/50 text-sm"
                       />
-                      <p className="text-xs text-muted-foreground mt-1">Calculado automaticamente pelas dimensões</p>
+                      <p className="text-xs text-muted-foreground mt-1">Calculado na aba Cubagem 3D pelo volume usado na separação</p>
                     </div>
                   </div>
                 </div>
@@ -2082,7 +2099,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                       <p>• <strong>SKU:</strong> Identificador único do produto (aba Básicos)</p>
                       <p>• <strong>EAN-13:</strong> Código de barras para identificação (aba Embalagem)</p>
                       <p>• <strong>Fotos:</strong> Imagens do produto e embalagens</p>
-                      <p>• <strong>Dimensões/Peso:</strong> Para cálculo de frete (aba Frete)</p>
+                      <p>• <strong>Dimensões/Peso:</strong> Para cubagem e separação (aba Cubagem 3D)</p>
                     </div>
                   </div>
                 </div>
@@ -2432,7 +2449,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   <div className="flex flex-wrap justify-end gap-1">
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleEdit(produto)}><Pencil className="w-4 h-4 mr-1" />Editar</Button>
                   <Button variant="ghost" size="sm" className="h-8" onClick={() => handleDuplicate(produto)}><Copy className="w-4 h-4 mr-1" />Duplicar</Button>
-                  <Button variant="ghost" size="sm" className="h-8 text-destructive hover:text-destructive" onClick={() => handleDelete(produto.id)}><Trash2 className="w-4 h-4 mr-1" />Excluir</Button>
+                  <Button variant="ghost" size="sm" className="h-8 text-destructive hover:text-destructive" onClick={() => setProdutoExcluir(produto)}><Trash2 className="w-4 h-4 mr-1" />Excluir</Button>
                   </div>
                 </div>
               </div>
@@ -2441,6 +2458,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         </div>
       )}
 
+      <DeleteConfirmDialog
+        open={!!produtoExcluir}
+        onOpenChange={aberto => { if (!aberto) setProdutoExcluir(null); }}
+        onConfirm={handleDelete}
+        title="Excluir produto"
+        itemName={produtoExcluir?.nome}
+      />
     </div>
   );
 }

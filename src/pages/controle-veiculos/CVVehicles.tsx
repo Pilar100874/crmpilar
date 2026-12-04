@@ -8,6 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
+import { VeiculoCubagemTab } from "@/components/cv/VeiculoCubagemTab";
+import { formatarCubagem, validarCubagemVeiculo, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
@@ -52,6 +56,8 @@ const empty = {
   veiculo_id: null as string | null,
   fleet_type: "" as string,
   unidade_id: null as string | null,
+  comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
+  capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
 };
 
 
@@ -78,6 +84,8 @@ export default function CVVehicles() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(empty);
   const [editing, setEditing] = useState<string | null>(null);
+  const [abaVeiculo, setAbaVeiculo] = useState("dados");
+  const [veiculoExcluir, setVeiculoExcluir] = useState<Vehicle | null>(null);
 
   // importação em massa por grupo (do cadastro de Logística)
   const [impOpen, setImpOpen] = useState(false);
@@ -228,7 +236,7 @@ export default function CVVehicles() {
     listarTiposFrota().then(setTiposFrota).catch(() => {});
   }, []);
 
-  const openNew = () => { setForm(empty); setEditing(null); setOpen(true); };
+  const openNew = () => { setForm({ ...empty }); setEditing(null); setAbaVeiculo("dados"); setOpen(true); };
   const openEdit = (v: Vehicle) => {
     setForm({
       name: v.name, plate: v.plate, vehicle_type: v.vehicle_type,
@@ -237,9 +245,15 @@ export default function CVVehicles() {
       veiculo_id: (v as any).veiculo_id ?? null,
       fleet_type: (logVeiculos.find(l => l.id === (v as any).veiculo_id)?.tipo_veiculo || "").trim() || (v as any).fleet_type || "",
       unidade_id: (v as any).unidade_id ?? null,
+      comprimento_interno_cm: (v as any).comprimento_interno_cm?.toString() ?? "",
+      largura_interna_cm: (v as any).largura_interna_cm?.toString() ?? "",
+      altura_interna_cm: (v as any).altura_interna_cm?.toString() ?? "",
+      capacidade_peso_kg: (v as any).capacidade_peso_kg?.toString() ?? "",
+      tara_kg: (v as any).tara_kg?.toString() ?? "",
+      peso_bruto_maximo_kg: (v as any).peso_bruto_maximo_kg?.toString() ?? "",
     });
 
-    setEditing(v.id); setOpen(true);
+    setEditing(v.id); setAbaVeiculo("dados"); setOpen(true);
   };
 
   const selecionarLogistica = (id: string) => {
@@ -257,6 +271,8 @@ export default function CVVehicles() {
   };
 
   const save = async () => {
+    const erroCubagem = validarCubagemVeiculo(form);
+    if (erroCubagem) { setAbaVeiculo("cubagem"); return toast.error(erroCubagem); }
     if (!form.veiculo_id) return toast.error("Selecione um veículo do cadastro de Logística");
     if (!form.name || !form.plate) return toast.error("Nome e placa são obrigatórios");
     // óleo/revisões passaram a ser controlados pelos planos de manutenção
@@ -270,6 +286,12 @@ export default function CVVehicles() {
       plate: String(form.plate).toUpperCase(),
       fleet_type: form.fleet_type || null,
       unidade_id: form.unidade_id || null,
+      comprimento_interno_cm: form.comprimento_interno_cm !== "" ? Number(form.comprimento_interno_cm) : null,
+      largura_interna_cm: form.largura_interna_cm !== "" ? Number(form.largura_interna_cm) : null,
+      altura_interna_cm: form.altura_interna_cm !== "" ? Number(form.altura_interna_cm) : null,
+      capacidade_peso_kg: form.capacidade_peso_kg !== "" ? Number(form.capacidade_peso_kg) : null,
+      tara_kg: form.tara_kg !== "" ? Number(form.tara_kg) : null,
+      peso_bruto_maximo_kg: form.peso_bruto_maximo_kg !== "" ? Number(form.peso_bruto_maximo_kg) : null,
 
     };
 
@@ -285,11 +307,11 @@ export default function CVVehicles() {
     if (error) return toast.error(error.message);
     toast.success("Salvo"); setOpen(false); load();
   };
-  const remove = async (id: string) => {
-    if (!confirm("Excluir veículo?")) return;
-    const { error } = await supabase.from("cv_vehicles").delete().eq("id", id);
+  const remove = async () => {
+    if (!veiculoExcluir) return;
+    const { error } = await supabase.from("cv_vehicles").delete().eq("id", veiculoExcluir.id);
     if (error) return toast.error(error.message);
-    toast.success("Excluído"); load();
+    toast.success("Excluído"); setVeiculoExcluir(null); load();
   };
   const toggle = async (v: Vehicle) => {
     await supabase.from("cv_vehicles").update({ active: !v.active }).eq("id", v.id);
@@ -622,7 +644,7 @@ export default function CVVehicles() {
                       <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" title={v.active ? "Desativar" : "Ativar"} onClick={() => toggle(v)}>
                         {v.active ? <ToggleRight className="h-4 w-4 text-emerald-500" /> : <ToggleLeft className="h-4 w-4 text-muted-foreground" />}
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive" title="Excluir" onClick={() => remove(v.id)}><Trash2 className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-destructive" title="Excluir" onClick={() => setVeiculoExcluir(v)}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </div>
                 </CardHeader>
@@ -636,6 +658,11 @@ export default function CVVehicles() {
                     <span className="text-muted-foreground shrink-0">Tipo</span>
                     <span className="truncate text-right">{(v as any).fleet_type || TYPES.find(t => t.value === v.vehicle_type)?.label}</span>
                   </div>
+
+                  {volumeVeiculoM3(v) !== null && <div className="flex items-center justify-between gap-2 text-sm min-w-0">
+                    <span className="text-muted-foreground shrink-0">Cubagem interna</span>
+                    <span className="font-medium truncate">{formatarCubagem(volumeVeiculoM3(v))}</span>
+                  </div>}
 
                   <div className="flex items-center justify-between gap-2 text-sm min-w-0">
                     <span className="text-muted-foreground flex items-center gap-1 shrink-0"><Gauge className="h-4 w-4" />KM Atual</span>
@@ -658,8 +685,14 @@ export default function CVVehicles() {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-5xl w-[calc(100%-1rem)] max-h-[92vh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
           <DialogHeader><DialogTitle>{editing ? "Editar Veículo" : "Novo Veículo"}</DialogTitle></DialogHeader>
+          <Tabs value={abaVeiculo} onValueChange={setAbaVeiculo} className="w-full">
+            <TabsList className="grid h-auto w-full grid-cols-2">
+              <TabsTrigger value="dados">Dados do veículo</TabsTrigger>
+              <TabsTrigger value="cubagem">Cubagem 3D e peso</TabsTrigger>
+            </TabsList>
+            <TabsContent value="dados" className="mt-4">
           <div className="space-y-3">
             <div>
               <Label>Veículo / Pessoa (cadastro de Logística)</Label>
@@ -725,6 +758,11 @@ export default function CVVehicles() {
               </p>
             )}
           </div>
+            </TabsContent>
+            <TabsContent value="cubagem" className="mt-4">
+              <VeiculoCubagemTab dados={form} onChange={alterado => setForm((atual: any) => ({ ...atual, ...alterado }))} />
+            </TabsContent>
+          </Tabs>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
             <Button onClick={save}>Salvar</Button>
@@ -1063,6 +1101,14 @@ export default function CVVehicles() {
 
         </DialogContent>
       </Dialog>
+
+      <DeleteConfirmDialog
+        open={!!veiculoExcluir}
+        onOpenChange={aberto => { if (!aberto) setVeiculoExcluir(null); }}
+        onConfirm={remove}
+        title="Excluir veículo"
+        itemName={veiculoExcluir ? `${veiculoExcluir.name} (${veiculoExcluir.plate})` : undefined}
+      />
     </div>
   );
 }

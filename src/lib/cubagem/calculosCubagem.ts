@@ -1,0 +1,174 @@
+export type FormatoGeometrico = "retangular" | "cilindrico";
+export type TipoAgrupamento = "individual" | "caixa" | "palete";
+export type NumeroInformado = string | number | null | undefined;
+
+export interface DadosCubagemProduto {
+  formato_geometrico?: string;
+  comprimento?: NumeroInformado;
+  largura?: NumeroInformado;
+  altura?: NumeroInformado;
+  diametro?: NumeroInformado;
+  peso_unitario?: NumeroInformado;
+  tipo_agrupamento?: string;
+  quantidade_por_agrupamento?: NumeroInformado;
+  embalagem_comprimento?: NumeroInformado;
+  embalagem_largura?: NumeroInformado;
+  embalagem_altura?: NumeroInformado;
+  embalagem_peso?: NumeroInformado;
+}
+
+export interface DadosCubagemVeiculo {
+  comprimento_interno_cm?: NumeroInformado;
+  largura_interna_cm?: NumeroInformado;
+  altura_interna_cm?: NumeroInformado;
+  capacidade_peso_kg?: NumeroInformado;
+  tara_kg?: NumeroInformado;
+  peso_bruto_maximo_kg?: NumeroInformado;
+}
+
+export interface FalhaCubagem {
+  campo: string;
+  mensagem: string;
+}
+
+export function numeroPositivo(valor: NumeroInformado): number | null {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return null;
+  const numero = Number(String(valor).replace(",", "."));
+  return Number.isFinite(numero) && numero > 0 ? numero : null;
+}
+
+function numeroNaoNegativo(valor: NumeroInformado): number | null {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return null;
+  const numero = Number(String(valor).replace(",", "."));
+  return Number.isFinite(numero) && numero >= 0 ? numero : null;
+}
+
+function preenchido(valor: NumeroInformado): boolean {
+  return valor !== null && valor !== undefined && String(valor).trim() !== "";
+}
+
+export function volumeRetangularM3(comprimento: NumeroInformado, largura: NumeroInformado, altura: NumeroInformado): number | null {
+  const c = numeroPositivo(comprimento);
+  const l = numeroPositivo(largura);
+  const a = numeroPositivo(altura);
+  if (c === null || l === null || a === null) return null;
+  return (c * l * a) / 1_000_000;
+}
+
+export function volumeCilindroM3(diametro: NumeroInformado, altura: NumeroInformado): number | null {
+  const d = numeroPositivo(diametro);
+  const a = numeroPositivo(altura);
+  if (d === null || a === null) return null;
+  return (Math.PI * (d / 2) ** 2 * a) / 1_000_000;
+}
+
+export function volumeProdutoM3(dados: DadosCubagemProduto): number | null {
+  return dados.formato_geometrico === "cilindrico"
+    ? volumeCilindroM3(dados.diametro, dados.altura)
+    : volumeRetangularM3(dados.comprimento, dados.largura, dados.altura);
+}
+
+export function volumeEmbalagemM3(dados: DadosCubagemProduto): number | null {
+  return volumeRetangularM3(dados.embalagem_comprimento, dados.embalagem_largura, dados.embalagem_altura);
+}
+
+export function resumoCubagemProduto(dados: DadosCubagemProduto) {
+  const agrupado = dados.tipo_agrupamento === "caixa" || dados.tipo_agrupamento === "palete";
+  const quantidade = agrupado ? numeroPositivo(dados.quantidade_por_agrupamento) ?? 1 : 1;
+  const volumeItemM3 = volumeProdutoM3(dados);
+  const volumeSeparacaoM3 = agrupado ? volumeEmbalagemM3(dados) : volumeItemM3;
+  const cubagemPorItemM3 = agrupado && volumeSeparacaoM3 !== null
+    ? volumeSeparacaoM3 / quantidade
+    : volumeSeparacaoM3;
+  const pesoUnitarioKg = numeroPositivo(dados.peso_unitario);
+  const pesoEmbalagemKg = numeroPositivo(dados.embalagem_peso);
+  const pesoSeparacaoKg = agrupado
+    ? pesoEmbalagemKg ?? (pesoUnitarioKg !== null ? pesoUnitarioKg * quantidade : null)
+    : pesoUnitarioKg;
+
+  return {
+    agrupado,
+    quantidade,
+    volumeItemM3,
+    volumeSeparacaoM3,
+    cubagemPorItemM3,
+    pesoSeparacaoKg,
+  };
+}
+
+function validarPositivo(dados: DadosCubagemProduto, campo: keyof DadosCubagemProduto, titulo: string): FalhaCubagem | null {
+  const valor = dados[campo];
+  if (preenchido(valor) && numeroPositivo(valor) === null) {
+    return { campo, mensagem: `${titulo} deve ser maior que zero.` };
+  }
+  return null;
+}
+
+export function validarCubagemProduto(dados: DadosCubagemProduto): FalhaCubagem | null {
+  const agrupado = dados.tipo_agrupamento === "caixa" || dados.tipo_agrupamento === "palete";
+  const pesoInvalido = validarPositivo(dados, "peso_unitario", "O peso unitário");
+  if (pesoInvalido) return pesoInvalido;
+
+  if (agrupado) {
+    const quantidade = Number(dados.quantidade_por_agrupamento);
+    if (!Number.isInteger(quantidade) || quantidade < 1) {
+      return { campo: "quantidade_por_agrupamento", mensagem: "Informe uma quantidade inteira de itens por volume, igual ou maior que 1." };
+    }
+    const campos: [keyof DadosCubagemProduto, string][] = [
+      ["embalagem_comprimento", "Comprimento da caixa/palete"],
+      ["embalagem_largura", "Largura da caixa/palete"],
+      ["embalagem_altura", "Altura da caixa/palete"],
+    ];
+    for (const [campo, titulo] of campos) {
+      if (!preenchido(dados[campo])) return { campo, mensagem: `${titulo} é obrigatório para a separação consolidada.` };
+      const invalido = validarPositivo(dados, campo, titulo);
+      if (invalido) return invalido;
+    }
+    return validarPositivo(dados, "embalagem_peso", "O peso bruto da caixa/palete");
+  }
+
+  const campos: [keyof DadosCubagemProduto, string][] = dados.formato_geometrico === "cilindrico"
+    ? [["diametro", "Diâmetro"], ["altura", "Altura"]]
+    : [["comprimento", "Comprimento"], ["largura", "Largura"], ["altura", "Altura"]];
+  const algumaDimensao = campos.some(([campo]) => preenchido(dados[campo]));
+  if (!algumaDimensao) return null;
+  for (const [campo, titulo] of campos) {
+    if (!preenchido(dados[campo])) return { campo, mensagem: `Informe ${titulo.toLowerCase()} para concluir a cubagem do item.` };
+    const invalido = validarPositivo(dados, campo, titulo);
+    if (invalido) return invalido;
+  }
+  return null;
+}
+
+export function volumeVeiculoM3(dados: DadosCubagemVeiculo): number | null {
+  return volumeRetangularM3(dados.comprimento_interno_cm, dados.largura_interna_cm, dados.altura_interna_cm);
+}
+
+export function capacidadeEfetivaPesoKg(dados: DadosCubagemVeiculo): number | null {
+  const capacidade = numeroNaoNegativo(dados.capacidade_peso_kg);
+  const tara = numeroNaoNegativo(dados.tara_kg);
+  const pbt = numeroNaoNegativo(dados.peso_bruto_maximo_kg);
+  const peloPbt = tara !== null && pbt !== null ? Math.max(0, pbt - tara) : null;
+  if (capacidade === null) return peloPbt;
+  if (peloPbt === null) return capacidade;
+  return Math.min(capacidade, peloPbt);
+}
+
+export function validarCubagemVeiculo(dados: DadosCubagemVeiculo): string | null {
+  const campos = ["comprimento_interno_cm", "largura_interna_cm", "altura_interna_cm"] as const;
+  const algumaDimensao = campos.some(campo => preenchido(dados[campo]));
+  if (algumaDimensao) {
+    for (const campo of campos) {
+      if (numeroPositivo(dados[campo]) === null) return "Informe comprimento, largura e altura internos com valores maiores que zero.";
+    }
+  }
+  for (const campo of ["capacidade_peso_kg", "tara_kg", "peso_bruto_maximo_kg"] as const) {
+    if (preenchido(dados[campo]) && numeroNaoNegativo(dados[campo]) === null) return "Os campos de peso devem ter valores válidos iguais ou maiores que zero.";
+  }
+  return null;
+}
+
+export function formatarCubagem(volume: number | null): string {
+  if (volume === null) return "—";
+  return `${volume.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 6 })} m³`;
+}

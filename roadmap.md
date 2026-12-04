@@ -1,4 +1,9 @@
 # Roadmap — Atendimento
+## Cubagem 3D de produtos e veículos
+- [x] Criar cálculo compartilhado para formatos retangular/cilíndrico e separação individual/caixa/palete, com testes
+- [x] Adicionar aba Cubagem 3D ao produto com medidas, peso, consolidação e visualizador interativo
+- [x] Adicionar medidas internas, cubagem e capacidades de peso ao cadastro de veículos com visualizador 3D
+- [x] Persistir os novos campos, validar gravação/reabertura e responsividade sem rolagem horizontal
 ## Precisão do estoque
 - [x] Revisar consultas genéricas e catálogo de voz; validar saldo fracionado nas rotas alternativas
 - [x] Saldo decimal aditivo e consumidores de produtos atualizados sem recalcular históricos

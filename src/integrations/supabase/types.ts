@@ -7868,17 +7868,23 @@ export type Database = {
       cv_vehicles: {
         Row: {
           active: boolean
+          altura_interna_cm: number | null
+          capacidade_peso_kg: number | null
+          comprimento_interno_cm: number | null
           created_at: string
           current_km: number
           estabelecimento_id: string | null
           fleet_type: string | null
           id: string
+          largura_interna_cm: number | null
           last_oil_change_km: number
           logistica_grupo_id: string | null
           name: string
           next_oil_change_km: number
           oil_change_interval: number
+          peso_bruto_maximo_kg: number | null
           plate: string
+          tara_kg: number | null
           unidade_id: string | null
           updated_at: string
           vehicle_type: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -7887,17 +7893,23 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          altura_interna_cm?: number | null
+          capacidade_peso_kg?: number | null
+          comprimento_interno_cm?: number | null
           created_at?: string
           current_km?: number
           estabelecimento_id?: string | null
           fleet_type?: string | null
           id?: string
+          largura_interna_cm?: number | null
           last_oil_change_km?: number
           logistica_grupo_id?: string | null
           name: string
           next_oil_change_km?: number
           oil_change_interval?: number
+          peso_bruto_maximo_kg?: number | null
           plate: string
+          tara_kg?: number | null
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -7905,17 +7917,23 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          altura_interna_cm?: number | null
+          capacidade_peso_kg?: number | null
+          comprimento_interno_cm?: number | null
           created_at?: string
           current_km?: number
           estabelecimento_id?: string | null
           fleet_type?: string | null
           id?: string
+          largura_interna_cm?: number | null
           last_oil_change_km?: number
           logistica_grupo_id?: string | null
           name?: string
           next_oil_change_km?: number
           oil_change_interval?: number
+          peso_bruto_maximo_kg?: number | null
           plate?: string
+          tara_kg?: number | null
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -25489,6 +25507,7 @@ export type Database = {
           created_at: string | null
           cubagem: number | null
           descricao: string | null
+          diametro: number | null
           ean_13: string | null
           ean_14_1: string | null
           ean_14_2: string | null
@@ -25507,6 +25526,7 @@ export type Database = {
           ex_tipi: string | null
           faixa_etaria: string | null
           ficha_producao: Json | null
+          formato_geometrico: string
           foto_url: string | null
           foto_url_2: string | null
           foto_url_3: string | null
@@ -25537,8 +25557,10 @@ export type Database = {
           producao_observacoes: string | null
           producao_tempo_minutos: number | null
           produzido: boolean
+          quantidade_por_agrupamento: number
           sku_secundario: string | null
           tamanho: string | null
+          tipo_agrupamento: string
           tipo_item_fiscal: string | null
           tipo_preco: string | null
           unidade: string | null
@@ -25562,6 +25584,7 @@ export type Database = {
           created_at?: string | null
           cubagem?: number | null
           descricao?: string | null
+          diametro?: number | null
           ean_13?: string | null
           ean_14_1?: string | null
           ean_14_2?: string | null
@@ -25580,6 +25603,7 @@ export type Database = {
           ex_tipi?: string | null
           faixa_etaria?: string | null
           ficha_producao?: Json | null
+          formato_geometrico?: string
           foto_url?: string | null
           foto_url_2?: string | null
           foto_url_3?: string | null
@@ -25610,8 +25634,10 @@ export type Database = {
           producao_observacoes?: string | null
           producao_tempo_minutos?: number | null
           produzido?: boolean
+          quantidade_por_agrupamento?: number
           sku_secundario?: string | null
           tamanho?: string | null
+          tipo_agrupamento?: string
           tipo_item_fiscal?: string | null
           tipo_preco?: string | null
           unidade?: string | null
@@ -25634,6 +25660,7 @@ export type Database = {
           created_at?: string | null
           cubagem?: number | null
           descricao?: string | null
+          diametro?: number | null
           ean_13?: string | null
           ean_14_1?: string | null
           ean_14_2?: string | null
@@ -25652,6 +25679,7 @@ export type Database = {
           ex_tipi?: string | null
           faixa_etaria?: string | null
           ficha_producao?: Json | null
+          formato_geometrico?: string
           foto_url?: string | null
           foto_url_2?: string | null
           foto_url_3?: string | null
@@ -25682,8 +25710,10 @@ export type Database = {
           producao_observacoes?: string | null
           producao_tempo_minutos?: number | null
           produzido?: boolean
+          quantidade_por_agrupamento?: number
           sku_secundario?: string | null
           tamanho?: string | null
+          tipo_agrupamento?: string
           tipo_item_fiscal?: string | null
           tipo_preco?: string | null
           unidade?: string | null

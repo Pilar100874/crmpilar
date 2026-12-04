@@ -16,6 +16,12 @@ export interface Vehicle {
   active: boolean;
   created_at: string;
   updated_at: string;
+  comprimento_interno_cm?: number | null;
+  largura_interna_cm?: number | null;
+  altura_interna_cm?: number | null;
+  capacidade_peso_kg?: number | null;
+  tara_kg?: number | null;
+  peso_bruto_maximo_kg?: number | null;
 }
 
 export interface Driver {

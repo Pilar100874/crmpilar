@@ -449,6 +449,13 @@
       "when": 1796238980629,
       "tag": "0063_estoque_minimo_por_filial",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796349277654,
+      "tag": "0064_cubagem_3d_produtos_veiculos",
+      "breakpoints": true
     }
   ]
 }

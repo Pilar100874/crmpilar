@@ -32,6 +32,12 @@ export default {
             DEFAULT: "hsl(var(--info))",
             foreground: "hsl(var(--info-foreground))",
           },
+          cargo: {
+            surface: "hsl(var(--cargo-surface))",
+            edge: "hsl(var(--cargo-edge))",
+            metal: "hsl(var(--cargo-metal))",
+            floor: "hsl(var(--cargo-floor))",
+          },
           critical: {
             DEFAULT: "hsl(var(--critical))",
             foreground: "hsl(var(--critical-foreground))",
