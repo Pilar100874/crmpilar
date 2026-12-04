@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Eye, Layers, Scissors, Sliders, Upload, X } from "lucide-react";
+import { Eye, Layers, Scissors, Sliders, Truck, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -11,9 +11,17 @@ import {
   type ModoRaioX3D,
   type QualidadeGrafica3D,
 } from "@/lib/cubagem/simuladorStore";
+import {
+  BIBLIOTECA_VEICULOS_3D,
+  CAVALOS_MECANICOS,
+  obterModeloBiblioteca,
+  type CodigoCavalo3D,
+  type CodigoModeloVeiculo3D,
+  type TipoPiso3D,
+} from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { toast } from "sonner";
 
-export function PainelRaioXECamera() {
+export function PainelRaioXECamera({ onAbrirBiblioteca }: { onAbrirBiblioteca?: () => void }) {
   const modoRaioX = useSimulador3DStore((s) => s.modoRaioX);
   const transparencia = useSimulador3DStore((s) => s.transparencia);
   const planoCorteAtivo = useSimulador3DStore((s) => s.planoCorteAtivo);
@@ -21,6 +29,8 @@ export function PainelRaioXECamera() {
   const qualidade = useSimulador3DStore((s) => s.qualidade);
   const modeloGlbUrl = useSimulador3DStore((s) => s.modeloGlbUrl);
   const modeloGlbNome = useSimulador3DStore((s) => s.modeloGlbNome);
+  const configVeiculo = useSimulador3DStore((s) => s.configVeiculo);
+  const setConfigVeiculo = useSimulador3DStore((s) => s.setConfigVeiculo);
 
   const setModoRaioX = useSimulador3DStore((s) => s.setModoRaioX);
   const setTransparencia = useSimulador3DStore((s) => s.setTransparencia);
@@ -129,15 +139,93 @@ export function PainelRaioXECamera() {
         </div>
       </div>
 
+      <div className="space-y-2.5 rounded-lg border border-sim-border bg-sim-bg/60 p-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-sim-text">
+          <Truck className="h-3.5 w-3.5 text-primary" />
+          Modelo modular do veículo (GLB)
+        </div>
+        <Select
+          value={configVeiculo?.modeloCodigo ?? "toco_bau_4x2"}
+          onValueChange={(v) => {
+            const m = obterModeloBiblioteca(v as CodigoModeloVeiculo3D);
+            setConfigVeiculo({
+              modeloCodigo: m.codigo,
+              tipoCarroceria: m.tipoCarroceria,
+              eixosTraseiros: m.eixosTraseiros,
+              ehCarreta: m.ehCarreta,
+              cavaloCodigo: configVeiculo?.cavaloCodigo ?? "sleeper_4x2",
+              tipoPiso: m.tipoPisoPadrao,
+            });
+            if (modeloGlbUrl) setModeloGlb(null, null);
+          }}
+        >
+          <SelectTrigger className="h-8 border-sim-border bg-sim-panel text-xs text-sim-text" aria-label="Modelo 3D do veículo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {BIBLIOTECA_VEICULOS_3D.map((m) => (
+              <SelectItem key={m.codigo} value={m.codigo}>
+                {m.nome} ({m.eixosTotais} eixos)
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {configVeiculo?.ehCarreta && (
+          <div className="space-y-1">
+            <Label className="text-[11px] text-sim-muted">Cavalo mecânico (independente)</Label>
+            <Select
+              value={configVeiculo.cavaloCodigo}
+              onValueChange={(v) => setConfigVeiculo({ ...configVeiculo, cavaloCodigo: v as CodigoCavalo3D })}
+            >
+              <SelectTrigger className="h-7 border-sim-border bg-sim-panel text-[11px] text-sim-text">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CAVALOS_MECANICOS.map((c) => (
+                  <SelectItem key={c.codigo} value={c.codigo}>
+                    {c.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-1">
+          {(["madeira", "metal"] as TipoPiso3D[]).map((p) => (
+            <Button
+              key={p}
+              type="button"
+              size="sm"
+              variant={(configVeiculo?.tipoPiso ?? "madeira") === p ? "default" : "outline"}
+              className="h-7 text-[11px]"
+              onClick={() =>
+                configVeiculo && setConfigVeiculo({ ...configVeiculo, tipoPiso: p })
+              }
+            >
+              {p === "madeira" ? "Piso madeira" : "Piso metal"}
+            </Button>
+          ))}
+        </div>
+
+        {onAbrirBiblioteca && (
+          <Button type="button" size="sm" variant="outline" className="h-7 w-full border-sim-border bg-sim-panel text-xs" onClick={onAbrirBiblioteca}>
+            <Layers className="mr-1.5 h-3.5 w-3.5" />
+            Abrir catálogo visual 3D e admin GLB
+          </Button>
+        )}
+      </div>
+
       <div className="space-y-2 rounded-lg border border-sim-border bg-sim-bg/60 p-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-sim-text">
           <Layers className="h-3.5 w-3.5 text-primary" />
-          Modelo 3D do veículo (GLB)
+          Testar arquivo GLB local
         </div>
         <p className="text-[11px] text-sim-muted">
           {modeloGlbNome
             ? `Ativo: ${modeloGlbNome}`
-            : "Usando modelo procedural articulado provisório. Você pode substituir por um GLB licenciado."}
+            : "Carregue um arquivo .glb local para teste rápido ou use a área administrativa no catálogo."}
         </p>
         <input ref={inputGlbRef} type="file" accept=".glb,.gltf" className="hidden" onChange={aoSelecionarGlb} />
         <div className="flex gap-1.5">

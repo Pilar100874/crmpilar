@@ -477,6 +477,13 @@
       "when": 1796392227321,
       "tag": "0067_produto_orientacao_armazenagem_carga",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796402473799,
+      "tag": "0068_biblioteca_veiculos_3d_glb",
+      "breakpoints": true
     }
   ]
 }

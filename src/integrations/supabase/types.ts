@@ -7948,6 +7948,7 @@ export type Database = {
           largura_interna_cm: number | null
           last_oil_change_km: number
           logistica_grupo_id: string | null
+          modelo_3d_config: Json | null
           name: string
           next_oil_change_km: number
           oil_change_interval: number
@@ -7973,6 +7974,7 @@ export type Database = {
           largura_interna_cm?: number | null
           last_oil_change_km?: number
           logistica_grupo_id?: string | null
+          modelo_3d_config?: Json | null
           name: string
           next_oil_change_km?: number
           oil_change_interval?: number
@@ -7997,6 +7999,7 @@ export type Database = {
           largura_interna_cm?: number | null
           last_oil_change_km?: number
           logistica_grupo_id?: string | null
+          modelo_3d_config?: Json | null
           name?: string
           next_oil_change_km?: number
           oil_change_interval?: number
@@ -32484,6 +32487,84 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      veiculos_modelos_3d: {
+        Row: {
+          altura_cm: number
+          ativo: boolean
+          autor: string | null
+          categoria: string
+          cavalo_codigo: string | null
+          comprimento_cm: number
+          created_at: string
+          criado_por: string | null
+          eixos: number
+          fonte_url: string | null
+          id: string
+          largura_cm: number
+          licenca: string | null
+          nome: string
+          observacoes: string | null
+          peso_util_kg: number
+          storage_path: string
+          tipo_carroceria: string
+          tipo_piso: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          altura_cm?: number
+          ativo?: boolean
+          autor?: string | null
+          categoria?: string
+          cavalo_codigo?: string | null
+          comprimento_cm?: number
+          created_at?: string
+          criado_por?: string | null
+          eixos?: number
+          fonte_url?: string | null
+          id?: string
+          largura_cm?: number
+          licenca?: string | null
+          nome: string
+          observacoes?: string | null
+          peso_util_kg?: number
+          storage_path: string
+          tipo_carroceria?: string
+          tipo_piso?: string
+          updated_at?: string
+        }
+        Update: {
+          altura_cm?: number
+          ativo?: boolean
+          autor?: string | null
+          categoria?: string
+          cavalo_codigo?: string | null
+          comprimento_cm?: number
+          created_at?: string
+          criado_por?: string | null
+          eixos?: number
+          fonte_url?: string | null
+          id?: string
+          largura_cm?: number
+          licenca?: string | null
+          nome?: string
+          observacoes?: string | null
+          peso_util_kg?: number
+          storage_path?: string
+          tipo_carroceria?: string
+          tipo_piso?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "veiculos_modelos_3d_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]

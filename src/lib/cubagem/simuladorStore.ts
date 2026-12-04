@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ConfigVeiculo3D } from "./bibliotecaVeiculos3D";
 
 export type TipoMercadoria3D =
   | "caixa_papelao"
@@ -89,6 +90,7 @@ export interface EstadoSimulador3D {
   totalEtapas: number;
   modeloGlbUrl: string | null;
   modeloGlbNome: string | null;
+  configVeiculo: ConfigVeiculo3D | null;
   setModoVisualizacao: (modo: ModoVisualizacao3D) => void;
   setModoRaioX: (modo: ModoRaioX3D) => void;
   setTransparencia: (valor: number) => void;
@@ -105,6 +107,8 @@ export interface EstadoSimulador3D {
   avancarEtapa: (delta: number) => void;
   reiniciarAnimacao: () => void;
   setModeloGlb: (url: string | null, nome?: string | null) => void;
+  setConfigVeiculo: (config: ConfigVeiculo3D | null) => void;
+  atualizarConfigVeiculo: (patch: Partial<ConfigVeiculo3D>) => void;
 }
 
 export function opacidadePadraoRaioX(modo: ModoRaioX3D): number {
@@ -143,6 +147,7 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
   totalEtapas: 0,
   modeloGlbUrl: null,
   modeloGlbNome: null,
+  configVeiculo: null,
   setModoVisualizacao: (modoVisualizacao) =>
     set((s) => ({
       modoVisualizacao,
@@ -186,4 +191,9 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
     }),
   reiniciarAnimacao: () => set({ reproduzindo: false, progressoAnimacao: 0, etapaAtual: 0 }),
   setModeloGlb: (modeloGlbUrl, modeloGlbNome = null) => set({ modeloGlbUrl, modeloGlbNome }),
+  setConfigVeiculo: (configVeiculo) => set({ configVeiculo }),
+  atualizarConfigVeiculo: (patch) =>
+    set((s) => ({
+      configVeiculo: s.configVeiculo ? { ...s.configVeiculo, ...patch } : null,
+    })),
 }));
