@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import {
   Plus, Pencil, Trash2, Car, Gauge,
   ToggleLeft, ToggleRight, Search, Truck, Wrench, Loader2, History, CheckCircle2, X, Filter,
-  ArrowUpDown, ArrowUp, ArrowDown, Download,
+  ArrowUpDown, ArrowUp, ArrowDown,
 } from "lucide-react";
 
 import { CVPageHeader } from "./CVPageHeader";
@@ -29,6 +29,7 @@ import { listarTiposFrota, sincronizarRoteiro, listarCatalogo, adicionarItensRot
 import { FilteredCheckboxList } from "@/components/common/FilteredCheckboxList";
 import { CVGrupoFilter } from "@/components/cv/CVGrupoFilter";
 import { useCvGrupoFilter, filtrarPorGrupo, CV_GRUPO_ALL } from "@/lib/cv/grupoFilter";
+import { normalizarPlaca } from "@/lib/logistica/veiculoCadastroRule";
 
 
 const TYPES: { value: VehicleType; label: string }[] = [
@@ -37,24 +38,9 @@ const TYPES: { value: VehicleType; label: string }[] = [
   { value: "outro", label: "Outro" },
 ];
 
-const norm = (s: string) =>
-  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
-/** Converte o tipo do cadastro de Logística para o tipo usado no Controle de Veículos. */
-function mapTipo(tipo?: string | null): VehicleType | null {
-  const t = norm(tipo ?? "");
-  if (!t) return null;
-  if (t.includes("carreta") || t.includes("bitrem") || t.includes("cavalo")) return "carreta";
-  if (t.includes("vuc")) return "vuc";
-  if (t.includes("truck") || t.includes("caminhao") || t.includes("pesado") || t.includes("toco")) return "truck";
-  if (t.includes("carro") || t.includes("passeio") || t.includes("utilitario")) return "carro";
-  return "outro";
-}
-
 const empty = {
   name: "", plate: "", vehicle_type: "carro" as VehicleType,
   current_km: 0, oil_change_interval: 10000, last_oil_change_km: 0, active: true,
-  veiculo_id: null as string | null,
   fleet_type: "" as string,
   unidade_id: null as string | null,
   comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
@@ -68,12 +54,9 @@ const planoVazio = {
   alert_km_antecedencia: 500, alert_days_antecedencia: 7, active: true,
 };
 
-interface LogVeic { id: string; placa: string; descricao: string | null; tipo_veiculo: string | null; grupo_id: string | null; unidade_id?: string | null }
-
 export default function CVVehicles() {
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<Vehicle[]>([]);
-  const [logVeiculos, setLogVeiculos] = useState<LogVeic[]>([]);
   const [tiposFrota, setTiposFrota] = useState<string[]>([]);
   const [sincronizando, setSincronizando] = useState(false);
   const [alertas, setAlertas] = useState<Record<string, AlertaManutencao[]>>({});
@@ -88,12 +71,6 @@ export default function CVVehicles() {
   const [editing, setEditing] = useState<string | null>(null);
   const [abaVeiculo, setAbaVeiculo] = useState("dados");
   const [veiculoExcluir, setVeiculoExcluir] = useState<Vehicle | null>(null);
-
-  // importação em massa por grupo (do cadastro de Logística)
-  const [impOpen, setImpOpen] = useState(false);
-  const [impGrupo, setImpGrupo] = useState<string>(CV_GRUPO_ALL);
-  const [importando, setImportando] = useState(false);
-
 
   // manutenção
   const [planVehicle, setPlanVehicle] = useState<Vehicle | null>(null);
@@ -212,8 +189,6 @@ export default function CVVehicles() {
     if (error) return toast.error(error.message);
     const list = (data ?? []) as Vehicle[];
     setRows(list);
-    const { data: vs } = await supabase.from("veiculos").select("id, placa, descricao, tipo_veiculo, grupo_id, unidade_id").eq("ativo", true).order("placa");
-    setLogVeiculos((vs ?? []) as LogVeic[]);
     setAlertas(await carregarAlertasManutencao(list.map(v => ({ id: v.id, current_km: v.current_km }))));
 
     // última manutenção por veículo para ordenação
@@ -238,14 +213,18 @@ export default function CVVehicles() {
     listarTiposFrota().then(setTiposFrota).catch(() => {});
   }, []);
 
-  const openNew = () => { setForm({ ...empty }); setEditing(null); setAbaVeiculo("dados"); setOpen(true); };
-  const openEdit = (v: Vehicle) => {
+  const openNew = () => {
+    setForm({ ...empty, unidade_id: grupoId !== CV_GRUPO_ALL ? grupoId : null });
+    setEditing(null);
+    setAbaVeiculo("dados");
+    setOpen(true);
+  };
+  const openEdit = (v: Vehicle, abaInicial: "dados" | "cubagem" = "dados") => {
     setForm({
       name: v.name, plate: v.plate, vehicle_type: v.vehicle_type,
       current_km: v.current_km, oil_change_interval: v.oil_change_interval,
       last_oil_change_km: v.last_oil_change_km, active: v.active,
-      veiculo_id: (v as any).veiculo_id ?? null,
-      fleet_type: (logVeiculos.find(l => l.id === (v as any).veiculo_id)?.tipo_veiculo || "").trim() || (v as any).fleet_type || "",
+      fleet_type: (v as any).fleet_type || "",
       unidade_id: (v as any).unidade_id ?? null,
       comprimento_interno_cm: (v as any).comprimento_interno_cm?.toString() ?? "",
       largura_interna_cm: (v as any).largura_interna_cm?.toString() ?? "",
@@ -255,37 +234,51 @@ export default function CVVehicles() {
       peso_bruto_maximo_kg: (v as any).peso_bruto_maximo_kg?.toString() ?? "",
     });
 
-    setEditing(v.id); setAbaVeiculo("dados"); setOpen(true);
+    setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
   };
 
-  const selecionarLogistica = (id: string) => {
-    const lv = logVeiculos.find(v => v.id === id);
-    if (!lv) return;
-    setForm((f: any) => ({
-      ...f,
-      veiculo_id: lv.id,
-      plate: lv.placa,
-      name: (lv.descricao || lv.placa).toUpperCase(),
-      vehicle_type: mapTipo(lv.tipo_veiculo) ?? f.vehicle_type,
-      fleet_type: (lv.tipo_veiculo || "").trim() || f.fleet_type,
-      unidade_id: lv.unidade_id ?? lv.grupo_id ?? null,
-    }));
-  };
+  useEffect(() => {
+    const veiculoParam = searchParams.get("veiculo");
+    if (!veiculoParam || rows.length === 0) return;
+    const alvo = rows.find(v => v.id === veiculoParam);
+    if (!alvo) return;
+    const abaParam = searchParams.get("aba") === "cubagem" ? "cubagem" : "dados";
+    openEdit(alvo, abaParam);
+    const proximo = new URLSearchParams(searchParams);
+    proximo.delete("veiculo");
+    proximo.delete("aba");
+    setSearchParams(proximo, { replace: true });
+  }, [searchParams, rows]);
 
   const save = async () => {
     const erroCubagem = validarCubagemVeiculo(form);
     if (erroCubagem) { setAbaVeiculo("cubagem"); return toast.error(erroCubagem); }
-    if (!form.veiculo_id) return toast.error("Selecione um veículo do cadastro de Logística");
-    if (!form.name || !form.plate) return toast.error("Nome e placa são obrigatórios");
+    const nomeLimpo = String(form.name ?? "").trim();
+    const placaLimpa = String(form.plate ?? "").trim().toUpperCase();
+    if (!nomeLimpo || !placaLimpa) {
+      setAbaVeiculo("dados");
+      return toast.error("Nome e placa são obrigatórios");
+    }
+    const placaNorm = normalizarPlaca(placaLimpa);
+    if (!placaNorm) {
+      setAbaVeiculo("dados");
+      return toast.error("Informe uma placa válida");
+    }
+    const duplicado = rows.find(r => r.id !== editing && normalizarPlaca(r.plate) === placaNorm);
+    if (duplicado) {
+      setAbaVeiculo("dados");
+      return toast.error("Já existe um veículo cadastrado com esta placa");
+    }
     // óleo/revisões passaram a ser controlados pelos planos de manutenção
     const last_oil_change_km = Number(form.current_km) || 0;
     const oil_change_interval = Number(form.oil_change_interval) || 10000;
     const payload: any = {
       ...form,
+      name: nomeLimpo.toUpperCase(),
       last_oil_change_km,
       oil_change_interval,
       next_oil_change_km: last_oil_change_km + oil_change_interval,
-      plate: String(form.plate).toUpperCase(),
+      plate: placaLimpa,
       fleet_type: form.fleet_type || null,
       unidade_id: form.unidade_id || null,
       comprimento_interno_cm: form.comprimento_interno_cm !== "" ? Number(form.comprimento_interno_cm) : null,
@@ -319,58 +312,6 @@ export default function CVVehicles() {
     await supabase.from("cv_vehicles").update({ active: !v.active }).eq("id", v.id);
     load();
   };
-
-  // ---- importar todos os veículos de um grupo da Logística ----
-  const abrirImportacao = () => {
-    setImpGrupo(grupoId);
-    setImpOpen(true);
-  };
-
-  const grupoDoLog = (lv: LogVeic) => lv.unidade_id ?? lv.grupo_id ?? null;
-
-  const pendentesImportacao = logVeiculos.filter(lv => {
-    const jaExiste = rows.some(r => (r as any).veiculo_id === lv.id);
-    if (jaExiste) return false;
-    if (impGrupo === CV_GRUPO_ALL) return true;
-    return grupoDoLog(lv) === impGrupo;
-  });
-
-  const importarGrupo = async () => {
-    if (pendentesImportacao.length === 0) return toast.error("Nenhum veículo novo para importar neste grupo");
-    setImportando(true);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const { data: u } = await supabase.from("usuarios").select("estabelecimento_id").eq("auth_user_id", user?.id).maybeSingle();
-      if (!u?.estabelecimento_id) { setImportando(false); return toast.error("Usuário sem estabelecimento vinculado"); }
-
-      const payloads = pendentesImportacao.map(lv => ({
-        estabelecimento_id: u.estabelecimento_id,
-        veiculo_id: lv.id,
-        plate: String(lv.placa || "").toUpperCase(),
-        name: String(lv.descricao || lv.placa || "").toUpperCase(),
-        vehicle_type: mapTipo(lv.tipo_veiculo) ?? "outro",
-        fleet_type: (lv.tipo_veiculo || "").trim() || null,
-        unidade_id: grupoDoLog(lv),
-        current_km: 0,
-        oil_change_interval: 10000,
-        last_oil_change_km: 0,
-        next_oil_change_km: 10000,
-        active: true,
-      }));
-
-      const { error } = await supabase.from("cv_vehicles").insert(payloads as any);
-      if (error) throw error;
-      toast.success(`${payloads.length} veículo(s) importado(s). Informe o KM atual de cada um depois.`);
-      setImpOpen(false);
-      load();
-    } catch (e: any) {
-      toast.error(e.message ?? "Falha ao importar veículos");
-    } finally {
-      setImportando(false);
-    }
-  };
-
-
 
   // ---- planos de manutenção ----
   const abrirPlanos = async (v: Vehicle) => {
@@ -513,9 +454,6 @@ export default function CVVehicles() {
     return sortDir === "asc" ? cmp : -cmp;
   });
 
-  const jaVinculados = new Set(rows.filter(r => r.id !== editing).map(r => (r as any).veiculo_id).filter(Boolean));
-  const opcoesLogistica = logVeiculos.filter(lv => !jaVinculados.has(lv.id));
-
   const histRowsFiltrados = histRows.filter(h => {
     const plan: any = h.maintenance_plan;
     const texto = (h.defect_description + " " + (h.solution ?? "") + " " + (plan?.name ?? "")).toLowerCase();
@@ -539,58 +477,12 @@ export default function CVVehicles() {
         subtitle={`${rows.length} cadastrados • ${rows.filter(r => r.active).length} ativos • use o ícone 🔧 no card para os planos de manutenção`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={abrirImportacao}>
-              <Download className="h-4 w-4 mr-1" />Importar grupo da Logística
-            </Button>
             <Button onClick={openNew}>
               <Plus className="h-4 w-4 mr-1" />Novo Veículo
             </Button>
           </div>
         }
       />
-
-      <Dialog open={impOpen} onOpenChange={setImpOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Importar veículos da Logística</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label>Unidade</Label>
-              <Select value={impGrupo} onValueChange={setImpGrupo}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={CV_GRUPO_ALL}>Todas as unidades</SelectItem>
-                  {grupos.map(g => <SelectItem key={g.id} value={g.id}>{g.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Serão criados {pendentesImportacao.length} veículo(s) ainda não cadastrados no Controle de Veículos.
-              O KM atual entra como 0 e pode ser ajustado depois.
-            </p>
-            <div className="max-h-56 overflow-auto rounded-md border p-2 space-y-1">
-              {pendentesImportacao.length === 0 && (
-                <p className="text-sm text-muted-foreground">Nenhum veículo novo neste grupo.</p>
-              )}
-              {pendentesImportacao.map(lv => (
-                <div key={lv.id} className="text-sm flex items-center justify-between gap-2">
-                  <span className="font-medium">{lv.placa}</span>
-                  <span className="text-muted-foreground truncate">{lv.descricao || "—"}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setImpOpen(false)}>Cancelar</Button>
-            <Button onClick={importarGrupo} disabled={importando || pendentesImportacao.length === 0}>
-              {importando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}
-              Importar {pendentesImportacao.length || ""}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
 
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
         <div className="relative w-full sm:max-w-md">
@@ -672,7 +564,7 @@ export default function CVVehicles() {
                   </div>
 
                   <div className="pt-2 border-t">
-                    <Button variant="outline" size="sm" className="mb-2 w-full h-8 text-xs" onClick={() => navigate(`/controle-veiculos/cubagem?veiculo=${v.id}`)}>
+                    <Button variant="outline" size="sm" className="mb-2 w-full h-8 text-xs" onClick={() => openEdit(v, "cubagem")}>
                       <Truck className="h-3.5 w-3.5 mr-1" /> Cubagem 3D e peso
                     </Button>
                     <Button variant="outline" size="sm" className="w-full h-8 text-xs" onClick={() => abrirHistorico(v)}>
@@ -700,48 +592,65 @@ export default function CVVehicles() {
             <TabsContent value="dados" className="mt-4">
           <div className="space-y-3">
             <div>
-              <Label>Veículo / Pessoa (cadastro de Logística)</Label>
-              <Select value={form.veiculo_id ?? ""} onValueChange={selecionarLogistica}>
-                <SelectTrigger><SelectValue placeholder="Selecione o veículo cadastrado na Logística" /></SelectTrigger>
-                <SelectContent>
-                  {opcoesLogistica.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nenhum veículo disponível</div>}
-                  {opcoesLogistica.map(lv => (
-                    <SelectItem key={lv.id} value={lv.id}>{lv.placa}{lv.descricao ? ` — ${lv.descricao}` : ""}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground mt-1">Nome, placa e tipo vêm direto do cadastro de Logística.</p>
+              <Label>Nome *</Label>
+              <Input
+                value={form.name}
+                onChange={e => setForm({ ...form, name: e.target.value.toUpperCase() })}
+                placeholder="Ex: FIORINO BRANCA / VW 24280"
+              />
             </div>
-            <div><Label>Nome</Label><Input value={form.name} readOnly className="bg-muted" /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div><Label>Placa</Label><Input value={form.plate} readOnly className="bg-muted font-mono" /></div>
               <div>
-                <Label>Tipo</Label>
-                <Input value={form.fleet_type || TYPES.find(t => t.value === form.vehicle_type)?.label || ""} readOnly className="bg-muted" />
+                <Label>Placa *</Label>
+                <Input
+                  value={form.plate}
+                  onChange={e => setForm({ ...form, plate: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 8) })}
+                  placeholder="ABC1D23"
+                  className="font-mono"
+                />
+              </div>
+              <div>
+                <Label>Tipo *</Label>
+                <Select value={form.vehicle_type} onValueChange={v => setForm({ ...form, vehicle_type: v as VehicleType })}>
+                  <SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger>
+                  <SelectContent>
+                    {TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             <div>
               <Label>Unidade / Filial</Label>
-              <Input
-                value={grupos.find(g => g.id === form.unidade_id)?.nome ?? "Sem grupo"}
-                readOnly
-                className="bg-muted"
-              />
+              <Select
+                value={form.unidade_id ?? "__none__"}
+                onValueChange={v => setForm({ ...form, unidade_id: v === "__none__" ? null : v })}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecione a unidade" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Sem grupo</SelectItem>
+                  {grupos.map(g => <SelectItem key={g.id} value={g.id}>{g.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <p className="text-xs text-muted-foreground mt-1">
-                Vem automaticamente do cadastro do veículo na Logística. Usado para filtrar as telas do Controle de Veículos.
+                Usado para filtrar as telas do Controle de Veículos.
               </p>
             </div>
 
 
             <div>
               <Label>Tipo de frota (roteiro de manutenção preventiva)</Label>
-              <Input
-                value={form.fleet_type || "Sem roteiro padrão"}
-                readOnly
-                className="bg-muted"
-              />
+              <Select
+                value={form.fleet_type || "__none__"}
+                onValueChange={v => setForm({ ...form, fleet_type: v === "__none__" ? "" : v })}
+              >
+                <SelectTrigger><SelectValue placeholder="Sem roteiro padrão" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Sem roteiro padrão</SelectItem>
+                  {tiposFrota.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <p className="text-xs text-muted-foreground mt-1">
-                Preenchido automaticamente pelo tipo do veículo no cadastro de Logística. Define quais itens da Biblioteca de Manutenção serão aplicados.
+                Define quais itens da Biblioteca de Manutenção serão aplicados ao veículo.
               </p>
             </div>
 

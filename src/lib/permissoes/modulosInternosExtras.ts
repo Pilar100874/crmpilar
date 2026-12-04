@@ -6,7 +6,6 @@ import type { ModuloInternoGerado } from "./modulosInternos.gerado";
 export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
   "Controle de Veículos": [
     { id: "cargas", label: "Planejamento de Cargas 3D" },
-    { id: "cubagem", label: "Cubagem e peso dos veículos" },
   ],
   "Painel Chats": [{ id: "minha-jornada", label: "Minha jornada" }],
   "Config Atendimento": [

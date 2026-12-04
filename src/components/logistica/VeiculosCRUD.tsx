@@ -24,6 +24,14 @@ import DispositivosRastreamento from './DispositivosRastreamento';
 import { GrupoFilterSelect } from './GrupoFilterSelect';
 import { useGrupoFilter, filterByGrupo, GRUPO_ALL } from '@/lib/logistica/grupoFilter';
 import { limitePadraoPorTipo, carregarLimitesVelocidade } from '@/lib/logistica/limitesVelocidade';
+import {
+  CvVehicleResumo,
+  encontrarCvVehicleVinculado,
+  mapVehicleTypeParaLogistica,
+  normalizarPlaca,
+  validarInsercaoRastreamento,
+  veiculosDisponiveisParaRastreamento,
+} from '@/lib/logistica/veiculoCadastroRule';
 
 
 interface VeiculosCRUDProps {
@@ -63,6 +71,7 @@ const TRACKING_URL = `${import.meta.env.VITE_SUPABASE_URL || 'https://ioxugupvxl
 
 export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId }) => {
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
+  const [cvVehicles, setCvVehicles] = useState<CvVehicleResumo[]>([]);
   const [dispositivos, setDispositivos] = useState<DispositivoAprovado[]>([]);
   const [trackerModels, setTrackerModels] = useState<TrackerModelLite[]>([]);
   const [ultimasPosicoes, setUltimasPosicoes] = useState<Record<string, string>>({});
@@ -142,6 +151,7 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
   const [mainTab, setMainTab] = useState<'veiculos' | 'dispositivos'>('veiculos');
   const [urlCopiada, setUrlCopiada] = useState(false);
   const [formData, setFormData] = useState({
+    cv_vehicle_id: '',
     placa: '',
     descricao: '',
     motorista: '',
@@ -175,6 +185,7 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
 
   useEffect(() => {
     fetchVeiculos();
+    fetchCvVehicles();
     fetchDispositivos();
     fetchTrackerModels();
 
@@ -288,6 +299,20 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     }
   };
 
+  const fetchCvVehicles = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('cv_vehicles')
+        .select('id, name, plate, vehicle_type, fleet_type, unidade_id, veiculo_id, active')
+        .eq('estabelecimento_id', estabelecimentoId)
+        .order('name');
+      if (error) throw error;
+      setCvVehicles((data || []) as CvVehicleResumo[]);
+    } catch (error) {
+      console.error('Error fetching cv_vehicles:', error);
+    }
+  };
+
   const fetchDispositivos = async () => {
     try {
       const { data, error } = await supabase
@@ -333,7 +358,11 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     if (veiculo) {
       setSelectedVeiculo(veiculo);
       const linkedTracker = !!((veiculo as any).tracker_model_id);
+      const linkedCv = veiculo.tipo_veiculo === 'Pessoa'
+        ? undefined
+        : encontrarCvVehicleVinculado(cvVehicles, { id: veiculo.id, placa: veiculo.placa });
       setFormData({
+        cv_vehicle_id: linkedCv?.id || '',
         placa: veiculo.placa,
         descricao: veiculo.descricao || '',
         motorista: veiculo.motorista || '',
@@ -356,6 +385,7 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     } else {
       setSelectedVeiculo(null);
       setFormData({
+        cv_vehicle_id: '',
         placa: '',
         descricao: '',
         motorista: '',
@@ -380,9 +410,34 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     setDialogOpen(true);
   };
 
+  const selecionarCvVehicle = (cvId: string) => {
+    const cv = cvVehicles.find(v => v.id === cvId);
+    if (!cv) return;
+    setFormData(prev => ({
+      ...prev,
+      cv_vehicle_id: cv.id,
+      placa: cv.plate.toUpperCase(),
+      descricao: cv.name || prev.descricao,
+      tipo_veiculo: mapVehicleTypeParaLogistica(cv.vehicle_type, cv.fleet_type),
+      unidade_id: cv.unidade_id || prev.unidade_id,
+    }));
+  };
+
   const handleSave = async () => {
     if (saving) return;
-    const identificador = formData.placa.trim();
+    const validacao = validarInsercaoRastreamento({
+      tipoVeiculo: formData.tipo_veiculo,
+      placa: formData.placa,
+      cvVehicleId: formData.cv_vehicle_id,
+      cvVehicles,
+      editandoExistente: Boolean(selectedVeiculo),
+    });
+    if (!validacao.ok) {
+      toast.error(validacao.erro || 'Veículo não cadastrado na tela de Veículos');
+      return;
+    }
+
+    const identificador = (validacao.cvVehicle?.plate ?? formData.placa).trim();
     if (!identificador) {
       toast.error(isPessoa ? 'Nome é obrigatório' : 'Placa é obrigatória');
       return;
@@ -392,7 +447,9 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     const normalized = isPessoa ? identificador : identificador.toUpperCase();
     const duplicado = veiculos.find(v =>
       v.id !== selectedVeiculo?.id &&
-      (v.placa || '').trim().toUpperCase() === normalized.toUpperCase()
+      (isPessoa
+        ? (v.placa || '').trim().toUpperCase() === normalized.toUpperCase()
+        : normalizarPlaca(v.placa) === normalizarPlaca(normalized))
     );
     if (duplicado) {
       toast.error(isPessoa
@@ -443,6 +500,19 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
 
         if (error) throw error;
         veiculoId = data?.id;
+      }
+
+      // Vincula o veículo da tela Controle de Veículos -> Veículos ao registro do Rastreamento
+      if (veiculoId && !isPessoa && validacao.cvVehicle) {
+        await supabase
+          .from('cv_vehicles')
+          .update({ veiculo_id: null })
+          .eq('veiculo_id', veiculoId)
+          .neq('id', validacao.cvVehicle.id);
+        await supabase
+          .from('cv_vehicles')
+          .update({ veiculo_id: veiculoId })
+          .eq('id', validacao.cvVehicle.id);
       }
 
       // Handle device linking
@@ -545,6 +615,7 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
       toast.success(selectedVeiculo ? 'Veículo / Pessoa atualizado' : 'Veículo / Pessoa criado');
       setDialogOpen(false);
       fetchVeiculos();
+      fetchCvVehicles();
       fetchDispositivos();
     } catch (error: any) {
       console.error('Error saving vehicle:', error);
@@ -782,6 +853,11 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     if (!selectedVeiculo) return;
 
     try {
+      await supabase
+        .from('cv_vehicles')
+        .update({ veiculo_id: null })
+        .eq('veiculo_id', selectedVeiculo.id);
+
       const { error } = await supabase
         .from('veiculos')
         .delete()
@@ -792,6 +868,7 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
       setDeleteDialogOpen(false);
       setSelectedVeiculo(null);
       fetchVeiculos();
+      fetchCvVehicles();
     } catch (error: any) {
       console.error('Error deleting vehicle:', error);
       toast.error(error.message || 'Erro ao excluir veículo');
@@ -828,6 +905,15 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
     unidades.forEach(u => { map[u.id] = u.nome; });
     return map;
   }, [unidades]);
+
+  const cvDisponiveis = React.useMemo(() => {
+    const list = veiculosDisponiveisParaRastreamento(cvVehicles, veiculos, selectedVeiculo?.id);
+    if (formData.cv_vehicle_id && !list.some(v => v.id === formData.cv_vehicle_id)) {
+      const atual = cvVehicles.find(v => v.id === formData.cv_vehicle_id);
+      if (atual) return [atual, ...list];
+    }
+    return list;
+  }, [cvVehicles, veiculos, selectedVeiculo?.id, formData.cv_vehicle_id]);
 
   return (
     <div className="space-y-4 max-w-full">
@@ -1092,7 +1178,16 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
                 <Label>Tipo *</Label>
                 <Select
                   value={formData.tipo_veiculo}
-                  onValueChange={(value) => setFormData(prev => ({ ...prev, tipo_veiculo: value }))}
+                  onValueChange={(value) => {
+                    const virouPessoa = value === 'Pessoa';
+                    const eraPessoa = formData.tipo_veiculo === 'Pessoa';
+                    setFormData(prev => ({
+                      ...prev,
+                      tipo_veiculo: value,
+                      ...(virouPessoa ? { cv_vehicle_id: '', ...(selectedVeiculo ? {} : { placa: '' }) } : {}),
+                      ...(eraPessoa && !virouPessoa ? { cv_vehicle_id: '', placa: '' } : {}),
+                    }));
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Selecione o tipo" />
@@ -1104,24 +1199,46 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
                   </SelectContent>
                 </Select>
               </div>
+              {!isPessoa && (
+                <div className="sm:col-span-2">
+                  <Label>Veículo cadastrado (Tela de Veículos) *</Label>
+                  <Select
+                    value={formData.cv_vehicle_id}
+                    onValueChange={selecionarCvVehicle}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione um veículo cadastrado na tela de Veículos" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {cvDisponiveis.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-muted-foreground">
+                          Nenhum veículo disponível. Cadastre primeiro em Controle de Veículos → Veículos.
+                        </div>
+                      ) : (
+                        cvDisponiveis.map(cv => (
+                          <SelectItem key={cv.id} value={cv.id}>
+                            {cv.plate} — {cv.name}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Apenas veículos previamente cadastrados em Controle de Veículos → Veículos podem ser incluídos no Rastreamento.
+                  </p>
+                </div>
+              )}
               <div>
                 <Label>{isPessoa ? 'Nome *' : 'Placa *'}</Label>
                 <Input
                   value={formData.placa}
+                  readOnly={!isPessoa}
+                  className={!isPessoa ? 'bg-muted font-mono' : undefined}
                   onChange={(e) => {
-                    const raw = e.target.value;
-                    if (isPessoa) {
-                      setFormData(prev => ({ ...prev, placa: raw }));
-                      return;
-                    }
-                    // Máscara: 3 letras + 4 caracteres quaisquer (ex: ABC-1D23)
-                    const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    const letters = cleaned.slice(0, 3).replace(/[^A-Z]/g, '');
-                    const rest = cleaned.slice(letters.length, letters.length + 4);
-                    const masked = rest ? `${letters}-${rest}` : letters;
-                    setFormData(prev => ({ ...prev, placa: masked }));
+                    if (!isPessoa) return;
+                    setFormData(prev => ({ ...prev, placa: e.target.value }));
                   }}
-                  placeholder={isPessoa ? 'Nome da pessoa' : 'ABC-1D23'}
+                  placeholder={isPessoa ? 'Nome da pessoa' : 'Selecione o veículo acima'}
                   maxLength={isPessoa ? 100 : 8}
                 />
               </div>
@@ -1589,7 +1706,12 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
         onOpenChange={setBulkOpen}
         estabelecimentoId={estabelecimentoId}
         trackerModels={trackerModels}
-        onDone={fetchVeiculos}
+        cvVehicles={cvVehicles}
+        veiculosExistentes={veiculos}
+        onDone={() => {
+          fetchVeiculos();
+          fetchCvVehicles();
+        }}
       />
     </div>
   );

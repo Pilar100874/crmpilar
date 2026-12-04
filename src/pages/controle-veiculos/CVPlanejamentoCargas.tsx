@@ -411,7 +411,7 @@ export default function CVPlanejamentoCargas() {
               size="sm"
               variant="outline"
               className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border"
-              onClick={() => navigate(`/controle-veiculos/cubagem${vehicleId ? `?veiculo=${vehicleId}` : ""}`)}
+              onClick={() => navigate(`/controle-veiculos/veiculos${vehicleId ? `?veiculo=${vehicleId}&aba=cubagem` : ""}`)}
             >
               <Truck className="mr-1 h-3.5 w-3.5" />
               Cubagem e peso

@@ -13,14 +13,23 @@ import { Badge } from '@/components/ui/badge';
 import { buildTrackerParametersSms, configurarRastreador, TrackerModelLite } from '@/lib/trackerConfig';
 import { OPERADORAS_APN } from '@/lib/operadorasSms';
 import { useGrupoFilter } from '@/lib/logistica/grupoFilter';
+import {
+  CvVehicleResumo,
+  mapVehicleTypeParaLogistica,
+  RastreamentoVeiculoResumo,
+  validarInsercaoRastreamento,
+  veiculosDisponiveisParaRastreamento,
+} from '@/lib/logistica/veiculoCadastroRule';
 
 const TIPOS = ['Celular', 'Carro', 'Van', 'Caminhão Leve', 'Caminhão Médio', 'Caminhão Pesado', 'Moto', 'Bicicleta', 'Outro'];
 
 interface Row {
   id: string;
+  cv_vehicle_id: string;
   placa: string;
   tipo_veiculo: string;
   descricao: string;
+  unidade_id: string;
   telefone_sms: string;
   imei: string;
   tracker_model_id: string;
@@ -31,9 +40,11 @@ interface Row {
 
 const newRow = (): Row => ({
   id: Math.random().toString(36).slice(2),
+  cv_vehicle_id: '',
   placa: '',
   tipo_veiculo: 'Carro',
   descricao: '',
+  unidade_id: '',
   telefone_sms: '',
   imei: '',
   tracker_model_id: '',
@@ -46,10 +57,20 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   estabelecimentoId: string;
   trackerModels: TrackerModelLite[];
+  cvVehicles: CvVehicleResumo[];
+  veiculosExistentes: RastreamentoVeiculoResumo[];
   onDone: () => void;
 }
 
-export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, estabelecimentoId, trackerModels, onDone }) => {
+export const VeiculosBulkImportDialog: React.FC<Props> = ({
+  open,
+  onOpenChange,
+  estabelecimentoId,
+  trackerModels,
+  cvVehicles,
+  veiculosExistentes,
+  onDone,
+}) => {
   const [rows, setRows] = useState<Row[]>([newRow(), newRow(), newRow()]);
   const [processing, setProcessing] = useState(false);
   const [ativo, setAtivo] = useState(true);
@@ -63,6 +84,28 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
   const remove = (id: string) => setRows(rs => rs.filter(r => r.id !== id));
   const add = () => setRows(rs => [...rs, newRow()]);
 
+  const disponiveisBase = React.useMemo(
+    () => veiculosDisponiveisParaRastreamento(cvVehicles, veiculosExistentes),
+    [cvVehicles, veiculosExistentes],
+  );
+
+  const opcoesParaLinha = (rowId: string, atualId: string) => {
+    const usados = new Set(rows.filter(r => r.id !== rowId && r.cv_vehicle_id).map(r => r.cv_vehicle_id));
+    return disponiveisBase.filter(cv => cv.id === atualId || !usados.has(cv.id));
+  };
+
+  const selecionarVeiculoLinha = (rowId: string, cvId: string) => {
+    const cv = cvVehicles.find(v => v.id === cvId);
+    if (!cv) return;
+    update(rowId, {
+      cv_vehicle_id: cv.id,
+      placa: cv.plate.toUpperCase(),
+      descricao: cv.name || '',
+      tipo_veiculo: mapVehicleTypeParaLogistica(cv.vehicle_type, cv.fleet_type),
+      unidade_id: cv.unidade_id || '',
+    });
+  };
+
   const modelComOperadora = (model: TrackerModelLite, opId: string): TrackerModelLite => {
     const op = OPERADORAS_APN.find(o => o.id === opId);
     if (!op) return model;
@@ -70,13 +113,22 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
   };
 
   const cadastrarVeiculo = async (r: Row) => {
+    const validacao = validarInsercaoRastreamento({
+      tipoVeiculo: r.tipo_veiculo,
+      placa: r.placa,
+      cvVehicleId: r.cv_vehicle_id,
+      cvVehicles,
+    });
+    if (!validacao.ok || !validacao.cvVehicle) {
+      throw new Error(validacao.erro || 'Selecione um veículo cadastrado na tela de Veículos');
+    }
     const op = OPERADORAS_APN.find(o => o.id === globalOperadoraId);
     const { data, error } = await supabase
       .from('veiculos')
       .insert({
         estabelecimento_id: estabelecimentoId,
-        placa: r.placa.toUpperCase().trim(),
-        descricao: r.descricao || null,
+        placa: validacao.cvVehicle.plate.toUpperCase().trim(),
+        descricao: r.descricao || validacao.cvVehicle.name || null,
         tipo_veiculo: r.tipo_veiculo || null,
         ativo,
         telefone_sms: r.telefone_sms,
@@ -84,18 +136,21 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
         tracker_model_id: globalTrackerId || null,
         apn_operadora: op?.apn || null,
         tipo_chip: 'm2m',
-        unidade_id: globalGrupoId || null,
+        unidade_id: globalGrupoId || r.unidade_id || null,
       } as any)
       .select('id')
       .single();
     if (error) throw error;
+    if (data?.id) {
+      await supabase.from('cv_vehicles').update({ veiculo_id: data.id }).eq('id', validacao.cvVehicle.id);
+    }
     return data?.id as string | undefined;
   };
 
   const processarTodos = async (modo: 'conferencia' | 'm2m') => {
-    const validRows = rows.filter(r => r.placa.trim() && r.telefone_sms.trim() && r.status !== 'enviado');
+    const validRows = rows.filter(r => r.cv_vehicle_id && r.telefone_sms.trim() && r.status !== 'enviado');
     if (validRows.length === 0) {
-      toast.error('Preencha ao menos uma linha com placa e telefone');
+      toast.error('Selecione ao menos um veículo cadastrado e informe o telefone');
       return;
     }
     if (!globalTrackerId) {
@@ -172,7 +227,7 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
         <DialogHeader className="p-3 sm:p-6 sm:pb-3 border-b bg-muted/20 space-y-1">
           <DialogTitle className="text-base sm:text-xl">Cadastro em massa de veículos</DialogTitle>
           <DialogDescription className="text-[11px] sm:text-sm hidden sm:block">
-            Cadastre vários veículos de uma vez e dispare os SMS de configuração do rastreador.
+            Selecione veículos já cadastrados na tela de Veículos e dispare os SMS de configuração do rastreador.
           </DialogDescription>
         </DialogHeader>
 
@@ -198,6 +253,12 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
             ⚠️ Os parâmetros só configuram o rastreador com segurança quando enviados para um <b>chip M2M</b> instalado no equipamento.
             O envio para <b>celular normal</b> pode chegar com parâmetros faltando devido a bloqueios da operadora contra SMS em lote.
           </div>
+
+          {disponiveisBase.length === 0 && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
+              Nenhum veículo disponível para inclusão. Cadastre primeiro os veículos em <b>Controle de Veículos → Veículos</b>.
+            </div>
+          )}
 
           {/* Configuração fixa aplicada a todas as linhas */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -237,7 +298,7 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
             <Table>
               <TableHeader className="bg-muted/40">
                 <TableRow>
-                  <TableHead className="w-[110px]">Placa</TableHead>
+                  <TableHead className="w-[210px]">Veículo (Tela de Veículos)</TableHead>
                   <TableHead className="w-[140px]">Tipo</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead className="w-[160px]">Telefone (M2M)</TableHead>
@@ -250,7 +311,18 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
                 {rows.map(r => (
                   <TableRow key={r.id} className={r.status === 'enviado' ? 'bg-emerald-500/5' : ''}>
                     <TableCell>
-                      <Input value={r.placa} onChange={e => update(r.id, { placa: e.target.value.toUpperCase() })} placeholder="ABC1D23" className="font-mono h-9" />
+                      <Select value={r.cv_vehicle_id} onValueChange={v => selecionarVeiculoLinha(r.id, v)}>
+                        <SelectTrigger className="h-9 font-mono">
+                          <SelectValue placeholder="Selecione o veículo" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {opcoesParaLinha(r.id, r.cv_vehicle_id).map(cv => (
+                            <SelectItem key={cv.id} value={cv.id}>
+                              {cv.plate} — {cv.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </TableCell>
                     <TableCell>
                       <Select value={r.tipo_veiculo} onValueChange={v => update(r.id, { tipo_veiculo: v })}>
@@ -306,8 +378,19 @@ export const VeiculosBulkImportDialog: React.FC<Props> = ({ open, onOpenChange, 
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Placa</Label>
-                    <Input value={r.placa} onChange={e => update(r.id, { placa: e.target.value.toUpperCase() })} placeholder="ABC1D23" className="font-mono h-9" />
+                    <Label className="text-[11px] text-muted-foreground">Veículo</Label>
+                    <Select value={r.cv_vehicle_id} onValueChange={v => selecionarVeiculoLinha(r.id, v)}>
+                      <SelectTrigger className="h-9 font-mono">
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {opcoesParaLinha(r.id, r.cv_vehicle_id).map(cv => (
+                          <SelectItem key={cv.id} value={cv.id}>
+                            {cv.plate} — {cv.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1">
                     <Label className="text-[11px] text-muted-foreground">Tipo</Label>
