@@ -8,6 +8,8 @@ import type { QualidadeGrafica3D } from "@/lib/cubagem/simuladorStore";
 interface GalpaoIndustrial3DProps {
   qualidade: QualidadeGrafica3D;
   compacto?: boolean;
+  /** Fundo preto/estúdio escuro somente para a área 3D do veículo */
+  estudioEscuro?: boolean;
 }
 
 const DOCAS = [
@@ -33,11 +35,73 @@ function useTemaEscuro() {
   return escuro;
 }
 
-export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndustrial3DProps) {
+export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro = false }: GalpaoIndustrial3DProps) {
   const concreto = useMemo(() => obterTexturaPbr("concreto"), []);
   const sombraTamanho = qualidade === "ultra" ? 2048 : qualidade === "alto" ? 1536 : 1024;
   const mostrarPos = qualidade === "alto" || qualidade === "ultra";
   const escuro = useTemaEscuro();
+
+  if (estudioEscuro) {
+    return (
+      <>
+        <color attach="background" args={["#101318"]} />
+        <fog attach="fog" args={["#101318", compacto ? 13 : 18, compacto ? 32 : 46]} />
+
+        {/* Iluminação de estúdio automotivo com contraste limpo */}
+        <ambientLight intensity={0.42} color="#e8eef7" />
+        <hemisphereLight args={["#dbe4f0", "#161a20", 0.72]} />
+        <directionalLight
+          position={[11, 17, 13]}
+          intensity={1.95}
+          color="#ffffff"
+          castShadow={qualidade !== "baixo"}
+          shadow-mapSize={[sombraTamanho, sombraTamanho]}
+          shadow-camera-near={1}
+          shadow-camera-far={48}
+          shadow-camera-left={-18}
+          shadow-camera-right={18}
+          shadow-camera-top={18}
+          shadow-camera-bottom={-18}
+          shadow-bias={-0.00035}
+        />
+        <directionalLight position={[-11, 10, -9]} intensity={0.75} color="#cbd5e1" />
+        <directionalLight position={[0, 6, 14]} intensity={0.45} color="#e2e8f0" />
+
+        {/* Softboxes de estúdio para reflexos realistas na pintura, alumínio e rodas */}
+        <Environment resolution={qualidade === "baixo" ? 64 : 128}>
+          <Lightformer intensity={2.8} color="#ffffff" position={[0, 11, 1]} rotation={[Math.PI / 2, 0, 0]} scale={[20, 5, 1]} />
+          <Lightformer intensity={1.7} color="#e2e8f0" position={[-13, 6, 3]} rotation={[0, Math.PI / 2, 0]} scale={[16, 3.2, 1]} />
+          <Lightformer intensity={1.5} color="#f1f5f9" position={[13, 6, -3]} rotation={[0, -Math.PI / 2, 0]} scale={[16, 3.2, 1]} />
+          <Lightformer intensity={0.9} color="#94a3b8" position={[0, 4, 15]} scale={[14, 3, 1]} />
+        </Environment>
+
+        {/* Piso liso de estúdio escuro com leve brilho acetinado */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.004, 0]} receiveShadow>
+          <planeGeometry args={[90, 90]} />
+          <meshStandardMaterial color="#1a1f26" roughness={0.72} metalness={0.08} />
+        </mesh>
+
+        {qualidade !== "baixo" && (
+          <ContactShadows
+            position={[0, 0.002, 0]}
+            opacity={0.68}
+            color="#000000"
+            scale={compacto ? 14 : 30}
+            blur={1.9}
+            far={7}
+            frames={1}
+          />
+        )}
+
+        {mostrarPos && (
+          <EffectComposer multisampling={qualidade === "ultra" ? 4 : 0}>
+            <Bloom mipmapBlur luminanceThreshold={1.2} intensity={0.14} />
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          </EffectComposer>
+        )}
+      </>
+    );
+  }
 
   const paleta = escuro
     ? {

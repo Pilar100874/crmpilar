@@ -40,6 +40,7 @@ export default {
           },
           sim: {
             bg: "hsl(var(--sim-bg))",
+            canvasDark: "hsl(var(--sim-canvas-dark))",
             panel: "hsl(var(--sim-panel))",
             border: "hsl(var(--sim-border))",
             text: "hsl(var(--sim-text))",

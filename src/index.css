@@ -53,6 +53,7 @@ All colors MUST be HSL.
     --cargo-metal: 210 12% 62%;
     --cargo-floor: 215 16% 42%;
     --sim-bg: 210 17% 98%;
+    --sim-canvas-dark: 220 18% 9%;
     --sim-panel: 0 0% 100%;
     --sim-border: 214.3 31.8% 91.4%;
     --sim-text: 213 15% 20%;
@@ -137,6 +138,7 @@ All colors MUST be HSL.
     --cargo-metal: 210 12% 48%;
     --cargo-floor: 215 16% 32%;
     --sim-bg: 215 25% 12%;
+    --sim-canvas-dark: 220 18% 9%;
     --sim-panel: 215 20% 15%;
     --sim-border: 215 20% 25%;
     --sim-text: 210 40% 98%;

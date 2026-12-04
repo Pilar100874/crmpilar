@@ -172,7 +172,7 @@ export function SimuladorCargaCanvas3D({
 
   return (
     <div
-      className={cn("relative h-full min-h-[420px] w-full overflow-hidden bg-sim-bg", className)}
+      className={cn("relative h-full min-h-[420px] w-full overflow-hidden bg-sim-canvasDark", className)}
       data-scene-ready={pronto ? "true" : undefined}
     >
       <LimiteErroCena3D>
@@ -189,7 +189,7 @@ export function SimuladorCargaCanvas3D({
             localClippingEnabled: true,
           }}
         >
-          <GalpaoIndustrial3D qualidade={qualidade} />
+          <GalpaoIndustrial3D qualidade={qualidade} estudioEscuro />
 
           <Veiculo3D
             largura={bau.w}

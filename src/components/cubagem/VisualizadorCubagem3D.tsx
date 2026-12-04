@@ -181,7 +181,7 @@ export function VisualizadorCubagem3D(props: VisualizadorCubagem3DProps) {
         </div>
       </div>
 
-      <div className="relative h-[340px] sm:h-[400px]">
+      <div className={cn("relative h-[340px] sm:h-[400px]", ehVeiculo && "bg-sim-canvasDark")}>
         <LimiteErro3D>
           <Canvas
             shadows="percentage"
@@ -195,7 +195,7 @@ export function VisualizadorCubagem3D(props: VisualizadorCubagem3DProps) {
               outputColorSpace: SRGBColorSpace,
             }}
           >
-            <GalpaoIndustrial3D qualidade="medio" compacto />
+            <GalpaoIndustrial3D qualidade="medio" compacto estudioEscuro={ehVeiculo} />
             {ehVeiculo ? (
               <Veiculo3D
                 largura={dimensoes.w}
