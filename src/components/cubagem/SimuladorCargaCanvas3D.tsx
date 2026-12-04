@@ -39,6 +39,8 @@ export interface SimuladorCargaCanvas3DProps {
   selecionado?: string;
   onSelecionar?: (linhaId: string) => void;
   className?: string;
+  hudOverlay?: ReactNode;
+  ocultarControlesPadrao?: boolean;
 }
 
 function normalizarBauMetros(v?: DadosCubagemVeiculo | null) {
@@ -136,6 +138,8 @@ export function SimuladorCargaCanvas3D({
   selecionado,
   onSelecionar,
   className,
+  hudOverlay,
+  ocultarControlesPadrao = false,
 }: SimuladorCargaCanvas3DProps) {
   const [pronto, setPronto] = useState(false);
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
@@ -253,6 +257,7 @@ export function SimuladorCargaCanvas3D({
             <DistribuicaoPesoMetros3D
               resumo={resumoPesoMetros}
               bauLargura={bau.w}
+              bauAltura={bau.h}
               bauComprimento={bau.d}
               pisoY={pisoY}
               escala={bau.escala}
@@ -304,75 +309,85 @@ export function SimuladorCargaCanvas3D({
         </Canvas>
       </LimiteErroCena3D>
 
-      {/* Cubo de navegação 3D no canto superior direito */}
-      <CuboNavegacao3D vista={vista} onSelecionarVista={setVista} className="absolute right-3 top-3 z-10" />
-
-      {/* Badge do modelo 3D modular GLB ativo */}
-      <div className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-132px)] flex-wrap items-center gap-1.5">
-        <span className="truncate rounded border border-sim-border bg-sim-panel/90 px-2 py-1 text-[11px] text-sim-muted backdrop-blur-sm">
-          {modeloGlbUrl
-            ? "Modelo GLB personalizado"
-            : `${modeloAtualBib.nome} · Cabine GLB (${modeloAtualBib.licenca})`}
-        </span>
-        {posicoes.length === 0 && linhas.length > 0 && (
-          <span className="rounded border border-primary/40 bg-sim-panel/90 px-2 py-1 text-[11px] text-sim-text">
-            Carga organizada ao lado do veículo aguardando simulação
-          </span>
-        )}
-      </div>
-
-      {resumoPesoMetros ? (
-        <div className="absolute inset-x-3 bottom-3 z-10 rounded-lg border border-sim-border bg-sim-panel/92 p-2.5 shadow-lg backdrop-blur-sm">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-sim-text">
-              Distribuição de peso por metro (frente → porta)
+      {/* Cubo de navegação 3D */}
+      {!ocultarControlesPadrao && (
+        <>
+          <CuboNavegacao3D vista={vista} onSelecionarVista={setVista} className="absolute right-3 top-3 z-10" />
+          <div className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-132px)] flex-wrap items-center gap-1.5">
+            <span className="truncate rounded border border-sim-hudBorder bg-sim-hudBg/85 px-2 py-1 text-[11px] text-sim-hudMuted backdrop-blur-md">
+              {modeloGlbUrl
+                ? "Modelo GLB personalizado"
+                : `${modeloAtualBib.nome} · Cabine GLB (${modeloAtualBib.licenca})`}
             </span>
-            <div className="flex flex-wrap items-center gap-3 text-[10px] text-sim-muted">
+            {posicoes.length === 0 && linhas.length > 0 && (
+              <span className="rounded border border-primary/50 bg-sim-hudBg/90 px-2 py-1 text-[11px] text-sim-hudText backdrop-blur-md">
+                Carga organizada ao lado do veículo aguardando simulação
+              </span>
+            )}
+          </div>
+          <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded border border-sim-hudBorder bg-sim-hudBg/80 px-2.5 py-1 text-[11px] text-sim-hudMuted backdrop-blur-md sm:block">
+            Arraste para orbitar 360° · Botão direito para mover · Role para zoom
+          </div>
+        </>
+      )}
+
+      {/* Legenda de peso e distribuição a cada 1 metro — sempre visível quando o modo Peso estiver ativo */}
+      {modoVisualizacao === "peso" && (
+        <div className="absolute left-1/2 top-3 z-20 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 rounded-xl border border-sim-hudBorder bg-sim-hudBg/90 px-3 py-2 text-sim-hudText shadow-xl backdrop-blur-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-sim-hudText">
+              Distribuição de peso a cada 1 m (frente → porta)
+            </span>
+            <div className="flex flex-wrap items-center gap-3 text-[10px] text-sim-hudMuted">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.leve }} /> Leve
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.leve }} /> Leve
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.medio }} /> Médio
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.medio }} /> Médio
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.pesado }} /> Pesado
+                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.pesado }} /> Pesado
               </span>
             </div>
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {resumoPesoMetros.faixas.map((f) => {
-              const alturaPct =
-                resumoPesoMetros.pesoMaximoMetroKg > 0
-                  ? Math.max(f.pesoKg > 0 ? 12 : 0, Math.round((f.pesoKg / resumoPesoMetros.pesoMaximoMetroKg) * 100))
-                  : 0;
-              return (
-                <div
-                  key={f.indice}
-                  className="flex min-w-[74px] flex-1 flex-col justify-between rounded border border-sim-border/80 bg-sim-bg/85 px-2 py-1.5"
-                >
-                  <div className="flex items-center justify-between gap-1 text-[10px] text-sim-muted">
-                    <span>{f.rotulo}</span>
-                    <span>{Math.round(f.percentualCarga)}%</span>
+          {resumoPesoMetros ? (
+            <div className="mt-2 flex gap-1.5 overflow-x-auto pb-0.5">
+              {resumoPesoMetros.faixas.map((f) => {
+                const larguraPct =
+                  resumoPesoMetros.pesoMaximoMetroKg > 0
+                    ? Math.max(f.pesoKg > 0 ? 12 : 0, Math.round((f.pesoKg / resumoPesoMetros.pesoMaximoMetroKg) * 100))
+                    : 0;
+                return (
+                  <div
+                    key={f.indice}
+                    className="flex min-w-[68px] flex-1 flex-col justify-between rounded-md border border-sim-hudBorder/80 bg-sim-canvasDark/70 px-2 py-1"
+                  >
+                    <div className="flex items-center justify-between gap-1 text-[10px] text-sim-hudMuted">
+                      <span>{f.rotulo}</span>
+                      <span>{Math.round(f.percentualCarga)}%</span>
+                    </div>
+                    <div className="my-1 h-1.5 w-full overflow-hidden rounded-full bg-sim-hudBorder/70">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${larguraPct}%`, backgroundColor: f.cor }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-sim-hudText">
+                      {Math.round(f.pesoKg).toLocaleString("pt-BR")} kg
+                    </span>
                   </div>
-                  <div className="my-1 h-1.5 w-full overflow-hidden rounded-full bg-sim-border/60">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{ width: `${alturaPct}%`, backgroundColor: f.cor }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-semibold text-sim-text">
-                    {Math.round(f.pesoKg).toLocaleString("pt-BR")} kg
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded border border-sim-border bg-sim-panel/85 px-2.5 py-1 text-[11px] text-sim-muted sm:block">
-          Arraste para orbitar 360° · Botão direito para mover · Role para zoom
+                );
+              })}
+            </div>
+          ) : (
+            <p className="mt-1 text-[11px] text-sim-hudMuted">
+              Clique em Recalcular para ver o peso detalhado de cada metro do compartimento.
+            </p>
+          )}
         </div>
       )}
+
+      {hudOverlay}
     </div>
   );
 }

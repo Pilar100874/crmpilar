@@ -45,6 +45,12 @@ export default {
             border: "hsl(var(--sim-border))",
             text: "hsl(var(--sim-text))",
             muted: "hsl(var(--sim-muted))",
+            hudBg: "hsl(var(--sim-hud-bg))",
+            hudBorder: "hsl(var(--sim-hud-border))",
+            hudText: "hsl(var(--sim-hud-text))",
+            hudMuted: "hsl(var(--sim-hud-muted))",
+            hudActiveBg: "hsl(var(--sim-hud-active-bg))",
+            hudActiveText: "hsl(var(--sim-hud-active-text))",
           },
           critical: {
             DEFAULT: "hsl(var(--critical))",

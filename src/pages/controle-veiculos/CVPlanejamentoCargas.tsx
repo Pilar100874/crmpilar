@@ -31,6 +31,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
 import { PainelRaioXECamera } from "@/components/cubagem/PainelRaioXECamera";
 import { BarraAnimacaoCarga } from "@/components/cubagem/BarraAnimacaoCarga";
+import { HudSimulacao3DOverlay } from "@/components/cubagem/HudSimulacao3D";
 import { EtapaVolumesWizard, type GrupoConsolidacao, type ProdutoWizard } from "@/components/cubagem/EtapaVolumesWizard";
 import { EtapaVeiculoWizard, type EstadoProgressoEtapaVeiculo } from "@/components/cubagem/EtapaVeiculoWizard";
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
@@ -754,7 +755,8 @@ export default function CVPlanejamentoCargas() {
         <>
           {/* Barra de controles 3D na Etapa 3 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
-            <div className="flex flex-wrap items-center gap-1">
+            {/* No mobile/tablet exibe os botões de modo aqui; no desktop ficam no menu lateral flutuante sobre o 3D */}
+            <div className="flex flex-wrap items-center gap-1 lg:hidden">
               {MODOS_VISUALIZACAO_3D.map((m) => (
               <button
                 key={m.valor}
@@ -771,7 +773,12 @@ export default function CVPlanejamentoCargas() {
                 {m.rotulo}
               </button>
             ))}
-          </div>
+            </div>
+            <div className="hidden items-center gap-2 text-xs text-sim-muted lg:flex">
+              <span className="font-medium text-sim-text">{veiculo?.name ?? "Veículo"}</span>
+              {veiculo?.plate && <span>· {veiculo.plate}</span>}
+              <span>· Arraste para orbitar 360°</span>
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Input
                 id="carga-nome-salvar"
@@ -787,7 +794,7 @@ export default function CVPlanejamentoCargas() {
               <Button type="button" size="icon" variant="outline" className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text" title="Restaurar câmera" onClick={resetarCamera}>
                 <RotateCcw className="h-3.5 w-3.5" />
               </Button>
-              <Button type="button" size="sm" variant="outline" disabled={simulando || !veiculo || !linhas.length} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text" onClick={simular}>
+              <Button type="button" size="sm" variant="outline" disabled={simulando || !veiculo || !linhas.length} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text lg:hidden" onClick={simular}>
                 {simulando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Play className="mr-1 h-3 w-3" />}
                 Recalcular
               </Button>
@@ -828,7 +835,26 @@ export default function CVPlanejamentoCargas() {
                 setAbaDireita("volume");
                 setPainelDirAberto(true);
               }}
-              className="h-[460px] lg:h-[580px]"
+              ocultarControlesPadrao
+              hudOverlay={
+                <HudSimulacao3DOverlay
+                  posicoes={resultado?.posicoes ?? []}
+                  alocados={resultado?.posicoes.length ?? 0}
+                  totalVolumes={totalVolumes}
+                  pesoKg={resultado?.peso ?? null}
+                  capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
+                  volumeCompartimentoM3={veiculo ? volumeVeiculoM3(veiculo) : null}
+                  ocupacao={resultado?.ocupacao ?? null}
+                  pendentes={pendentes}
+                  simulado={Boolean(resultado)}
+                  simulando={simulando}
+                  podeRecalcular={Boolean(veiculo && linhas.length)}
+                  onRecalcular={simular}
+                  nomeCompartimento={nomeCompartimento}
+                  equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+                />
+              }
+              className="h-[480px] lg:h-[680px]"
             />
             {resultado && resultado.pendentes.length > 0 && (
               <div className="border-t border-destructive/40 bg-sim-panel px-3 py-2">
@@ -1035,20 +1061,22 @@ export default function CVPlanejamentoCargas() {
           )}
         </div>
 
-          {/* BARRA INFERIOR: Indicadores e controles de animação */}
-          <BarraAnimacaoCarga
-            posicoes={resultado?.posicoes ?? []}
-            alocados={resultado?.posicoes.length ?? 0}
-            totalVolumes={totalVolumes}
-            pesoKg={resultado?.peso ?? null}
-            capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
-            volumeCompartimentoM3={veiculo ? volumeVeiculoM3(veiculo) : null}
-            ocupacao={resultado?.ocupacao ?? null}
-            pendentes={pendentes}
-            simulado={Boolean(resultado)}
-            nomeCompartimento={nomeCompartimento}
-            equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
-          />
+          {/* BARRA INFERIOR: exibida em telas menores onde o HUD flutuante sobre o 3D é ocultado */}
+          <div className="lg:hidden">
+            <BarraAnimacaoCarga
+              posicoes={resultado?.posicoes ?? []}
+              alocados={resultado?.posicoes.length ?? 0}
+              totalVolumes={totalVolumes}
+              pesoKg={resultado?.peso ?? null}
+              capacidadeKg={veiculo ? capacidadeEfetivaPesoKg(veiculo) : null}
+              volumeCompartimentoM3={veiculo ? volumeVeiculoM3(veiculo) : null}
+              ocupacao={resultado?.ocupacao ?? null}
+              pendentes={pendentes}
+              simulado={Boolean(resultado)}
+              nomeCompartimento={nomeCompartimento}
+              equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+            />
+          </div>
         </>
       )}
 
