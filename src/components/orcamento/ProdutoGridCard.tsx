@@ -2,7 +2,12 @@ import { Eye, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Produto } from "@/types/orcamento";
-import { statusEstoqueProduto } from "@/lib/orcamento/statusEstoque";
+import {
+  classificacaoProduto,
+  codigoProduto,
+  etiquetaEstoqueProduto,
+  iniciaisDoNome,
+} from "@/lib/orcamento/aparenciaProduto";
 
 interface ProdutoGridCardProps {
   produto: Produto;
@@ -20,16 +25,6 @@ const moeda = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-function iniciaisDoNome(nome: string) {
-  const partes = nome.trim().split(/\s+/).filter(Boolean);
-  if (partes.length === 0) return "?";
-  return partes
-    .slice(0, 2)
-    .map((parte) => parte[0])
-    .join("")
-    .toUpperCase();
-}
-
 export function ProdutoGridCard({
   produto,
   quantity,
@@ -40,27 +35,9 @@ export function ProdutoGridCard({
   onAlterarQuantidade,
   onAbrirDetalhes,
 }: ProdutoGridCardProps) {
-  const status = statusEstoqueProduto(produto.estoque, produto.estoque_minimo);
-  const saldo = produto.estoque;
-
-  const rotuloEstoque =
-    status === "sem_estoque"
-      ? "Sem estoque"
-      : status === "baixo"
-        ? `Baixo: ${saldo}`
-        : status === "ok"
-          ? `Estoque: ${saldo}`
-          : null;
-
-  const coresEstoque =
-    status === "sem_estoque"
-      ? "border-destructive bg-destructive text-destructive-foreground"
-      : status === "baixo"
-        ? "border-warning/40 bg-background/95 text-warning"
-        : "border-success/40 bg-background/95 text-success";
-
-  const classificacao = produto.marca || produto.grupo?.nome || null;
-  const codigo = produto.codigo || produto.sku_secundario || produto.ean_13 || null;
+  const etiqueta = etiquetaEstoqueProduto(produto);
+  const classificacao = classificacaoProduto(produto);
+  const codigo = codigoProduto(produto);
 
   return (
     <article
@@ -110,14 +87,14 @@ export function ProdutoGridCard({
           </span>
         )}
 
-        {rotuloEstoque && (
+        {etiqueta && (
           <span
             className={cn(
               "absolute bottom-2 left-2 max-w-[70%] truncate rounded-full border px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm",
-              coresEstoque
+              etiqueta.cores
             )}
           >
-            {rotuloEstoque}
+            {etiqueta.rotulo}
           </span>
         )}
 
