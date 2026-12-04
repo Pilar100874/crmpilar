@@ -971,23 +971,47 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
         const penalidadePedido = ordensDistintas > 1 && yCand <= EPS && zCand + EPS < zFronteiraEntrega ? 1000 : 0;
         let bonusAgrupamento = 0;
-        if (mesmasLinha.length > 0) {
-          const encostaMesmo = mesmasLinha.some(m => {
-            const contX = (Math.abs(m.x + m.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - m.x) <= FOLGA_CONTATO_CM)
-              && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1)
-              && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
-            const contZ = (Math.abs(m.z + m.comprimento - zCand) <= FOLGA_CONTATO_CM || Math.abs(zCand + o.d - m.z) <= FOLGA_CONTATO_CM)
-              && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
-              && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
-            const contY = Math.abs(m.y + m.altura - yCand) <= FOLGA_CONTATO_CM
-              && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
-              && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1);
-            return contX || contZ || contY;
-          });
-          const cxCand = xCand + o.w / 2;
-          const czCand = zCand + o.d / 2;
-          const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
-          bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
+        if (l.manterAgrupado) {
+          if (mesmasLinha.length > 0) {
+            const encostaPorSuporte = suportes.some(s => alocadas[s.idx]?.pos.linhaId === l.id);
+            const encostaMesmo = encostaPorSuporte || mesmasLinha.some(m => {
+              const contX = (Math.abs(m.x + m.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - m.x) <= FOLGA_CONTATO_CM)
+                && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1)
+                && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
+              const contZ = (Math.abs(m.z + m.comprimento - zCand) <= FOLGA_CONTATO_CM || Math.abs(zCand + o.d - m.z) <= FOLGA_CONTATO_CM)
+                && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+                && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
+              const contY = (Math.abs(m.y + m.altura - yCand) <= FOLGA_CONTATO_CM || Math.abs(yCand + o.h - m.y) <= FOLGA_CONTATO_CM)
+                && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+                && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1);
+              return contX || contZ || contY;
+            });
+            const cxCand = xCand + o.w / 2;
+            const czCand = zCand + o.d / 2;
+            const centroX = mesmasLinha.reduce((s, m) => s + m.x + m.largura / 2, 0) / mesmasLinha.length;
+            const centroZ = mesmasLinha.reduce((s, m) => s + m.z + m.comprimento / 2, 0) / mesmasLinha.length;
+            const distCentro = Math.hypot(cxCand - centroX, czCand - centroZ);
+            const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
+            const escalaDist = Math.max(largura, comprimento, 1);
+            bonusAgrupamento = encostaMesmo
+              ? -450 + (distCentro / escalaDist) * 40
+              : 600 + (minDist / escalaDist) * 200;
+          } else if (l.quantidade > 1) {
+            // Evita iniciar um bloco agrupado em um nicho isolado onde não caiba nenhuma unidade vizinha
+            const cabeVizinho = (vx: number, vy: number, vz: number) =>
+              vx >= -EPS && vx + o.w <= largura + EPS
+              && vy >= -EPS && vy + o.h <= altura + EPS
+              && vz >= -EPS && vz + o.d <= comprimento + EPS
+              && !colide3D(vx, vy, vz, o.w, o.h, o.d, alocadas, l.formato, o.eixoCilindro);
+            const temEspacoGrupo =
+              cabeVizinho(xCand + o.w, yCand, zCand)
+              || cabeVizinho(xCand - o.w, yCand, zCand)
+              || cabeVizinho(xCand, yCand, zCand + o.d)
+              || (Boolean(l.permiteEmpilharEmCima) && cabeVizinho(xCand, yCand + o.h, zCand));
+            if (!temEspacoGrupo) {
+              bonusAgrupamento = 350;
+            }
+          }
         }
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
         const cilindroLongitudinal = l.formato === 'cilindrico' && o.eixoCilindro === 'z';
@@ -1078,6 +1102,10 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               if (Math.abs(c.pos.y - pt.y) <= EPS && sobrepoeIntervalo(pt.z, pt.z + o.d, c.pos.z, c.pos.z + c.pos.comprimento, 1)) {
                 const xEncostoEsq = Math.round((c.pos.x - o.w) * 100) / 100;
                 if (xEncostoEsq >= -EPS) xsSet.add(Math.max(0, xEncostoEsq));
+                if (l.manterAgrupado && c.pos.linhaId === l.id) {
+                  const xEncostoDir = Math.round((c.pos.x + c.pos.largura) * 100) / 100;
+                  if (xEncostoDir + o.w <= largura + EPS) xsSet.add(xEncostoDir);
+                }
               }
             }
           }
@@ -1164,9 +1192,57 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     tentativas.push(rodarTentativa(false, false));
     tentativas.push(rodarTentativa(true, false));
   }
+  const contarDesagrupados = (itens: CaixaAlocada[]): number => {
+    const idsAgrupados = new Set(linhas.filter(l => l.manterAgrupado).map(l => l.id));
+    if (idsAgrupados.size === 0) return 0;
+    let extras = 0;
+    for (const lid of idsAgrupados) {
+      const grupo = itens.filter(i => i.pos.linhaId === lid);
+      if (grupo.length <= 1) continue;
+      const visitados = new Set<number>();
+      let componentes = 0;
+      const encostam = (a: CaixaAlocada, b: CaixaAlocada) => {
+        if (a.suportes.some(s => s.idx === b.idx) || b.suportes.some(s => s.idx === a.idx)) return true;
+        const pa = a.pos;
+        const pb = b.pos;
+        const cx = (Math.abs(pa.x + pa.largura - pb.x) <= FOLGA_CONTATO_CM || Math.abs(pb.x + pb.largura - pa.x) <= FOLGA_CONTATO_CM)
+          && sobrepoeIntervalo(pa.z, pa.z + pa.comprimento, pb.z, pb.z + pb.comprimento, 1)
+          && sobrepoeIntervalo(pa.y, pa.y + pa.altura, pb.y, pb.y + pb.altura, 1);
+        const cz = (Math.abs(pa.z + pa.comprimento - pb.z) <= FOLGA_CONTATO_CM || Math.abs(pb.z + pb.comprimento - pa.z) <= FOLGA_CONTATO_CM)
+          && sobrepoeIntervalo(pa.x, pa.x + pa.largura, pb.x, pb.x + pb.largura, 1)
+          && sobrepoeIntervalo(pa.y, pa.y + pa.altura, pb.y, pb.y + pb.altura, 1);
+        const cy = (Math.abs(pa.y + pa.altura - pb.y) <= FOLGA_CONTATO_CM || Math.abs(pb.y + pb.altura - pa.y) <= FOLGA_CONTATO_CM)
+          && sobrepoeIntervalo(pa.x, pa.x + pa.largura, pb.x, pb.x + pb.largura, 1)
+          && sobrepoeIntervalo(pa.z, pa.z + pa.comprimento, pb.z, pb.z + pb.comprimento, 1);
+        return cx || cz || cy;
+      };
+      for (let i = 0; i < grupo.length; i++) {
+        if (visitados.has(i)) continue;
+        componentes++;
+        const fila = [i];
+        visitados.add(i);
+        while (fila.length > 0) {
+          const u = fila.shift()!;
+          for (let j = 0; j < grupo.length; j++) {
+            if (!visitados.has(j) && encostam(grupo[u]!, grupo[j]!)) {
+              visitados.add(j);
+              fila.push(j);
+            }
+          }
+        }
+      }
+      extras += Math.max(0, componentes - 1);
+    }
+    return extras;
+  };
   const escolhida = tentativas.reduce((best, cur) => {
     if (cur.alocadas.length !== best.alocadas.length) {
       return cur.alocadas.length > best.alocadas.length ? cur : best;
+    }
+    const desagCur = contarDesagrupados(cur.alocadas);
+    const desagBest = contarDesagrupados(best.alocadas);
+    if (desagCur !== desagBest) {
+      return desagCur < desagBest ? cur : best;
     }
     const eqCur = calcularEquilibrioCarga(veiculo, cur.alocadas.map(a => a.pos));
     const eqBest = calcularEquilibrioCarga(veiculo, best.alocadas.map(a => a.pos));

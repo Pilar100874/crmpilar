@@ -18,6 +18,8 @@ import {
   ArrowRight,
   Sparkles,
   Layers,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -143,6 +145,7 @@ export default function CVPlanejamentoCargas() {
   const [salvo, setSalvo] = useState("");
   const [painelDirAberto, setPainelDirAberto] = useState(false);
   const [abaDireita, setAbaDireita] = useState<"visual" | "volume">("visual");
+  const [maximizado, setMaximizado] = useState(false);
   const [catalogoAberto, setCatalogoAberto] = useState(false);
   const [sugestoesVeiculos, setSugestoesVeiculos] = useState<SugestaoVeiculo<Veiculo>[]>([]);
   const [progressoSugestoes, setProgressoSugestoes] = useState<EstadoProgressoEtapaVeiculo>({
@@ -344,6 +347,21 @@ export default function CVPlanejamentoCargas() {
   }, [estabelecimentoId]);
 
   useEffect(() => () => worker.current?.terminate(), []);
+
+  useEffect(() => {
+    if (etapa !== "simulacao" && maximizado) {
+      setMaximizado(false);
+    }
+  }, [etapa, maximizado]);
+
+  useEffect(() => {
+    if (!maximizado) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMaximizado(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [maximizado]);
 
   // Sincroniza a configuração modular 3D (cabine GLB, eixos, carroceria) ao selecionar um veículo
   useEffect(() => {
@@ -770,7 +788,7 @@ export default function CVPlanejamentoCargas() {
           onAbrirCubagemVeiculo={(id) => navigate(`/controle-veiculos/veiculos?veiculo=${id}&aba=cubagem`)}
         />
       ) : (
-        <>
+        <div className={cn(maximizado && "fixed inset-0 z-50 flex flex-col bg-sim-bg")}>
           {/* Barra de controles 3D na Etapa 3 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
             {/* No mobile/tablet exibe os botões de modo aqui; no desktop ficam no menu lateral flutuante sobre o 3D */}
@@ -826,6 +844,17 @@ export default function CVPlanejamentoCargas() {
               </Button>
               <Button
                 type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-muted hover:text-sim-text"
+                title={maximizado ? "Restaurar tamanho da simulação (Esc)" : "Maximizar área da simulação 3D"}
+                onClick={() => setMaximizado((v) => !v)}
+              >
+                {maximizado ? <Minimize2 className="mr-1 h-3.5 w-3.5" /> : <Maximize2 className="mr-1 h-3.5 w-3.5" />}
+                {maximizado ? "Restaurar" : "Maximizar"}
+              </Button>
+              <Button
+                type="button"
                 size="icon"
                 variant="outline"
                 className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
@@ -837,9 +866,9 @@ export default function CVPlanejamentoCargas() {
             </div>
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className={cn("grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto]", maximizado && "min-h-0 flex-1")}>
           {/* ÁREA CENTRAL AMPLA: Visualização 3D Industrial */}
-          <main className="relative min-w-0 flex-1">
+          <main className={cn("relative min-w-0 flex-1", maximizado && "flex min-h-0 flex-col")}>
             <SimuladorCargaCanvas3D
               veiculo={dadosCena}
               veiculoComparacao={veiculoComp}
@@ -873,7 +902,7 @@ export default function CVPlanejamentoCargas() {
                   equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
                 />
               }
-              className="h-[480px] lg:h-[680px]"
+              className={maximizado ? "h-full min-h-0 flex-1" : "h-[480px] lg:h-[680px]"}
             />
             {resultado && resultado.pendentes.length > 0 && (
               <div className="border-t border-destructive/40 bg-sim-panel px-3 py-2">
@@ -891,7 +920,7 @@ export default function CVPlanejamentoCargas() {
 
           {/* PAINEL DIREITO RECOLHÍVEL: Raio-X / Configurações e Propriedades do Volume */}
           {painelDirAberto && (
-            <aside className="flex w-full flex-col gap-3 border-t border-sim-border bg-sim-panel p-3 lg:w-72 lg:border-l lg:border-t-0">
+            <aside className={cn("flex w-full flex-col gap-3 border-t border-sim-border bg-sim-panel p-3 lg:w-72 lg:border-l lg:border-t-0", maximizado && "min-h-0 overflow-y-auto")}>
               <div className="grid grid-cols-2 gap-1 rounded-md border border-sim-border bg-sim-bg p-0.5">
                 <button
                   type="button"
@@ -1021,6 +1050,10 @@ export default function CVPlanejamentoCargas() {
                     <Label htmlFor="volume-fragil" className="text-xs text-sim-text">Mercadoria frágil</Label>
                     <Switch id="volume-fragil" checked={Boolean(atual.fragil)} onCheckedChange={(fragil) => alterar(atual.id, { fragil })} />
                   </div>
+                  <div className="flex items-center justify-between rounded-md border border-sim-border bg-sim-bg/60 px-2.5 py-2">
+                    <Label htmlFor="volume-manter-agrupado" className="text-xs text-sim-text">Manter agrupado</Label>
+                    <Switch id="volume-manter-agrupado" checked={Boolean(atual.manterAgrupado)} onCheckedChange={(manterAgrupado) => alterar(atual.id, { manterAgrupado })} />
+                  </div>
                   <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <Label htmlFor="volume-empilhar" className="text-xs text-sim-text">Permite empilhar em cima</Label>
@@ -1096,7 +1129,7 @@ export default function CVPlanejamentoCargas() {
               equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
             />
           </div>
-        </>
+        </div>
       )}
 
       {/* RODAPÉ DE NAVEGAÇÃO DO WIZARD */}

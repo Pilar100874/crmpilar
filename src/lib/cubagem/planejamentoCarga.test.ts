@@ -200,6 +200,43 @@ describe('montagem de carga', () => {
   expect(agrupado.equilibrio?.seguranca.soltos).toBe(0);
   expect(agrupado.equilibrio?.seguranca.travados).toBe(1);
  });
+ it('mantém todas as unidades de um item agrupado em um único bloco contíguo mesmo com outros produtos criando vãos à frente', () => {
+  const bauCarga = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220, capacidade_peso_kg: 10000 };
+  const produtoA = {
+   ...linha, id: 'prod-a', nome: 'Palete Grande',
+   comprimento: 120, largura: 100, altura: 100, peso: 300, quantidade: 2,
+   permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, manterAgrupado: false,
+  };
+  const produtoB = {
+   ...linha, id: 'prod-b', nome: 'Caixa Agrupada',
+   comprimento: 80, largura: 60, altura: 60, peso: 50, quantidade: 4,
+   permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, manterAgrupado: true,
+  };
+  const res = simularCarga(bauCarga, [produtoA, produtoB]);
+  const grupoB = res.posicoes.filter(p => p.linhaId === 'prod-b');
+  expect(grupoB).toHaveLength(4);
+
+  // Verifica que as 4 unidades de prod-b formam exatamente 1 componente conectado (todas encostadas entre si)
+  const encostam = (a: typeof grupoB[number], b: typeof grupoB[number]) => {
+   const sobre = (a0: number, a1: number, b0: number, b1: number) => Math.min(a1, b1) - Math.max(a0, b0) > 1;
+   const cx = (Math.abs(a.x + a.largura - b.x) <= 1.5 || Math.abs(b.x + b.largura - a.x) <= 1.5) && sobre(a.z, a.z + a.comprimento, b.z, b.z + b.comprimento) && sobre(a.y, a.y + a.altura, b.y, b.y + b.altura);
+   const cz = (Math.abs(a.z + a.comprimento - b.z) <= 1.5 || Math.abs(b.z + b.comprimento - a.z) <= 1.5) && sobre(a.x, a.x + a.largura, b.x, b.x + b.largura) && sobre(a.y, a.y + a.altura, b.y, b.y + b.altura);
+   const cy = (Math.abs(a.y + a.altura - b.y) <= 1.5 || Math.abs(b.y + b.altura - a.y) <= 1.5) && sobre(a.x, a.x + a.largura, b.x, b.x + b.largura) && sobre(a.z, a.z + a.comprimento, b.z, b.z + b.comprimento);
+   return cx || cz || cy;
+  };
+  const visitados = new Set<number>([0]);
+  const fila = [0];
+  while (fila.length > 0) {
+   const u = fila.shift()!;
+   for (let j = 0; j < grupoB.length; j++) {
+    if (!visitados.has(j) && encostam(grupoB[u]!, grupoB[j]!)) {
+     visitados.add(j);
+     fila.push(j);
+    }
+   }
+  }
+  expect(visitados.size).toBe(4);
+ });
  it('encaixa cilindros deitados no rebaixo (berço) entre dois cilindros, reduzindo altura e travando a carga', () => {
   // Baú com altura 115 cm: 2 camadas retangulares (2 × 60 = 120 cm) não caberiam,
   // mas no rebaixo (60 + 60 × 0,866 ≈ 111,96 cm) os 3 cilindros deitados cabem travados!
