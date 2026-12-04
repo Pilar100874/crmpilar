@@ -20,6 +20,10 @@ import {
   PanelRightOpen,
   RotateCcw,
   SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  RotateCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -126,6 +130,7 @@ export default function CVPlanejamentoCargas() {
   const [painelEsqAberto, setPainelEsqAberto] = useState(true);
   const [painelDirAberto, setPainelDirAberto] = useState(false);
   const [abaDireita, setAbaDireita] = useState<"visual" | "volume">("visual");
+  const [sentidoAbertoId, setSentidoAbertoId] = useState<string | null>(null);
 
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
   const projecao = useSimulador3DStore((s) => s.projecao);
@@ -552,7 +557,7 @@ export default function CVPlanejamentoCargas() {
         <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           {/* PAINEL ESQUERDO RECOLHÍVEL: Mercadorias e volumes */}
           {painelEsqAberto && (
-            <aside className="flex w-full flex-col gap-3 border-b border-sim-border bg-sim-panel p-3 lg:w-64 lg:border-b-0 lg:border-r">
+            <aside className="flex w-full flex-col gap-3 border-b border-sim-border bg-sim-panel p-3 lg:w-72 lg:border-b-0 lg:border-r">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
                   <Package className="h-3.5 w-3.5 text-primary" />
@@ -629,47 +634,117 @@ export default function CVPlanejamentoCargas() {
                 </Button>
               </div>
 
-              <div className="max-h-64 divide-y divide-sim-border/60 overflow-y-auto rounded-md border border-sim-border bg-sim-bg/70">
-                {linhas.map((l) => (
-                  <div key={l.id} className={cn("flex min-w-0 items-center gap-1.5 p-2", l.id === selecionado && "bg-primary/15")}>
-                    <Checkbox
-                      aria-label={`Selecionar ${l.nome}`}
-                      checked={selecoes.includes(l.id)}
-                      onCheckedChange={(v) => setSelecoes((s) => (v ? [...s, l.id] : s.filter((id) => id !== l.id)))}
-                    />
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => {
-                        setSelecionado(l.id);
-                        setAgrupando(false);
-                        setAbaDireita("volume");
-                        setPainelDirAberto(true);
-                      }}
-                    >
-                      <span className="block truncate text-xs font-medium text-sim-text">{l.nome}</span>
-                      <span className="block truncate text-[10px] text-sim-muted">
-                        {l.quantidade} × {l.tipo === "individual" ? "item" : l.tipo} · {qtd(l.peso * l.quantidade)} kg
-                        {l.destino ? ` · ${l.destino}` : ""}
-                      </span>
-                      {l.sentidoObrigatorio && l.sentidoObrigatorio !== "livre" && (
-                        <span className="mt-0.5 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                          Sentido: {rotuloSentidoObrigatorio(l.sentidoObrigatorio, l.formato)}
+              <div className="max-h-[560px] divide-y divide-sim-border/60 overflow-y-auto rounded-md border border-sim-border bg-sim-bg/70">
+                {linhas.map((l) => {
+                  const sentidoTravado = Boolean(l.sentidoObrigatorio && l.sentidoObrigatorio !== "livre");
+                  const sentidoExpandido = sentidoAbertoId === l.id;
+                  return (
+                    <div key={l.id} className={cn("space-y-2 p-2", l.id === selecionado && "bg-primary/10")}>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Checkbox
+                          aria-label={`Selecionar ${l.nome}`}
+                          checked={selecoes.includes(l.id)}
+                          onCheckedChange={(v) => setSelecoes((s) => (v ? [...s, l.id] : s.filter((id) => id !== l.id)))}
+                        />
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 text-left"
+                          onClick={() => {
+                            setSelecionado(l.id);
+                            setAgrupando(false);
+                            setAbaDireita("volume");
+                            setPainelDirAberto(true);
+                          }}
+                        >
+                          <span className="block truncate text-xs font-medium text-sim-text">{l.nome}</span>
+                          <span className="block truncate text-[10px] text-sim-muted">
+                            {l.tipo === "individual" ? "item" : l.tipo} · {qtd(l.peso * l.quantidade)} kg
+                            {l.destino ? ` · ${l.destino}` : ""}
+                          </span>
+                        </button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6 shrink-0 text-destructive hover:bg-sim-border"
+                          title={`Remover ${l.nome}`}
+                          onClick={() => setExcluir(l)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+
+                      {/* Quantidade e orientação diretamente no produto */}
+                      <div className="flex items-center gap-1.5">
+                        <Label htmlFor={`qtd-prod-${l.id}`} className="shrink-0 text-[10px] text-sim-muted">
+                          Qtd.
+                        </Label>
+                        <Input
+                          id={`qtd-prod-${l.id}`}
+                          aria-label={`Quantidade de ${l.nome}`}
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={l.quantidade}
+                          onChange={(e) => alterar(l.id, { quantidade: Number(e.target.value) })}
+                          className="h-7 w-14 border-sim-border bg-sim-panel px-1.5 text-xs text-sim-text"
+                        />
+                        <div className="grid flex-1 grid-cols-2 gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={!l.permiteQualquerAngulo ? "default" : "outline"}
+                            className="h-7 px-1 text-[10px]"
+                            onClick={() =>
+                              alterar(l.id, {
+                                permiteQualquerAngulo: false,
+                                ...(l.sentidoObrigatorio === "deitado_longitudinal" || l.sentidoObrigatorio === "deitado_transversal"
+                                  ? { sentidoObrigatorio: "livre" }
+                                  : {}),
+                              })
+                            }
+                          >
+                            Lado p/ cima
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={l.permiteQualquerAngulo ? "default" : "outline"}
+                            className="h-7 px-1 text-[10px]"
+                            onClick={() => alterar(l.id, { permiteQualquerAngulo: true })}
+                          >
+                            Qualq. ângulo
+                          </Button>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-expanded={sentidoExpandido}
+                        onClick={() => setSentidoAbertoId((curr) => (curr === l.id ? null : l.id))}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-1.5 rounded border px-2 py-1 text-[11px] transition-colors",
+                          sentidoTravado
+                            ? "border-primary/50 bg-primary/15 text-primary"
+                            : "border-sim-border bg-sim-panel/70 text-sim-muted hover:text-sim-text",
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-1 truncate font-medium">
+                          {sentidoTravado ? <Lock className="h-3 w-3 shrink-0" /> : <RotateCw className="h-3 w-3 shrink-0" />}
+                          <span className="truncate">Sentido: {rotuloSentidoObrigatorio(l.sentidoObrigatorio, l.formato)}</span>
                         </span>
+                        {sentidoExpandido ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+                      </button>
+
+                      {sentidoExpandido && (
+                        <SeletorSentidoVisual
+                          volume={l}
+                          onChange={(sentidoObrigatorio) => alterar(l.id, { sentidoObrigatorio })}
+                        />
                       )}
-                    </button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6 shrink-0 text-destructive hover:bg-sim-border"
-                      title={`Remover ${l.nome}`}
-                      onClick={() => setExcluir(l)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
                 {!linhas.length && (
                   <div className="py-8 text-center text-sim-muted">
                     <Box className="mx-auto mb-1.5 h-6 w-6 opacity-60" />
@@ -838,22 +913,16 @@ export default function CVPlanejamentoCargas() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label htmlFor="volume-quantidade" className="text-[11px] text-sim-muted">Qtd. volumes *</Label>
-                      <Input id="volume-quantidade" type="number" min="1" step="1" value={atual.quantidade} onChange={(e) => alterar(atual.id, { quantidade: Number(e.target.value) })} className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text" />
-                    </div>
-                    <div>
-                      <Label className="text-[11px] text-sim-muted">Separação</Label>
-                      <Select value={atual.tipo} onValueChange={(tipo) => alterar(atual.id, { tipo: tipo as VolumeCarga["tipo"] })}>
-                        <SelectTrigger className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="individual">Individual</SelectItem>
-                          <SelectItem value="caixa">Caixa</SelectItem>
-                          <SelectItem value="palete">Palete</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
+                  <div>
+                    <Label className="text-[11px] text-sim-muted">Separação</Label>
+                    <Select value={atual.tipo} onValueChange={(tipo) => alterar(atual.id, { tipo: tipo as VolumeCarga["tipo"] })}>
+                      <SelectTrigger className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="individual">Individual</SelectItem>
+                        <SelectItem value="caixa">Caixa</SelectItem>
+                        <SelectItem value="palete">Palete</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {(["comprimento", "largura", "altura", "peso"] as const).map((c) => (
@@ -887,40 +956,6 @@ export default function CVPlanejamentoCargas() {
                     <Label htmlFor="volume-fragil" className="text-xs text-sim-text">Mercadoria frágil</Label>
                     <Switch id="volume-fragil" checked={Boolean(atual.fragil)} onCheckedChange={(fragil) => alterar(atual.id, { fragil })} />
                   </div>
-                  <div className="space-y-1.5 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
-                    <Label className="text-xs text-sim-text">Orientação na carga</Label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={!atual.permiteQualquerAngulo ? "default" : "outline"}
-                        className="h-7 text-[11px]"
-                        onClick={() =>
-                          alterar(atual.id, {
-                            permiteQualquerAngulo: false,
-                            ...(atual.sentidoObrigatorio === "deitado_longitudinal" || atual.sentidoObrigatorio === "deitado_transversal"
-                              ? { sentidoObrigatorio: "livre" }
-                              : {}),
-                          })
-                        }
-                      >
-                        Lado p/ cima
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={atual.permiteQualquerAngulo ? "default" : "outline"}
-                        className="h-7 text-[11px]"
-                        onClick={() => alterar(atual.id, { permiteQualquerAngulo: true })}
-                      >
-                        Qualquer ângulo
-                      </Button>
-                    </div>
-                  </div>
-                  <SeletorSentidoVisual
-                    volume={atual}
-                    onChange={(sentidoObrigatorio) => alterar(atual.id, { sentidoObrigatorio })}
-                  />
                   <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <Label htmlFor="volume-empilhar" className="text-xs text-sim-text">Permite empilhar em cima</Label>
