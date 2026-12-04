@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { OrcamentoTelaCheia } from "./OrcamentoTelaCheia";
+import { ProdutoGridCard } from "./ProdutoGridCard";
 import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
@@ -1762,22 +1763,20 @@ export default function POSView({
         {conjuntoItens.length === 0 && (
         <ScrollArea className="flex-1 p-4">
           {viewMode === 'grid' ? (
-            <div className={`grid gap-5 ${isCompact ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'}`}>
+            <div className={`grid gap-4 ${isCompact ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'}`}>
               {filteredProdutos.map((produto) => {
                 const quantity = gruposQuantities.get(produto.id) || 1;
-                const inCart = cartItems.has(produto.id);
-                const cartQty = cartItems.get(produto.id)?.quantity;
+                const cartItem = cartItems.get(produto.id);
+                const inCart = cartItem !== undefined;
                 return (
-                  <div
+                  <ProdutoGridCard
                     key={produto.id}
-                    className={cn(
-                      "group relative flex flex-col bg-card rounded-2xl overflow-hidden transition-all duration-300 cursor-pointer",
-                      "border shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] hover:-translate-y-1",
-                      inCart 
-                        ? "border-primary/50 bg-primary/[0.02] shadow-[0_0_0_1px_hsl(var(--primary)/0.15),0_4px_12px_hsl(var(--primary)/0.1)]" 
-                        : "border-border/50 hover:border-border"
-                    )}
-                    onClick={() => {
+                    produto={produto}
+                    quantity={quantity}
+                    inCart={inCart}
+                    cartQty={cartItem?.quantity}
+                    precoUnitario={cartItem?.preco ?? 10}
+                    onAdicionar={() => {
                       for (let i = 0; i < quantity; i++) {
                         addToCart(produto);
                       }
@@ -1787,92 +1786,20 @@ export default function POSView({
                         return next;
                       });
                     }}
-                  >
-                    {/* Image */}
-                    <div className="relative aspect-[5/4] overflow-hidden bg-gradient-to-b from-muted/10 to-muted/30">
-                      {produto.foto_url ? (
-                        <img 
-                          src={produto.foto_url} 
-                          alt={produto.nome}
-                          className="w-full h-full object-contain p-5 drop-shadow-sm group-hover:scale-[1.06] transition-transform duration-500 ease-out"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-2.5">
-                          <div className="h-16 w-16 rounded-2xl bg-muted/40 border border-border/30 flex items-center justify-center">
-                            <Package className="h-8 w-8 text-muted-foreground/20" />
-                          </div>
-                          <span className="text-[11px] text-muted-foreground/35 font-medium tracking-wide">Sem imagem</span>
-                        </div>
-                      )}
-                      
-                      {inCart && (
-                        <div className="absolute top-3 right-3 bg-primary text-primary-foreground text-[11px] font-bold rounded-full min-w-[26px] h-[26px] px-2 flex items-center justify-center shadow-md shadow-primary/25 border-2 border-background">
-                          {cartQty}
-                        </div>
-                      )}
-                      
-                      {/* Quick view */}
-                      <div className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-all duration-300">
-                        <Button
-                          size="icon"
-                          className="h-8 w-8 bg-card/90 hover:bg-card text-foreground shadow-lg rounded-xl border border-border/70 backdrop-blur-sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShowRegrasInDetails(false);
-                            setShowFreteInDetails(false);
-                            setSelectedProduto(produto);
-                            setActiveTab("details");
-                          }}
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                    
-                    {/* Content */}
-                    <div className="flex flex-col flex-1 p-3.5 pt-3 gap-2.5">
-                      <span className="text-[15px] font-bold text-primary tracking-tight">
-                        R$ 10,00
-                      </span>
-                      <h3 className="font-semibold text-[13px] leading-[1.4] line-clamp-2 min-h-[2.4rem] text-foreground/90">
-                        {produto.nome}
-                      </h3>
-                      
-                      {/* Quantity stepper - centered */}
-                      <div className="mt-auto flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center h-8 bg-muted/40 rounded-full border border-border/40 overflow-hidden">
-                          <button
-                            className="h-full w-8 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const newQty = Math.max(1, quantity - 1);
-                              setGruposQuantities(prev => {
-                                const next = new Map(prev);
-                                next.set(produto.id, newQty);
-                                return next;
-                              });
-                            }}
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="text-xs font-bold w-7 text-center text-foreground select-none">{quantity}</span>
-                          <button
-                            className="h-full w-8 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setGruposQuantities(prev => {
-                                const next = new Map(prev);
-                                next.set(produto.id, quantity + 1);
-                                return next;
-                              });
-                            }}
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    onAlterarQuantidade={(novaQuantidade) => {
+                      setGruposQuantities(prev => {
+                        const next = new Map(prev);
+                        next.set(produto.id, novaQuantidade);
+                        return next;
+                      });
+                    }}
+                    onAbrirDetalhes={() => {
+                      setShowRegrasInDetails(false);
+                      setShowFreteInDetails(false);
+                      setSelectedProduto(produto);
+                      setActiveTab("details");
+                    }}
+                  />
                 );
               })}
             </div>

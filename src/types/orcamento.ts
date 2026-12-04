@@ -33,6 +33,9 @@ export interface Produto {
   comprimento?: number;
   peso_unitario?: number;
   foto_url?: string;
+  marca?: string | null;
+  estoque?: number | null;
+  estoque_minimo?: number | null;
   categoria_id?: string;
   grupo_id?: string;
   ncm_id?: string;
