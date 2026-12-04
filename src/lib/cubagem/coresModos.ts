@@ -66,45 +66,270 @@ export interface Ponto3D {
   z: number;
 }
 
+export interface BaiaPedidoLayout {
+  ordemEntrega: number;
+  rotulo: string;
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+}
+
+export interface LayoutEsperaPedidos {
+  pontos: Ponto3D[];
+  baias: BaiaPedidoLayout[];
+  areaTotal: {
+    xMin: number;
+    xMax: number;
+    zMin: number;
+    zMax: number;
+  };
+}
+
 /**
- * Posiciona os volumes organizados sobre o piso do galpão, ao lado direito (+X) do veículo,
- * para o estado inicial e ponto de partida da animação ilustrativa de carregamento.
- * As fileiras acompanham o comprimento do compartimento (eixo Z) e avançam lateralmente (+X),
- * mantendo todos os volumes visíveis na câmera isométrica e sem nenhum item flutuando ao remover um a um.
+ * Calcula ao mesmo tempo as baias demarcadas por pedido no piso (ao lado direito +X do veículo)
+ * e as posições exatas de espera de cada volume dentro da sua própria baia.
+ * Empilha em camadas verticais quando a baia enche e ajusta a largura da área se necessário,
+ * garantindo que nenhum material ultrapasse as faixas da sua baia nem cubra o rótulo do pedido.
  */
+export function calcularLayoutEsperaPedidos(
+  posicoes: PosicaoCarga[],
+  bauLarguraM: number,
+  bauComprimentoM: number,
+  escalaCmParaM: number,
+): LayoutEsperaPedidos {
+  const areaXMin = bauLarguraM / 2 + 0.95;
+  const margemInterna = 0.28;
+  const folga = 0.1;
+  const reservaTextoX = 0.72;
+  const compMinArea = Math.max(bauComprimentoM * 1.08, 6.0);
+
+  if (posicoes.length === 0) {
+    const qtdPadrao = bauComprimentoM >= 10 ? 4 : 3;
+    const larguraPadrao = 5.2;
+    const zMin = -compMinArea / 2;
+    const compBaia = compMinArea / qtdPadrao;
+    const baias: BaiaPedidoLayout[] = Array.from({ length: qtdPadrao }, (_, i) => ({
+      ordemEntrega: i + 1,
+      rotulo: `PEDIDO ${String(i + 1).padStart(2, "0")}`,
+      xMin: areaXMin,
+      xMax: areaXMin + larguraPadrao,
+      zMin: zMin + i * compBaia,
+      zMax: zMin + (i + 1) * compBaia,
+    }));
+    return {
+      pontos: [],
+      baias,
+      areaTotal: {
+        xMin: areaXMin,
+        xMax: areaXMin + larguraPadrao,
+        zMin,
+        zMax: zMin + compMinArea,
+      },
+    };
+  }
+
+  // Agrupa índices por número de pedido (ordemEntrega), mantendo ordem crescente
+  const mapaPedidos = new Map<number, number[]>();
+  posicoes.forEach((p, idx) => {
+    const pedido = Math.max(1, Math.round(Number(p.ordemEntrega) || 1));
+    const lista = mapaPedidos.get(pedido);
+    if (lista) lista.push(idx);
+    else mapaPedidos.set(pedido, [idx]);
+  });
+  const pedidosOrdenados = [...mapaPedidos.keys()].sort((a, b) => a - b);
+
+  // Altura máxima confortável de empilhamento na baia de expedição (em metros)
+  const maxAlturaPilha = 2.1;
+  const larguraBaseUtil = Math.max(4.4, bauLarguraM * 1.9);
+
+  // Primeiro, organiza cada pedido em coordenadas locais (x >= 0, z >= 0, y >= 0)
+  interface SlotLocal {
+    idx: number;
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    h: number;
+    d: number;
+  }
+  interface GrupoCalculado {
+    ordemEntrega: number;
+    slots: SlotLocal[];
+    larguraUsada: number;
+    compUsado: number;
+  }
+
+  const grupos: GrupoCalculado[] = [];
+  let maiorLarguraGrupo = larguraBaseUtil;
+
+  for (const ordemEntrega of pedidosOrdenados) {
+    const indices = mapaPedidos.get(ordemEntrega)!;
+    // Comprimento alvo para a baia deste pedido (proporcional ao espaço do pátio, mínimo suficiente para o maior item)
+    const maxDItem = Math.max(...indices.map((i) => posicoes[i]!.comprimento * escalaCmParaM), 0.4);
+    const maxWItem = Math.max(...indices.map((i) => posicoes[i]!.largura * escalaCmParaM), 0.4);
+    const compAlvoBaia = Math.max(
+      (compMinArea - margemInterna * 2 * pedidosOrdenados.length) / pedidosOrdenados.length,
+      maxDItem + folga,
+    );
+    const largAlvoBaia = Math.max(larguraBaseUtil, maxWItem + folga);
+
+    // Calcula posições em camadas (preenche x e z dentro da baia; quando enche, sobe uma camada em y)
+    // Se exceder a altura máxima confortável de pilha, amplia a largura X da baia.
+    let larguraTentativa = largAlvoBaia;
+    let slotsFinais: SlotLocal[] = [];
+    let maxX = 0;
+    let maxZ = 0;
+
+    for (let tentativa = 0; tentativa < 6; tentativa++) {
+      const slots: SlotLocal[] = [];
+      let cursorX = 0;
+      let cursorZ = 0;
+      let cursorY = 0;
+      let maxDLinha = 0;
+      let maxHCamada = 0;
+      let xMaxLocal = 0;
+      let zMaxLocal = 0;
+      let estourouAltura = false;
+
+      for (const idx of indices) {
+        const p = posicoes[idx]!;
+        const w = p.largura * escalaCmParaM;
+        const h = p.altura * escalaCmParaM;
+        const d = p.comprimento * escalaCmParaM;
+
+        if (cursorX > 0 && cursorX + w > larguraTentativa) {
+          cursorX = 0;
+          cursorZ += maxDLinha + folga;
+          maxDLinha = 0;
+        }
+        if (cursorZ > 0 && cursorZ + d > compAlvoBaia) {
+          cursorX = 0;
+          cursorZ = 0;
+          cursorY += maxHCamada + 0.015;
+          maxDLinha = 0;
+          maxHCamada = 0;
+          if (cursorY + h > maxAlturaPilha && tentativa < 5) {
+            estourouAltura = true;
+            break;
+          }
+        }
+
+        slots.push({
+          idx,
+          x: cursorX + w / 2,
+          y: cursorY + h / 2,
+          z: cursorZ + d / 2,
+          w,
+          h,
+          d,
+        });
+        xMaxLocal = Math.max(xMaxLocal, cursorX + w);
+        zMaxLocal = Math.max(zMaxLocal, cursorZ + d);
+        cursorX += w + folga;
+        maxDLinha = Math.max(maxDLinha, d);
+        maxHCamada = Math.max(maxHCamada, h);
+      }
+
+      if (!estourouAltura) {
+        slotsFinais = slots;
+        maxX = xMaxLocal;
+        maxZ = zMaxLocal;
+        break;
+      }
+      larguraTentativa *= 1.45;
+    }
+
+    // Inverte a ordem das camadas verticais na pilha para que os primeiros volumes a sair (idx menor)
+    // saiam do topo para baixo, evitando que itens de cima fiquem flutuando no ar durante a animação.
+    const niveisY = [...new Set(slotsFinais.map((s) => Math.round(s.y * 1000)))].sort((a, b) => a - b);
+    if (niveisY.length > 1) {
+      const totalCamadas = niveisY.length;
+      // Reatribui os slots da última camada (mais alta) para os menores índices do pedido
+      const slotsOrdenadosTopoPrimeiro = [...slotsFinais].sort((a, b) => {
+        const camA = niveisY.indexOf(Math.round(a.y * 1000));
+        const camB = niveisY.indexOf(Math.round(b.y * 1000));
+        if (camA !== camB) return camB - camA;
+        return a.z !== b.z ? a.z - b.z : a.x - b.x;
+      });
+      if (totalCamadas > 1) {
+        slotsFinais = indices.map((idx, posNoPedido) => {
+          const destinoSlot = slotsOrdenadosTopoPrimeiro[posNoPedido]!;
+          return { ...destinoSlot, idx };
+        });
+      }
+    }
+
+    maiorLarguraGrupo = Math.max(maiorLarguraGrupo, maxX);
+    grupos.push({
+      ordemEntrega,
+      slots: slotsFinais,
+      larguraUsada: maxX,
+      compUsado: Math.max(maxZ, compAlvoBaia),
+    });
+  }
+
+  const larguraTotalArea = maiorLarguraGrupo + margemInterna * 2 + reservaTextoX;
+  const compTotalArea = Math.max(
+    compMinArea,
+    grupos.reduce((acc, g) => acc + g.compUsado + margemInterna * 2, 0),
+  );
+  const zAreaMin = -compTotalArea / 2;
+  const xAreaMax = areaXMin + larguraTotalArea;
+
+  const pontos: Ponto3D[] = new Array(posicoes.length);
+  const baias: BaiaPedidoLayout[] = [];
+
+  // Distribui o comprimento total entre as baias garantindo espaço mínimo para cada grupo
+  const somaComp = grupos.reduce((acc, g) => acc + g.compUsado + margemInterna * 2, 0);
+  const fatorExtraZ = somaComp > 0 ? Math.max(1, compTotalArea / somaComp) : 1;
+  let cursorBaiaZ = zAreaMin;
+
+  for (const grupo of grupos) {
+    const compBaia = (grupo.compUsado + margemInterna * 2) * fatorExtraZ;
+    const baiaZMin = cursorBaiaZ;
+    const baiaZMax = cursorBaiaZ + compBaia;
+    cursorBaiaZ = baiaZMax;
+
+    baias.push({
+      ordemEntrega: grupo.ordemEntrega,
+      rotulo: `PEDIDO ${String(grupo.ordemEntrega).padStart(2, "0")}`,
+      xMin: areaXMin,
+      xMax: xAreaMax,
+      zMin: baiaZMin,
+      zMax: baiaZMax,
+    });
+
+    const inicioXConteudo = areaXMin + margemInterna;
+    const inicioZConteudo = baiaZMin + margemInterna;
+    for (const slot of grupo.slots) {
+      pontos[slot.idx] = {
+        x: inicioXConteudo + slot.x,
+        y: slot.y,
+        z: inicioZConteudo + slot.z,
+      };
+    }
+  }
+
+  return {
+    pontos,
+    baias,
+    areaTotal: {
+      xMin: areaXMin,
+      xMax: xAreaMax,
+      zMin: zAreaMin,
+      zMax: zAreaMin + compTotalArea,
+    },
+  };
+}
+
 export function calcularPosicoesEspera(
   posicoes: PosicaoCarga[],
   bauLarguraM: number,
   bauComprimentoM: number,
   escalaCmParaM: number,
 ): Ponto3D[] {
-  const inicioX = bauLarguraM / 2 + 1.15;
-  const comprimentoFaixa = Math.max(bauComprimentoM * 1.05, 4.2);
-  const zMin = -comprimentoFaixa / 2;
-  const zMax = comprimentoFaixa / 2;
-  const folga = 0.14;
-  let cursorX = inicioX;
-  let cursorZ = zMin;
-  let maxLarguraColuna = 0;
-
-  return posicoes.map((p) => {
-    const w = p.largura * escalaCmParaM;
-    const h = p.altura * escalaCmParaM;
-    const d = p.comprimento * escalaCmParaM;
-    if (cursorZ + d > zMax && cursorZ > zMin) {
-      cursorZ = zMin;
-      cursorX += maxLarguraColuna + folga;
-      maxLarguraColuna = 0;
-    }
-    const ponto: Ponto3D = {
-      x: cursorX + w / 2,
-      y: h / 2,
-      z: cursorZ + d / 2,
-    };
-    cursorZ += d + folga;
-    maxLarguraColuna = Math.max(maxLarguraColuna, w);
-    return ponto;
-  });
+  return calcularLayoutEsperaPedidos(posicoes, bauLarguraM, bauComprimentoM, escalaCmParaM).pontos;
 }
 
 export interface MetricasCarregamentoAoVivo {

@@ -200,7 +200,15 @@ export function SimuladorCargaCanvas3D({
             localClippingEnabled: true,
           }}
         >
-          <GalpaoIndustrial3D qualidade={qualidade} centroLogistico bauLargura={bau.w} bauComprimento={bau.d} />
+          <GalpaoIndustrial3D
+            qualidade={qualidade}
+            centroLogistico
+            bauLargura={bau.w}
+            bauComprimento={bau.d}
+            posicoesEspera={volumesCena}
+            escala={bau.escala}
+            offsetX={offsetPrincipal}
+          />
 
           <Veiculo3D
             largura={bau.w}

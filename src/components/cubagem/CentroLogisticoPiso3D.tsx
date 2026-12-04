@@ -1,8 +1,14 @@
+import { useMemo } from "react";
 import { Text } from "@react-three/drei";
+import { calcularLayoutEsperaPedidos } from "@/lib/cubagem/coresModos";
+import type { PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
 
 interface CentroLogisticoPiso3DProps {
   bauLargura: number;
   bauComprimento: number;
+  posicoes?: PosicaoCarga[];
+  escala?: number;
+  offsetX?: number;
 }
 
 /**
@@ -10,28 +16,39 @@ interface CentroLogisticoPiso3DProps {
  * - Rua/via de circulação com faixas tracejadas, bordas amarelas e faixa de pedestres
  * - Vaga de carregamento ajustada ao porte real do veículo
  * - Área de expedição ao lado direito (+X) dividida em baias de demarcação de pedidos
+ *   sincronizadas exatamente com o posicionamento dos materiais de cada pedido
  * - Balizadores metálicos amarelos de proteção
  */
-export function CentroLogisticoPiso3D({ bauLargura, bauComprimento }: CentroLogisticoPiso3DProps) {
+export function CentroLogisticoPiso3D({
+  bauLargura,
+  bauComprimento,
+  posicoes = [],
+  escala = 0.01,
+  offsetX = 0,
+}: CentroLogisticoPiso3DProps) {
   const vagaMeiaLarg = Math.max(bauLargura / 2 + 0.65, 1.85);
   const vagaComp = Math.max(bauComprimento + 4.4, 9.2);
   const vagaCentroZ = -0.7;
 
-  // Área de demarcação de pedidos ao lado direito (+X), alinhada com calcularPosicoesEspera
-  const stagingInicioX = bauLargura / 2 + 0.9;
-  const stagingLargura = 5.4;
-  const stagingCentroX = stagingInicioX + stagingLargura / 2;
-  const stagingComp = Math.max(bauComprimento * 1.12, 6.4);
-  const qtdBaiasPedido = bauComprimento >= 10 ? 4 : 3;
-  const compBaia = stagingComp / qtdBaiasPedido;
+  const layoutEspera = useMemo(
+    () => calcularLayoutEsperaPedidos(posicoes, bauLargura, bauComprimento, escala),
+    [posicoes, bauLargura, bauComprimento, escala],
+  );
+
+  const { areaTotal, baias } = layoutEspera;
+  const stagingInicioX = areaTotal.xMin;
+  const stagingLargura = areaTotal.xMax - areaTotal.xMin;
+  const stagingCentroX = (areaTotal.xMin + areaTotal.xMax) / 2;
+  const stagingComp = areaTotal.zMax - areaTotal.zMin;
+  const stagingCentroZ = (areaTotal.zMin + areaTotal.zMax) / 2;
 
   // Via de circulação (rua do pátio) passando à frente/atrás da área de carregamento
-  const ruaZ = Math.max(vagaComp / 2 + 3.6, 9.5);
+  const ruaZ = Math.max(vagaComp / 2 + 3.6, areaTotal.zMax + 3.6, 9.5);
   const larguraRua = 6.2;
   const tracosRua = [-22, -17, -12, -7, -2, 3, 8, 13, 18, 23];
 
   return (
-    <group position={[0, 0.005, 0]}>
+    <group position={[offsetX, 0.005, 0]}>
       {/* Pista asfaltada da rua de circulação no pátio */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, ruaZ]} receiveShadow>
         <planeGeometry args={[68, larguraRua]} />
@@ -105,7 +122,7 @@ export function CentroLogisticoPiso3D({ bauLargura, bauComprimento }: CentroLogi
       </group>
 
       {/* Área de expedição / demarcação de pedidos ao lado direito (+X) */}
-      <group position={[stagingCentroX, 0, 0]}>
+      <group position={[stagingCentroX, 0, stagingCentroZ]}>
         {/* Base destacada de expedição */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.001, 0]} receiveShadow>
           <planeGeometry args={[stagingLargura, stagingComp]} />
@@ -127,19 +144,19 @@ export function CentroLogisticoPiso3D({ bauLargura, bauComprimento }: CentroLogi
         ))}
 
         {/* Divisórias internas e numeração de cada baia de pedido */}
-        {Array.from({ length: qtdBaiasPedido }).map((_, idx) => {
-          const zInicio = -stagingComp / 2 + idx * compBaia;
-          const zCentro = zInicio + compBaia / 2;
+        {baias.map((baia, idx) => {
+          const zInicioLocal = baia.zMin - stagingCentroZ;
+          const zCentroLocal = (baia.zMin + baia.zMax) / 2 - stagingCentroZ;
           return (
-            <group key={idx}>
+            <group key={baia.ordemEntrega}>
               {idx > 0 && (
-                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, zInicio]}>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, zInicioLocal]}>
                   <planeGeometry args={[stagingLargura - 0.16, 0.08]} />
                   <meshStandardMaterial color="#e2e8f0" roughness={0.55} />
                 </mesh>
               )}
               <Text
-                position={[stagingLargura / 2 - 0.55, 0.008, zCentro]}
+                position={[stagingLargura / 2 - 0.36, 0.008, zCentroLocal]}
                 rotation={[-Math.PI / 2, 0, -Math.PI / 2]}
                 fontSize={0.34}
                 color="#cbd5e1"
@@ -147,7 +164,7 @@ export function CentroLogisticoPiso3D({ bauLargura, bauComprimento }: CentroLogi
                 anchorY="middle"
                 fontWeight={700}
               >
-                {`PEDIDO 0${idx + 1}`}
+                {baia.rotulo}
               </Text>
             </group>
           );
@@ -169,10 +186,10 @@ export function CentroLogisticoPiso3D({ bauLargura, bauComprimento }: CentroLogi
 
       {/* Balizadores amarelos de segurança nos cantos da área de expedição */}
       {[
-        [stagingInicioX - 0.05, stagingComp / 2 + 0.05],
-        [stagingInicioX - 0.05, -stagingComp / 2 - 0.05],
-        [stagingInicioX + stagingLargura + 0.05, stagingComp / 2 + 0.05],
-        [stagingInicioX + stagingLargura + 0.05, -stagingComp / 2 - 0.05],
+        [stagingInicioX - 0.05, areaTotal.zMax + 0.05],
+        [stagingInicioX - 0.05, areaTotal.zMin - 0.05],
+        [areaTotal.xMax + 0.05, areaTotal.zMax + 0.05],
+        [areaTotal.xMax + 0.05, areaTotal.zMin - 0.05],
       ].map(([bx, bz], i) => (
         <group key={i} position={[bx, 0, bz]}>
           <mesh position={[0, 0.42, 0]} castShadow>

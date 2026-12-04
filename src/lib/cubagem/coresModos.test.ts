@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calcularMetricasCarregamentoAoVivo,
+  calcularLayoutEsperaPedidos,
   calcularPosicoesEspera,
   corPorPeso,
   montarResumoSimulacao,
@@ -52,7 +53,44 @@ describe("Visualização 3D - modos, cores e animação", () => {
     expect(espera[0]!.x).toBeGreaterThan(2.4 / 2 + 1.0);
     expect(espera[1]!.x).toBeGreaterThan(2.4 / 2 + 1.0);
     expect(espera[0]!.y).toBeCloseTo(0.25, 3);
-    expect(espera[1]!.z).toBeGreaterThan(espera[0]!.z);
+  });
+
+  it("mantém 100% dos volumes de cada pedido estritamente dentro dos limites da sua baia no piso", () => {
+    const escala = 0.01;
+    const cargaGrande: PosicaoCarga[] = [
+      ...Array.from({ length: 40 }, (_, i) => ({
+        ...amostra,
+        id: `p1-${i}`,
+        largura: 40,
+        altura: 40,
+        comprimento: 200,
+        ordemEntrega: 1,
+      })),
+      ...Array.from({ length: 20 }, (_, i) => ({
+        ...amostra,
+        id: `p2-${i}`,
+        largura: 60,
+        altura: 50,
+        comprimento: 80,
+        ordemEntrega: 2,
+      })),
+    ];
+
+    const layout = calcularLayoutEsperaPedidos(cargaGrande, 2.4, 6.0, escala);
+    expect(layout.baias).toHaveLength(2);
+    expect(layout.baias[0]!.rotulo).toBe("PEDIDO 01");
+    expect(layout.baias[1]!.rotulo).toBe("PEDIDO 02");
+
+    cargaGrande.forEach((vol, idx) => {
+      const ponto = layout.pontos[idx]!;
+      const baia = layout.baias.find((b) => b.ordemEntrega === vol.ordemEntrega)!;
+      const meiaLarg = (vol.largura * escala) / 2;
+      const meiaComp = (vol.comprimento * escala) / 2;
+      expect(ponto.x - meiaLarg).toBeGreaterThanOrEqual(baia.xMin);
+      expect(ponto.x + meiaLarg).toBeLessThanOrEqual(baia.xMax);
+      expect(ponto.z - meiaComp).toBeGreaterThanOrEqual(baia.zMin);
+      expect(ponto.z + meiaComp).toBeLessThanOrEqual(baia.zMax);
+    });
   });
 
   it("calcula as métricas ao vivo dos quadros durante o carregamento um a um", () => {

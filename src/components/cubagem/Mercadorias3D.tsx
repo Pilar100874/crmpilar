@@ -366,21 +366,22 @@ export function CargaAnimada3D({
           );
           if (p.formato === "cilindrico") {
             const eixo = resolverEixoCilindro(p);
+            const giroVoo = Math.sin(t * Math.PI) * 0.08;
             if (eixo === "x") {
-              dummy.rotation.set(0, (1 - t) * 0.15, Math.PI / 2);
+              dummy.rotation.set(0, giroVoo, Math.PI / 2);
               const diam = Math.min(p.altura, p.comprimento) * escala * 0.985;
               dummy.scale.set(diam, p.largura * escala * 0.992, diam);
             } else if (eixo === "z") {
-              dummy.rotation.set(Math.PI / 2, (1 - t) * 0.15, 0);
+              dummy.rotation.set(Math.PI / 2, giroVoo, 0);
               const diam = Math.min(p.largura, p.altura) * escala * 0.985;
               dummy.scale.set(diam, p.comprimento * escala * 0.992, diam);
             } else {
-              dummy.rotation.set(0, (1 - t) * 0.15, 0);
+              dummy.rotation.set(0, giroVoo, 0);
               const diam = Math.min(p.largura, p.comprimento) * escala * 0.985;
               dummy.scale.set(diam, p.altura * escala * 0.992, diam);
             }
           } else {
-            dummy.rotation.set(0, (1 - t) * 0.15, 0);
+            dummy.rotation.set(0, Math.sin(t * Math.PI) * 0.08, 0);
             dummy.scale.set(p.largura * escala * 0.985, p.altura * escala * 0.992, p.comprimento * escala * 0.985);
           }
           dummy.updateMatrix();
@@ -408,7 +409,7 @@ export function CargaAnimada3D({
         espera.y + (fy - espera.y) * t + arcoY,
         espera.z + (fz - espera.z) * t,
       );
-      grupo.rotation.y = (1 - t) * 0.12;
+      grupo.rotation.y = Math.sin(t * Math.PI) * 0.08;
     }
   });
 

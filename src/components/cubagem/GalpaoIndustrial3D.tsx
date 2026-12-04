@@ -4,6 +4,7 @@ import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode } from "postprocessing";
 import { obterTexturaPbr } from "@/lib/cubagem/texturasPbr";
 import type { QualidadeGrafica3D } from "@/lib/cubagem/simuladorStore";
+import type { PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
 import { CentroLogisticoPiso3D } from "./CentroLogisticoPiso3D";
 
 interface GalpaoIndustrial3DProps {
@@ -15,6 +16,9 @@ interface GalpaoIndustrial3DProps {
   centroLogistico?: boolean;
   bauLargura?: number;
   bauComprimento?: number;
+  posicoesEspera?: PosicaoCarga[];
+  escala?: number;
+  offsetX?: number;
 }
 
 const DOCAS = [
@@ -47,6 +51,9 @@ export function GalpaoIndustrial3D({
   centroLogistico = false,
   bauLargura = 2.4,
   bauComprimento = 6.5,
+  posicoesEspera = [],
+  escala = 0.01,
+  offsetX = 0,
 }: GalpaoIndustrial3DProps) {
   const concreto = useMemo(() => obterTexturaPbr("concreto"), []);
   const sombraTamanho = qualidade === "ultra" ? 2048 : qualidade === "alto" ? 1536 : 1024;
@@ -193,7 +200,13 @@ export function GalpaoIndustrial3D({
       </mesh>
 
       {centroLogistico ? (
-        <CentroLogisticoPiso3D bauLargura={bauLargura} bauComprimento={bauComprimento} />
+        <CentroLogisticoPiso3D
+          bauLargura={bauLargura}
+          bauComprimento={bauComprimento}
+          posicoes={posicoesEspera}
+          escala={escala}
+          offsetX={offsetX}
+        />
       ) : (
         /* Faixas amarelas de circulação e demarcação de vaga */
         <group position={[0, 0.004, 0]}>
