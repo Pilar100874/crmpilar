@@ -4,12 +4,17 @@ import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode } from "postprocessing";
 import { obterTexturaPbr } from "@/lib/cubagem/texturasPbr";
 import type { QualidadeGrafica3D } from "@/lib/cubagem/simuladorStore";
+import { CentroLogisticoPiso3D } from "./CentroLogisticoPiso3D";
 
 interface GalpaoIndustrial3DProps {
   qualidade: QualidadeGrafica3D;
   compacto?: boolean;
   /** Fundo preto/estúdio escuro somente para a área 3D do veículo */
   estudioEscuro?: boolean;
+  /** Cenário completo de centro logístico com rua, faixas e demarcação de pedidos no piso */
+  centroLogistico?: boolean;
+  bauLargura?: number;
+  bauComprimento?: number;
 }
 
 const DOCAS = [
@@ -35,13 +40,20 @@ function useTemaEscuro() {
   return escuro;
 }
 
-export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro = false }: GalpaoIndustrial3DProps) {
+export function GalpaoIndustrial3D({
+  qualidade,
+  compacto = false,
+  estudioEscuro = false,
+  centroLogistico = false,
+  bauLargura = 2.4,
+  bauComprimento = 6.5,
+}: GalpaoIndustrial3DProps) {
   const concreto = useMemo(() => obterTexturaPbr("concreto"), []);
   const sombraTamanho = qualidade === "ultra" ? 2048 : qualidade === "alto" ? 1536 : 1024;
   const mostrarPos = qualidade === "alto" || qualidade === "ultra";
   const escuro = useTemaEscuro();
 
-  if (estudioEscuro) {
+  if (estudioEscuro && !centroLogistico) {
     return (
       <>
         <color attach="background" args={["#101318"]} />
@@ -103,9 +115,10 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro 
     );
   }
 
-  const paleta = escuro
+  const usarPaletaNoturna = escuro || centroLogistico;
+  const paleta = usarPaletaNoturna
     ? {
-        fundo: "#171e26",
+        fundo: "#141a22",
         hemiCeu: "#cfd8e6",
         hemiSolo: "#1e2733",
         parede: "#1f2937",
@@ -136,11 +149,11 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro 
   return (
     <>
       <color attach="background" args={[paleta.fundo]} />
-      <fog attach="fog" args={[paleta.fundo, compacto ? 18 : 26, compacto ? 48 : 68]} />
+      <fog attach="fog" args={[paleta.fundo, compacto ? 18 : 30, compacto ? 48 : 76]} />
 
       {/* Iluminação industrial equilibrada */}
-      <ambientLight intensity={escuro ? 0.45 : 0.68} color="#eef4fb" />
-      <hemisphereLight args={[paleta.hemiCeu, paleta.hemiSolo, escuro ? 0.65 : 0.85]} />
+      <ambientLight intensity={usarPaletaNoturna ? 0.5 : 0.68} color="#eef4fb" />
+      <hemisphereLight args={[paleta.hemiCeu, paleta.hemiSolo, usarPaletaNoturna ? 0.72 : 0.85]} />
       <directionalLight
         position={[10, 16, 12]}
         intensity={1.65}
@@ -167,10 +180,10 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro 
 
       {/* Piso de concreto industrial */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]} receiveShadow>
-        <planeGeometry args={[64, 64]} />
+        <planeGeometry args={[76, 76]} />
         <meshStandardMaterial
-          color={escuro ? "#ffffff" : "#d6dde6"}
-          map={escuro ? concreto.map : undefined}
+          color={usarPaletaNoturna ? "#cfd6df" : "#d6dde6"}
+          map={usarPaletaNoturna ? concreto.map : undefined}
           roughnessMap={concreto.roughnessMap}
           bumpMap={concreto.bumpMap}
           bumpScale={0.015}
@@ -179,31 +192,35 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false, estudioEscuro 
         />
       </mesh>
 
-      {/* Faixas amarelas de circulação e demarcação de vaga */}
-      <group position={[0, 0.004, 0]}>
-        {[-3.4, -3.18, 3.18, 3.4].map((x, idx) => (
-          <mesh key={idx} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0, 1.5]}>
-            <planeGeometry args={[0.1, 22]} />
-            <meshStandardMaterial color="#eab308" roughness={0.62} />
-          </mesh>
-        ))}
-        {!compacto && (
-          <>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 12.5]}>
-              <planeGeometry args={[28, 0.14]} />
+      {centroLogistico ? (
+        <CentroLogisticoPiso3D bauLargura={bauLargura} bauComprimento={bauComprimento} />
+      ) : (
+        /* Faixas amarelas de circulação e demarcação de vaga */
+        <group position={[0, 0.004, 0]}>
+          {[-3.4, -3.18, 3.18, 3.4].map((x, idx) => (
+            <mesh key={idx} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0, 1.5]}>
+              <planeGeometry args={[0.1, 22]} />
               <meshStandardMaterial color="#eab308" roughness={0.62} />
             </mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 12.82]}>
-              <planeGeometry args={[28, 0.14]} />
-              <meshStandardMaterial color="#eab308" roughness={0.62} />
-            </mesh>
-          </>
-        )}
-      </group>
+          ))}
+          {!compacto && (
+            <>
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 12.5]}>
+                <planeGeometry args={[28, 0.14]} />
+                <meshStandardMaterial color="#eab308" roughness={0.62} />
+              </mesh>
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 12.82]}>
+                <planeGeometry args={[28, 0.14]} />
+                <meshStandardMaterial color="#eab308" roughness={0.62} />
+              </mesh>
+            </>
+          )}
+        </group>
+      )}
 
       {/* Galpão industrial de fundo com docas numeradas e iluminação linear */}
       {!compacto && (
-        <group position={[0, 0, -14.5]}>
+        <group position={[0, 0, -Math.max(14.5, bauComprimento / 2 + 7.5)]}>
           {/* Parede principal */}
           <mesh position={[0, 5.2, -0.4]} receiveShadow>
             <boxGeometry args={[42, 10.4, 0.4]} />
