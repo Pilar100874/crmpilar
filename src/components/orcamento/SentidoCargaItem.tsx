@@ -3,6 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { Produto } from "@/types/orcamento";
 import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
+import { ExemploSentidoCarga } from "@/components/cubagem/ExemploSentidoCarga";
 
 export function SentidoCargaItem({ produto, value, onChange }: {
   produto: Produto;
@@ -31,6 +32,7 @@ export function SentidoCargaItem({ produto, value, onChange }: {
         </SelectContent>
       </Select>
       {atual !== "livre" && <span className="text-[10px] font-medium text-primary">Travado no pedido</span>}
+      <ExemploSentidoCarga sentido={atual} cilindro={cilindro} />
     </div>
   );
 }

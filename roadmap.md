@@ -1,6 +1,7 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
 ## Sentido de transporte no pedido
+- [x] Exibir e conferir exemplos visuais do sentido no pedido e no planejamento de carga.
 - [x] Informar e salvar o sentido por item no pedido (desktop e Atendimento/celular).
 - [x] Aplicar a trava nas simulações, sugestões de veículo e ajustes de quantidade.
 - [x] Validar persistência e orientações com testes e navegador.

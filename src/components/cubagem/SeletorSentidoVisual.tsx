@@ -2,6 +2,7 @@ import { Lock, RotateCw } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { ExemploSentidoCarga } from "./ExemploSentidoCarga";
 import {
   dimensoesNoSentido,
   type SentidoObrigatorioCarga,
@@ -238,6 +239,7 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
       </div>
 
       {/* Grade visual de seleção */}
+      <ExemploSentidoCarga sentido={atual} cilindro={cilindro} />
       <div className="grid grid-cols-2 gap-1.5">
         {opcoes.map((op) => {
           const ativo = atual === op.valor;
