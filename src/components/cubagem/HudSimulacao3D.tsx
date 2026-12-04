@@ -28,7 +28,7 @@ import {
 import type { EquilibrioCarga, PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
 import { calcularMetricasCarregamentoAoVivo, montarResumoSimulacao } from "@/lib/cubagem/coresModos";
 import type { ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
-import type { MetricasColunaComparacao } from "@/lib/cubagem/analiseSimulacao3D";
+import type { MetricasColunaComparacao, OpcaoVeiculoComparacao } from "@/lib/cubagem/analiseSimulacao3D";
 import { PainelModoSimulacao3D } from "./PainelModoSimulacao3D";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +68,12 @@ export interface HudSimulacao3DProps {
   comparacaoA?: MetricasColunaComparacao | null;
   comparacaoB?: MetricasColunaComparacao | null;
   comparacaoModoHeuristica?: boolean;
+  veiculoCompId?: string;
+  veiculosCompativeis?: OpcaoVeiculoComparacao[];
+  carregandoCompativeis?: boolean;
+  progressoCompativeisPct?: number;
+  onSelecionarVeiculoComp?: (id: string) => void;
+  onPromoverVeiculoComp?: () => void;
   onSelecionarVolume?: (linhaId: string) => void;
 }
 
@@ -101,6 +107,12 @@ export function HudSimulacao3DOverlay({
   comparacaoA = null,
   comparacaoB = null,
   comparacaoModoHeuristica = true,
+  veiculoCompId = "",
+  veiculosCompativeis = [],
+  carregandoCompativeis = false,
+  progressoCompativeisPct = 0,
+  onSelecionarVeiculoComp,
+  onPromoverVeiculoComp,
   onSelecionarVolume,
 }: HudSimulacao3DProps) {
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
@@ -199,6 +211,12 @@ export function HudSimulacao3DOverlay({
           comparacaoA={comparacaoA}
           comparacaoB={comparacaoB}
           comparacaoModoHeuristica={comparacaoModoHeuristica}
+          veiculoCompId={veiculoCompId}
+          veiculosCompativeis={veiculosCompativeis}
+          carregandoCompativeis={carregandoCompativeis}
+          progressoCompativeisPct={progressoCompativeisPct}
+          onSelecionarVeiculoComp={onSelecionarVeiculoComp}
+          onPromoverVeiculoComp={onPromoverVeiculoComp}
           onSelecionarVolume={onSelecionarVolume}
         />
       ) : (

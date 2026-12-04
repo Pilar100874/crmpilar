@@ -4,6 +4,7 @@ import {
   calcularEntregasEAcessibilidade,
   calcularMetricasComparacao,
   contarConflitosOrdemEntrega,
+  filtrarVeiculosCompativeisComparacao,
   simularCargaSimples,
 } from "./analiseSimulacao3D";
 import { simularCarga, type PosicaoCarga, type VolumeCarga } from "./planejamentoCarga";
@@ -130,5 +131,17 @@ describe("analiseSimulacao3D", () => {
     expect(metB.volumesTransportados).toBe(8);
     expect(metB.conflitosOrdemEntrega).toBe(0);
     expect(metA.conflitosOrdemEntrega).toBeGreaterThan(0);
+  });
+
+  it("lista na Comparação apenas outros veículos em que 100% da carga cabe", () => {
+    const sugestoes = [
+      { veiculo: { id: "v1", plate: "AAA-1111", name: "Van" }, cabeTudo: false, ocupacaoPct: 100, recomendado: false },
+      { veiculo: { id: "v2", plate: "BBB-2222", name: "Toco" }, cabeTudo: true, ocupacaoPct: 82.4, recomendado: true },
+      { veiculo: { id: "v3", plate: "CCC-3333", name: "Truck" }, cabeTudo: true, ocupacaoPct: 54.6, recomendado: false },
+    ];
+    const opcoes = filtrarVeiculosCompativeisComparacao(sugestoes, "v2");
+    expect(opcoes).toEqual([
+      { id: "v3", placa: "CCC-3333", nome: "Truck", ocupacaoPct: 55, recomendado: false },
+    ]);
   });
 });

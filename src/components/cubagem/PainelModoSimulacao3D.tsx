@@ -1,11 +1,13 @@
 import { useMemo } from "react";
-import { DoorOpen, RotateCcw } from "lucide-react";
+import { ArrowLeftRight, DoorOpen, Loader2, RotateCcw } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
   calcularAnalisePesoCarga,
   calcularEntregasEAcessibilidade,
   type MetricasColunaComparacao,
+  type OpcaoVeiculoComparacao,
 } from "@/lib/cubagem/analiseSimulacao3D";
 import type { ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import type { PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
@@ -19,6 +21,12 @@ export interface PainelModoSimulacao3DProps {
   comparacaoA?: MetricasColunaComparacao | null;
   comparacaoB?: MetricasColunaComparacao | null;
   comparacaoModoHeuristica?: boolean;
+  veiculoCompId?: string;
+  veiculosCompativeis?: OpcaoVeiculoComparacao[];
+  carregandoCompativeis?: boolean;
+  progressoCompativeisPct?: number;
+  onSelecionarVeiculoComp?: (id: string) => void;
+  onPromoverVeiculoComp?: () => void;
   onSelecionarVolume?: (linhaId: string) => void;
 }
 
@@ -37,6 +45,12 @@ export function PainelModoSimulacao3D({
   comparacaoA,
   comparacaoB,
   comparacaoModoHeuristica = true,
+  veiculoCompId = "",
+  veiculosCompativeis = [],
+  carregandoCompativeis = false,
+  progressoCompativeisPct = 0,
+  onSelecionarVeiculoComp,
+  onPromoverVeiculoComp,
   onSelecionarVolume,
 }: PainelModoSimulacao3DProps) {
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
@@ -467,6 +481,55 @@ export function PainelModoSimulacao3D({
             Mesmas mercadorias, mesmas dimensões e mesmas restrições nos dois veículos.
           </p>
         </div>
+
+        {onSelecionarVeiculoComp && (
+          <div className="space-y-2 border-b border-sim-hudBorder/70 pb-3">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-sim-hudMuted">
+              Comparar com outro veículo compatível
+            </span>
+            {carregandoCompativeis ? (
+              <div className="flex items-center gap-2 rounded-lg border border-sim-hudBorder/70 bg-sim-canvasDark/60 px-2.5 py-2 text-[11px] text-sim-hudMuted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                <span>Buscando veículos compatíveis ({progressoCompativeisPct}%)...</span>
+              </div>
+            ) : veiculosCompativeis.length > 0 ? (
+              <Select
+                value={veiculoCompId || "__heuristica__"}
+                onValueChange={(v) => onSelecionarVeiculoComp(v === "__heuristica__" ? "" : v)}
+              >
+                <SelectTrigger
+                  aria-label="Selecionar veículo compatível para comparação"
+                  className="h-8 border-sim-hudBorder bg-sim-canvasDark/80 text-[11px] text-sim-hudText"
+                >
+                  <SelectValue placeholder="Escolha outro veículo" />
+                </SelectTrigger>
+                <SelectContent className="z-[10050]">
+                  <SelectItem value="__heuristica__">Mesmo veículo (Simples × Avançado)</SelectItem>
+                  {veiculosCompativeis.map((v) => (
+                    <SelectItem key={v.id} value={v.id}>
+                      {v.placa} · {v.nome} ({v.ocupacaoPct}%){v.recomendado ? " · Ideal" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <p className="rounded-lg border border-sim-hudBorder/70 bg-sim-canvasDark/50 px-2.5 py-1.5 text-[11px] text-sim-hudMuted">
+                Nenhum outro veículo cadastrado comporta 100% desta carga.
+              </p>
+            )}
+
+            {!comparacaoModoHeuristica && veiculoCompId && onPromoverVeiculoComp && (
+              <button
+                type="button"
+                onClick={onPromoverVeiculoComp}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-sim-hudActiveBg px-3 py-2 text-xs font-semibold text-sim-hudActiveText transition-opacity hover:opacity-90"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+                <span>Usar {comparacaoB.rotulo} como principal</span>
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="space-y-1.5 text-[11px]">
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 border-b border-sim-hudBorder/70 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sim-hudMuted">

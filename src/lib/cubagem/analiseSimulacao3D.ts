@@ -570,3 +570,29 @@ export function calcularMetricasComparacao(
     tempoMs: Math.max(1, Math.round(tempoMs)),
   };
 }
+
+export interface OpcaoVeiculoComparacao {
+  id: string;
+  placa: string;
+  nome: string;
+  ocupacaoPct: number;
+  recomendado: boolean;
+}
+
+/** Filtra apenas veículos diferentes do principal em que 100% da carga cabe para comparação lado a lado. */
+export function filtrarVeiculosCompativeisComparacao<
+  T extends { id: string; plate: string; name: string },
+>(
+  sugestoes: { veiculo: T; cabeTudo: boolean; ocupacaoPct: number; recomendado: boolean }[],
+  veiculoPrincipalId: string,
+): OpcaoVeiculoComparacao[] {
+  return sugestoes
+    .filter((s) => s.cabeTudo && s.veiculo.id !== veiculoPrincipalId)
+    .map((s) => ({
+      id: s.veiculo.id,
+      placa: s.veiculo.plate,
+      nome: s.veiculo.name,
+      ocupacaoPct: Math.round(s.ocupacaoPct),
+      recomendado: s.recomendado,
+    }));
+}

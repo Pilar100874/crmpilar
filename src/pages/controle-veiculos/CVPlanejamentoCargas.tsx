@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   ArrowLeft,
   ArrowRight,
+  ArrowLeftRight,
   Sparkles,
   Layers,
   Maximize2,
@@ -55,6 +56,7 @@ import {
 } from "@/lib/cubagem/planejamentoCarga";
 import {
   calcularMetricasComparacao,
+  filtrarVeiculosCompativeisComparacao,
   simularCargaSimples,
   type MetricasColunaComparacao,
 } from "@/lib/cubagem/analiseSimulacao3D";
@@ -172,6 +174,7 @@ export default function CVPlanejamentoCargas() {
   const configurarAnimacao = useSimulador3DStore((s) => s.configurarAnimacao);
   const setConfigVeiculo = useSimulador3DStore((s) => s.setConfigVeiculo);
   const setModeloGlb = useSimulador3DStore((s) => s.setModeloGlb);
+  const restaurarDescargaVirtual = useSimulador3DStore((s) => s.restaurarDescargaVirtual);
 
   const confirmarSaida = useConfirmarSaidaEtapas();
   const serializado = JSON.stringify({ nome, vehicleId, linhas, resultado });
@@ -198,7 +201,8 @@ export default function CVPlanejamentoCargas() {
   );
 
   useEffect(() => {
-    if (etapa !== "veiculo") {
+    const precisaSugestoes = etapa === "veiculo" || (etapa === "simulacao" && modoVisualizacao === "comparacao");
+    if (!precisaSugestoes) {
       workerSugestoes.current?.terminate();
       workerSugestoes.current = null;
       return;
@@ -273,10 +277,26 @@ export default function CVPlanejamentoCargas() {
         workerSugestoes.current = null;
       }
     };
-  }, [etapa, assinaturaSugestoes]);
+  }, [etapa, modoVisualizacao, assinaturaSugestoes]);
+
+  const veiculosCompativeisComparacao = useMemo(
+    () => filtrarVeiculosCompativeisComparacao(sugestoesVeiculos, vehicleId),
+    [sugestoesVeiculos, vehicleId],
+  );
+
+  useEffect(() => {
+    if (!veiculoCompId || progressoSugestoes.calculando || sugestoesVeiculos.length === 0) return;
+    if (!veiculosCompativeisComparacao.some((v) => v.id === veiculoCompId)) {
+      setVeiculoCompId("");
+    }
+  }, [veiculoCompId, veiculosCompativeisComparacao, progressoSugestoes.calculando, sugestoesVeiculos.length]);
 
   const resultadoComparacao = useMemo(() => {
     if (modoVisualizacao !== "comparacao" || !veiculoComp || !linhas.length) return null;
+    const sugestaoPronta = sugestoesVeiculos.find((s) => s.veiculo.id === veiculoComp.id && s.resultado);
+    if (sugestaoPronta?.resultado) {
+      return { resultado: sugestaoPronta.resultado, tempoMs: tempoSimulacaoMs || 15 };
+    }
     if (validarMontagem(veiculoComp, linhas) !== null) return null;
     try {
       const t0 = performance.now();
@@ -285,7 +305,7 @@ export default function CVPlanejamentoCargas() {
     } catch {
       return null;
     }
-  }, [modoVisualizacao, veiculoComp, linhas]);
+  }, [modoVisualizacao, veiculoComp, linhas, sugestoesVeiculos, tempoSimulacaoMs]);
 
   const comparacaoSimples = useMemo(() => {
     if (modoVisualizacao !== "comparacao" || veiculoComp || !veiculo || !linhas.length) return null;
@@ -404,14 +424,19 @@ export default function CVPlanejamentoCargas() {
     setConfigVeiculo(inferida);
   }, [veiculo?.id, veiculo?.comprimento_interno_cm, veiculo?.name, veiculo?.vehicle_type, veiculo?.numero_eixos, veiculo?.tipo_carroceria, veiculo?.modelo_3d_config, setConfigVeiculo]);
 
-  const invalidar = () => {
+  const invalidarSimulacao = () => {
     worker.current?.terminate();
     worker.current = null;
     setSimulando(false);
     setResultado(null);
+    configurarAnimacao(0, false);
+  };
+
+  const invalidar = () => {
+    invalidarSimulacao();
     assinaturaSugestoesRef.current = "";
     setSugestoesVeiculos([]);
-    configurarAnimacao(0, false);
+    setVeiculoCompId("");
   };
 
   const alterar = (id: string, d: Partial<VolumeCarga>) => {
@@ -435,7 +460,7 @@ export default function CVPlanejamentoCargas() {
       }
       return toast.error(erro);
     }
-    invalidar();
+    invalidarSimulacao();
     setSimulando(true);
     const inicioMs = performance.now();
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
@@ -462,6 +487,19 @@ export default function CVPlanejamentoCargas() {
       worker.current = null;
     };
     w.postMessage({ veiculo: veicAlvo, linhas });
+  };
+
+  const promoverVeiculoComparacaoParaPrincipal = () => {
+    if (!veiculoComp || !resultadoComparacao?.resultado) return;
+    const anteriorId = vehicleId;
+    const anteriorCompativel = sugestoesVeiculos.some((s) => s.veiculo.id === anteriorId && s.cabeTudo);
+    setVehicleId(veiculoComp.id);
+    setVeiculoCompId(anteriorCompativel && anteriorId !== veiculoComp.id ? anteriorId : "");
+    setResultado(resultadoComparacao.resultado);
+    setTempoSimulacaoMs(resultadoComparacao.tempoMs);
+    restaurarDescargaVirtual();
+    configurarAnimacao(resultadoComparacao.resultado.posicoes.length, true);
+    toast.success(`Veículo principal alterado para ${veiculoComp.plate} · ${veiculoComp.name}`);
   };
 
   const simular = () => {
@@ -987,6 +1025,12 @@ export default function CVPlanejamentoCargas() {
                   comparacaoA={metricasCompA}
                   comparacaoB={metricasCompB}
                   comparacaoModoHeuristica={usandoHeuristicaComparacao}
+                  veiculoCompId={veiculoCompId}
+                  veiculosCompativeis={veiculosCompativeisComparacao}
+                  carregandoCompativeis={progressoSugestoes.calculando}
+                  progressoCompativeisPct={progressoSugestoes.porcentagem}
+                  onSelecionarVeiculoComp={setVeiculoCompId}
+                  onPromoverVeiculoComp={promoverVeiculoComparacaoParaPrincipal}
                   onSelecionarVolume={(id) => {
                     setSelecionado(id);
                     setAgrupando(false);
@@ -1041,26 +1085,50 @@ export default function CVPlanejamentoCargas() {
               {abaDireita === "visual" ? (
                 <div className="space-y-3 overflow-y-auto">
                   {modoVisualizacao === "comparacao" && (
-                    <div className="space-y-1.5 rounded-lg border border-primary/40 bg-sim-bg/70 p-3">
-                      <Label className="text-xs text-sim-text">Segundo veículo (Comparação lado a lado)</Label>
-                      <Select value={veiculoCompId} onValueChange={setVeiculoCompId}>
-                        <SelectTrigger className="h-8 border-sim-border bg-sim-panel text-xs text-sim-text" aria-label="Veículo para comparação">
-                          <SelectValue placeholder="Escolha o 2º veículo" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {veiculos
-                            .filter((v) => v.id !== vehicleId)
-                            .map((v) => (
+                    <div className="space-y-2 rounded-lg border border-primary/40 bg-sim-bg/70 p-3">
+                      <Label className="text-xs text-sim-text">Segundo veículo compatível (100% da carga)</Label>
+                      {progressoSugestoes.calculando ? (
+                        <div className="flex items-center gap-2 text-[11px] text-sim-muted">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Analisando veículos ({progressoSugestoes.porcentagem}%)...</span>
+                        </div>
+                      ) : veiculosCompativeisComparacao.length > 0 ? (
+                        <Select
+                          value={veiculoCompId || "__heuristica__"}
+                          onValueChange={(v) => setVeiculoCompId(v === "__heuristica__" ? "" : v)}
+                        >
+                          <SelectTrigger className="h-8 border-sim-border bg-sim-panel text-xs text-sim-text" aria-label="Veículo para comparação">
+                            <SelectValue placeholder="Escolha o 2º veículo" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__heuristica__">Mesmo veículo (Simples × Avançado)</SelectItem>
+                            {veiculosCompativeisComparacao.map((v) => (
                               <SelectItem key={v.id} value={v.id}>
-                                {v.plate} · {v.name}
+                                {v.placa} · {v.nome} ({v.ocupacaoPct}%){v.recomendado ? " · Ideal" : ""}
                               </SelectItem>
                             ))}
-                        </SelectContent>
-                      </Select>
-                      {resultadoComparacao && (
+                          </SelectContent>
+                        </Select>
+                      ) : (
                         <p className="text-[11px] text-sim-muted">
-                          2º veículo: {resultadoComparacao.resultado.posicoes.length}/{totalVolumes} alocados · {qtd(resultadoComparacao.resultado.ocupacao)}% ocupação
+                          Nenhum outro veículo cadastrado comporta 100% desta carga.
                         </p>
+                      )}
+                      {resultadoComparacao && (
+                        <>
+                          <p className="text-[11px] text-sim-muted">
+                            2º veículo: {resultadoComparacao.resultado.posicoes.length}/{totalVolumes} alocados · {qtd(resultadoComparacao.resultado.ocupacao)}% ocupação
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="w-full gap-1.5"
+                            onClick={promoverVeiculoComparacaoParaPrincipal}
+                          >
+                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                            Usar {veiculoComp?.plate || "este veículo"} como principal
+                          </Button>
+                        </>
                       )}
                     </div>
                   )}
