@@ -272,6 +272,15 @@ export default function CVPlanejamentoCargas() {
     }
   }, [modoVisualizacao, veiculoComp, linhas]);
 
+  const configVeiculoComparacao = useMemo(() => {
+    if (!veiculoComp) return null;
+    return inferirConfigVeiculo3D({
+      comprimentoCm: Number(veiculoComp.comprimento_interno_cm) || 600,
+      nome: veiculoComp.name,
+      configSalva: (veiculoComp.modelo_3d_config as Partial<ConfigVeiculo3D> | null) ?? null,
+    });
+  }, [veiculoComp]);
+
   const carregarPlanos = async () => {
     if (!estabelecimentoId) return;
     const { data, error } = await supabase
@@ -825,6 +834,7 @@ export default function CVPlanejamentoCargas() {
             <SimuladorCargaCanvas3D
               veiculo={dadosCena}
               veiculoComparacao={veiculoComp}
+              configVeiculoComparacao={configVeiculoComparacao}
               linhas={linhas}
               posicoes={resultado?.posicoes ?? []}
               posicoesComparacao={resultadoComparacao?.posicoes ?? []}

@@ -10,7 +10,11 @@ import { capacidadeEfetivaPesoKg, numeroPositivo, type DadosCubagemVeiculo } fro
 import { CORES_NIVEL_PESO, calcularDistribuicaoPesoPorMetro } from "@/lib/cubagem/coresModos";
 import { inferirTipoMercadoria, type PosicaoCarga, type VolumeCarga } from "@/lib/cubagem/planejamentoCarga";
 import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
-import { inferirConfigVeiculo3D, obterModeloBiblioteca } from "@/lib/cubagem/bibliotecaVeiculos3D";
+import {
+  inferirConfigVeiculo3D,
+  obterModeloBiblioteca,
+  type ConfigVeiculo3D,
+} from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { cn } from "@/lib/utils";
 
 class LimiteErroCena3D extends Component<{ children: ReactNode }, { erro: boolean }> {
@@ -41,6 +45,9 @@ export interface SimuladorCargaCanvas3DProps {
   className?: string;
   hudOverlay?: ReactNode;
   ocultarControlesPadrao?: boolean;
+  configVeiculo?: ConfigVeiculo3D | null;
+  configVeiculoComparacao?: ConfigVeiculo3D | null;
+  ignorarEstadoAvancadoStore?: boolean;
 }
 
 function normalizarBauMetros(v?: DadosCubagemVeiculo | null) {
@@ -140,6 +147,9 @@ export function SimuladorCargaCanvas3D({
   className,
   hudOverlay,
   ocultarControlesPadrao = false,
+  configVeiculo: configVeiculoProp = null,
+  configVeiculoComparacao = null,
+  ignorarEstadoAvancadoStore = false,
 }: SimuladorCargaCanvas3DProps) {
   const [pronto, setPronto] = useState(false);
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
@@ -166,12 +176,16 @@ export function SimuladorCargaCanvas3D({
   const pisoY = alturaPisoVeiculo(bau.h);
   const configEfetiva = useMemo(
     () =>
-      configVeiculoStore ??
+      configVeiculoProp ??
+      (!ignorarEstadoAvancadoStore ? configVeiculoStore : null) ??
       inferirConfigVeiculo3D({
         comprimentoCm: numeroPositivo(veiculo?.comprimento_interno_cm) ?? 600,
       }),
-    [configVeiculoStore, veiculo?.comprimento_interno_cm],
+    [configVeiculoProp, ignorarEstadoAvancadoStore, configVeiculoStore, veiculo?.comprimento_interno_cm],
   );
+  const modeloGlbEfetivo = ignorarEstadoAvancadoStore ? null : modeloGlbUrl;
+  const planoCorteAtivoEfetivo = ignorarEstadoAvancadoStore ? false : planoCorteAtivo;
+  const projecaoEfetiva = ignorarEstadoAvancadoStore ? "perspectiva" : projecao;
   const modeloAtualBib = useMemo(() => obterModeloBiblioteca(configEfetiva.modeloCodigo), [configEfetiva.modeloCodigo]);
   const comparando = modoVisualizacao === "comparacao" && Boolean(veiculoComparacao);
   const offsetPrincipal = comparando ? -(bau.w / 2 + 1.2) : 0;
@@ -196,7 +210,7 @@ export function SimuladorCargaCanvas3D({
 
   return (
     <div
-      className={cn("relative h-full min-h-[420px] w-full overflow-hidden bg-sim-canvasDark", className)}
+      className={cn("relative h-full min-h-[380px] w-full overflow-hidden bg-sim-canvasDark", className)}
       data-scene-ready={pronto ? "true" : undefined}
     >
       <LimiteErroCena3D>
@@ -229,10 +243,10 @@ export function SimuladorCargaCanvas3D({
             comprimento={bau.d}
             modoRaioX={modoRaioX}
             transparencia={transparencia}
-            planoCorteAtivo={planoCorteAtivo}
+            planoCorteAtivo={planoCorteAtivoEfetivo}
             planoCorte={planoCorte}
             portasAbertas={modoRaioX !== "fechado"}
-            modeloGlbUrl={modeloGlbUrl}
+            modeloGlbUrl={modeloGlbEfetivo}
             configVeiculo={configEfetiva}
             posicao={[offsetPrincipal, 0, 0]}
             valido={bau.valido}
@@ -276,6 +290,7 @@ export function SimuladorCargaCanvas3D({
                 planoCorteAtivo={planoCorteAtivo}
                 planoCorte={planoCorte}
                 portasAbertas={modoRaioX !== "fechado"}
+                configVeiculo={configVeiculoComparacao}
                 posicao={[offsetComparacao, 0, 0]}
                 valido={bauComp.valido}
               />
@@ -296,7 +311,7 @@ export function SimuladorCargaCanvas3D({
 
           <CameraControlador3D
             vista={vista}
-            projecao={projecao}
+            projecao={projecaoEfetiva}
             reinicio={reinicioCamera}
             alvo={[0, pisoY + bau.h * 0.45, 0]}
             distancia={distanciaCamera}
@@ -315,7 +330,7 @@ export function SimuladorCargaCanvas3D({
           <CuboNavegacao3D vista={vista} onSelecionarVista={setVista} className="absolute right-3 top-3 z-10" />
           <div className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-132px)] flex-wrap items-center gap-1.5">
             <span className="truncate rounded border border-sim-hudBorder bg-sim-hudBg/85 px-2 py-1 text-[11px] text-sim-hudMuted backdrop-blur-md">
-              {modeloGlbUrl
+              {modeloGlbEfetivo
                 ? "Modelo GLB personalizado"
                 : `${modeloAtualBib.nome} · Cabine GLB (${modeloAtualBib.licenca})`}
             </span>

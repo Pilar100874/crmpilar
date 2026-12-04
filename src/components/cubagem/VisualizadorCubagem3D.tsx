@@ -70,8 +70,7 @@ function normalizarDimensoes(props: VisualizadorCubagem3DProps) {
     const wReal = largura ?? 230;
     const hReal = altura ?? 220;
     const dReal = profundidade ?? 600;
-    const maior = Math.max(wReal, hReal, dReal);
-    const escala = maior > 1200 ? 12 / maior : 0.01;
+    const escala = 0.01;
     return { w: wReal * escala, h: hReal * escala, d: dReal * escala, valido, cilindro: false };
   }
 

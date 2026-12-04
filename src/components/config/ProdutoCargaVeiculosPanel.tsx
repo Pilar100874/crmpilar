@@ -17,7 +17,12 @@ import {
 } from "@/lib/cubagem/capacidadeVeiculosProduto";
 import { simularCarga, volumeDoProduto } from "@/lib/cubagem/planejamentoCarga";
 import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
+import { inferirConfigVeiculo3D, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { cn } from "@/lib/utils";
+
+interface VeiculoCapacidadeComModelo extends VeiculoParaCapacidade {
+  modelo_3d_config?: Partial<ConfigVeiculo3D> | null;
+}
 
 interface Props {
   produtoId: string;
@@ -42,7 +47,7 @@ export function ProdutoCargaVeiculosPanel({
   unidade,
   onFechar,
 }: Props) {
-  const [veiculos, setVeiculos] = useState<VeiculoParaCapacidade[]>([]);
+  const [veiculos, setVeiculos] = useState<VeiculoCapacidadeComModelo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [qtdPedidoTexto, setQtdPedidoTexto] = useState("");
@@ -61,13 +66,13 @@ export function ProdutoCargaVeiculosPanel({
       try {
         let query = supabase
           .from("cv_vehicles")
-          .select("id,name,plate,vehicle_type,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg")
+          .select("id,name,plate,vehicle_type,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config")
           .eq("active", true)
           .order("name");
         if (estabelecimentoId) query = query.eq("estabelecimento_id", estabelecimentoId);
         const { data, error } = await query;
         if (error) throw error;
-        if (ativo) setVeiculos(((data ?? []) as VeiculoParaCapacidade[]).filter(veiculoTemMedidasInternas));
+        if (ativo) setVeiculos(((data ?? []) as VeiculoCapacidadeComModelo[]).filter(veiculoTemMedidasInternas));
       } catch {
         if (ativo) setErro("Não foi possível carregar os veículos cadastrados.");
       } finally {
@@ -104,6 +109,17 @@ export function ProdutoCargaVeiculosPanel({
   }, [analise?.veiculoIdeal?.veiculo.id, capacidades]);
 
   const capSelecionada = capacidades.find(c => c.veiculo.id === veiculoSelId) ?? capacidades[0] ?? null;
+
+  const configVeiculoSelecionado = useMemo(() => {
+    if (!capSelecionada) return null;
+    const v = veiculos.find((item) => item.id === capSelecionada.veiculo.id);
+    return inferirConfigVeiculo3D({
+      comprimentoCm: Number(capSelecionada.veiculo.comprimento_interno_cm) || 600,
+      nome: capSelecionada.veiculo.name,
+      tipoVeiculo: capSelecionada.veiculo.vehicle_type,
+      configSalva: v?.modelo_3d_config ?? null,
+    });
+  }, [capSelecionada, veiculos]);
 
   const cena3D = useMemo(() => {
     if (!efetivo || !capSelecionada || capSelecionada.maxVolumes <= 0) {
@@ -382,9 +398,11 @@ export function ProdutoCargaVeiculosPanel({
                   </Badge>
                 </div>
               </CardHeader>
-              <div className="h-[380px] sm:h-[440px] w-full border-t bg-sim-bg">
+              <div className="h-[420px] sm:h-[460px] w-full border-t bg-sim-bg">
                 <SimuladorCargaCanvas3D
                   veiculo={capSelecionada.veiculo}
+                  configVeiculo={configVeiculoSelecionado}
+                  ignorarEstadoAvancadoStore
                   linhas={cena3D.linhas}
                   posicoes={cena3D.posicoes}
                   className="h-full"
