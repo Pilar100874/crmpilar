@@ -584,4 +584,22 @@ describe('montagem de carga', () => {
   // Nenhuma bobina pode ficar solta
   expect(r.equilibrio?.seguranca.soltos).toBe(0);
  });
+
+ it('não intercala outro produto nos vãos ou ao lado de um item com Manter agrupado (carga real Interfolha + sacos)', () => {
+  const v: any = { comprimento_interno_cm: 1200, largura_interna_cm: 350, altura_interna_cm: 300, capacidade_peso_kg: 12000, tara_kg: 300, peso_bruto_maximo_kg: 12000 };
+  const linhas = (agruparCaixa: boolean, agruparSaco: boolean): any[] => [
+   { id: 'A', nome: 'Interfolha', peso: 12, tipo: 'individual', altura: 100, largura: 100, comprimento: 200, formato: 'retangular', quantidade: 44, ordemEntrega: 1, pesoMaximoEmCimaKg: null, permiteEmpilharEmCima: true, permiteQualquerAngulo: true, manterAgrupado: agruparCaixa },
+   { id: 'B', nome: 'saco', peso: 2, tipo: 'individual', altura: 100, largura: 20, comprimento: 20, formato: 'cilindrico', quantidade: 300, ordemEntrega: 1, pesoMaximoEmCimaKg: null, permiteEmpilharEmCima: true, permiteQualquerAngulo: true, manterAgrupado: agruparSaco },
+  ];
+  for (const [a, b] of [[false, true], [true, false]] as const) {
+   const r = simularCarga(v, linhas(a, b));
+   expect(r.posicoes).toHaveLength(344);
+   const agrupado = r.posicoes.filter(p => p.linhaId === (a ? 'A' : 'B'));
+   const outros = r.posicoes.filter(p => p.linhaId !== (a ? 'A' : 'B'));
+   const z0 = Math.min(...agrupado.map(p => p.z));
+   const z1 = Math.max(...agrupado.map(p => p.z + p.comprimento));
+   // Nenhum volume do outro produto ocupa a mesma seção do baú do bloco agrupado
+   expect(outros.filter(p => p.z < z1 - 5 && p.z + p.comprimento > z0 + 5)).toHaveLength(0);
+  }
+ }, 120000);
 });

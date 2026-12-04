@@ -871,14 +871,23 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
   // Ordena itens por ordem de entrega decrescente (última entrega entra primeiro no fundo; 1ª entrega fica perto da porta),
   // e dentro de cada entrega prioriza bases empilháveis e itens mais pesados embaixo para manter o centro de gravidade baixo.
-  const ordenarCandidatos = (lista: typeof candidatos, agruparPrimeiro: boolean) => [...lista].sort((a, b) => {
+  // modoBlocos: 'primeiro' aloca itens agrupados antes dos demais, 'ultimo' depois; em ambos cada bloco agrupado fica fechado
+  type ModoBlocos = false | 'primeiro' | 'ultimo';
+  const ordenarCandidatos = (lista: typeof candidatos, agruparPrimeiro: ModoBlocos) => [...lista].sort((a, b) => {
     const ordA = Math.max(1, Math.round(a.linha.ordemEntrega ?? 1));
     const ordB = Math.max(1, Math.round(b.linha.ordemEntrega ?? 1));
     if (ordA !== ordB) return ordB - ordA;
     if (agruparPrimeiro) {
       const agA = a.linha.manterAgrupado ? 1 : 0;
       const agB = b.linha.manterAgrupado ? 1 : 0;
-      if (agA !== agB) return agB - agA;
+      if (agA !== agB) return agruparPrimeiro === 'ultimo' ? agA - agB : agB - agA;
+      if (a.linha.id !== b.linha.id && (a.linha.manterAgrupado || b.linha.manterAgrupado)) {
+        // mantém as unidades de cada item agrupado consecutivas na fila
+        const capA0 = a.linha.permiteEmpilharEmCima ? 1 : 0, capB0 = b.linha.permiteEmpilharEmCima ? 1 : 0;
+        if (capA0 !== capB0) return capB0 - capA0;
+        if (Math.abs(a.linha.peso - b.linha.peso) > EPS) return b.linha.peso - a.linha.peso;
+        return a.linha.id.localeCompare(b.linha.id);
+      }
     }
     const empA = a.linha.permiteEmpilharEmCima ? 1 : 0;
     const empB = b.linha.permiteEmpilharEmCima ? 1 : 0;
@@ -898,7 +907,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   const meioX = largura / 2;
   const ordensDistintas = new Set(candidatos.map(c => Math.max(1, Math.round(c.linha.ordemEntrega ?? 1)))).size;
 
-  const rodarTentativa = (preferirRotacionado: boolean, balancearLateral: boolean, agruparPrimeiro = false) => {
+  const rodarTentativa = (preferirRotacionado: boolean, balancearLateral: boolean, agruparPrimeiro: ModoBlocos = false) => {
     const filaCandidatos = ordenarCandidatos(candidatos, agruparPrimeiro);
     const alocadas: CaixaAlocada[] = [];
     const naoAlocados: VolumeCarga[] = [];
@@ -926,10 +935,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
     for (const cand of filaCandidatos) {
       const l = cand.linha;
-      if (agruparPrimeiro && linhaAnteriorId !== null && linhaAnteriorId !== l.id && linhaAnteriorAgrupada && alocadas.length > 0) {
-        const zMaxAnterior = alocadas
-          .filter(c => c.pos.linhaId === linhaAnteriorId)
-          .reduce((m, c) => Math.max(m, c.pos.z + c.pos.comprimento), 0);
+      if (agruparPrimeiro && linhaAnteriorId !== null && linhaAnteriorId !== l.id && (linhaAnteriorAgrupada || l.manterAgrupado) && alocadas.length > 0) {
+        // Fecha o bloco do item agrupado: nada que venha depois pode entrar nos vãos dele (parede virtual em Z)
+        const zMaxAnterior = alocadas.reduce((m, c) => Math.max(m, c.pos.z + c.pos.comprimento), 0);
         if (zMaxAnterior > zFronteiraBlocoAgrupado) {
           zFronteiraBlocoAgrupado = zMaxAnterior;
           adicionarPonto(0, 0, zFronteiraBlocoAgrupado);
@@ -968,6 +976,8 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         acrescimos: Map<number, number> | undefined,
         emBerco: boolean,
       ) => {
+        // Item agrupado forma um bloco fechado: outros produtos não podem ser intercalados nos vãos dele
+        if (agruparPrimeiro && zCand + EPS < zFronteiraBlocoAgrupado) return;
         const contencao = checarContencaoVolume(xCand, yCand, zCand, o.w, o.d, o.h, largura, alocadasPos);
         // Segurança física: a carga avança sempre da frente (cabine) para o fundo (porta).
         // Exige apoio frontal (parede da cabine ou volume imediatamente à frente) tanto no piso quanto empilhado
@@ -1122,6 +1132,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
       for (const pt of pontosOrdenados) {
         if (!balancearLateral && melhor) break;
+        if (agruparPrimeiro && pt.z + EPS < zFronteiraBlocoAgrupado) continue;
         for (const o of orientacoes) {
           if (pt.y + o.h > altura + EPS) continue;
           if (pt.z + o.d > comprimento + EPS) continue;
@@ -1218,10 +1229,13 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   };
 
   const tentativas = temAlgumAgrupado
-    ? [rodarTentativa(false, true, true), rodarTentativa(false, true, false)]
+    ? [rodarTentativa(false, true, 'primeiro'), rodarTentativa(false, true, false)]
     : [rodarTentativa(false, true), rodarTentativa(true, true)];
   if (temAlgumAgrupado && tentativas[0]!.naoAlocados.length > 0) {
-    tentativas.push(rodarTentativa(true, true, true));
+    tentativas.push(rodarTentativa(false, true, 'ultimo'));
+  }
+  if (temAlgumAgrupado && tentativas.every(t => t.naoAlocados.length > 0)) {
+    tentativas.push(rodarTentativa(true, true, 'primeiro'));
   }
   if (temAlgumAgrupado && tentativas.every(t => t.naoAlocados.length > 0)) {
     tentativas.push(rodarTentativa(true, true, false));
@@ -1286,6 +1300,23 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     }
     return extras;
   };
+  // Conta volumes de outros produtos intercalados na seção longitudinal ocupada por um item agrupado
+  const contarIntercalados = (itens: CaixaAlocada[]): number => {
+    const idsAgrupados = new Set(linhas.filter(l => l.manterAgrupado).map(l => l.id));
+    if (idsAgrupados.size === 0) return 0;
+    let total = 0;
+    for (const lid of idsAgrupados) {
+      const grupo = itens.filter(i => i.pos.linhaId === lid);
+      if (grupo.length <= 1) continue;
+      const z0 = Math.min(...grupo.map(g => g.pos.z)), z1 = Math.max(...grupo.map(g => g.pos.z + g.pos.comprimento));
+      for (const o of itens) {
+        if (o.pos.linhaId === lid) continue;
+        // O bloco agrupado ocupa sua própria seção do baú: outro produto ao lado ou nos vãos dele conta como intercalado
+        if (sobrepoeIntervalo(o.pos.z, o.pos.z + o.pos.comprimento, z0, z1, 5)) total++;
+      }
+    }
+    return total;
+  };
   const escolhida = tentativas.reduce((best, cur) => {
     if (cur.alocadas.length !== best.alocadas.length) {
       return cur.alocadas.length > best.alocadas.length ? cur : best;
@@ -1296,6 +1327,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       return desagCur < desagBest ? cur : best;
     }
     if (temAlgumAgrupado) {
+      const intCur = contarIntercalados(cur.alocadas);
+      const intBest = contarIntercalados(best.alocadas);
+      if (intCur !== intBest) return intCur < intBest ? cur : best;
       const spanCur = medirExtensaoAgrupados(cur.alocadas);
       const spanBest = medirExtensaoAgrupados(best.alocadas);
       if (Math.abs(spanCur - spanBest) > 10) {
