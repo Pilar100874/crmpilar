@@ -266,6 +266,8 @@ function areaSobreposicaoXZ(
 function colide3D(
   x: number, y: number, z: number, w: number, h: number, d: number,
   alocadas: CaixaAlocada[],
+  formatoNovo?: 'retangular' | 'cilindrico',
+  eixoNovo?: 'y' | 'x' | 'z',
 ): boolean {
   for (const c of alocadas) {
     const p = c.pos;
@@ -274,10 +276,183 @@ function colide3D(
       y < p.y + p.altura - EPS && y + h > p.y + EPS &&
       z < p.z + p.comprimento - EPS && z + d > p.z + EPS
     ) {
+      // Cilindros deitados no mesmo eixo podem aninhar no rebaixo (berço) — checa distância circular real
+      if (formatoNovo === 'cilindrico' && p.formato === 'cilindrico' && eixoNovo && eixoNovo === p.eixoCilindro) {
+        if (eixoNovo === 'z') {
+          const r1 = Math.min(w, h) / 2;
+          const r2 = Math.min(p.largura, p.altura) / 2;
+          const dist = Math.hypot((x + w / 2) - (p.x + p.largura / 2), (y + h / 2) - (p.y + p.altura / 2));
+          if (dist >= r1 + r2 - 0.15) continue;
+        } else if (eixoNovo === 'x') {
+          const r1 = Math.min(d, h) / 2;
+          const r2 = Math.min(p.comprimento, p.altura) / 2;
+          const dist = Math.hypot((z + d / 2) - (p.z + p.comprimento / 2), (y + h / 2) - (p.y + p.altura / 2));
+          if (dist >= r1 + r2 - 0.15) continue;
+        }
+      }
       return true;
     }
   }
   return false;
+}
+
+interface CandidatoBerco {
+  x: number;
+  y: number;
+  z: number;
+  suportes: { idx: number; fracao: number }[];
+  acrescimos: Map<number, number>;
+}
+
+/**
+ * Gera posições de encaixe no rebaixo (berço) entre dois cilindros deitados paralelos.
+ * Reduz a altura efetiva (ex.: ~0,866×D para diâmetros iguais) e trava o cilindro naturalmente contra rolagem.
+ */
+function gerarPontosBercoCilindro(
+  o: { w: number; d: number; h: number; eixoCilindro?: 'y' | 'x' | 'z' },
+  peso: number,
+  ordemEntregaNova: number,
+  largura: number,
+  comprimento: number,
+  altura: number,
+  alocadas: CaixaAlocada[],
+): CandidatoBerco[] {
+  if (o.eixoCilindro !== 'z' && o.eixoCilindro !== 'x') return [];
+  const eixo = o.eixoCilindro;
+  const bases = alocadas.filter(c =>
+    c.pos.formato === 'cilindrico'
+    && c.pos.eixoCilindro === eixo
+    && c.permiteEmpilharEmCima
+    && ordemEntregaNova <= c.ordemEntrega,
+  );
+  if (bases.length < 2) return [];
+
+  const resultados: CandidatoBerco[] = [];
+  const vistos = new Set<string>();
+  const rNovo = (eixo === 'z' ? Math.min(o.w, o.h) : Math.min(o.d, o.h)) / 2;
+
+  for (let i = 0; i < bases.length; i++) {
+    for (let j = i + 1; j < bases.length; j++) {
+      let a = bases[i]!;
+      let b = bases[j]!;
+      if (eixo === 'z') {
+        const cxA0 = a.pos.x + a.pos.largura / 2;
+        const cxB0 = b.pos.x + b.pos.largura / 2;
+        if (cxA0 > cxB0) [a, b] = [b, a];
+        const zIni = Math.max(a.pos.z, b.pos.z);
+        const zFim = Math.min(a.pos.z + a.pos.comprimento, b.pos.z + b.pos.comprimento);
+        if (zFim - zIni < o.d * APOIO_MINIMO_RATIO) continue;
+
+        const rA = Math.min(a.pos.largura, a.pos.altura) / 2;
+        const rB = Math.min(b.pos.largura, b.pos.altura) / 2;
+        const cxA = a.pos.x + a.pos.largura / 2;
+        const cyA = a.pos.y + a.pos.altura / 2;
+        const cxB = b.pos.x + b.pos.largura / 2;
+        const cyB = b.pos.y + b.pos.altura / 2;
+        const R1 = rA + rNovo;
+        const R2 = rB + rNovo;
+        const dx = cxB - cxA;
+        const dy = cyB - cyA;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= EPS || dist >= R1 + R2 - 0.5 || dist <= Math.abs(R1 - R2) + 0.5) continue;
+
+        const aProj = (R1 * R1 - R2 * R2 + dist * dist) / (2 * dist);
+        const hSq = R1 * R1 - aProj * aProj;
+        if (hSq <= 0) continue;
+        const hPerp = Math.sqrt(hSq);
+        const mx = cxA + (aProj * dx) / dist;
+        const my = cyA + (aProj * dy) / dist;
+        const cxNovo = mx - (hPerp * dy) / dist;
+        const cyNovo = my + (hPerp * dx) / dist;
+        if (cxNovo <= cxA + 0.5 || cxNovo >= cxB - 0.5) continue;
+
+        const xCand = Math.round((cxNovo - rNovo) * 100) / 100;
+        const yCand = Math.round((cyNovo - rNovo) * 100) / 100;
+        const zCand = Math.round(zIni * 100) / 100;
+        if (xCand < -EPS || xCand + o.w > largura + EPS || yCand <= EPS || yCand + o.h > altura + EPS || zCand < -EPS || zCand + o.d > comprimento + EPS) continue;
+        const chave = `${xCand}|${yCand}|${zCand}`;
+        if (vistos.has(chave)) continue;
+        if (colide3D(xCand, yCand, zCand, o.w, o.h, o.d, alocadas, 'cilindrico', 'z')) continue;
+
+        const dA = cxNovo - cxA;
+        const dB = cxB - cxNovo;
+        const suportes = [
+          { idx: a.idx, fracao: dB / (dA + dB) },
+          { idx: b.idx, fracao: dA / (dA + dB) },
+        ];
+        const acrescimos = propagarPeso(suportes, peso, alocadas);
+        let pesoOk = true;
+        for (const [idxSup, delta] of acrescimos.entries()) {
+          const cx = alocadas[idxSup]!;
+          if (!cx.permiteEmpilharEmCima || (cx.pesoMaximoEmCimaKg !== null && cx.pesoAcimaKg + delta > cx.pesoMaximoEmCimaKg + 1e-6)) {
+            pesoOk = false;
+            break;
+          }
+        }
+        if (!pesoOk) continue;
+        vistos.add(chave);
+        resultados.push({ x: Math.max(0, xCand), y: yCand, z: Math.max(0, zCand), suportes, acrescimos });
+      } else {
+        const czA0 = a.pos.z + a.pos.comprimento / 2;
+        const czB0 = b.pos.z + b.pos.comprimento / 2;
+        if (czA0 > czB0) [a, b] = [b, a];
+        const xIni = Math.max(a.pos.x, b.pos.x);
+        const xFim = Math.min(a.pos.x + a.pos.largura, b.pos.x + b.pos.largura);
+        if (xFim - xIni < o.w * APOIO_MINIMO_RATIO) continue;
+
+        const rA = Math.min(a.pos.comprimento, a.pos.altura) / 2;
+        const rB = Math.min(b.pos.comprimento, b.pos.altura) / 2;
+        const czA = a.pos.z + a.pos.comprimento / 2;
+        const cyA = a.pos.y + a.pos.altura / 2;
+        const czB = b.pos.z + b.pos.comprimento / 2;
+        const cyB = b.pos.y + b.pos.altura / 2;
+        const R1 = rA + rNovo;
+        const R2 = rB + rNovo;
+        const dz = czB - czA;
+        const dy = cyB - cyA;
+        const dist = Math.hypot(dz, dy);
+        if (dist <= EPS || dist >= R1 + R2 - 0.5 || dist <= Math.abs(R1 - R2) + 0.5) continue;
+
+        const aProj = (R1 * R1 - R2 * R2 + dist * dist) / (2 * dist);
+        const hSq = R1 * R1 - aProj * aProj;
+        if (hSq <= 0) continue;
+        const hPerp = Math.sqrt(hSq);
+        const mz = czA + (aProj * dz) / dist;
+        const my = cyA + (aProj * dy) / dist;
+        const czNovo = mz - (hPerp * dy) / dist;
+        const cyNovo = my + (hPerp * dz) / dist;
+        if (czNovo <= czA + 0.5 || czNovo >= czB - 0.5) continue;
+
+        const xCand = Math.round(xIni * 100) / 100;
+        const yCand = Math.round((cyNovo - rNovo) * 100) / 100;
+        const zCand = Math.round((czNovo - rNovo) * 100) / 100;
+        if (xCand < -EPS || xCand + o.w > largura + EPS || yCand <= EPS || yCand + o.h > altura + EPS || zCand < -EPS || zCand + o.d > comprimento + EPS) continue;
+        const chave = `${xCand}|${yCand}|${zCand}`;
+        if (vistos.has(chave)) continue;
+        if (colide3D(xCand, yCand, zCand, o.w, o.h, o.d, alocadas, 'cilindrico', 'x')) continue;
+
+        const dA = czNovo - czA;
+        const dB = czB - czNovo;
+        const suportes = [
+          { idx: a.idx, fracao: dB / (dA + dB) },
+          { idx: b.idx, fracao: dA / (dA + dB) },
+        ];
+        const acrescimos = propagarPeso(suportes, peso, alocadas);
+        let pesoOk = true;
+        for (const [idxSup, delta] of acrescimos.entries()) {
+          const cx = alocadas[idxSup]!;
+          if (!cx.permiteEmpilharEmCima || (cx.pesoMaximoEmCimaKg !== null && cx.pesoAcimaKg + delta > cx.pesoMaximoEmCimaKg + 1e-6)) {
+            pesoOk = false;
+            break;
+          }
+        }
+        if (!pesoOk) continue;
+        vistos.add(chave);
+        resultados.push({ x: Math.max(0, xCand), y: yCand, z: Math.max(0, zCand), suportes, acrescimos });
+      }
+    }
+  }
+  return resultados;
 }
 
 /**
@@ -378,6 +553,54 @@ function checarContencaoVolume(
   return { apoiadoFrente, apoiadoEsquerda, apoiadoDireita, encostaOutroLateral };
 }
 
+/** Verifica se um cilindro deitado está encaixado no berço/rebaixo entre dois cilindros paralelos abaixo dele. */
+function estaEmBercoCilindro(p: PosicaoCarga, outros: PosicaoCarga[]): boolean {
+  if (p.formato !== 'cilindrico' || p.y <= EPS) return false;
+  if (p.eixoCilindro === 'z') {
+    const rP = Math.min(p.largura, p.altura) / 2;
+    const cxP = p.x + p.largura / 2;
+    const cyP = p.y + p.altura / 2;
+    let supEsq = false;
+    let supDir = false;
+    for (const o of outros) {
+      if (o.formato !== 'cilindrico' || o.eixoCilindro !== 'z') continue;
+      if (!sobrepoeIntervalo(p.z, p.z + p.comprimento, o.z, o.z + o.comprimento, Math.min(p.comprimento, o.comprimento) * 0.5)) continue;
+      const rO = Math.min(o.largura, o.altura) / 2;
+      const cxO = o.x + o.largura / 2;
+      const cyO = o.y + o.altura / 2;
+      if (cyO >= cyP - 0.5) continue;
+      const dist = Math.hypot(cxP - cxO, cyP - cyO);
+      if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
+        if (cxO < cxP - 0.5) supEsq = true;
+        if (cxO > cxP + 0.5) supDir = true;
+      }
+    }
+    return supEsq && supDir;
+  }
+  if (p.eixoCilindro === 'x') {
+    const rP = Math.min(p.comprimento, p.altura) / 2;
+    const czP = p.z + p.comprimento / 2;
+    const cyP = p.y + p.altura / 2;
+    let supTras = false;
+    let supFrente = false;
+    for (const o of outros) {
+      if (o.formato !== 'cilindrico' || o.eixoCilindro !== 'x') continue;
+      if (!sobrepoeIntervalo(p.x, p.x + p.largura, o.x, o.x + o.largura, Math.min(p.largura, o.largura) * 0.5)) continue;
+      const rO = Math.min(o.comprimento, o.altura) / 2;
+      const czO = o.z + o.comprimento / 2;
+      const cyO = o.y + o.altura / 2;
+      if (cyO >= cyP - 0.5) continue;
+      const dist = Math.hypot(czP - czO, cyP - cyO);
+      if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
+        if (czO < czP - 0.5) supTras = true;
+        if (czO > czP + 0.5) supFrente = true;
+      }
+    }
+    return supTras && supFrente;
+  }
+  return false;
+}
+
 /** Avalia a segurança física da carga: quantos volumes estão totalmente travados entre si/paredes, parcialmente apoiados ou soltos. */
 export function avaliarSegurancaCarga(
   veiculo: Pick<DadosCubagemVeiculo, 'largura_interna_cm'>,
@@ -392,8 +615,9 @@ export function avaliarSegurancaCarga(
     const p = posicoes[i]!;
     const outros = posicoes.filter((_, j) => j !== i);
     const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
+    const emBerco = estaEmBercoCilindro(p, outros);
     const frenteOk = c.apoiadoFrente || p.y > EPS;
-    if (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita) {
+    if (emBerco || (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita)) {
       travados++;
     } else if (frenteOk && (c.apoiadoEsquerda || c.apoiadoDireita)) {
       apoioParcial++;
@@ -607,8 +831,96 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         acrescimos?: Map<number, number>;
         score: number;
       } | null = null;
+      const mesmasLinha = l.manterAgrupado ? alocadas.filter(a => a.pos.linhaId === l.id).map(a => a.pos) : [];
+      const alocadasPos = alocadas.map(a => a.pos);
+
+      const avaliarCandidato = (
+        xCand: number, yCand: number, zCand: number,
+        o: { w: number; d: number; h: number; eixoCilindro?: 'y' | 'x' | 'z' },
+        suportes: { idx: number; fracao: number }[],
+        acrescimos: Map<number, number> | undefined,
+        emBerco: boolean,
+      ) => {
+        const contencao = checarContencaoVolume(xCand, yCand, zCand, o.w, o.d, o.h, largura, alocadasPos);
+        // Segurança física: no piso, exige apoio frontal (parede da cabine ou volume atrás) e ao menos um apoio lateral
+        if (yCand <= EPS && (!contencao.apoiadoFrente || (!contencao.apoiadoEsquerda && !contencao.apoiadoDireita))) {
+          return;
+        }
+        if (!balancearLateral) {
+          melhor = {
+            x: xCand, y: yCand, z: zCand, w: o.w, d: o.d, h: o.h,
+            ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
+            suportes, acrescimos,
+            score: 0,
+          };
+          return;
+        }
+        const novoPeso = pesoAcumulado + l.peso;
+        const novoCgX = novoPeso > EPS ? (momentoXAcumulado + l.peso * (xCand + o.w / 2)) / novoPeso : meioX;
+        const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
+        const penalidadePedido = ordensDistintas > 1 && yCand <= EPS && zCand + EPS < zFronteiraEntrega ? 1000 : 0;
+        let bonusAgrupamento = 0;
+        if (mesmasLinha.length > 0) {
+          const encostaMesmo = mesmasLinha.some(m => {
+            const contX = (Math.abs(m.x + m.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - m.x) <= FOLGA_CONTATO_CM)
+              && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1)
+              && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
+            const contZ = (Math.abs(m.z + m.comprimento - zCand) <= FOLGA_CONTATO_CM || Math.abs(zCand + o.d - m.z) <= FOLGA_CONTATO_CM)
+              && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+              && sobrepoeIntervalo(yCand, yCand + o.h, m.y, m.y + m.altura, 1);
+            const contY = Math.abs(m.y + m.altura - yCand) <= FOLGA_CONTATO_CM
+              && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+              && sobrepoeIntervalo(zCand, zCand + o.d, m.z, m.z + m.comprimento, 1);
+            return contX || contZ || contY;
+          });
+          const cxCand = xCand + o.w / 2;
+          const czCand = zCand + o.d / 2;
+          const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
+          bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
+        }
+        const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
+        // Cilindros deitados ganham bônus forte ao encaixar no rebaixo (berço) entre 2 cilindros ou travados entre 2 produtos
+        const bonusBerco = cilindroDeitado
+          ? (emBerco ? -38 : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
+          : 0;
+        // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
+        const bonusTravamento =
+          (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
+          + (contencao.encostaOutroLateral ? -15 : 0)
+          + (yCand > EPS && contencao.apoiadoFrente ? -5 : 0);
+        const score =
+          penalidadePedido
+          + (l.permiteEmpilharEmCima ? (yCand / altura) * 50 + (zCand / comprimento) * 20 : (zCand / comprimento) * 30 + (yCand / altura) * 15)
+          + bonusTravamento
+          + bonusBerco
+          + bonusAgrupamento
+          + desvioX * 6;
+
+        if (!melhor || score < melhor.score - EPS) {
+          melhor = {
+            x: xCand, y: yCand, z: zCand, w: o.w, d: o.d, h: o.h,
+            ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
+            suportes, acrescimos,
+            score,
+          };
+        }
+      };
+
+      // Para itens cilíndricos deitados, testa encaixe no rebaixo (berço) entre pares de cilindros paralelos
+      if (l.formato === 'cilindrico') {
+        for (const o of orientacoes) {
+          if (o.eixoCilindro !== 'z' && o.eixoCilindro !== 'x') continue;
+          const bercos = gerarPontosBercoCilindro(o, l.peso, ordemEntrega, largura, comprimento, altura, alocadas);
+          for (const b of bercos) {
+            avaliarCandidato(b.x, b.y, b.z, o, b.suportes, b.acrescimos, true);
+            if (!balancearLateral && melhor) break;
+          }
+          if (!balancearLateral && melhor) break;
+        }
+      }
 
       for (const pt of pontosOrdenados) {
+        if (!balancearLateral && melhor) break;
         for (const o of orientacoes) {
           if (pt.y + o.h > altura + EPS) continue;
           if (pt.z + o.d > comprimento + EPS) continue;
@@ -624,83 +936,17 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               }
             }
           }
-          const mesmasLinha = l.manterAgrupado ? alocadas.filter(a => a.pos.linhaId === l.id).map(a => a.pos) : [];
 
           for (const xCand of xsSet) {
             if (xCand < -EPS || xCand + o.w > largura + EPS) continue;
-            if (colide3D(xCand, pt.y, pt.z, o.w, o.h, o.d, alocadas)) continue;
+            if (colide3D(xCand, pt.y, pt.z, o.w, o.h, o.d, alocadas, l.formato, o.eixoCilindro)) continue;
             const checagem = verificarApoioEPeso(xCand, pt.y, pt.z, o.w, o.d, l.peso, ordemEntrega, alocadas);
             if (!checagem.ok) continue;
-
-            const contencao = checarContencaoVolume(
-              xCand, pt.y, pt.z, o.w, o.d, o.h, largura,
-              alocadas.map(a => a.pos),
-            );
-            // Segurança física: no piso, exige apoio frontal (parede da cabine ou volume atrás) e ao menos um apoio lateral
-            if (pt.y <= EPS && (!contencao.apoiadoFrente || (!contencao.apoiadoEsquerda && !contencao.apoiadoDireita))) {
-              continue;
-            }
-
-            if (!balancearLateral) {
-              melhor = {
-                x: xCand, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
-                ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
-                suportes: checagem.suportes, acrescimos: checagem.acrescimos,
-                score: 0,
-              };
-              break;
-            }
-
-            const novoPeso = pesoAcumulado + l.peso;
-            const novoCgX = novoPeso > EPS ? (momentoXAcumulado + l.peso * (xCand + o.w / 2)) / novoPeso : meioX;
-            const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
-            // Penaliza colocar um pedido que sai antes atrás da fronteira de um pedido que sai depois
-            const penalidadePedido = ordensDistintas > 1 && pt.y <= EPS && pt.z + EPS < zFronteiraEntrega ? 1000 : 0;
-            // Quando o usuário exige manter este item agrupado, prioriza fortemente encostar nas unidades já alocadas do mesmo item
-            let bonusAgrupamento = 0;
-            if (mesmasLinha.length > 0) {
-              const encostaMesmo = mesmasLinha.some(m => {
-                const contX = (Math.abs(m.x + m.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - m.x) <= FOLGA_CONTATO_CM)
-                  && sobrepoeIntervalo(pt.z, pt.z + o.d, m.z, m.z + m.comprimento, 1)
-                  && sobrepoeIntervalo(pt.y, pt.y + o.h, m.y, m.y + m.altura, 1);
-                const contZ = (Math.abs(m.z + m.comprimento - pt.z) <= FOLGA_CONTATO_CM || Math.abs(pt.z + o.d - m.z) <= FOLGA_CONTATO_CM)
-                  && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
-                  && sobrepoeIntervalo(pt.y, pt.y + o.h, m.y, m.y + m.altura, 1);
-                const contY = Math.abs(m.y + m.altura - pt.y) <= FOLGA_CONTATO_CM
-                  && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
-                  && sobrepoeIntervalo(pt.z, pt.z + o.d, m.z, m.z + m.comprimento, 1);
-                return contX || contZ || contY;
-              });
-              const cxCand = xCand + o.w / 2;
-              const czCand = pt.z + o.d / 2;
-              const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
-              bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
-            }
-            // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
-            const bonusTravamento =
-              (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
-              + (contencao.encostaOutroLateral ? -15 : 0)
-              + (pt.y > EPS && contencao.apoiadoFrente ? -5 : 0);
-            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > travamento/apoio mútuo > equilíbrio lateral
-            const score =
-              penalidadePedido
-              + (l.permiteEmpilharEmCima ? (pt.y / altura) * 50 + (pt.z / comprimento) * 20 : (pt.z / comprimento) * 30 + (pt.y / altura) * 15)
-              + bonusTravamento
-              + bonusAgrupamento
-              + desvioX * 6;
-
-            if (!melhor || score < melhor.score - EPS) {
-              melhor = {
-                x: xCand, y: pt.y, z: pt.z, w: o.w, d: o.d, h: o.h,
-                ...(o.eixoCilindro ? { eixoCilindro: o.eixoCilindro } : {}),
-                suportes: checagem.suportes, acrescimos: checagem.acrescimos,
-                score,
-              };
-            }
+            avaliarCandidato(xCand, pt.y, pt.z, o, checagem.suportes, checagem.acrescimos, false);
+            if (!balancearLateral && melhor) break;
           }
           if (!balancearLateral && melhor) break;
         }
-        if (!balancearLateral && melhor) break;
       }
 
       if (!melhor) {

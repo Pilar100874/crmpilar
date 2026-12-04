@@ -200,4 +200,54 @@ describe('montagem de carga', () => {
   expect(agrupado.equilibrio?.seguranca.soltos).toBe(0);
   expect(agrupado.equilibrio?.seguranca.travados).toBe(1);
  });
+ it('encaixa cilindros deitados no rebaixo (berço) entre dois cilindros, reduzindo altura e travando a carga', () => {
+  // Baú com altura 115 cm: 2 camadas retangulares (2 × 60 = 120 cm) não caberiam,
+  // mas no rebaixo (60 + 60 × 0,866 ≈ 111,96 cm) os 3 cilindros deitados cabem travados!
+  const bauBaixo = { comprimento_interno_cm: 130, largura_interna_cm: 120, altura_interna_cm: 115, capacidade_peso_kg: 3000 };
+  const bobinas = {
+   ...linha,
+   id: 'bob1',
+   nome: 'Bobina',
+   formato: 'cilindrico' as const,
+   comprimento: 60,
+   largura: 60,
+   altura: 120,
+   peso: 150,
+   quantidade: 3,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+   sentidoObrigatorio: 'deitado_longitudinal' as const,
+  };
+  const r = simularCarga(bauBaixo, [bobinas]);
+  expect(r.posicoes).toHaveLength(3);
+  const topo = r.posicoes.find(p => p.y > 1)!;
+  expect(topo).toBeDefined();
+  // Centro do 3º cilindro exatamente no meio entre os 2 de baixo (x ≈ 30) e y ≈ 51,96 cm
+  expect(topo.x).toBeCloseTo(30, 0);
+  expect(topo.y).toBeCloseTo(51.96, 1);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+  expect(r.equilibrio?.seguranca.travados).toBe(3);
+  expect(r.equilibrio?.seguranca.status).toBe('segura');
+ });
+ it('encaixa cilindro deitado no rebaixo entre dois produtos laterais', () => {
+  const bau = { comprimento_interno_cm: 130, largura_interna_cm: 180, altura_interna_cm: 150, capacidade_peso_kg: 3000 };
+  const caixas = { ...linha, id: 'cx', nome: 'Caixa lateral', comprimento: 120, largura: 60, altura: 90, peso: 200, quantidade: 2, sentidoObrigatorio: 'longitudinal' as const };
+  const tubo = {
+   ...linha,
+   id: 'tb',
+   nome: 'Tubo',
+   formato: 'cilindrico' as const,
+   comprimento: 60,
+   largura: 60,
+   altura: 120,
+   peso: 80,
+   quantidade: 1,
+   permiteQualquerAngulo: true,
+   sentidoObrigatorio: 'deitado_longitudinal' as const,
+  };
+  const r = simularCarga(bau, [caixas, tubo]);
+  expect(r.posicoes).toHaveLength(3);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+  expect(r.equilibrio?.seguranca.travados).toBe(3);
+ });
 });
