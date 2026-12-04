@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { Texture } from "three";
+import { CabineFrente3D } from "./CabineFrente3D";
 
 interface CabineEChassi3DProps {
   largura: number;
@@ -96,9 +97,6 @@ export function CabineEChassi3D({
   const cabineZ = -d / 2 - cabineComp / 2 - (ehCarreta ? 0.22 : 0.14);
   const eixoDianteiroZ = cabineZ + cabineComp * 0.06;
 
-  // Cor da cabine: grafite escuro metálico para carreta, prata/branco automotivo para caminhão toco/truck
-  const corCabine = ehCarreta ? "#23272e" : "#d8dde3";
-  const corDetalheCabine = ehCarreta ? "#181b20" : "#252a32";
   const zInicioProtetor = ehCarreta ? -d * 0.22 : -d * 0.4;
   const zFimProtetor = eixosTraseirosZ[0]! - raioRoda * 1.45;
   const compProtetor = Math.max(0.6, zFimProtetor - zInicioProtetor);
@@ -264,121 +262,14 @@ export function CabineEChassi3D({
       </group>
 
       {/* CABINE MODERNA */}
-      <group position={[0, pisoY - 0.22, cabineZ]}>
-        {/* Corpo principal da cabine */}
-        <mesh position={[0, cabineAlt * 0.5, 0.04]} castShadow receiveShadow>
-          <boxGeometry args={[cabineLarg, cabineAlt * 0.92, cabineComp * 0.92]} />
-          <meshPhysicalMaterial color={corCabine} roughness={0.26} metalness={0.24} clearcoat={0.65} clearcoatRoughness={0.2} />
-        </mesh>
-        {/* Frente levemente inclinada (aerodinâmica) */}
-        <mesh position={[0, cabineAlt * 0.32, -cabineComp * 0.44]} castShadow>
-          <boxGeometry args={[cabineLarg * 0.99, cabineAlt * 0.52, 0.14]} />
-          <meshPhysicalMaterial color={corCabine} roughness={0.26} metalness={0.24} clearcoat={0.65} clearcoatRoughness={0.2} />
-        </mesh>
-        {/* Teto arredondado + defletor aerodinâmico inclinado */}
-        <mesh position={[0, cabineAlt * 0.98, 0.06]} castShadow>
-          <boxGeometry args={[cabineLarg * 0.94, 0.14, cabineComp * 0.84]} />
-          <meshPhysicalMaterial color={corCabine} roughness={0.28} metalness={0.22} clearcoat={0.5} />
-        </mesh>
-        <mesh position={[0, cabineAlt + 0.14, cabineComp * 0.14]} rotation={[0.26, 0, 0]} castShadow>
-          <boxGeometry args={[cabineLarg * 0.88, 0.24, cabineComp * 0.62]} />
-          <meshPhysicalMaterial color={corCabine} roughness={0.3} metalness={0.2} clearcoat={0.45} />
-        </mesh>
-
-        {/* Quebra-sol acima do para-brisa */}
-        <mesh position={[0, cabineAlt * 0.89, -cabineComp * 0.49]} rotation={[0.22, 0, 0]}>
-          <boxGeometry args={[cabineLarg * 0.92, 0.12, 0.14]} />
-          <meshStandardMaterial color={corDetalheCabine} roughness={0.38} metalness={0.35} />
-        </mesh>
-
-        {/* Para-brisa escuro com moldura de borracha e limpadores */}
-        <mesh position={[0, cabineAlt * 0.69, -cabineComp * 0.445]} rotation={[0.09, 0, 0]}>
-          <boxGeometry args={[cabineLarg * 0.88, cabineAlt * 0.36, 0.04]} />
-          <meshPhysicalMaterial color="#0b0f17" roughness={0.06} metalness={0.25} clearcoat={1} />
-        </mesh>
-        {[-cabineLarg * 0.18, cabineLarg * 0.18].map((wx) => (
-          <mesh key={wx} position={[wx, cabineAlt * 0.54, -cabineComp * 0.47]} rotation={[0, 0, 0.28]}>
-            <boxGeometry args={[0.38, 0.02, 0.015]} />
-            <meshStandardMaterial color="#111318" roughness={0.6} />
-          </mesh>
-        ))}
-
-        {/* Vidros laterais, frisos de porta, maçanetas e caixas de roda */}
-        {[-1, 1].map((lado) => (
-          <group key={lado}>
-            {/* Janela lateral principal */}
-            <mesh position={[lado * (cabineLarg / 2 + 0.008), cabineAlt * 0.67, -cabineComp * 0.08]}>
-              <boxGeometry args={[0.02, cabineAlt * 0.34, cabineComp * 0.54]} />
-              <meshPhysicalMaterial color="#0a0e15" roughness={0.07} metalness={0.22} clearcoat={1} />
-            </mesh>
-            {/* Linha de corte da porta */}
-            <mesh position={[lado * (cabineLarg / 2 + 0.006), cabineAlt * 0.36, cabineComp * 0.22]}>
-              <boxGeometry args={[0.01, cabineAlt * 0.66, 0.014]} />
-              <meshStandardMaterial color="#11151c" roughness={0.7} />
-            </mesh>
-            {/* Maçaneta vertical */}
-            <mesh position={[lado * (cabineLarg / 2 + 0.022), cabineAlt * 0.43, cabineComp * 0.12]}>
-              <boxGeometry args={[0.024, 0.14, 0.032]} />
-              <meshStandardMaterial color="#181c22" roughness={0.45} metalness={0.4} />
-            </mesh>
-            {/* Degraus de acesso + arco de roda */}
-            <mesh position={[lado * (cabineLarg / 2 - 0.01), 0.12, -cabineComp * 0.18]}>
-              <boxGeometry args={[0.08, 0.34, 0.42]} />
-              <meshStandardMaterial color={corDetalheCabine} roughness={0.72} metalness={0.2} />
-            </mesh>
-            {/* Retrovisores duplos com haste tubular */}
-            <group position={[lado * (cabineLarg / 2 + 0.15), cabineAlt * 0.69, -cabineComp * 0.34]}>
-              <mesh position={[0, 0.06, 0]}>
-                <boxGeometry args={[0.065, 0.28, 0.1]} />
-                <meshStandardMaterial color="#161a20" roughness={0.42} metalness={0.35} />
-              </mesh>
-              <mesh position={[0, -0.15, 0]}>
-                <boxGeometry args={[0.06, 0.11, 0.09]} />
-                <meshStandardMaterial color="#161a20" roughness={0.42} metalness={0.35} />
-              </mesh>
-              {/* Hastes de fixação */}
-              {[0.18, -0.14].map((hy, idx) => (
-                <mesh key={idx} position={[-lado * 0.08, hy, 0.04]} rotation={[0, 0, Math.PI / 2]}>
-                  <cylinderGeometry args={[0.012, 0.012, 0.18, 8]} />
-                  <meshStandardMaterial color="#1b2028" roughness={0.5} metalness={0.6} />
-                </mesh>
-              ))}
-            </group>
-          </group>
-        ))}
-
-        {/* Grade frontal com aletas horizontais */}
-        <group position={[0, cabineAlt * 0.33, -cabineComp * 0.515]}>
-          <mesh>
-            <boxGeometry args={[cabineLarg * 0.72, cabineAlt * 0.27, 0.03]} />
-            <meshStandardMaterial color="#14181e" roughness={0.55} metalness={0.45} />
-          </mesh>
-          {[-0.14, -0.05, 0.05, 0.14].map((gy, idx) => (
-            <mesh key={idx} position={[0, gy, -0.016]}>
-              <boxGeometry args={[cabineLarg * 0.66, 0.025, 0.018]} />
-              <meshStandardMaterial color="#374151" roughness={0.38} metalness={0.72} />
-            </mesh>
-          ))}
-        </group>
-
-        {/* Para-choque dianteiro envolvente + faróis + setas */}
-        <mesh position={[0, 0.06, -cabineComp * 0.52]} castShadow>
-          <boxGeometry args={[cabineLarg * 1.04, 0.28, 0.16]} />
-          <meshStandardMaterial color={corDetalheCabine} roughness={0.52} metalness={0.35} />
-        </mesh>
-        {[-1, 1].map((lado) => (
-          <group key={lado} position={[lado * (cabineLarg * 0.37), 0.1, -cabineComp * 0.605]}>
-            <mesh>
-              <boxGeometry args={[0.25, 0.11, 0.02]} />
-              <meshStandardMaterial color="#f8fafc" emissive="#fef3c7" emissiveIntensity={0.8} roughness={0.12} />
-            </mesh>
-            <mesh position={[lado * 0.14, 0, 0.01]}>
-              <boxGeometry args={[0.05, 0.1, 0.025]} />
-              <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.45} roughness={0.2} />
-            </mesh>
-          </group>
-        ))}
-      </group>
+      <CabineFrente3D
+        largura={cabineLarg}
+        altura={cabineAlt}
+        comprimento={cabineComp}
+        alturaBau={h}
+        ehCarreta={ehCarreta}
+        posicao={[0, pisoY - 0.22, cabineZ]}
+      />
     </group>
   );
 }
