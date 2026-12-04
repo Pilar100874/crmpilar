@@ -1327,7 +1327,7 @@ export default function POSView({
         {/* Header de Busca e Filtros - Responsivo */}
         <div className={`${isCompact ? 'p-2' : 'p-4'} border-b border-border bg-card/80 dark:bg-card/80`}>
           {/* Primeira linha: Busca + Botões principais */}
-          <div className={`flex items-center gap-2 ${isCompact ? 'flex-wrap' : ''}`}>
+          <div className="flex flex-wrap items-center gap-2">
             {showPanelToggle && onTogglePanel && (
               <Button
                 size="icon"
@@ -1339,7 +1339,7 @@ export default function POSView({
                 <PanelLeft className={`${isCompact ? 'h-4 w-4' : 'h-5 w-5'}`} />
               </Button>
             )}
-            <div className={`relative ${isCompact ? 'flex-1 min-w-[150px]' : 'flex-1'}`}>
+            <div className="relative min-w-0 flex-[1_1_180px]">
               <Search className={`absolute left-3 top-1/2 -translate-y-1/2 ${isCompact ? 'w-4 h-4' : 'w-5 h-5'} text-muted-foreground`} />
               <Input
                 placeholder="Buscar por nome, EAN ou código..."

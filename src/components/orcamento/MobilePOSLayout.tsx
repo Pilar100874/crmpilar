@@ -571,8 +571,8 @@ export default function MobilePOSLayout({
         {activeView === 'produtos' && (
           <div className="mt-3 space-y-2">
             {/* Header com botão de filtros */}
-            <div className="flex gap-2">
-              <div className="relative flex-1">
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-0 flex-[1_1_150px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Buscar por nome, EAN ou código..."
@@ -591,28 +591,28 @@ export default function MobilePOSLayout({
                   </Button>
                 )}
               </div>
-              <Button
-                variant={showFilters ? "secondary" : "outline"}
-                size="sm"
-                onClick={() => setShowFilters(!showFilters)}
-                className={cn("h-10 px-3", hasActiveFilters && !showFilters && "border-primary text-primary")}
-              >
-                <Filter className="w-4 h-4 mr-2" />
-                Filtros
-                {hasActiveFilters && <span className="ml-1 text-xs">•</span>}
-              </Button>
               {onAbrirSimulacaoCarga3D && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={onAbrirSimulacaoCarga3D}
-                  className="h-10 px-2.5 gap-1.5"
+                  className="h-10 shrink-0 px-2.5 gap-1.5"
                   title="Simulação de carga 3D e sugestão de veículo"
                 >
                   <Truck className="w-4 h-4 text-primary" />
-                  <span className="hidden xs:inline">Carga 3D</span>
+                  <span>Carga 3D</span>
                 </Button>
               )}
+              <Button
+                variant={showFilters ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => setShowFilters(!showFilters)}
+                className={cn("h-10 shrink-0 px-3", hasActiveFilters && !showFilters && "border-primary text-primary")}
+              >
+                <Filter className="w-4 h-4 mr-2" />
+                Filtros
+                {hasActiveFilters && <span className="ml-1 text-xs">•</span>}
+              </Button>
             </div>
 
             {/* Painel de Filtros - Igual ao cadastro de produtos */}
@@ -1149,6 +1149,22 @@ export default function MobilePOSLayout({
         {activeView === 'carrinho' && (
           <ScrollArea className="h-full">
             <div className="p-3">
+              {onAbrirSimulacaoCarga3D && (
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Itens do orçamento</h3>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 gap-1.5"
+                    onClick={onAbrirSimulacaoCarga3D}
+                    title="Simulação de carga 3D e sugestão de veículo"
+                  >
+                    <Truck className="h-4 w-4 text-primary" />
+                    Carga 3D
+                  </Button>
+                </div>
+              )}
               {cartArray.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                   <ShoppingCart className="w-12 h-12 mb-3 opacity-20" />
