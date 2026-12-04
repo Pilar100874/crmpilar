@@ -312,4 +312,35 @@ describe('montagem de carga', () => {
    if (p.eixoCilindro === 'z') expect(p.comprimento).toBe(100);
   }
  });
+ it('empilha rolos/cilindros deitados apoiados nas laterais do veículo em camadas retas, sem formar pirâmide', () => {
+  // Baú 200 cm de largura com rolos de diâmetro 20 cm (10 rolos por camada par, 9 por camada ímpar)
+  const bau = { comprimento_interno_cm: 120, largura_interna_cm: 200, altura_interna_cm: 120, capacidade_peso_kg: 10000 };
+  const rolos = {
+   ...linha,
+   id: 'rolo1',
+   nome: 'Rolo 20x100',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 100,
+   peso: 15,
+   quantidade: 48, // 10 (camada 0) + 9 (camada 1) + 10 (camada 2) + 9 (camada 3) + 10 (camada 4)
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+   sentidoObrigatorio: 'deitado_longitudinal' as const,
+  };
+  const r = simularCarga(bau, [rolos]);
+  expect(r.posicoes).toHaveLength(48);
+  // Camada 2 (y ≈ 34,64 cm) e camada 4 (y ≈ 69,28 cm) devem ter 10 rolos encostados nas duas paredes laterais
+  const camada2 = r.posicoes.filter(p => Math.abs(p.y - 34.64) < 1);
+  const camada4 = r.posicoes.filter(p => Math.abs(p.y - 69.28) < 1);
+  expect(camada2).toHaveLength(10);
+  expect(camada4).toHaveLength(10);
+  expect(Math.min(...camada2.map(p => p.x))).toBeLessThanOrEqual(0.5);
+  expect(Math.max(...camada2.map(p => p.x + p.largura))).toBeGreaterThanOrEqual(199.5);
+  expect(Math.min(...camada4.map(p => p.x))).toBeLessThanOrEqual(0.5);
+  expect(Math.max(...camada4.map(p => p.x + p.largura))).toBeGreaterThanOrEqual(199.5);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+  expect(r.equilibrio?.seguranca.status).toBe('segura');
+ });
 });

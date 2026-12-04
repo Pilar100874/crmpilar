@@ -308,8 +308,10 @@ interface CandidatoBerco {
 }
 
 /**
- * Gera posições de encaixe no rebaixo (berço) entre dois cilindros deitados paralelos.
- * Reduz a altura efetiva (ex.: ~0,866×D para diâmetros iguais) e trava o cilindro naturalmente contra rolagem.
+ * Gera posições de encaixe no rebaixo (berço) para cilindros deitados:
+ * - entre dois cilindros paralelos abaixo;
+ * - entre um cilindro abaixo e a parede lateral do baú (ou face lateral de outra carga),
+ *   permitindo empilhar em camadas retas apoiadas nas laterais em vez de afunilar em pirâmide.
  */
 function gerarPontosBercoCilindro(
   o: { w: number; d: number; h: number; eixoCilindro?: 'y' | 'x' | 'z' },
@@ -328,12 +330,93 @@ function gerarPontosBercoCilindro(
     && c.permiteEmpilharEmCima
     && ordemEntregaNova <= c.ordemEntrega,
   );
-  if (bases.length < 2) return [];
+  if (bases.length < 1) return [];
 
   const resultados: CandidatoBerco[] = [];
   const vistos = new Set<string>();
   const rNovo = (eixo === 'z' ? Math.min(o.w, o.h) : Math.min(o.d, o.h)) / 2;
 
+
+  const tentarRegistrarBerco = (
+    xCand: number,
+    yCand: number,
+    zCand: number,
+    suportes: { idx: number; fracao: number }[],
+  ) => {
+    const xr = Math.round(xCand * 100) / 100;
+    const yr = Math.round(yCand * 100) / 100;
+    const zr = Math.round(zCand * 100) / 100;
+    if (xr < -EPS || xr + o.w > largura + EPS || yr <= EPS || yr + o.h > altura + EPS || zr < -EPS || zr + o.d > comprimento + EPS) return;
+    const chave = `${xr}|${yr}|${zr}`;
+    if (vistos.has(chave)) return;
+    if (colide3D(xr, yr, zr, o.w, o.h, o.d, alocadas, 'cilindrico', eixo)) return;
+    const acrescimos = propagarPeso(suportes, peso, alocadas);
+    for (const [idxSup, delta] of acrescimos.entries()) {
+      const cx = alocadas[idxSup]!;
+      if (!cx.permiteEmpilharEmCima || (cx.pesoMaximoEmCimaKg !== null && cx.pesoAcimaKg + delta > cx.pesoMaximoEmCimaKg + 1e-6)) {
+        return;
+      }
+    }
+    vistos.add(chave);
+    resultados.push({ x: Math.max(0, xr), y: yr, z: Math.max(0, zr), suportes, acrescimos });
+  };
+
+  // 1) Berço entre um cilindro de apoio e uma parede do baú ou face vertical de outra carga (evita pirâmide)
+  const barreiras = alocadas.filter(c => !(c.pos.formato === 'cilindrico' && c.pos.eixoCilindro === eixo));
+  for (const base of bases) {
+    if (eixo === 'z') {
+      if (base.pos.comprimento < o.d * APOIO_MINIMO_RATIO) continue;
+      const rB = Math.min(base.pos.largura, base.pos.altura) / 2;
+      const cxB = base.pos.x + base.pos.largura / 2;
+      const cyB = base.pos.y + base.pos.altura / 2;
+      const Rsum = rB + rNovo;
+      const tentarParedeX = (xCand: number, zIni: number, lado: 'esq' | 'dir', yMinBar?: number, yMaxBar?: number) => {
+        const cxNovo = xCand + rNovo;
+        const dx = lado === 'esq' ? cxB - cxNovo : cxNovo - cxB;
+        if (dx <= 0.5 || dx > Rsum * 0.94) return;
+        const dy = Math.sqrt(Rsum * Rsum - dx * dx);
+        const cyNovo = cyB + dy;
+        if (yMinBar !== undefined && yMaxBar !== undefined && (cyNovo < yMinBar - EPS || cyNovo > yMaxBar + EPS)) return;
+        tentarRegistrarBerco(xCand, cyNovo - rNovo, zIni, [{ idx: base.idx, fracao: 1 }]);
+      };
+      // Parede esquerda (x = 0) e parede direita (x = largura - o.w)
+      tentarParedeX(0, base.pos.z, 'esq');
+      tentarParedeX(largura - o.w, base.pos.z, 'dir');
+      // Face lateral de outros volumes (ex.: caixas ao lado dos rolos)
+      for (const bar of barreiras) {
+        const zIni = Math.max(base.pos.z, bar.pos.z);
+        const zFim = Math.min(base.pos.z + base.pos.comprimento, bar.pos.z + bar.pos.comprimento);
+        if (zFim - zIni < o.d * APOIO_MINIMO_RATIO) continue;
+        tentarParedeX(bar.pos.x + bar.pos.largura, zIni, 'esq', bar.pos.y, bar.pos.y + bar.pos.altura);
+        tentarParedeX(bar.pos.x - o.w, zIni, 'dir', bar.pos.y, bar.pos.y + bar.pos.altura);
+      }
+    } else {
+      if (base.pos.largura < o.w * APOIO_MINIMO_RATIO) continue;
+      const rB = Math.min(base.pos.comprimento, base.pos.altura) / 2;
+      const czB = base.pos.z + base.pos.comprimento / 2;
+      const cyB = base.pos.y + base.pos.altura / 2;
+      const Rsum = rB + rNovo;
+      const tentarParedeFrenteZ = (zCand: number, xIni: number, yMinBar?: number, yMaxBar?: number) => {
+        const czNovo = zCand + rNovo;
+        const dz = czB - czNovo;
+        if (dz <= 0.5 || dz > Rsum * 0.94) return;
+        const dy = Math.sqrt(Rsum * Rsum - dz * dz);
+        const cyNovo = cyB + dy;
+        if (yMinBar !== undefined && yMaxBar !== undefined && (cyNovo < yMinBar - EPS || cyNovo > yMaxBar + EPS)) return;
+        tentarRegistrarBerco(xIni, cyNovo - rNovo, zCand, [{ idx: base.idx, fracao: 1 }]);
+      };
+      // Parede frontal da cabine (z = 0) — nunca encosta na porta traseira
+      tentarParedeFrenteZ(0, base.pos.x);
+      for (const bar of barreiras) {
+        const xIni = Math.max(base.pos.x, bar.pos.x);
+        const xFim = Math.min(base.pos.x + base.pos.largura, bar.pos.x + bar.pos.largura);
+        if (xFim - xIni < o.w * APOIO_MINIMO_RATIO) continue;
+        tentarParedeFrenteZ(bar.pos.z + bar.pos.comprimento, xIni, bar.pos.y, bar.pos.y + bar.pos.altura);
+      }
+    }
+  }
+
+  // 2) Berço clássico entre dois cilindros paralelos
   for (let i = 0; i < bases.length; i++) {
     for (let j = i + 1; j < bases.length; j++) {
       let a = bases[i]!;
@@ -383,18 +466,7 @@ function gerarPontosBercoCilindro(
           { idx: a.idx, fracao: dB / (dA + dB) },
           { idx: b.idx, fracao: dA / (dA + dB) },
         ];
-        const acrescimos = propagarPeso(suportes, peso, alocadas);
-        let pesoOk = true;
-        for (const [idxSup, delta] of acrescimos.entries()) {
-          const cx = alocadas[idxSup]!;
-          if (!cx.permiteEmpilharEmCima || (cx.pesoMaximoEmCimaKg !== null && cx.pesoAcimaKg + delta > cx.pesoMaximoEmCimaKg + 1e-6)) {
-            pesoOk = false;
-            break;
-          }
-        }
-        if (!pesoOk) continue;
-        vistos.add(chave);
-        resultados.push({ x: Math.max(0, xCand), y: yCand, z: Math.max(0, zCand), suportes, acrescimos });
+        tentarRegistrarBerco(xCand, yCand, zCand, suportes);
       } else {
         const czA0 = a.pos.z + a.pos.comprimento / 2;
         const czB0 = b.pos.z + b.pos.comprimento / 2;
@@ -440,18 +512,7 @@ function gerarPontosBercoCilindro(
           { idx: a.idx, fracao: dB / (dA + dB) },
           { idx: b.idx, fracao: dA / (dA + dB) },
         ];
-        const acrescimos = propagarPeso(suportes, peso, alocadas);
-        let pesoOk = true;
-        for (const [idxSup, delta] of acrescimos.entries()) {
-          const cx = alocadas[idxSup]!;
-          if (!cx.permiteEmpilharEmCima || (cx.pesoMaximoEmCimaKg !== null && cx.pesoAcimaKg + delta > cx.pesoMaximoEmCimaKg + 1e-6)) {
-            pesoOk = false;
-            break;
-          }
-        }
-        if (!pesoOk) continue;
-        vistos.add(chave);
-        resultados.push({ x: Math.max(0, xCand), y: yCand, z: Math.max(0, zCand), suportes, acrescimos });
+        tentarRegistrarBerco(xCand, yCand, zCand, suportes);
       }
     }
   }
@@ -556,50 +617,59 @@ function checarContencaoVolume(
   return { apoiadoFrente, apoiadoEsquerda, apoiadoDireita, encostaOutroLateral };
 }
 
-/** Verifica se um cilindro deitado está encaixado no berço/rebaixo entre dois cilindros paralelos abaixo dele. */
-function estaEmBercoCilindro(p: PosicaoCarga, outros: PosicaoCarga[]): boolean {
+/** Verifica se um cilindro deitado está encaixado no berço entre dois cilindros ou entre um cilindro e uma parede/barreira. */
+function estaEmBercoCilindro(p: PosicaoCarga, outros: PosicaoCarga[], larguraBau: number): boolean {
   if (p.formato !== 'cilindrico' || p.y <= EPS) return false;
   if (p.eixoCilindro === 'z') {
     const rP = Math.min(p.largura, p.altura) / 2;
     const cxP = p.x + p.largura / 2;
     const cyP = p.y + p.altura / 2;
-    let supEsq = false;
-    let supDir = false;
+    let supEsq = p.x <= FOLGA_CONTATO_CM;
+    let supDir = p.x + p.largura >= larguraBau - FOLGA_CONTATO_CM;
+    let temCilindroAbaixo = false;
     for (const o of outros) {
-      if (o.formato !== 'cilindrico' || o.eixoCilindro !== 'z') continue;
       if (!sobrepoeIntervalo(p.z, p.z + p.comprimento, o.z, o.z + o.comprimento, Math.min(p.comprimento, o.comprimento) * 0.5)) continue;
-      const rO = Math.min(o.largura, o.altura) / 2;
-      const cxO = o.x + o.largura / 2;
-      const cyO = o.y + o.altura / 2;
-      if (cyO >= cyP - 0.5) continue;
-      const dist = Math.hypot(cxP - cxO, cyP - cyO);
-      if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
-        if (cxO < cxP - 0.5) supEsq = true;
-        if (cxO > cxP + 0.5) supDir = true;
+      if (o.formato === 'cilindrico' && o.eixoCilindro === 'z') {
+        const rO = Math.min(o.largura, o.altura) / 2;
+        const cxO = o.x + o.largura / 2;
+        const cyO = o.y + o.altura / 2;
+        if (cyO >= cyP - 0.5) continue;
+        const dist = Math.hypot(cxP - cxO, cyP - cyO);
+        if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
+          if (cxO < cxP - 0.5) { supEsq = true; temCilindroAbaixo = true; }
+          if (cxO > cxP + 0.5) { supDir = true; temCilindroAbaixo = true; }
+        }
+      } else if (cyP >= o.y - FOLGA_CONTATO_CM && cyP <= o.y + o.altura + FOLGA_CONTATO_CM) {
+        if (Math.abs(o.x + o.largura - p.x) <= FOLGA_CONTATO_CM) supEsq = true;
+        if (Math.abs(p.x + p.largura - o.x) <= FOLGA_CONTATO_CM) supDir = true;
       }
     }
-    return supEsq && supDir;
+    return temCilindroAbaixo && supEsq && supDir;
   }
   if (p.eixoCilindro === 'x') {
     const rP = Math.min(p.comprimento, p.altura) / 2;
     const czP = p.z + p.comprimento / 2;
     const cyP = p.y + p.altura / 2;
-    let supTras = false;
+    let supTras = p.z <= FOLGA_CONTATO_CM;
     let supFrente = false;
+    let temCilindroAbaixo = false;
     for (const o of outros) {
-      if (o.formato !== 'cilindrico' || o.eixoCilindro !== 'x') continue;
       if (!sobrepoeIntervalo(p.x, p.x + p.largura, o.x, o.x + o.largura, Math.min(p.largura, o.largura) * 0.5)) continue;
-      const rO = Math.min(o.comprimento, o.altura) / 2;
-      const czO = o.z + o.comprimento / 2;
-      const cyO = o.y + o.altura / 2;
-      if (cyO >= cyP - 0.5) continue;
-      const dist = Math.hypot(czP - czO, cyP - cyO);
-      if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
-        if (czO < czP - 0.5) supTras = true;
-        if (czO > czP + 0.5) supFrente = true;
+      if (o.formato === 'cilindrico' && o.eixoCilindro === 'x') {
+        const rO = Math.min(o.comprimento, o.altura) / 2;
+        const czO = o.z + o.comprimento / 2;
+        const cyO = o.y + o.altura / 2;
+        if (cyO >= cyP - 0.5) continue;
+        const dist = Math.hypot(czP - czO, cyP - cyO);
+        if (Math.abs(dist - (rP + rO)) <= FOLGA_CONTATO_CM) {
+          if (czO < czP - 0.5) { supTras = true; temCilindroAbaixo = true; }
+          if (czO > czP + 0.5) { supFrente = true; temCilindroAbaixo = true; }
+        }
+      } else if (cyP >= o.y - FOLGA_CONTATO_CM && cyP <= o.y + o.altura + FOLGA_CONTATO_CM) {
+        if (Math.abs(o.z + o.comprimento - p.z) <= FOLGA_CONTATO_CM) supTras = true;
       }
     }
-    return supTras && supFrente;
+    return temCilindroAbaixo && supTras && supFrente;
   }
   return false;
 }
@@ -618,7 +688,7 @@ export function avaliarSegurancaCarga(
     const p = posicoes[i]!;
     const outros = posicoes.filter((_, j) => j !== i);
     const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
-    const emBerco = estaEmBercoCilindro(p, outros);
+    const emBerco = estaEmBercoCilindro(p, outros, larguraBau);
     const frenteOk = c.apoiadoFrente || emBerco;
     if (emBerco || (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita)) {
       travados++;
@@ -885,9 +955,13 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
         }
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
-        // Cilindros deitados ganham bônus forte ao encaixar no rebaixo (berço) entre 2 cilindros ou travados entre 2 produtos
+        // Cilindros deitados completam primeiro o piso (camada por camada) e, ao empilhar, priorizam sempre o berço (entre cilindros ou contra a parede lateral)
         const bonusBerco = cilindroDeitado
-          ? (emBerco ? -38 : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
+          ? (yCand <= EPS
+            ? -38
+            : emBerco
+              ? -38 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
+              : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
           : 0;
         // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
         const bonusTravamento =
