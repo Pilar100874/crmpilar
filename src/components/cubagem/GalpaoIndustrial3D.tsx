@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ContactShadows, Environment, Lightformer, Text } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
@@ -17,19 +17,66 @@ const DOCAS = [
   { id: "04", x: 10.5 },
 ];
 
+function useTemaEscuro() {
+  const [escuro, setEscuro] = useState(() =>
+    typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
+  );
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const el = document.documentElement;
+    const atualizar = () => setEscuro(el.classList.contains("dark"));
+    atualizar();
+    const obs = new MutationObserver(atualizar);
+    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return escuro;
+}
+
 export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndustrial3DProps) {
   const concreto = useMemo(() => obterTexturaPbr("concreto"), []);
   const sombraTamanho = qualidade === "ultra" ? 2048 : qualidade === "alto" ? 1536 : 1024;
   const mostrarPos = qualidade === "alto" || qualidade === "ultra";
+  const escuro = useTemaEscuro();
+
+  const paleta = escuro
+    ? {
+        fundo: "#171e26",
+        hemiCeu: "#cfd8e6",
+        hemiSolo: "#1e2733",
+        parede: "#1f2937",
+        doca: "#293545",
+        pilar: "#334155",
+        portao: "#243040",
+        moldura: "#3f4e63",
+        batente: "#111827",
+        placa: "#e5e7eb",
+        textoPlaca: "#0f172a",
+        luminaria: "#2b3646",
+      }
+    : {
+        fundo: "#eef2f6",
+        hemiCeu: "#ffffff",
+        hemiSolo: "#cbd5e1",
+        parede: "#dce3ec",
+        doca: "#cbd5e1",
+        pilar: "#94a3b8",
+        portao: "#cfd8e3",
+        moldura: "#94a3b8",
+        batente: "#475569",
+        placa: "#ffffff",
+        textoPlaca: "#1e293b",
+        luminaria: "#94a3b8",
+      };
 
   return (
     <>
-      <color attach="background" args={["#0b0d10"]} />
-      <fog attach="fog" args={["#0b0d10", compacto ? 18 : 26, compacto ? 48 : 68]} />
+      <color attach="background" args={[paleta.fundo]} />
+      <fog attach="fog" args={[paleta.fundo, compacto ? 18 : 26, compacto ? 48 : 68]} />
 
       {/* Iluminação industrial equilibrada */}
-      <ambientLight intensity={0.42} color="#dbe4f0" />
-      <hemisphereLight args={["#cfd8e6", "#161a20", 0.65]} />
+      <ambientLight intensity={escuro ? 0.45 : 0.68} color="#eef4fb" />
+      <hemisphereLight args={[paleta.hemiCeu, paleta.hemiSolo, escuro ? 0.65 : 0.85]} />
       <directionalLight
         position={[10, 16, 12]}
         intensity={1.65}
@@ -58,7 +105,8 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndust
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 0]} receiveShadow>
         <planeGeometry args={[64, 64]} />
         <meshStandardMaterial
-          map={concreto.map}
+          color={escuro ? "#ffffff" : "#d6dde6"}
+          map={escuro ? concreto.map : undefined}
           roughnessMap={concreto.roughnessMap}
           bumpMap={concreto.bumpMap}
           bumpScale={0.015}
@@ -92,21 +140,21 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndust
       {/* Galpão industrial de fundo com docas numeradas e iluminação linear */}
       {!compacto && (
         <group position={[0, 0, -14.5]}>
-          {/* Parede principal escura */}
+          {/* Parede principal */}
           <mesh position={[0, 5.2, -0.4]} receiveShadow>
             <boxGeometry args={[42, 10.4, 0.4]} />
-            <meshStandardMaterial color="#12161c" roughness={0.86} metalness={0.18} />
+            <meshStandardMaterial color={paleta.parede} roughness={0.86} metalness={0.12} />
           </mesh>
           {/* Plataforma de doca */}
           <mesh position={[0, 0.55, 0.35]} receiveShadow>
             <boxGeometry args={[40, 1.1, 1.3]} />
-            <meshStandardMaterial color="#1e242c" roughness={0.88} />
+            <meshStandardMaterial color={paleta.doca} roughness={0.88} />
           </mesh>
           {/* Pilares metálicos */}
           {[-14, -7, 0, 7, 14].map((x) => (
             <mesh key={x} position={[x, 5.2, 0.05]}>
               <boxGeometry args={[0.36, 10.4, 0.55]} />
-              <meshStandardMaterial color="#252c36" roughness={0.55} metalness={0.5} />
+              <meshStandardMaterial color={paleta.pilar} roughness={0.55} metalness={0.35} />
             </mesh>
           ))}
           {/* Portões industriais numerados */}
@@ -114,26 +162,26 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndust
             <group key={doca.id} position={[doca.x, 0, 0]}>
               <mesh position={[0, 3.1, -0.1]}>
                 <boxGeometry args={[3.4, 4.1, 0.16]} />
-                <meshStandardMaterial color="#1a2028" roughness={0.52} metalness={0.45} />
+                <meshStandardMaterial color={paleta.portao} roughness={0.52} metalness={0.35} />
               </mesh>
               {/* Moldura do portão */}
               <mesh position={[0, 5.22, -0.02]}>
                 <boxGeometry args={[3.6, 0.14, 0.25]} />
-                <meshStandardMaterial color="#333c48" roughness={0.5} metalness={0.5} />
+                <meshStandardMaterial color={paleta.moldura} roughness={0.5} metalness={0.4} />
               </mesh>
               {/* Batentes de borracha da doca */}
               {[-1.55, 1.55].map((bx) => (
                 <mesh key={bx} position={[bx, 0.85, 0.98]}>
                   <boxGeometry args={[0.24, 0.55, 0.18]} />
-                  <meshStandardMaterial color="#111317" roughness={0.92} />
+                  <meshStandardMaterial color={paleta.batente} roughness={0.92} />
                 </mesh>
               ))}
               {/* Placa numerada da doca */}
               <mesh position={[0, 5.95, 0.02]}>
                 <boxGeometry args={[1.05, 0.52, 0.06]} />
-                <meshStandardMaterial color="#e5e7eb" roughness={0.35} />
+                <meshStandardMaterial color={paleta.placa} roughness={0.35} />
               </mesh>
-              <Text position={[0, 5.95, 0.06]} fontSize={0.32} color="#0b0d10" anchorX="center" anchorY="middle" fontWeight={700}>
+              <Text position={[0, 5.95, 0.06]} fontSize={0.32} color={paleta.textoPlaca} anchorX="center" anchorY="middle" fontWeight={700}>
                 {doca.id}
               </Text>
             </group>
@@ -143,7 +191,7 @@ export function GalpaoIndustrial3D({ qualidade, compacto = false }: GalpaoIndust
             <group key={x} position={[x, 8.6, 4.5]}>
               <mesh>
                 <boxGeometry args={[4.4, 0.09, 0.24]} />
-                <meshStandardMaterial color="#272e38" roughness={0.4} metalness={0.6} />
+                <meshStandardMaterial color={paleta.luminaria} roughness={0.4} metalness={0.5} />
               </mesh>
               <mesh position={[0, -0.055, 0]}>
                 <boxGeometry args={[4.2, 0.03, 0.16]} />

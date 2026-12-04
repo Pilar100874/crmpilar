@@ -331,6 +331,7 @@ const ENFORCED_GROUPS: { id: string; title: string; iconName: string; programIds
     programIds: [
       "Logística",
       "Manutenção",
+      "Planejamento de Cargas 3D",
     ],
   },
   {

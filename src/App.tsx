@@ -693,6 +693,7 @@ const App = () => (
               <Route path="/perfil" element={<Perfil />} />
               <Route path="/compartilhar-tela" element={<CompartilharTela />} />
               <Route path="/logistica" element={<LogisticaHub />} />
+              <Route path="/logistica/cargas" element={<CVPlanejamentoCargas />} />
               <Route path="/logistica/monitoramento" element={<LogisticaMonitoramento />} />
               <Route path="/logistica/veiculos" element={<LogisticaVeiculos />} />
               <Route path="/logistica/historico" element={<LogisticaHistorico />} />
@@ -832,7 +833,7 @@ const App = () => (
               <Route path="/controle-veiculos" element={<CVLayout />}>
                 <Route index element={<CVDashboard />} />
                 <Route path="veiculos" element={<CVVehicles />} />
-                <Route path="cargas" element={<CVPlanejamentoCargas />} />
+                <Route path="cargas" element={<Navigate to="/logistica/cargas" replace />} />
                 <Route path="cubagem" element={<Navigate to="/controle-veiculos/veiculos" replace />} />
                 <Route path="motoristas" element={<CVDrivers />} />
                 <Route path="saida" element={<CVVehicleExit />} />

@@ -88,6 +88,7 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   { id: "Operacional Hub", label: "Operacional Hub (Tarefas, Materiais, Equipes)", category: "Principal" },
   { id: "Pilar Ferramentas", label: "Pilar Ferramentas (Almoxarifado)", category: "Principal" },
   { id: "Manutenção", label: "Manutenção (Frota: manutenções, defeitos, biblioteca)", category: "Logística" },
+  { id: "Planejamento de Cargas 3D", label: "Planejamento de Cargas 3D (Simulador e cubagem de cargas)", category: "Logística" },
   { id: "Transportadoras", label: "Transportadoras (entrada/saída de veículos de terceiros)", category: "Principal" },
 
   // Portaria

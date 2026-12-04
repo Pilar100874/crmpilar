@@ -70,6 +70,7 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   { path: "/logistica-dashboard", label: "Logística - Dashboard", categoria: "Logística" },
   { path: "/controle-veiculos", label: "Controle de Veículos", categoria: "Logística" },
   { path: "/manutencao", label: "Manutenção", categoria: "Logística" },
+  { path: "/logistica/cargas", label: "Planejamento de Cargas 3D", categoria: "Logística" },
 
   // Ponto
   { path: "/ponto/dashboard", label: "Ponto - Dashboard RH", categoria: "Ponto" },

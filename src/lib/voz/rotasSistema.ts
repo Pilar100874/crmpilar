@@ -265,7 +265,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/bot-builder", titulo: "Bot Builder", aliases: ["construtor de bots"] },
 
   // ============ Sub-telas: Controle de Veículos ============
-  { path: "/controle-veiculos/cargas", titulo: "Planejamento de Cargas 3D", aliases: ["montagem de carga", "simular carga", "simulador de carga", "cubagem carga"] },
+  { path: "/logistica/cargas", titulo: "Planejamento de Cargas 3D", aliases: ["montagem de carga", "simular carga", "simulador de carga", "cubagem carga", "logistica cargas"] },
   { path: "/controle-veiculos/veiculos", titulo: "Veículos", aliases: ["cadastro de veiculos", "veiculos controle", "controle de veiculos - veiculos", "cubagem e peso dos veículos", "dimensões do veículo", "medidas do baú"] },
   { path: "/controle-veiculos/motoristas", titulo: "Motoristas", aliases: ["cadastro de motoristas", "controle de veiculos - motoristas"] },
   { path: "/controle-veiculos/saida", titulo: "Saída", aliases: ["saida de veiculo", "registrar saida de veiculo", "controle de veiculos - saida"] },

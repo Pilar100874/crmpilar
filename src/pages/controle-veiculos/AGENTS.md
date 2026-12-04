@@ -1,2 +1,2 @@
-- Expose cargo assembly and vehicle dimensions through the existing CVLayout navigation and permission catalog rather than a separate vehicle registry, so saved fleet data and access remain shared.
+- Expose vehicle dimensions inside the existing vehicle registration screen in CVLayout and expose 3D cargo planning under the Logística menu (`/logistica/cargas`, with redirect from `/controle-veiculos/cargas`) sharing the same vehicle registry, so saved fleet data stays unified.
 - Cargo planning only persists plan inputs and computed placements; it never changes stock, orders or vehicle exits.

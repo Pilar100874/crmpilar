@@ -386,7 +386,8 @@ export default function CVPlanejamentoCargas() {
   const dadosCena = resultado?.veiculo ?? veiculo;
 
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-sim-border bg-sim-bg text-sim-text shadow-xl">
+    <div className="p-3 sm:p-6">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-sim-border bg-sim-bg text-sim-text shadow-sm">
       {/* BARRA SUPERIOR: Veículo, Planejamento, Modos de visualização e Ações */}
       <header className="space-y-2.5 border-b border-sim-border bg-sim-panel px-3 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -957,6 +958,7 @@ export default function CVPlanejamentoCargas() {
         title="Remover volume da carga?"
         description={`O volume ${excluir?.nome ?? ""} será removido deste planejamento. O cadastro e o estoque não serão alterados.`}
       />
+    </div>
     </div>
   );
 }

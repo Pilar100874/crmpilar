@@ -266,6 +266,7 @@ export const menuItems: MenuItem[] = [
     subItems: [
       { id: "Logística", title: "Rastreamento", url: "/logistica", icon: LucideIcons.MapPin },
       { id: "Manutenção", title: "Manutenção", url: "/manutencao", icon: LucideIcons.Wrench },
+      { id: "Planejamento de Cargas 3D", title: "Planejamento de Cargas 3D", url: "/logistica/cargas", icon: LucideIcons.Boxes },
     ],
   },
   { id: "Marketplaces", title: "Marketplaces", url: "/marketplaces", icon: LucideIcons.Store },

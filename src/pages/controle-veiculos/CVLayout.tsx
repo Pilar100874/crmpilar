@@ -4,7 +4,6 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Truck,
-  Boxes,
   Users,
   LogOut,
   LogIn,
@@ -47,7 +46,6 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { to: "/controle-veiculos", label: "Dashboard", icon: LayoutDashboard, end: true, group: "principal" },
-  { to: "/controle-veiculos/cargas", label: "Planejamento de Cargas 3D", icon: Boxes, group: "principal" },
   { to: "/controle-veiculos/saida", label: "Registrar Saída", icon: LogOut, group: "principal" },
   { to: "/controle-veiculos/entrada", label: "Registrar Entrada", icon: LogIn, group: "principal" },
   { to: "/controle-veiculos/movimentacoes", label: "Movimentações", icon: ListChecks, group: "principal" },
