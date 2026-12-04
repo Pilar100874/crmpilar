@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, Loader2, Package, Truck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Package, Truck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import {
   analisarPedidoNosVeiculos,
   calcularCapacidadeNosVeiculos,
   extrairVolumeEfetivoProduto,
-  veiculoTemCubagemEPeso,
+  veiculoTemMedidasInternas,
   type VeiculoParaCapacidade,
 } from "@/lib/cubagem/capacidadeVeiculosProduto";
 import { simularCarga, volumeDoProduto } from "@/lib/cubagem/planejamentoCarga";
@@ -67,7 +67,7 @@ export function ProdutoCargaVeiculosPanel({
         if (estabelecimentoId) query = query.eq("estabelecimento_id", estabelecimentoId);
         const { data, error } = await query;
         if (error) throw error;
-        if (ativo) setVeiculos(((data ?? []) as VeiculoParaCapacidade[]).filter(veiculoTemCubagemEPeso));
+        if (ativo) setVeiculos(((data ?? []) as VeiculoParaCapacidade[]).filter(veiculoTemMedidasInternas));
       } catch {
         if (ativo) setErro("Não foi possível carregar os veículos cadastrados.");
       } finally {
@@ -183,7 +183,7 @@ export function ProdutoCargaVeiculosPanel({
       ) : capacidades.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Nenhum veículo ativo com medidas internas e capacidade de peso cadastradas foi encontrado.
+            Nenhum veículo ativo com medidas internas cadastradas foi encontrado.
           </CardContent>
         </Card>
       ) : (
@@ -250,6 +250,115 @@ export function ProdutoCargaVeiculosPanel({
             </CardContent>
           </Card>
 
+          {/* Resumo em cards veículo por veículo */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">
+                Resumo por veículo ({capacidades.length})
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Clique em um veículo para visualizar a carga no simulador 3D
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {capacidades.map(cap => {
+                const ehIdeal = analise?.veiculoIdeal?.veiculo.id === cap.veiculo.id;
+                const selecionado = capSelecionada?.veiculo.id === cap.veiculo.id;
+                const cabePedido = analise ? cap.maxVolumes >= analise.volumesNecessarios : false;
+                const faltaUn = analise && cabePedido ? Math.max(0, cap.maxUnidades - analise.quantidadePedido) : null;
+                const faltaVol = analise && cabePedido ? Math.max(0, cap.maxVolumes - analise.volumesNecessarios) : null;
+                const viagensVeiculo = analise && cap.maxVolumes > 0
+                  ? Math.ceil(analise.volumesNecessarios / cap.maxVolumes)
+                  : null;
+                const medidasTxt = `${fmt(Number(cap.veiculo.comprimento_interno_cm))} × ${fmt(Number(cap.veiculo.largura_interna_cm))} × ${fmt(Number(cap.veiculo.altura_interna_cm))} cm`;
+                return (
+                  <button
+                    key={cap.veiculo.id}
+                    type="button"
+                    onClick={() => setVeiculoSelId(cap.veiculo.id)}
+                    className={cn(
+                      "rounded-lg border p-3.5 space-y-2.5 min-w-0 text-left transition-colors flex flex-col justify-between",
+                      selecionado ? "border-primary ring-1 ring-primary bg-accent/30" : "bg-card hover:bg-muted/40",
+                    )}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate" title={cap.veiculo.name}>{cap.veiculo.name}</p>
+                          <p className="text-xs text-muted-foreground font-mono">{cap.veiculo.plate}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                          {ehIdeal && <Badge className="text-[10px]">Ideal</Badge>}
+                          {cap.avisoPeso && <Badge variant="destructive" className="text-[10px]">Ajustar peso</Badge>}
+                          {selecionado && <Badge variant="outline" className="text-[10px]">No 3D</Badge>}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                        <div className="rounded bg-muted/40 px-2 py-1 min-w-0">
+                          <span className="block text-[10px] text-muted-foreground">Medidas</span>
+                          <span className="font-medium truncate block" title={medidasTxt}>{medidasTxt}</span>
+                        </div>
+                        <div className="rounded bg-muted/40 px-2 py-1 min-w-0">
+                          <span className="block text-[10px] text-muted-foreground">Cubagem</span>
+                          <span className="font-medium truncate block">{formatarCubagem(cap.volumeVeiculoM3)}</span>
+                        </div>
+                        <div className="rounded bg-muted/40 px-2 py-1 min-w-0">
+                          <span className="block text-[10px] text-muted-foreground">Cap. peso</span>
+                          <span className={cn("font-medium truncate block", cap.avisoPeso && "text-destructive")}>
+                            {fmt(Math.round(cap.capacidadePesoKg))} kg
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-md bg-muted/40 p-2.5 space-y-1">
+                        <p className="text-[11px] text-muted-foreground">Carga máxima</p>
+                        {cap.avisoPeso ? (
+                          <div className="space-y-1">
+                            <p className="text-xs font-medium text-destructive flex items-start gap-1.5">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                              <span>{cap.avisoPeso}</span>
+                            </p>
+                            {cap.maxUnidadesPorEspaco > 0 && (
+                              <p className="text-[11px] text-muted-foreground">
+                                Pelo espaço interno caberiam até {fmt(cap.maxUnidadesPorEspaco)} {un}.
+                              </p>
+                            )}
+                          </div>
+                        ) : cap.maxUnidades === 0 ? (
+                          <p className="text-sm font-semibold text-destructive">Não comporta o item pelas dimensões</p>
+                        ) : (
+                          <>
+                            <p className="text-base font-bold text-primary tabular-nums">
+                              {fmt(cap.maxUnidades)} {un}
+                              <span className="text-xs font-medium text-foreground">{rotuloVol(cap.maxVolumes)}</span>
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {cap.maxCamadas} camada(s) · {fmtDec(cap.pesoCargaMaximaKg)} kg · limite por {cap.limitante === "peso" ? "peso" : "espaço"}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Ocupação: {fmtDec(cap.ocupacaoVolumePct)}% espaço · {fmtDec(cap.ocupacaoPesoPct)}% peso
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {analise && cap.maxUnidades > 0 && (
+                      <p className={cn("text-xs pt-1 border-t", cabePedido ? "text-foreground font-medium" : "text-muted-foreground")}>
+                        {cabePedido
+                          ? faltaUn === 0
+                            ? "Carga completa para este pedido"
+                            : `Cabe em 1 viagem · faltam ${fmt(faltaUn!)} ${un}${rotuloVol(faltaVol!)} para completar`
+                          : `Precisa de ${viagensVeiculo} viagens (máx. ${fmt(cap.maxUnidades)} ${un}/viagem)`}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Visualização 3D real da carga no veículo selecionado */}
           {capSelecionada && (
             <Card className="overflow-hidden">
@@ -260,9 +369,11 @@ export function ProdutoCargaVeiculosPanel({
                       {capSelecionada.veiculo.name} ({capSelecionada.veiculo.plate})
                     </CardTitle>
                     <CardDescription>
-                      {modo3D === "pedido" && analise
-                        ? `Visualizando ${fmt(cena3D.volumesExibidos)} volume(s) do pedido no veículo`
-                        : `Visualizando carga máxima: ${fmt(capSelecionada.maxUnidades)} ${un}${rotuloVol(capSelecionada.maxVolumes)} em ${capSelecionada.maxCamadas} camada(s)`}
+                      {capSelecionada.avisoPeso
+                        ? capSelecionada.avisoPeso
+                        : modo3D === "pedido" && analise
+                          ? `Visualizando ${fmt(cena3D.volumesExibidos)} volume(s) do pedido no veículo`
+                          : `Visualizando carga máxima: ${fmt(capSelecionada.maxUnidades)} ${un}${rotuloVol(capSelecionada.maxVolumes)} em ${capSelecionada.maxCamadas} camada(s)`}
                       {cena3D.truncado ? ` (mostrando primeiros ${fmt(LIMITE_VOLUMES_3D)} volumes no 3D)` : ""}
                     </CardDescription>
                   </div>
@@ -281,76 +392,6 @@ export function ProdutoCargaVeiculosPanel({
               </div>
             </Card>
           )}
-
-          {/* Todos os veículos com cubagem e peso cadastrados */}
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-foreground">
-              Todos os veículos com cubagem e peso ({capacidades.length}) — clique para visualizar no 3D
-            </h3>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {capacidades.map(cap => {
-                const ehIdeal = analise?.veiculoIdeal?.veiculo.id === cap.veiculo.id;
-                const selecionado = capSelecionada?.veiculo.id === cap.veiculo.id;
-                const cabePedido = analise ? cap.maxVolumes >= analise.volumesNecessarios : false;
-                const faltaUn = analise && cabePedido ? Math.max(0, cap.maxUnidades - analise.quantidadePedido) : null;
-                const faltaVol = analise && cabePedido ? Math.max(0, cap.maxVolumes - analise.volumesNecessarios) : null;
-                return (
-                  <button
-                    key={cap.veiculo.id}
-                    type="button"
-                    onClick={() => setVeiculoSelId(cap.veiculo.id)}
-                    className={cn(
-                      "rounded-lg border p-3 space-y-2 min-w-0 text-left transition-colors",
-                      selecionado ? "border-primary ring-1 ring-primary bg-accent/35" : "bg-card hover:bg-muted/40",
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate" title={cap.veiculo.name}>{cap.veiculo.name}</p>
-                        <p className="text-xs text-muted-foreground font-mono">{cap.veiculo.plate}</p>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {ehIdeal && <Badge className="text-[10px]">Ideal</Badge>}
-                        {selecionado && <Badge variant="outline" className="text-[10px]">No 3D</Badge>}
-                      </div>
-                    </div>
-
-                    <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
-                      <span>{formatarCubagem(cap.volumeVeiculoM3)}</span>
-                      <span>Cap.: {fmt(Math.round(cap.capacidadePesoKg))} kg</span>
-                    </div>
-
-                    <div className="rounded-md bg-muted/40 p-2 space-y-0.5">
-                      <p className="text-[11px] text-muted-foreground">Carga máxima</p>
-                      {cap.maxUnidades === 0 ? (
-                        <p className="text-sm font-semibold text-destructive">Não comporta o item</p>
-                      ) : (
-                        <>
-                          <p className="text-base font-bold text-primary tabular-nums">
-                            {fmt(cap.maxUnidades)} {un}
-                            <span className="text-xs font-medium text-foreground">{rotuloVol(cap.maxVolumes)}</span>
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {cap.maxCamadas} camada(s) · {fmtDec(cap.pesoCargaMaximaKg)} kg · limite por {cap.limitante === "peso" ? "peso" : "espaço"}
-                          </p>
-                        </>
-                      )}
-                    </div>
-
-                    {analise && cap.maxUnidades > 0 && (
-                      <p className={cn("text-xs", cabePedido ? "text-foreground" : "text-muted-foreground")}>
-                        {cabePedido
-                          ? faltaUn === 0
-                            ? "Carga completa para este pedido"
-                            : `Faltam ${fmt(faltaUn!)} ${un}${rotuloVol(faltaVol!)} para completar`
-                          : `Comporta até ${fmt(cap.maxUnidades)} ${un} por viagem`}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       )}
     </div>

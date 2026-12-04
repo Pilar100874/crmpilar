@@ -22,10 +22,12 @@ export interface CapacidadeNoVeiculo {
   maxCamadas: number;
   maxVolumes: number;
   maxUnidades: number;
+  maxUnidadesPorEspaco: number;
   pesoCargaMaximaKg: number;
   ocupacaoVolumePct: number;
   ocupacaoPesoPct: number;
-  limitante: "dimensao" | "espaco" | "peso";
+  limitante: "dimensao" | "espaco" | "peso" | "peso_invalido";
+  avisoPeso: string | null;
 }
 
 export interface AnalisePedidoVeiculo {
@@ -90,6 +92,21 @@ export function veiculoTemCubagemEPeso(v: DadosCubagemVeiculo): boolean {
   return volumeVeiculoM3(v) !== null && (capacidadeEfetivaPesoKg(v) ?? 0) > 0;
 }
 
+export function veiculoTemMedidasInternas(v: DadosCubagemVeiculo): boolean {
+  return volumeVeiculoM3(v) !== null;
+}
+
+export function diagnosticoPesoVeiculo(v: DadosCubagemVeiculo): string | null {
+  const capKg = capacidadeEfetivaPesoKg(v);
+  if (capKg !== null && capKg > 0) return null;
+  const tara = numeroPositivo(v.tara_kg);
+  const pbt = numeroPositivo(v.peso_bruto_maximo_kg);
+  if (tara !== null && pbt !== null && pbt <= tara) {
+    return `PBT (${pbt.toLocaleString("pt-BR")} kg) menor ou igual à tara (${tara.toLocaleString("pt-BR")} kg) — ajuste no cadastro do veículo.`;
+  }
+  return "Capacidade de peso não informada — informe no cadastro do veículo.";
+}
+
 export function calcularCapacidadeNosVeiculos(
   dados: DadosCubagemProduto,
   veiculos: VeiculoParaCapacidade[],
@@ -100,8 +117,10 @@ export function calcularCapacidadeNosVeiculos(
   const resultados: CapacidadeNoVeiculo[] = [];
   for (const v of veiculos) {
     const vM3 = volumeVeiculoM3(v);
+    if (vM3 === null) continue;
     const capKg = capacidadeEfetivaPesoKg(v);
-    if (vM3 === null || capKg === null || capKg <= 0) continue;
+    const avisoPeso = diagnosticoPesoVeiculo(v);
+    const pesoValido = capKg !== null && capKg > 0;
 
     const vC = Number(v.comprimento_interno_cm);
     const vL = Number(v.largura_interna_cm);
@@ -139,28 +158,33 @@ export function calcularCapacidadeNosVeiculos(
       }
     }
 
-    const maxPorPeso = Math.floor((capKg + 1e-6) / vol.peso);
-    const maxVolumes = Math.min(maxPorEspaco, maxPorPeso);
+    const maxUnidadesPorEspaco = maxPorEspaco * vol.itensPorVolume;
+    const maxPorPeso = pesoValido ? Math.floor((capKg + 1e-6) / vol.peso) : 0;
+    const maxVolumes = pesoValido ? Math.min(maxPorEspaco, maxPorPeso) : 0;
     const maxUnidades = maxVolumes * vol.itensPorVolume;
     const pesoCargaMaximaKg = maxVolumes * vol.peso;
-    const limitante: CapacidadeNoVeiculo["limitante"] = maxPorEspaco === 0
-      ? "dimensao"
-      : maxPorPeso < maxPorEspaco
-        ? "peso"
-        : "espaco";
+    const limitante: CapacidadeNoVeiculo["limitante"] = !pesoValido
+      ? "peso_invalido"
+      : maxPorEspaco === 0
+        ? "dimensao"
+        : maxPorPeso < maxPorEspaco
+          ? "peso"
+          : "espaco";
 
     resultados.push({
       veiculo: v,
       volumeVeiculoM3: vM3,
-      capacidadePesoKg: capKg,
+      capacidadePesoKg: pesoValido ? capKg : 0,
       volumesPorCamada,
       maxCamadas,
       maxVolumes,
       maxUnidades,
+      maxUnidadesPorEspaco,
       pesoCargaMaximaKg,
       ocupacaoVolumePct: Math.min(100, ((maxVolumes * vol.volumeM3) / vM3) * 100),
-      ocupacaoPesoPct: Math.min(100, (pesoCargaMaximaKg / capKg) * 100),
+      ocupacaoPesoPct: pesoValido ? Math.min(100, (pesoCargaMaximaKg / capKg) * 100) : 0,
       limitante,
+      avisoPeso,
     });
   }
 

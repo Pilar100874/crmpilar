@@ -113,4 +113,28 @@ describe("capacidade máxima do produto nos veículos", () => {
     const capsLivre = calcularCapacidadeNosVeiculos({ ...produtoAlto, permite_girar_qualquer_angulo: true }, [vuc]);
     expect(capsLivre[0].maxVolumes).toBeGreaterThan(0);
   });
+
+  it("inclui veículos com medidas lançadas mesmo quando PBT <= tara ou sem peso, com aviso explícito", () => {
+    const veiculoPbtIgualTara: VeiculoParaCapacidade = {
+      id: "bwz", name: "BWZ7131 - VW7110", plate: "BWZ7131", vehicle_type: "truck",
+      comprimento_interno_cm: 300, largura_interna_cm: 200, altura_interna_cm: 200,
+      capacidade_peso_kg: 4000, tara_kg: 4000, peso_bruto_maximo_kg: 4000,
+    };
+    const prod = {
+      formato_geometrico: "retangular",
+      comprimento: 50, largura: 50, altura: 50, peso_unitario: 10,
+      permite_empilhamento_acima: false,
+    };
+    const caps = calcularCapacidadeNosVeiculos(prod, [veiculoPbtIgualTara, vuc]);
+    expect(caps).toHaveLength(2);
+    expect(caps[0]!.veiculo.id).toBe("vuc");
+    expect(caps[1]!.veiculo.id).toBe("bwz");
+    expect(caps[1]!.maxUnidades).toBe(0);
+    expect(caps[1]!.maxUnidadesPorEspaco).toBe(24);
+    expect(caps[1]!.limitante).toBe("peso_invalido");
+    expect(caps[1]!.avisoPeso).toContain("PBT");
+
+    const analise = analisarPedidoNosVeiculos(10, 1, caps)!;
+    expect(analise.veiculoIdeal?.veiculo.id).toBe("vuc");
+  });
 });

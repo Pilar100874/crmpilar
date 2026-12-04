@@ -1,9 +1,9 @@
-import { Box, Gauge, Scale, Truck } from "lucide-react";
+import { AlertTriangle, Box, Gauge, Scale, Truck } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VisualizadorCubagem3D } from "@/components/cubagem/VisualizadorCubagem3D";
-import { capacidadeEfetivaPesoKg, formatarCubagem, volumeVeiculoM3, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { capacidadeEfetivaPesoKg, formatarCubagem, numeroPositivo, volumeVeiculoM3, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
 
 interface VeiculoCubagemTabProps {
   dados: DadosCubagemVeiculo;
@@ -17,6 +17,9 @@ function Campo({ id, label, valor, onChange }: { id: string; label: string; valo
 export function VeiculoCubagemTab({ dados, onChange }: VeiculoCubagemTabProps) {
   const volume = volumeVeiculoM3(dados);
   const capacidade = capacidadeEfetivaPesoKg(dados);
+  const tara = numeroPositivo(dados.tara_kg);
+  const pbt = numeroPositivo(dados.peso_bruto_maximo_kg);
+  const pbtMenorOuIgualTara = tara !== null && pbt !== null && pbt <= tara;
   return (
     <div className="space-y-4">
       <div><h3 className="flex items-center gap-2 text-base font-semibold"><Truck className="h-5 w-5 text-primary" />Compartimento de carga</h3><p className="mt-1 text-sm text-muted-foreground">Use as medidas internas úteis, descontando caixas de roda e outras áreas indisponíveis.</p></div>
@@ -38,6 +41,16 @@ export function VeiculoCubagemTab({ dados, onChange }: VeiculoCubagemTabProps) {
           <Campo id="veiculo-tara" label="Tara / veículo vazio (kg)" valor={dados.tara_kg} onChange={valor => onChange({ tara_kg: valor })} />
           <Campo id="veiculo-pbt" label="Peso bruto total máximo (kg)" valor={dados.peso_bruto_maximo_kg} onChange={valor => onChange({ peso_bruto_maximo_kg: valor })} />
         </CardContent>
+        {pbtMenorOuIgualTara && (
+          <CardContent className="pt-0">
+            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                O Peso Bruto Total (PBT) é a soma do veículo vazio (tara) + carga útil. Como está menor ou igual à tara, a capacidade efetiva de carga ficou em 0 kg.
+              </span>
+            </div>
+          </CardContent>
+        )}
       </Card>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg border bg-muted/30 p-4"><p className="flex items-center gap-2 text-xs text-muted-foreground"><Box className="h-4 w-4" />Cubagem interna útil</p><p className="mt-1 text-xl font-semibold">{formatarCubagem(volume)}</p></div>
