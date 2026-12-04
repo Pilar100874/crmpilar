@@ -7023,6 +7023,75 @@ export type Database = {
           },
         ]
       }
+      cv_cargo_plans: {
+        Row: {
+          created_at: string
+          criado_por: string
+          estabelecimento_id: string
+          id: string
+          itens: NonNullable<Json>
+          nome: string
+          resultado: Json | null
+          unidade_id: string | null
+          updated_at: string
+          vehicle_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por: string
+          estabelecimento_id: string
+          id?: string
+          itens?: NonNullable<Json>
+          nome: string
+          resultado?: Json | null
+          unidade_id?: string | null
+          updated_at?: string
+          vehicle_id: string
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string
+          estabelecimento_id?: string
+          id?: string
+          itens?: NonNullable<Json>
+          nome?: string
+          resultado?: Json | null
+          unidade_id?: string | null
+          updated_at?: string
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cv_cargo_plans_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cv_cargo_plans_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cv_cargo_plans_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cv_cargo_plans_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "cv_vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cv_checklist_saida_itens: {
         Row: {
           ativo: boolean

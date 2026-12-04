@@ -196,6 +196,8 @@ const TranspLiberacao = React.lazy(() => import("./pages/transportadoras/TranspL
 const TranspInspectionConfig = React.lazy(() => import("./pages/transportadoras/TranspInspectionConfig"));
 const CVDashboard = React.lazy(() => import("./pages/controle-veiculos/CVDashboard"));
 const CVVehicles = React.lazy(() => import("./pages/controle-veiculos/CVVehicles"));
+const CVPlanejamentoCargas = React.lazy(() => import("./pages/controle-veiculos/CVPlanejamentoCargas"));
+const CVCubagemVeiculos = React.lazy(() => import("./pages/controle-veiculos/CVCubagemVeiculos"));
 const CVDrivers = React.lazy(() => import("./pages/controle-veiculos/CVDrivers"));
 const CVVehicleExit = React.lazy(() => import("./pages/controle-veiculos/CVVehicleExit"));
 const CVVehicleEntry = React.lazy(() => import("./pages/controle-veiculos/CVVehicleEntry"));
@@ -831,6 +833,8 @@ const App = () => (
               <Route path="/controle-veiculos" element={<CVLayout />}>
                 <Route index element={<CVDashboard />} />
                 <Route path="veiculos" element={<CVVehicles />} />
+                <Route path="cargas" element={<CVPlanejamentoCargas />} />
+                <Route path="cubagem" element={<CVCubagemVeiculos />} />
                 <Route path="motoristas" element={<CVDrivers />} />
                 <Route path="saida" element={<CVVehicleExit />} />
                 <Route path="entrada" element={<CVVehicleEntry />} />

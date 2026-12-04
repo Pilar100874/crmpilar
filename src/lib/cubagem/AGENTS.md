@@ -1,0 +1,3 @@
+- Use the shared cubagem calculations for product/container dimensions and vehicle payload so editing and simulations agree.
+- Run binpackingjs in a Web Worker; simulations use conservative floor-only placement and upright rotation because packaging load resistance is not registered, so unsupported stacking cannot be implied as safe.
+- Save cargo input and simulation positions together in tenant-scoped cv_cargo_plans; never create stock movements or alter orders when planning a load.

@@ -90,6 +90,7 @@
         "ag-grid-community": "^34.3.1",
         "ag-grid-react": "^34.3.1",
         "axios": "^1.13.2",
+        "binpackingjs": "4.1.0",
         "blockly": "^12.3.1",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -1320,6 +1321,8 @@
     "big-integer": ["big-integer@1.6.52", "", {}, "sha512-QxD8cf2eVqJOOz63z6JIN9BzvVs/dlySa5HGSBH5xtR8dPteIRQnBxxKqkNTiT6jbDTF6jAfrd4oMcND9RGbQg=="],
 
     "binary-extensions": ["binary-extensions@2.3.0", "", {}, "sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw=="],
+
+    "binpackingjs": ["binpackingjs@4.1.0", "", {}, "sha512-3QLGsCLItj6kRG2UBU7YzLFcgT+6t/WK6zVx6LR09s69A6eYcANoMZBGaGOQqxWQtyC64GIYRgVfMO0X9tF2+w=="],
 
     "bl": ["bl@4.1.0", "", { "dependencies": { "buffer": "^5.5.0", "inherits": "^2.0.4", "readable-stream": "^3.4.0" } }, "sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w=="],
 

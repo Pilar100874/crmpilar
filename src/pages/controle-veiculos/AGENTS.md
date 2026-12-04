@@ -1,0 +1,2 @@
+- Expose cargo assembly and vehicle dimensions through the existing CVLayout navigation and permission catalog rather than a separate vehicle registry, so saved fleet data and access remain shared.
+- Cargo planning only persists plan inputs and computed placements; it never changes stock, orders or vehicle exits.

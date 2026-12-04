@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { numeroPositivo, type NumeroInformado } from "@/lib/cubagem/calculosCubagem";
 import { cn } from "@/lib/utils";
+import { Color, InstancedMesh, Object3D } from "three";
+import type { PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
 
 export type VistaCubagem = "isometrica" | "frontal" | "lateral" | "superior";
 
@@ -20,6 +22,9 @@ interface VisualizadorCubagem3DProps {
   tipoAgrupamento?: string;
   titulo?: string;
   className?: string;
+  posicoes?: PosicaoCarga[];
+  selecionado?: string;
+  onSelecionar?: (linhaId: string) => void;
 }
 
 interface DimensoesCena {
@@ -204,6 +209,37 @@ function SinalPronto({ aoDesenhar }: { aoDesenhar: () => void }) {
   return null;
 }
 
+function VolumesInstanciados({ props, paleta }: { props: VisualizadorCubagem3DProps & { dimensoes: DimensoesCena }; paleta: ReturnType<typeof usePaletaCena> }) {
+  const caixa = useRef<InstancedMesh>(null);
+  const cilindro = useRef<InstancedMesh>(null);
+  const grupos = useMemo(() => [
+    (props.posicoes ?? []).filter(p => p.formato !== "cilindrico"),
+    (props.posicoes ?? []).filter(p => p.formato === "cilindrico"),
+  ], [props.posicoes]);
+  const escala = props.dimensoes.w / (Number(props.largura) || 100);
+  useEffect(() => {
+    [caixa.current, cilindro.current].forEach((mesh, tipo) => {
+      if (!mesh) return;
+      const objeto = new Object3D();
+      grupos[tipo].forEach((p, i) => {
+        objeto.position.set((p.x + p.largura / 2) * escala - props.dimensoes.w / 2, (p.y + p.altura / 2) * escala + 0.025, (p.z + p.comprimento / 2) * escala - props.dimensoes.d / 2);
+        objeto.scale.set(p.largura * escala * 0.975, p.altura * escala * 0.995, p.comprimento * escala * 0.975);
+        objeto.updateMatrix(); mesh.setMatrixAt(i, objeto.matrix);
+        mesh.setColorAt(i, new Color(p.linhaId === props.selecionado ? paleta.primary : paleta.surface));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    });
+  }, [grupos, escala, props.dimensoes.w, props.dimensoes.d, props.selecionado, paleta]);
+  return <>
+    {grupos.map((grupo, tipo) => grupo.length > 0 && <instancedMesh key={`${tipo}-${grupo.length}`} ref={tipo === 0 ? caixa : cilindro} args={[undefined, undefined, grupo.length]} onClick={e => { e.stopPropagation(); const p = e.instanceId === undefined ? undefined : grupo[e.instanceId]; if (p) props.onSelecionar?.(p.linhaId); }}>
+      {tipo === 0 ? <boxGeometry args={[1, 1, 1]} /> : <cylinderGeometry args={[0.5, 0.5, 1, 32]} />}
+      <meshStandardMaterial roughness={0.75} />
+    </instancedMesh>)}
+  </>;
+}
+
 function Cena(props: VisualizadorCubagem3DProps & { dimensoes: DimensoesCena; vista: VistaCubagem; reinicio: number; controles: React.MutableRefObject<any>; aoDesenhar: () => void }) {
   const paleta = usePaletaCena();
   const palete = props.tipoAgrupamento === "palete";
@@ -225,6 +261,7 @@ function Cena(props: VisualizadorCubagem3DProps & { dimensoes: DimensoesCena; vi
       ) : (
         <Caixa dimensoes={props.dimensoes} palete={palete} transparente={false} paleta={paleta} />
       )}
+      {props.posicoes && <VolumesInstanciados props={props} paleta={paleta} />}
       <ContactShadows position={[0, -0.015, 0]} opacity={0.28} scale={12} blur={2.2} far={6} frames={1} />
       <OrbitControls ref={props.controles} makeDefault enableDamping={false} minDistance={2.2} maxDistance={16} maxPolarAngle={Math.PI / 2.01} />
       <ControleCamera vista={props.vista} reinicio={props.reinicio} alvoY={props.dimensoes.h * 0.38} controles={props.controles} />

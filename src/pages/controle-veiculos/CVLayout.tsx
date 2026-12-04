@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Truck,
+  Boxes,
   Users,
   LogOut,
   LogIn,
@@ -34,6 +35,7 @@ import {
 import { isSoloMode } from "@/components/OpenInNewTabButton";
 import SoloBackButton from "@/components/SoloBackButton";
 import UnidadeAtualBadge from "@/components/UnidadeAtualBadge";
+import { useModulosPermitidos } from "@/components/permissoes/ContextoPermissao";
 
 interface NavItem {
   to: string;
@@ -45,6 +47,8 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { to: "/controle-veiculos", label: "Dashboard", icon: LayoutDashboard, end: true, group: "principal" },
+  { to: "/controle-veiculos/cargas", label: "Planejamento de Cargas 3D", icon: Boxes, group: "principal" },
+  { to: "/controle-veiculos/cubagem", label: "Cubagem e peso", icon: Truck, group: "principal" },
   { to: "/controle-veiculos/saida", label: "Registrar Saída", icon: LogOut, group: "principal" },
   { to: "/controle-veiculos/entrada", label: "Registrar Entrada", icon: LogIn, group: "principal" },
   { to: "/controle-veiculos/movimentacoes", label: "Movimentações", icon: ListChecks, group: "principal" },
@@ -67,6 +71,12 @@ export default function CVLayout() {
   const { pathname } = useLocation();
   const [isMenuCollapsed, setIsMenuCollapsed] = useState(false);
   const solo = isSoloMode();
+  const ativo = navItems.find(i => isItemActive(pathname, i));
+  const { itensPermitidos, carregando: permissoesCarregando } = useModulosPermitidos("Controle de Veículos", navItems.map(i => ({ ...i, id: i.to.split("/").pop() ?? "" })), ativo?.to.split("/").pop(), id => {
+    const destino = navItems.find(i => i.to.split("/").pop() === id);
+    if (destino) navigate(destino.to, { replace: true });
+  });
+  const acessoTela = !permissoesCarregando && (!ativo || itensPermitidos.some(i => i.to === ativo.to));
 
   if (solo) {
     return (
@@ -75,7 +85,7 @@ export default function CVLayout() {
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6">
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
             <PorteiroServicoBar className="mb-3" />
-            <Outlet />
+            {acessoTela && <Outlet />}
           </div>
         </main>
       </div>
@@ -83,17 +93,17 @@ export default function CVLayout() {
   }
 
   const current =
-    [...navItems].reverse().find((i) => isItemActive(pathname, i)) || navItems[0];
+    [...itensPermitidos].reverse().find((i) => isItemActive(pathname, i)) || navItems[0];
   const CurrentIcon = current.icon;
 
-  const principal = navItems.filter((i) => i.group === "principal");
-  const config = navItems.filter((i) => i.group === "config");
+  const principal = itensPermitidos.filter((i) => i.group === "principal");
+  const config = itensPermitidos.filter((i) => i.group === "config");
 
   const renderMenuButton = (item: NavItem) => {
     const Icon = item.icon;
     const active = isItemActive(pathname, item);
     const button = (
-      <button
+      <Button variant="ghost"
         key={item.to}
         onClick={() => navigate(item.to)}
         className={`hub-menu-item flex items-center gap-3 px-3 py-2.5 text-left w-full text-muted-foreground rounded-md ${
@@ -102,7 +112,7 @@ export default function CVLayout() {
       >
         <Icon className={`h-4 w-4 shrink-0 ${active ? "" : "opacity-70"}`} />
         {!isMenuCollapsed && <span className="truncate text-sm">{item.label}</span>}
-      </button>
+      </Button>
     );
     if (isMenuCollapsed) {
       return (
@@ -146,7 +156,7 @@ export default function CVLayout() {
                 </SelectValue>
               </SelectTrigger>
               <SelectContent className="bg-popover">
-                {navItems.map((item) => {
+                {itensPermitidos.map((item) => {
                   const Icon = item.icon;
                   return (
                     <SelectItem key={item.to} value={item.to}>
@@ -198,7 +208,7 @@ export default function CVLayout() {
           <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6">
             <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
               <PorteiroServicoBar className="mb-3" />
-            <Outlet />
+            {acessoTela && <Outlet />}
             </div>
           </main>
         </div>

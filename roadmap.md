@@ -1,4 +1,8 @@
 # Roadmap — Atendimento
+## Montagem e simulação de cargas
+- [x] Criar montagem com produtos e volumes consolidados e simulação 3D com limites de peso e espaço (apoio no piso, sem empilhamento automático)
+- [x] Disponibilizar acesso no Controle de Veículos e atalho direto às medidas de cada veículo
+- [x] Validar montagem e simulação com dados salvos em desktop e celular; dados de teste removidos e medidas originais restauradas
 ## Cubagem 3D de produtos e veículos
 - [x] Criar cálculo compartilhado para formatos retangular/cilíndrico e separação individual/caixa/palete, com testes
 - [x] Adicionar aba Cubagem 3D ao produto com medidas, peso, consolidação e visualizador interativo

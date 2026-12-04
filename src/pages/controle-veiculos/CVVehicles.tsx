@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ const planoVazio = {
 interface LogVeic { id: string; placa: string; descricao: string | null; tipo_veiculo: string | null; grupo_id: string | null; unidade_id?: string | null }
 
 export default function CVVehicles() {
+  const navigate = useNavigate();
   const [rows, setRows] = useState<Vehicle[]>([]);
   const [logVeiculos, setLogVeiculos] = useState<LogVeic[]>([]);
   const [tiposFrota, setTiposFrota] = useState<string[]>([]);
@@ -670,6 +672,9 @@ export default function CVVehicles() {
                   </div>
 
                   <div className="pt-2 border-t">
+                    <Button variant="outline" size="sm" className="mb-2 w-full h-8 text-xs" onClick={() => navigate(`/controle-veiculos/cubagem?veiculo=${v.id}`)}>
+                      <Truck className="h-3.5 w-3.5 mr-1" /> Cubagem 3D e peso
+                    </Button>
                     <Button variant="outline" size="sm" className="w-full h-8 text-xs" onClick={() => abrirHistorico(v)}>
                       <History className="h-3.5 w-3.5 mr-1" /> Últimas manutenções
                     </Button>

@@ -100,6 +100,7 @@
     "ag-grid-community": "^34.3.1",
     "ag-grid-react": "^34.3.1",
     "axios": "^1.13.2",
+    "binpackingjs": "4.1.0",
     "blockly": "^12.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
