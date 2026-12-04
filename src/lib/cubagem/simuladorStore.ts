@@ -79,6 +79,9 @@ export interface EstadoSimulador3D {
   transparencia: number;
   planoCorteAtivo: boolean;
   planoCorte: number;
+  portasAbertas: boolean;
+  entregaDestacada: number | null;
+  idsDescarregados: string[];
   vista: VistaCamera3D;
   projecao: TipoProjecao3D;
   qualidade: QualidadeGrafica3D;
@@ -96,6 +99,10 @@ export interface EstadoSimulador3D {
   setTransparencia: (valor: number) => void;
   setPlanoCorteAtivo: (ativo: boolean) => void;
   setPlanoCorte: (valor: number) => void;
+  setPortasAbertas: (abertas: boolean) => void;
+  setEntregaDestacada: (ordem: number | null) => void;
+  descarregarVolumes: (ids: string[]) => void;
+  restaurarDescargaVirtual: () => void;
   setVista: (vista: VistaCamera3D) => void;
   setProjecao: (projecao: TipoProjecao3D) => void;
   setQualidade: (qualidade: QualidadeGrafica3D) => void;
@@ -136,6 +143,9 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
   transparencia: 58,
   planoCorteAtivo: false,
   planoCorte: 100,
+  portasAbertas: true,
+  entregaDestacada: null,
+  idsDescarregados: [],
   vista: "isometrica",
   projecao: "perspectiva",
   qualidade: "medio",
@@ -151,6 +161,7 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
   setModoVisualizacao: (modoVisualizacao) =>
     set((s) => ({
       modoVisualizacao,
+      entregaDestacada: modoVisualizacao === "sequencia" ? s.entregaDestacada : null,
       modoRaioX:
         (modoVisualizacao === "raiox" || modoVisualizacao === "peso") && s.modoRaioX === "fechado"
           ? "semitransparente"
@@ -162,6 +173,13 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
   setTransparencia: (valor) => set({ transparencia: Math.max(0, Math.min(100, Math.round(valor))) }),
   setPlanoCorteAtivo: (planoCorteAtivo) => set({ planoCorteAtivo }),
   setPlanoCorte: (valor) => set({ planoCorte: Math.max(0, Math.min(100, Math.round(valor))) }),
+  setPortasAbertas: (portasAbertas) => set({ portasAbertas }),
+  setEntregaDestacada: (entregaDestacada) => set({ entregaDestacada }),
+  descarregarVolumes: (ids) =>
+    set((s) => ({
+      idsDescarregados: [...new Set([...s.idsDescarregados, ...ids])],
+    })),
+  restaurarDescargaVirtual: () => set({ idsDescarregados: [] }),
   setVista: (vista) => set({ vista }),
   setProjecao: (projecao) => set({ projecao }),
   setQualidade: (qualidade) => set({ qualidade }),
@@ -182,6 +200,8 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
       progressoAnimacao: iniciarReproducao ? 0 : totalEtapas > 0 ? 1 : 0,
       etapaAtual: iniciarReproducao ? 0 : totalEtapas,
       reproduzindo: iniciarReproducao && totalEtapas > 0,
+      idsDescarregados: [],
+      entregaDestacada: null,
     }),
   avancarEtapa: (delta) =>
     set((s) => {

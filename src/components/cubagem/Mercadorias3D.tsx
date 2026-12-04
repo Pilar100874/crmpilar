@@ -276,6 +276,10 @@ interface CargaAnimadaProps {
   progressoRef: React.MutableRefObject<number>;
   onSelecionar?: (linhaId: string) => void;
   offsetX?: number;
+  planoCorteAtivo?: boolean;
+  planoCorte?: number;
+  entregaDestacada?: number | null;
+  idsDescarregados?: string[];
 }
 
 /**
@@ -295,6 +299,10 @@ export function CargaAnimada3D({
   progressoRef,
   onSelecionar,
   offsetX = 0,
+  planoCorteAtivo = false,
+  planoCorte = 100,
+  entregaDestacada = null,
+  idsDescarregados = [],
 }: CargaAnimadaProps) {
   const usarInstancing = posicoes.length > 80;
   const refsGrupos = useRef<(Group | null)[]>([]);
@@ -302,6 +310,8 @@ export function CargaAnimada3D({
   const instCilindrosRef = useRef<InstancedMesh>(null);
   const dummy = useMemo(() => new Object3D(), []);
   const papelao = useMemo(() => obterTexturaPbr("papelao"), []);
+  const descarregadosSet = useMemo(() => new Set(idsDescarregados), [idsDescarregados]);
+  const zLimiteCorteCm = planoCorteAtivo ? (bauComprimento / Math.max(escala, 0.0001)) * (planoCorte / 100) : Infinity;
 
   const [minPeso, maxPeso] = useMemo(() => {
     if (!posicoes.length) return [0, 1];
@@ -334,14 +344,21 @@ export function CargaAnimada3D({
       if (!mesh) return;
       lista.forEach(({ p }, i) => {
         const corModo = resolverCorModo(p, modoVisualizacao, minPeso, maxPeso);
-        const corFinal = p.linhaId === selecionado ? "#a3e635" : corModo ?? "#c49a6c";
+        const ordemP = Math.max(1, Math.round(Number(p.ordemEntrega) || 1));
+        const esmaecido =
+          modoVisualizacao === "sequencia" && entregaDestacada !== null && ordemP !== entregaDestacada;
+        const corFinal = p.linhaId === selecionado
+          ? "#a3e635"
+          : esmaecido
+            ? "#1e293b"
+            : corModo ?? "#c49a6c";
         mesh.setColorAt(i, new Color(corFinal));
       });
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
     aplicarCor(instCaixasRef.current, gruposInst.caixas);
     aplicarCor(instCilindrosRef.current, gruposInst.cilindros);
-  }, [usarInstancing, gruposInst, modoVisualizacao, minPeso, maxPeso, selecionado]);
+  }, [usarInstancing, gruposInst, modoVisualizacao, minPeso, maxPeso, selecionado, entregaDestacada]);
 
   useFrame(() => {
     const progGlobal = progressoRef.current;
@@ -353,6 +370,15 @@ export function CargaAnimada3D({
         if (!mesh) return;
         for (let i = 0; i < lista.length; i++) {
           const { p, idx } = lista[i]!;
+          const oculto =
+            descarregadosSet.has(p.id) || (planoCorteAtivo && p.z + p.comprimento * 0.15 > zLimiteCorteCm);
+          if (oculto) {
+            dummy.position.set(0, -100, 0);
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+            continue;
+          }
           const t = progressoVolumeAnimado(idx, total, progGlobal);
           const espera = posicoesEspera[idx]!;
           const fx = (p.x + p.largura / 2) * escala - bauLargura / 2;
@@ -398,6 +424,10 @@ export function CargaAnimada3D({
       const grupo = refsGrupos.current[idx];
       if (!grupo) continue;
       const p = posicoes[idx]!;
+      const oculto =
+        descarregadosSet.has(p.id) || (planoCorteAtivo && p.z + p.comprimento * 0.15 > zLimiteCorteCm);
+      grupo.visible = !oculto;
+      if (oculto) continue;
       const espera = posicoesEspera[idx]!;
       const t = progressoVolumeAnimado(idx, total, progGlobal);
       const fx = (p.x + p.largura / 2) * escala - bauLargura / 2;
@@ -461,6 +491,10 @@ export function CargaAnimada3D({
     <group>
       {posicoes.map((p, idx) => {
         const corModo = resolverCorModo(p, modoVisualizacao, minPeso, maxPeso);
+        const ordemP = Math.max(1, Math.round(Number(p.ordemEntrega) || 1));
+        const esmaecido =
+          modoVisualizacao === "sequencia" && entregaDestacada !== null && ordemP !== entregaDestacada;
+        const corEfetiva = esmaecido ? "#1e293b" : corModo;
         const tipo = inferirTipoMercadoria(p.formato, p.tipo, p.embalagem);
         const espera = posicoesEspera[idx]!;
         return (
@@ -480,11 +514,11 @@ export function CargaAnimada3D({
               w={p.largura * escala * 0.985}
               h={p.altura * escala * 0.992}
               d={p.comprimento * escala * 0.985}
-              corSobrescrita={corModo}
+              corSobrescrita={corEfetiva}
               selecionado={p.linhaId === selecionado}
               modoTecnico={modoVisualizacao === "tecnico"}
               sequencia={p.sequencia ?? idx + 1}
-              mostrarNumero={modoVisualizacao === "sequencia"}
+              mostrarNumero={modoVisualizacao === "sequencia" && !esmaecido}
               eixoCilindro={p.formato === "cilindrico" ? resolverEixoCilindro(p) : "y"}
             />
           </group>

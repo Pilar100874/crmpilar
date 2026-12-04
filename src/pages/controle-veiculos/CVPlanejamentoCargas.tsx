@@ -53,6 +53,11 @@ import {
   type VolumeCarga,
   type ResultadoCarga,
 } from "@/lib/cubagem/planejamentoCarga";
+import {
+  calcularMetricasComparacao,
+  simularCargaSimples,
+  type MetricasColunaComparacao,
+} from "@/lib/cubagem/analiseSimulacao3D";
 import { type SugestaoVeiculo } from "@/lib/cubagem/sugerirVeiculoCarga";
 import {
   MODOS_VISUALIZACAO_3D,
@@ -139,6 +144,7 @@ export default function CVPlanejamentoCargas() {
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [simulando, setSimulando] = useState(false);
+  const [tempoSimulacaoMs, setTempoSimulacaoMs] = useState(0);
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<VolumeCarga | null>(null);
   const [agrupando, setAgrupando] = useState(false);
@@ -273,11 +279,25 @@ export default function CVPlanejamentoCargas() {
     if (modoVisualizacao !== "comparacao" || !veiculoComp || !linhas.length) return null;
     if (validarMontagem(veiculoComp, linhas) !== null) return null;
     try {
-      return simularCarga(veiculoComp, linhas);
+      const t0 = performance.now();
+      const res = simularCarga(veiculoComp, linhas);
+      return { resultado: res, tempoMs: Math.max(1, Math.round(performance.now() - t0)) };
     } catch {
       return null;
     }
   }, [modoVisualizacao, veiculoComp, linhas]);
+
+  const comparacaoSimples = useMemo(() => {
+    if (modoVisualizacao !== "comparacao" || veiculoComp || !veiculo || !linhas.length) return null;
+    if (validarMontagem(veiculo, linhas) !== null) return null;
+    try {
+      const t0 = performance.now();
+      const res = simularCargaSimples(veiculo, linhas);
+      return { resultado: res, tempoMs: Math.max(1, Math.round(performance.now() - t0)) };
+    } catch {
+      return null;
+    }
+  }, [modoVisualizacao, veiculoComp, veiculo, linhas]);
 
   const configVeiculoComparacao = useMemo(() => {
     if (!veiculoComp) return null;
@@ -417,6 +437,7 @@ export default function CVPlanejamentoCargas() {
     }
     invalidar();
     setSimulando(true);
+    const inicioMs = performance.now();
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     worker.current = w;
     w.onmessage = (e) => {
@@ -427,6 +448,7 @@ export default function CVPlanejamentoCargas() {
       } else {
         const res = e.data.resultado as ResultadoCarga;
         setResultado(res);
+        setTempoSimulacaoMs(Math.max(1, Math.round(performance.now() - inicioMs)));
         configurarAnimacao(res.posicoes.length, true);
       }
       w.terminate();
@@ -798,6 +820,37 @@ export default function CVPlanejamentoCargas() {
         />
       ) : (
         (() => {
+          const usandoHeuristicaComparacao = modoVisualizacao === "comparacao" && !veiculoComp && Boolean(comparacaoSimples);
+          const veiculoCenaEsquerda = dadosCena;
+          const posicoesCenaEsquerda = usandoHeuristicaComparacao
+            ? (comparacaoSimples?.resultado.posicoes ?? [])
+            : (resultado?.posicoes ?? []);
+          const veiculoCenaDireita = usandoHeuristicaComparacao ? dadosCena : veiculoComp;
+          const posicoesCenaDireita = usandoHeuristicaComparacao
+            ? (resultado?.posicoes ?? [])
+            : (resultadoComparacao?.resultado.posicoes ?? []);
+          const configCenaDireita = usandoHeuristicaComparacao ? configVeiculo : configVeiculoComparacao;
+          const metricasCompA: MetricasColunaComparacao | null =
+            modoVisualizacao !== "comparacao"
+              ? null
+              : usandoHeuristicaComparacao && comparacaoSimples
+                ? calcularMetricasComparacao("A SIMPLES", comparacaoSimples.resultado, totalVolumes, comparacaoSimples.tempoMs)
+                : resultado
+                  ? calcularMetricasComparacao(veiculo?.plate || "VEÍCULO A", resultado, totalVolumes, tempoSimulacaoMs || 15)
+                  : null;
+          const metricasCompB: MetricasColunaComparacao | null =
+            modoVisualizacao !== "comparacao"
+              ? null
+              : usandoHeuristicaComparacao && resultado
+                ? calcularMetricasComparacao("B AVANÇADO", resultado, totalVolumes, tempoSimulacaoMs || 45)
+                : resultadoComparacao
+                  ? calcularMetricasComparacao(
+                      veiculoComp?.plate || "VEÍCULO B",
+                      resultadoComparacao.resultado,
+                      totalVolumes,
+                      resultadoComparacao.tempoMs,
+                    )
+                  : null;
           const conteudoSimulacao = (
         <div className={cn(maximizado && "fixed inset-0 z-[10000] flex h-dvh w-screen flex-col overflow-hidden bg-sim-bg")}>
           {/* Barra de controles 3D na Etapa 3 (oculta no modo maximizado para usar 100% da tela) */}
@@ -883,12 +936,12 @@ export default function CVPlanejamentoCargas() {
           {/* ÁREA CENTRAL AMPLA: Visualização 3D Industrial */}
           <main className={cn("relative min-w-0 flex-1", maximizado && "flex min-h-0 flex-col")}>
             <SimuladorCargaCanvas3D
-              veiculo={dadosCena}
-              veiculoComparacao={veiculoComp}
-              configVeiculoComparacao={configVeiculoComparacao}
+              veiculo={veiculoCenaEsquerda}
+              veiculoComparacao={veiculoCenaDireita}
+              configVeiculoComparacao={configCenaDireita}
               linhas={linhas}
-              posicoes={resultado?.posicoes ?? []}
-              posicoesComparacao={resultadoComparacao?.posicoes ?? []}
+              posicoes={posicoesCenaEsquerda}
+              posicoesComparacao={posicoesCenaDireita}
               selecionado={selecionado}
               onSelecionar={(id) => {
                 setSelecionado(id);
@@ -915,6 +968,30 @@ export default function CVPlanejamentoCargas() {
                   equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
                   maximizado={maximizado}
                   onAlternarMaximizar={() => setMaximizado((v) => !v)}
+                  veiculoDim={
+                    resultado?.veiculo
+                      ? {
+                          comprimento: numeroPositivo(resultado.veiculo.comprimento_interno_cm) ?? 600,
+                          largura: numeroPositivo(resultado.veiculo.largura_interna_cm) ?? 230,
+                          altura: numeroPositivo(resultado.veiculo.altura_interna_cm) ?? 220,
+                        }
+                      : veiculo
+                      ? {
+                          comprimento: numeroPositivo(veiculo.comprimento_interno_cm) ?? 600,
+                          largura: numeroPositivo(veiculo.largura_interna_cm) ?? 230,
+                          altura: numeroPositivo(veiculo.altura_interna_cm) ?? 220,
+                        }
+                      : null
+                  }
+                  configVeiculo={configVeiculo}
+                  comparacaoA={metricasCompA}
+                  comparacaoB={metricasCompB}
+                  comparacaoModoHeuristica={usandoHeuristicaComparacao}
+                  onSelecionarVolume={(id) => {
+                    setSelecionado(id);
+                    setAgrupando(false);
+                    setAbaDireita("volume");
+                  }}
                 />
               }
               className={maximizado ? "h-full min-h-0 flex-1" : "h-[480px] lg:h-[680px]"}
@@ -982,7 +1059,7 @@ export default function CVPlanejamentoCargas() {
                       </Select>
                       {resultadoComparacao && (
                         <p className="text-[11px] text-sim-muted">
-                          2º veículo: {resultadoComparacao.posicoes.length}/{totalVolumes} alocados · {qtd(resultadoComparacao.ocupacao)}% ocupação
+                          2º veículo: {resultadoComparacao.resultado.posicoes.length}/{totalVolumes} alocados · {qtd(resultadoComparacao.resultado.ocupacao)}% ocupação
                         </p>
                       )}
                     </div>

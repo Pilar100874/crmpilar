@@ -157,6 +157,9 @@ export function SimuladorCargaCanvas3D({
   const transparencia = useSimulador3DStore((s) => s.transparencia);
   const planoCorteAtivo = useSimulador3DStore((s) => s.planoCorteAtivo);
   const planoCorte = useSimulador3DStore((s) => s.planoCorte);
+  const portasAbertas = useSimulador3DStore((s) => s.portasAbertas);
+  const entregaDestacada = useSimulador3DStore((s) => s.entregaDestacada);
+  const idsDescarregados = useSimulador3DStore((s) => s.idsDescarregados);
   const vista = useSimulador3DStore((s) => s.vista);
   const projecao = useSimulador3DStore((s) => s.projecao);
   const qualidade = useSimulador3DStore((s) => s.qualidade);
@@ -245,7 +248,7 @@ export function SimuladorCargaCanvas3D({
             transparencia={transparencia}
             planoCorteAtivo={planoCorteAtivoEfetivo}
             planoCorte={planoCorte}
-            portasAbertas={modoRaioX !== "fechado"}
+            portasAbertas={portasAbertas}
             modeloGlbUrl={modeloGlbEfetivo}
             configVeiculo={configEfetiva}
             posicao={[offsetPrincipal, 0, 0]}
@@ -264,6 +267,10 @@ export function SimuladorCargaCanvas3D({
               progressoRef={progressoRef}
               onSelecionar={onSelecionar}
               offsetX={offsetPrincipal}
+              planoCorteAtivo={planoCorteAtivoEfetivo}
+              planoCorte={planoCorte}
+              entregaDestacada={entregaDestacada}
+              idsDescarregados={idsDescarregados}
             />
           )}
 
@@ -289,7 +296,7 @@ export function SimuladorCargaCanvas3D({
                 transparencia={transparencia}
                 planoCorteAtivo={planoCorteAtivo}
                 planoCorte={planoCorte}
-                portasAbertas={modoRaioX !== "fechado"}
+                portasAbertas={portasAbertas}
                 configVeiculo={configVeiculoComparacao}
                 posicao={[offsetComparacao, 0, 0]}
                 valido={bauComp.valido}

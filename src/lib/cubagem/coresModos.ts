@@ -12,6 +12,11 @@ const PALETA_CATEGORICA = [
   "#facc15",
 ];
 
+export function corPorEntrega(ordemEntrega: number): string {
+  const idx = Math.max(0, Math.round(Number(ordemEntrega) || 1) - 1);
+  return PALETA_CATEGORICA[idx % PALETA_CATEGORICA.length] ?? "#2dd4bf";
+}
+
 function hashTexto(texto: string): number {
   let h = 0;
   for (let i = 0; i < texto.length; i++) {
@@ -54,8 +59,7 @@ export function resolverCorModo(
     case "fragilidade":
       return pos.fragil ? "#ef4444" : "#334155";
     case "sequencia": {
-      const idx = (pos.sequencia ?? 1) - 1;
-      return PALETA_CATEGORICA[idx % PALETA_CATEGORICA.length] ?? "#a3e635";
+      return corPorEntrega(pos.ordemEntrega ?? 1);
     }
   }
 }

@@ -27,6 +27,9 @@ import {
 } from "@/lib/cubagem/simuladorStore";
 import type { EquilibrioCarga, PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
 import { calcularMetricasCarregamentoAoVivo, montarResumoSimulacao } from "@/lib/cubagem/coresModos";
+import type { ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
+import type { MetricasColunaComparacao } from "@/lib/cubagem/analiseSimulacao3D";
+import { PainelModoSimulacao3D } from "./PainelModoSimulacao3D";
 import { cn } from "@/lib/utils";
 
 const VELOCIDADES: VelocidadeAnimacao[] = [0.5, 1, 2, 4];
@@ -60,6 +63,12 @@ export interface HudSimulacao3DProps {
   equilibrio?: EquilibrioCarga | null;
   maximizado?: boolean;
   onAlternarMaximizar?: () => void;
+  veiculoDim?: { comprimento: number; largura: number; altura: number } | null;
+  configVeiculo?: Pick<ConfigVeiculo3D, "ehCarreta" | "tipoCarroceria"> | null;
+  comparacaoA?: MetricasColunaComparacao | null;
+  comparacaoB?: MetricasColunaComparacao | null;
+  comparacaoModoHeuristica?: boolean;
+  onSelecionarVolume?: (linhaId: string) => void;
 }
 
 function formatarInteiro(valor: number): string {
@@ -87,6 +96,12 @@ export function HudSimulacao3DOverlay({
   equilibrio,
   maximizado = false,
   onAlternarMaximizar,
+  veiculoDim = null,
+  configVeiculo = null,
+  comparacaoA = null,
+  comparacaoB = null,
+  comparacaoModoHeuristica = true,
+  onSelecionarVolume,
 }: HudSimulacao3DProps) {
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
   const setModoVisualizacao = useSimulador3DStore((s) => s.setModoVisualizacao);
@@ -173,7 +188,23 @@ export function HudSimulacao3DOverlay({
       </nav>
 
       {/* Card superior direito flutuante: diagnóstico de equilíbrio, segurança e entregas (desktop) */}
-      {simulado && equilibrio && alocados > 0 && (
+      {modoVisualizacao === "peso" ||
+      modoVisualizacao === "sequencia" ||
+      modoVisualizacao === "raiox" ||
+      modoVisualizacao === "comparacao" ? (
+        <PainelModoSimulacao3D
+          posicoes={posicoes}
+          veiculoDim={veiculoDim}
+          configVeiculo={configVeiculo}
+          comparacaoA={comparacaoA}
+          comparacaoB={comparacaoB}
+          comparacaoModoHeuristica={comparacaoModoHeuristica}
+          onSelecionarVolume={onSelecionarVolume}
+        />
+      ) : (
+        simulado &&
+        equilibrio &&
+        alocados > 0 && (
         <div className="absolute right-3 top-3 z-20 hidden w-64 space-y-2 rounded-xl border border-sim-hudBorder bg-sim-hudBg/88 p-3 text-xs text-sim-hudText shadow-2xl backdrop-blur-md xl:block">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sim-hudMuted">Equilíbrio lateral</span>
@@ -219,6 +250,7 @@ export function HudSimulacao3DOverlay({
             )}
           </div>
         </div>
+        )
       )}
 
       {/* Rodapé flutuante sobre a cena 3D (desktop) */}
