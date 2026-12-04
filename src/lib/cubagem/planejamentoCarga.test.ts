@@ -265,6 +265,27 @@ describe('montagem de carga', () => {
   }
   expect(visitados.size).toBe(6);
  });
+ it('mantém cilindros agrupados em um único bloco compacto mesmo quando outro produto maior não está agrupado', () => {
+  const bauGrande = { comprimento_interno_cm: 1200, largura_interna_cm: 350, altura_interna_cm: 300, capacidade_peso_kg: 15000 };
+  const interfolha = {
+   ...linha, id: 'inter', nome: 'Interfolha Celulose', formato: 'retangular' as const,
+   comprimento: 200, largura: 100, altura: 100, peso: 12, quantidade: 30,
+   permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, permiteQualquerAngulo: true, manterAgrupado: false,
+  };
+  const saco = {
+   ...linha, id: 'saco', nome: 'saco', formato: 'cilindrico' as const,
+   comprimento: 20, largura: 20, altura: 100, peso: 2, quantidade: 100,
+   permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null, permiteQualquerAngulo: true, manterAgrupado: true,
+  };
+  const res = simularCarga(bauGrande, [interfolha, saco]);
+  expect(res.posicoes).toHaveLength(130);
+  const sacos = res.posicoes.filter(p => p.linhaId === 'saco');
+  expect(sacos).toHaveLength(100);
+  const minZ = Math.min(...sacos.map(s => s.z));
+  const maxZ = Math.max(...sacos.map(s => s.z + s.comprimento));
+  // Todos os 100 sacos ficam concentrados num único bloco compacto (<= 200 cm em vez de espalhados pelo caminhão)
+  expect(maxZ - minZ).toBeLessThanOrEqual(200);
+ });
  it('encaixa cilindros deitados no rebaixo (berço) entre dois cilindros, reduzindo altura e travando a carga', () => {
   // Baú com altura 115 cm: 2 camadas retangulares (2 × 60 = 120 cm) não caberiam,
   // mas no rebaixo (60 + 60 × 0,866 ≈ 111,96 cm) os 3 cilindros deitados cabem travados!

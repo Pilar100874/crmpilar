@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Boxes,
@@ -791,8 +792,11 @@ export default function CVPlanejamentoCargas() {
           onAbrirCubagemVeiculo={(id) => navigate(`/controle-veiculos/veiculos?veiculo=${id}&aba=cubagem`)}
         />
       ) : (
-        <div className={cn(maximizado && "fixed inset-0 z-[100] flex flex-col bg-sim-bg")}>
-          {/* Barra de controles 3D na Etapa 3 */}
+        (() => {
+          const conteudoSimulacao = (
+        <div className={cn(maximizado && "fixed inset-0 z-[100] flex h-screen w-screen flex-col overflow-hidden bg-sim-bg")}>
+          {/* Barra de controles 3D na Etapa 3 (oculta no modo maximizado para usar 100% da tela) */}
+          {!maximizado && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
             {/* No mobile/tablet exibe os botões de modo aqui; no desktop ficam no menu lateral flutuante sobre o 3D */}
             <div className="flex flex-wrap items-center gap-1 lg:hidden">
@@ -868,6 +872,7 @@ export default function CVPlanejamentoCargas() {
               </Button>
             </div>
           </div>
+          )}
 
           <div className={cn("grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto]", maximizado && "min-h-0 flex-1")}>
           {/* ÁREA CENTRAL AMPLA: Visualização 3D Industrial */}
@@ -923,8 +928,8 @@ export default function CVPlanejamentoCargas() {
             )}
           </main>
 
-          {/* PAINEL DIREITO RECOLHÍVEL: Raio-X / Configurações e Propriedades do Volume */}
-          {painelDirAberto && (
+          {/* PAINEL DIREITO RECOLHÍVEL: Raio-X / Configurações e Propriedades do Volume (oculto no modo maximizado para usar 100% da tela) */}
+          {painelDirAberto && !maximizado && (
             <aside className={cn("flex w-full flex-col gap-3 border-t border-sim-border bg-sim-panel p-3 lg:w-72 lg:border-l lg:border-t-0", maximizado && "min-h-0 overflow-y-auto")}>
               <div className="grid grid-cols-2 gap-1 rounded-md border border-sim-border bg-sim-bg p-0.5">
                 <button
@@ -1135,6 +1140,11 @@ export default function CVPlanejamentoCargas() {
             />
           </div>
         </div>
+          );
+          return maximizado && typeof document !== "undefined"
+            ? createPortal(conteudoSimulacao, document.body)
+            : conteudoSimulacao;
+        })()
       )}
 
       {/* RODAPÉ DE NAVEGAÇÃO DO WIZARD */}

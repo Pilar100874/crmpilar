@@ -871,10 +871,15 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
   // Ordena itens por ordem de entrega decrescente (última entrega entra primeiro no fundo; 1ª entrega fica perto da porta),
   // e dentro de cada entrega prioriza bases empilháveis e itens mais pesados embaixo para manter o centro de gravidade baixo.
-  candidatos.sort((a, b) => {
+  const ordenarCandidatos = (lista: typeof candidatos, agruparPrimeiro: boolean) => [...lista].sort((a, b) => {
     const ordA = Math.max(1, Math.round(a.linha.ordemEntrega ?? 1));
     const ordB = Math.max(1, Math.round(b.linha.ordemEntrega ?? 1));
     if (ordA !== ordB) return ordB - ordA;
+    if (agruparPrimeiro) {
+      const agA = a.linha.manterAgrupado ? 1 : 0;
+      const agB = b.linha.manterAgrupado ? 1 : 0;
+      if (agA !== agB) return agB - agA;
+    }
     const empA = a.linha.permiteEmpilharEmCima ? 1 : 0;
     const empB = b.linha.permiteEmpilharEmCima ? 1 : 0;
     if (empA !== empB) return empB - empA;
@@ -887,12 +892,14 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     if (Math.abs(areaA - areaB) > EPS) return areaB - areaA;
     return a.linha.id.localeCompare(b.linha.id);
   });
+  const temAlgumAgrupado = linhas.some(l => l.manterAgrupado);
 
   const motivoSemEspaco = algumPermiteEmpilhar ? 'Sem espaço livre (piso e empilhamento)' : 'Sem espaço livre no piso';
   const meioX = largura / 2;
   const ordensDistintas = new Set(candidatos.map(c => Math.max(1, Math.round(c.linha.ordemEntrega ?? 1)))).size;
 
-  const rodarTentativa = (preferirRotacionado: boolean, balancearLateral: boolean) => {
+  const rodarTentativa = (preferirRotacionado: boolean, balancearLateral: boolean, agruparPrimeiro = false) => {
+    const filaCandidatos = ordenarCandidatos(candidatos, agruparPrimeiro);
     const alocadas: CaixaAlocada[] = [];
     const naoAlocados: VolumeCarga[] = [];
     const pontos: { x: number; y: number; z: number }[] = [{ x: 0, y: 0, z: 0 }];
@@ -902,6 +909,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     let momentoXAcumulado = 0;
     let ordemAnterior: number | null = null;
     let zFronteiraEntrega = 0;
+    let zFronteiraBlocoAgrupado = 0;
+    let linhaAnteriorId: string | null = null;
+    let linhaAnteriorAgrupada = false;
 
     const adicionarPonto = (x: number, y: number, z: number) => {
       if (x < -EPS || y < -EPS || z < -EPS || x >= largura - EPS || y >= altura - EPS || z >= comprimento - EPS) return;
@@ -914,8 +924,19 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       pontos.push({ x: rx, y: ry, z: rz });
     };
 
-    for (const cand of candidatos) {
+    for (const cand of filaCandidatos) {
       const l = cand.linha;
+      if (agruparPrimeiro && linhaAnteriorId !== null && linhaAnteriorId !== l.id && linhaAnteriorAgrupada && alocadas.length > 0) {
+        const zMaxAnterior = alocadas
+          .filter(c => c.pos.linhaId === linhaAnteriorId)
+          .reduce((m, c) => Math.max(m, c.pos.z + c.pos.comprimento), 0);
+        if (zMaxAnterior > zFronteiraBlocoAgrupado) {
+          zFronteiraBlocoAgrupado = zMaxAnterior;
+          adicionarPonto(0, 0, zFronteiraBlocoAgrupado);
+        }
+      }
+      linhaAnteriorId = l.id;
+      linhaAnteriorAgrupada = Boolean(l.manterAgrupado);
       const ordemEntrega = Math.max(1, Math.round(l.ordemEntrega ?? 1));
       if (ordemAnterior !== null && ordemEntrega < ordemAnterior && alocadas.length > 0) {
         // Avança a fronteira longitudinal para que o próximo pedido (que sai antes) fique mais perto da porta
@@ -1196,14 +1217,32 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     return { alocadas, naoAlocados };
   };
 
-  const tentativas = [
-    rodarTentativa(false, true),
-    rodarTentativa(true, true),
-  ];
+  const tentativas = temAlgumAgrupado
+    ? [rodarTentativa(false, true, true), rodarTentativa(false, true, false)]
+    : [rodarTentativa(false, true), rodarTentativa(true, true)];
+  if (temAlgumAgrupado && tentativas[0]!.naoAlocados.length > 0) {
+    tentativas.push(rodarTentativa(true, true, true));
+  }
+  if (temAlgumAgrupado && tentativas.every(t => t.naoAlocados.length > 0)) {
+    tentativas.push(rodarTentativa(true, true, false));
+  }
   if (tentativas.every(t => t.naoAlocados.length > 0)) {
     tentativas.push(rodarTentativa(false, false));
     tentativas.push(rodarTentativa(true, false));
   }
+  const medirExtensaoAgrupados = (itens: CaixaAlocada[]): number => {
+    const idsAgrupados = new Set(linhas.filter(l => l.manterAgrupado).map(l => l.id));
+    if (idsAgrupados.size === 0) return 0;
+    let totalSpan = 0;
+    for (const lid of idsAgrupados) {
+      const grupo = itens.filter(i => i.pos.linhaId === lid);
+      if (grupo.length <= 1) continue;
+      const minZ = Math.min(...grupo.map(g => g.pos.z));
+      const maxZ = Math.max(...grupo.map(g => g.pos.z + g.pos.comprimento));
+      totalSpan += maxZ - minZ;
+    }
+    return totalSpan;
+  };
   const contarDesagrupados = (itens: CaixaAlocada[]): number => {
     const idsAgrupados = new Set(linhas.filter(l => l.manterAgrupado).map(l => l.id));
     if (idsAgrupados.size === 0) return 0;
@@ -1255,6 +1294,13 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     const desagBest = contarDesagrupados(best.alocadas);
     if (desagCur !== desagBest) {
       return desagCur < desagBest ? cur : best;
+    }
+    if (temAlgumAgrupado) {
+      const spanCur = medirExtensaoAgrupados(cur.alocadas);
+      const spanBest = medirExtensaoAgrupados(best.alocadas);
+      if (Math.abs(spanCur - spanBest) > 10) {
+        return spanCur < spanBest ? cur : best;
+      }
     }
     const eqCur = calcularEquilibrioCarga(veiculo, cur.alocadas.map(a => a.pos));
     const eqBest = calcularEquilibrioCarga(veiculo, best.alocadas.map(a => a.pos));
