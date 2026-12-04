@@ -321,17 +321,17 @@ export function SimulacaoCargaOrcamentoDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b px-4 py-3 pr-12">
+      <DialogContent className="flex max-h-[90dvh] w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:right-3 [&>button:last-child]:top-3 [&>button:last-child]:m-0 [&>button:last-child]:flex [&>button:last-child]:h-8 [&>button:last-child]:w-8 [&>button:last-child]:items-center [&>button:last-child]:justify-center [&>button:last-child]:p-0">
+        <DialogHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b px-4 py-3 pr-14">
           <div className="flex items-center gap-2 min-w-0">
             <Truck className="h-5 w-5 shrink-0 text-primary" />
             <DialogTitle className="truncate text-base">Carga do orçamento</DialogTitle>
           </div>
           {analise && analise.sugestoes.some((s) => s.disponivel) && (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
               <span className="hidden text-xs text-muted-foreground sm:inline">Veículo:</span>
               <Select value={veiculoSelecionadoId} onValueChange={handleTrocarVeiculo}>
-                <SelectTrigger className="h-8 w-64 max-w-[70vw] text-xs" aria-label="Selecionar veículo">
+                <SelectTrigger className="h-8 w-64 min-w-0 max-w-full text-xs [&>span]:truncate" aria-label="Selecionar veículo">
                   <SelectValue placeholder="Escolha o veículo" />
                 </SelectTrigger>
                 <SelectContent>
