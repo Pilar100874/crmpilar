@@ -108,7 +108,7 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
         ...(volume.permiteQualquerAngulo
           ? [
               { valor: "deitado_longitudinal" as const, rotulo: "Deitado ao longo", subtitulo: "Frente ↔ fundo" },
-              { valor: "deitado_transversal" as const, rotulo: "Deitado atravess.", subtitulo: "Lateral ↔ lateral" },
+              { valor: "deitado_transversal" as const, rotulo: "Deitado atravessado", subtitulo: "Lateral ↔ lateral" },
             ]
           : []),
       ]
@@ -119,7 +119,7 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
         ...(volume.permiteQualquerAngulo
           ? [
               { valor: "deitado_longitudinal" as const, rotulo: "Deitado ao longo", subtitulo: "Altura frente-fundo" },
-              { valor: "deitado_transversal" as const, rotulo: "Deitado atravess.", subtitulo: "Altura na lateral" },
+              { valor: "deitado_transversal" as const, rotulo: "Deitado atravessado", subtitulo: "Altura na lateral" },
             ]
           : []),
       ];
@@ -128,16 +128,16 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
   const wReal = dim ? dim.w : Math.max(1, volume.largura || 1);
   const dReal = dim ? dim.d : Math.max(1, volume.comprimento || 1);
   const maxLado = Math.max(wReal, dReal, 1);
-  const boxW = Math.max(22, Math.min(72, (wReal / maxLado) * 66));
-  const boxD = Math.max(22, Math.min(68, (dReal / maxLado) * 64));
+  const boxW = Math.max(26, Math.min(82, (wReal / maxLado) * 74));
+  const boxD = Math.max(24, Math.min(64, (dReal / maxLado) * 60));
   const boxX = 100 - boxW / 2;
-  const boxY = 62 - boxD / 2;
+  const boxY = 60 - boxD / 2;
   const deitado = atual === "deitado_longitudinal" || atual === "deitado_transversal";
 
   return (
-    <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
-      <div className="flex items-center justify-between gap-1.5">
-        <Label className="flex items-center gap-1.5 text-xs text-sim-text">
+    <div className="space-y-2.5 rounded-lg border border-sim-border bg-sim-panel/90 p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <Label className="flex items-center gap-1.5 text-xs font-medium text-sim-text">
           {travado ? <Lock className="h-3.5 w-3.5 text-primary" /> : <RotateCw className="h-3.5 w-3.5 text-sim-muted" />}
           Sentido no baú
         </Label>
@@ -147,20 +147,20 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
       </div>
 
       {/* Prévia visual da vista superior do baú */}
-      <div className="rounded border border-sim-border/80 bg-sim-panel/80 p-2">
-        <svg viewBox="0 0 200 116" className="mx-auto block h-28 w-full max-w-[220px]" role="img" aria-label={`Prévia visual do sentido: ${rotuloSentidoObrigatorio(atual, volume.formato)}`}>
+      <div className="space-y-1.5 rounded-md border border-sim-border/80 bg-sim-bg p-2">
+        <svg viewBox="0 0 200 108" className="mx-auto block h-24 w-full max-w-[210px]" role="img" aria-label={`Prévia visual do sentido: ${rotuloSentidoObrigatorio(atual, volume.formato)}`}>
           {/* Cabine (Frente) */}
-          <rect x="64" y="4" width="72" height="12" rx="4" fill="hsl(var(--muted))" stroke="hsl(var(--border))" strokeWidth="1.2" />
-          <text x="100" y="12.5" textAnchor="middle" fontSize="6.5" fontWeight="600" fill="hsl(var(--muted-foreground))">
+          <rect x="56" y="4" width="88" height="14" rx="4" fill="hsl(var(--muted))" stroke="hsl(var(--border))" strokeWidth="1.2" />
+          <text x="100" y="13.5" textAnchor="middle" fontSize="7.5" fontWeight="600" fill="hsl(var(--muted-foreground))">
             FRENTE / CABINE
           </text>
 
           {/* Baú do veículo */}
-          <rect x="44" y="18" width="112" height="84" rx="4" fill="hsl(var(--background))" stroke="hsl(var(--border))" strokeWidth="1.5" />
+          <rect x="34" y="21" width="132" height="78" rx="5" fill="hsl(var(--card))" stroke="hsl(var(--border))" strokeWidth="1.5" />
 
           {/* Linhas guias sutis */}
-          <line x1="100" y1="20" x2="100" y2="100" stroke="hsl(var(--border))" strokeDasharray="3 3" strokeOpacity="0.6" />
-          <line x1="46" y1="60" x2="154" y2="60" stroke="hsl(var(--border))" strokeDasharray="3 3" strokeOpacity="0.6" />
+          <line x1="100" y1="23" x2="100" y2="97" stroke="hsl(var(--border))" strokeDasharray="3 3" strokeOpacity="0.6" />
+          <line x1="36" y1="60" x2="164" y2="60" stroke="hsl(var(--border))" strokeDasharray="3 3" strokeOpacity="0.6" />
 
           {/* Volume posicionado no baú */}
           {cilindro && (!travado || atual === "longitudinal" || atual === "transversal") ? (
@@ -176,7 +176,7 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
           ) : (
             <rect
               x={boxX}
-              y={boxY - 2}
+              y={boxY}
               width={boxW}
               height={boxD}
               rx={cilindro ? Math.min(boxW, boxD) / 2.2 : 3}
@@ -189,46 +189,50 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
 
           {/* Seta indicando o sentido obrigatório */}
           {atual === "livre" ? (
-            <text x="100" y="63" textAnchor="middle" fontSize="8" fontWeight="600" fill="hsl(var(--primary))">
+            <text x="100" y="63" textAnchor="middle" fontSize="9" fontWeight="700" fill="hsl(var(--primary))">
               AUTO
             </text>
           ) : atual === "longitudinal" || atual === "deitado_longitudinal" ? (
             <g stroke="hsl(var(--primary))" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
-              <line x1="100" y1={boxY + 5} x2="100" y2={boxY + boxD - 9} />
+              <line x1="100" y1={boxY + 5} x2="100" y2={boxY + boxD - 5} />
               <polyline points={`95,${boxY + 10} 100,${boxY + 5} 105,${boxY + 10}`} />
-              <polyline points={`95,${boxY + boxD - 14} 100,${boxY + boxD - 9} 105,${boxY + boxD - 14}`} />
+              <polyline points={`95,${boxY + boxD - 10} 100,${boxY + boxD - 5} 105,${boxY + boxD - 10}`} />
             </g>
           ) : (
             <g stroke="hsl(var(--primary))" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
-              <line x1={boxX + 7} y1="60" x2={boxX + boxW - 7} y2="60" />
-              <polyline points={`${boxX + 12},55 ${boxX + 7},60 ${boxX + 12},65`} />
-              <polyline points={`${boxX + boxW - 12},55 ${boxX + boxW - 7},60 ${boxX + boxW - 12},65`} />
+              <line x1={boxX + 6} y1="60" x2={boxX + boxW - 6} y2="60" />
+              <polyline points={`${boxX + 11},55 ${boxX + 6},60 ${boxX + 11},65`} />
+              <polyline points={`${boxX + boxW - 11},55 ${boxX + boxW - 6},60 ${boxX + boxW - 11},65`} />
             </g>
           )}
-
-          {/* Cotas nos eixos quando travado */}
-          {dim && (
-            <>
-              <text x="162" y="62" fontSize="7" fontWeight="600" fill="hsl(var(--foreground))">
-                {fmt(dim.d)}cm
-              </text>
-              <text x="162" y="70" fontSize="5.5" fill="hsl(var(--muted-foreground))">
-                frente-fundo
-              </text>
-              <text x="100" y="113" textAnchor="middle" fontSize="7" fontWeight="600" fill="hsl(var(--foreground))">
-                Lateral {fmt(dim.w)} cm · Alt {fmt(dim.h)} cm
-              </text>
-            </>
-          )}
-          {!dim && (
-            <text x="100" y="113" textAnchor="middle" fontSize="6.5" fill="hsl(var(--muted-foreground))">
-              PORTA (simulador gira para melhor encaixe)
-            </text>
-          )}
+          <text x="100" y="106.5" textAnchor="middle" fontSize="7" fontWeight="600" fill="hsl(var(--muted-foreground))">
+            PORTA / TRASEIRA
+          </text>
         </svg>
+
+        {dim ? (
+          <div className="grid grid-cols-3 gap-1 border-t border-sim-border/60 pt-1.5 text-center">
+            <div className="rounded bg-sim-panel/80 px-1 py-1">
+              <span className="block text-[9px] text-sim-muted">Frente-fundo</span>
+              <span className="text-[11px] font-semibold text-sim-text">{fmt(dim.d)} cm</span>
+            </div>
+            <div className="rounded bg-sim-panel/80 px-1 py-1">
+              <span className="block text-[9px] text-sim-muted">Lateral</span>
+              <span className="text-[11px] font-semibold text-sim-text">{fmt(dim.w)} cm</span>
+            </div>
+            <div className="rounded bg-sim-panel/80 px-1 py-1">
+              <span className="block text-[9px] text-sim-muted">Altura</span>
+              <span className="text-[11px] font-semibold text-sim-text">{fmt(dim.h)} cm</span>
+            </div>
+          </div>
+        ) : (
+          <p className="border-t border-sim-border/60 pt-1.5 text-center text-[11px] text-sim-muted">
+            O simulador gira o item para o melhor encaixe
+          </p>
+        )}
         {deitado && (
-          <p className="mt-0.5 text-center text-[10px] font-medium text-primary">
-            Volume posicionado deitado nesta direção
+          <p className="text-center text-[11px] font-medium text-primary">
+            Item posicionado deitado nesta direção
           </p>
         )}
       </div>
@@ -244,23 +248,23 @@ export function SeletorSentidoVisual({ volume, onChange }: Props) {
               aria-pressed={ativo}
               onClick={() => onChange(op.valor)}
               className={cn(
-                "flex flex-col items-center gap-0.5 rounded-md border px-1.5 py-1.5 text-center transition-colors",
+                "flex flex-col items-center gap-1 rounded-md border px-2 py-2 text-center transition-colors",
                 ativo
                   ? "border-primary bg-primary/15 text-sim-text"
-                  : "border-sim-border bg-sim-panel/60 text-sim-muted hover:border-primary/50 hover:text-sim-text",
+                  : "border-sim-border bg-sim-bg/70 text-sim-muted hover:border-primary/50 hover:text-sim-text",
               )}
             >
               <MiniIconeSentido sentido={op.valor} cilindro={cilindro} ativo={ativo} />
               <span className="text-[11px] font-medium leading-tight text-sim-text">{op.rotulo}</span>
-              <span className="text-[9px] leading-tight text-sim-muted">{op.subtitulo}</span>
+              <span className="text-[10px] leading-tight text-sim-muted">{op.subtitulo}</span>
             </button>
           );
         })}
       </div>
 
       {!volume.permiteQualquerAngulo && (
-        <p className="text-[10px] leading-snug text-sim-muted">
-          Ative &quot;Qualquer ângulo&quot; acima se quiser travar o item deitado.
+        <p className="text-[11px] leading-snug text-sim-muted">
+          Ative &quot;Qualquer ângulo&quot; para liberar as opções deitadas.
         </p>
       )}
     </div>
