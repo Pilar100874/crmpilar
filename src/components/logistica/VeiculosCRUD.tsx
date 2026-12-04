@@ -12,7 +12,6 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
 import { IgnicaoBadge } from '@/components/logistica/IgnicaoBadge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -950,196 +949,93 @@ export const VeiculosCRUD: React.FC<VeiculosCRUDProps> = ({ estabelecimentoId })
       </div>
 
 
-      {/* Desktop / tablet grande: tabela */}
-      <div className="hidden lg:block border rounded-lg overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Placa</TableHead>
-              <TableHead>Descrição</TableHead>
-              <TableHead>Motorista</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead>Unidade</TableHead>
-              <TableHead>Rastreador</TableHead>
-              <TableHead>Telefone (SIM)</TableHead>
-              <TableHead>Ignição</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-[180px]">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredVeiculos.map(veiculo => {
-              const model = trackerModels.find(m => m.id === (veiculo as any).tracker_model_id);
-              return (
-              <TableRow key={veiculo.id}>
-                <TableCell className="font-mono font-medium">{veiculo.placa}</TableCell>
-                <TableCell>{veiculo.descricao || '-'}</TableCell>
-                <TableCell>{veiculo.motorista || '-'}</TableCell>
-                <TableCell>{veiculo.tipo_veiculo || '-'}</TableCell>
-                <TableCell>{unidadeNomeById[(veiculo as any).unidade_id] || '-'}</TableCell>
-                <TableCell>
-                  {model ? (
-                    <div className="flex flex-col gap-1">
-                      <span className="text-xs font-medium">{model.nome}</span>
-                      <div className="flex flex-wrap gap-1">
-                        {renderTrackerStatusBadge(veiculo)}
-                        {renderTrackerOnlineBadge(veiculo)}
-                      </div>
+      {/* Cards: todos os tamanhos de tela */}
+      {filteredVeiculos.length === 0 ? (
+        <div className="border rounded-lg py-10 text-center text-sm text-muted-foreground bg-card">
+          {loading ? 'Carregando...' : 'Nenhum veículo encontrado'}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {filteredVeiculos.map(veiculo => {
+            const modelId = (veiculo as any).tracker_model_id as string | undefined;
+            const model = modelId ? trackerModels.find(m => m.id === modelId) : null;
+            const telefone = (veiculo as any).telefone_sms as string | undefined;
+            const unidade = unidadeNomeById[(veiculo as any).unidade_id];
+            return (
+              <div key={veiculo.id} className="border rounded-lg p-3 bg-card flex flex-col gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                      <span className="font-mono font-semibold text-base truncate">{veiculo.placa}</span>
+                      <Badge variant={veiculo.ativo ? 'default' : 'secondary'} className="text-[10px]">
+                        {veiculo.ativo ? 'Ativo' : 'Inativo'}
+                      </Badge>
                     </div>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="font-mono text-xs">
-                  {(veiculo as any).telefone_sms || <span className="text-muted-foreground">—</span>}
-                </TableCell>
-                <TableCell>
-                  <IgnicaoBadge ignicao={ignicaoPorVeiculo[veiculo.id]} />
-                </TableCell>
-                <TableCell>
-                  <Badge variant={veiculo.ativo ? 'default' : 'secondary'}>
-                    {veiculo.ativo ? 'Ativo' : 'Inativo'}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1">
-                    {model && (veiculo as any).telefone_sms && (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => reconfigurarVeiculo(veiculo)}
-                            >
-                              <RefreshCw className="h-4 w-4 text-blue-600" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Reenviar configuração SMS</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                    <div className="text-xs text-muted-foreground truncate mt-0.5">
+                      {veiculo.descricao || 'Sem descrição'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {model && telefone && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="Reenviar configuração SMS"
+                        onClick={() => reconfigurarVeiculo(veiculo)}>
+                        <RefreshCw className="h-4 w-4 text-blue-600" />
+                      </Button>
                     )}
                     {model?.supports_bloqueio && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Bloqueio de combustível"
-                        onClick={() => {
-                          setVeiculoBloqueio(veiculo);
-                          setBloqueioOpen(true);
-                        }}
-                      >
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="Bloqueio de combustível"
+                        onClick={() => { setVeiculoBloqueio(veiculo); setBloqueioOpen(true); }}>
                         <Fuel className="h-4 w-4 text-amber-600" />
                       </Button>
                     )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleOpenDialog(veiculo)}
-                    >
+                    <Button variant="ghost" size="icon" className="h-8 w-8" title="Editar"
+                      onClick={() => handleOpenDialog(veiculo)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => {
-                        setSelectedVeiculo(veiculo);
-                        setDeleteDialogOpen(true);
-                      }}
-                    >
+                    <Button variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
+                      onClick={() => { setSelectedVeiculo(veiculo); setDeleteDialogOpen(true); }}>
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
-                </TableCell>
-              </TableRow>
-              );
-            })}
-            {filteredVeiculos.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                  {loading ? 'Carregando...' : 'Nenhum veículo encontrado'}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+                </div>
 
-      {/* Mobile / tablet: cards */}
-      <div className="lg:hidden space-y-3">
-        {filteredVeiculos.length === 0 && (
-          <div className="border rounded-lg py-8 text-center text-sm text-muted-foreground">
-            {loading ? 'Carregando...' : 'Nenhum veículo encontrado'}
-          </div>
-        )}
-        {filteredVeiculos.map(veiculo => {
-          const modelId = (veiculo as any).tracker_model_id as string | undefined;
-          const model = modelId ? trackerModels.find(m => m.id === modelId) : null;
-          return (
-            <div key={veiculo.id} className="border rounded-lg p-3 space-y-2 bg-card">
-              <div className="flex items-start justify-between gap-2 min-w-0">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono font-semibold text-base">{veiculo.placa}</span>
-                    <Badge variant={veiculo.ativo ? 'default' : 'secondary'} className="text-[10px]">
-                      {veiculo.ativo ? 'Ativo' : 'Inativo'}
-                    </Badge>
-                  </div>
-                  {veiculo.descricao && (
-                    <div className="text-xs text-muted-foreground truncate mt-0.5">{veiculo.descricao}</div>
-                  )}
-                </div>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {model && (veiculo as any).telefone_sms && (
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => reconfigurarVeiculo(veiculo)} title="Reenviar SMS">
-                      <RefreshCw className="h-4 w-4 text-blue-600" />
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" title="Combustível"
-                    onClick={() => { setVeiculoBloqueio(veiculo); setBloqueioOpen(true); }}>
-                    <Fuel className="h-4 w-4 text-amber-600" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleOpenDialog(veiculo)}>
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8"
-                    onClick={() => { setSelectedVeiculo(veiculo); setDeleteDialogOpen(true); }}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-                {veiculo.motorista && (
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs min-w-0">
                   <div className="min-w-0">
                     <span className="text-muted-foreground">Motorista: </span>
-                    <span className="truncate">{veiculo.motorista}</span>
+                    <span className="truncate">{veiculo.motorista || '-'}</span>
                   </div>
-                )}
-                {veiculo.tipo_veiculo && (
                   <div className="min-w-0">
                     <span className="text-muted-foreground">Tipo: </span>
-                    <span>{veiculo.tipo_veiculo}</span>
+                    <span>{veiculo.tipo_veiculo || '-'}</span>
                   </div>
-                )}
-                {unidadeNomeById[(veiculo as any).unidade_id] && (
-                  <div className="min-w-0 col-span-2">
+                  <div className="min-w-0">
                     <span className="text-muted-foreground">Unidade: </span>
-                    <span>{unidadeNomeById[(veiculo as any).unidade_id]}</span>
+                    <span>{unidade || '-'}</span>
                   </div>
-                )}
-              </div>
-              {model && (
-                <div className="flex items-center gap-2 flex-wrap pt-1 border-t">
-                  <span className="text-[11px] text-muted-foreground">Rastreador:</span>
-                  <span className="text-xs font-medium truncate">{model.nome}</span>
-                  {renderTrackerStatusBadge(veiculo)}
-                  {renderTrackerOnlineBadge(veiculo)}
+                  <div className="min-w-0">
+                    <span className="text-muted-foreground">Telefone (SIM): </span>
+                    <span className="font-mono">{telefone || '-'}</span>
+                  </div>
                 </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+
+                <div className="flex items-center gap-2 flex-wrap pt-2 border-t min-w-0">
+                  <IgnicaoBadge ignicao={ignicaoPorVeiculo[veiculo.id]} />
+                  {model ? (
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span className="text-[11px] text-muted-foreground">Rastreador:</span>
+                      <span className="text-xs font-medium truncate">{model.nome}</span>
+                      {renderTrackerStatusBadge(veiculo)}
+                      {renderTrackerOnlineBadge(veiculo)}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">Sem rastreador</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
