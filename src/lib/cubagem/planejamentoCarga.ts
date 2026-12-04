@@ -616,7 +616,7 @@ export function avaliarSegurancaCarga(
     const outros = posicoes.filter((_, j) => j !== i);
     const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
     const emBerco = estaEmBercoCilindro(p, outros);
-    const frenteOk = c.apoiadoFrente || p.y > EPS;
+    const frenteOk = c.apoiadoFrente || emBerco;
     if (emBerco || (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita)) {
       travados++;
     } else if (frenteOk && (c.apoiadoEsquerda || c.apoiadoDireita)) {
@@ -818,11 +818,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
 
       const orientacoes = orientacoesPermitidas(l, preferirRotacionado);
 
-      // Bases empilháveis preenchem camada por camada (piso primeiro); não-empilháveis aproveitam topos próximos ao fundo
+      // Carregamento sempre da frente (cabine, z=0) para o fundo (porta, z crescente), de baixo para cima
       const pontosOrdenados = [...pontos].sort((a, b) => (
-        l.permiteEmpilharEmCima
-          ? (a.y - b.y || a.z - b.z || a.x - b.x)
-          : (a.z - b.z || a.y - b.y || a.x - b.x)
+        a.z - b.z || a.y - b.y || a.x - b.x
       ));
 
       let melhor: {
@@ -842,8 +840,13 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         emBerco: boolean,
       ) => {
         const contencao = checarContencaoVolume(xCand, yCand, zCand, o.w, o.d, o.h, largura, alocadasPos);
-        // Segurança física: no piso, exige apoio frontal (parede da cabine ou volume atrás) e ao menos um apoio lateral
-        if (yCand <= EPS && (!contencao.apoiadoFrente || (!contencao.apoiadoEsquerda && !contencao.apoiadoDireita))) {
+        // Segurança física: a carga avança sempre da frente (cabine) para o fundo (porta).
+        // Exige apoio frontal (parede da cabine ou volume imediatamente à frente) tanto no piso quanto empilhado
+        // (exceto cilindro encaixado em berço entre dois cilindros), evitando pilhas presas/soltas na porta.
+        if (!emBerco && !contencao.apoiadoFrente) {
+          return;
+        }
+        if (yCand <= EPS && !contencao.apoiadoEsquerda && !contencao.apoiadoDireita) {
           return;
         }
         if (!balancearLateral) {
@@ -890,7 +893,8 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           + (yCand > EPS && contencao.apoiadoFrente ? -5 : 0);
         const score =
           penalidadePedido
-          + (l.permiteEmpilharEmCima ? (yCand / altura) * 50 + (zCand / comprimento) * 20 : (zCand / comprimento) * 30 + (yCand / altura) * 15)
+          + (zCand / comprimento) * 85
+          + (l.permiteEmpilharEmCima ? (yCand / altura) * 30 : (yCand / altura) * 15)
           + bonusTravamento
           + bonusBerco
           + bonusAgrupamento

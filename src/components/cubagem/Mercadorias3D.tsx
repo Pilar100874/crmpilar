@@ -344,8 +344,18 @@ export function CargaAnimada3D({
             espera.y + (fy - espera.y) * t + arcoY,
             espera.z + (fz - espera.z) * t,
           );
-          dummy.rotation.set(0, (1 - t) * 0.15, 0);
-          dummy.scale.set(p.largura * escala * 0.985, p.altura * escala * 0.992, p.comprimento * escala * 0.985);
+          if (p.formato === "cilindrico" && p.eixoCilindro === "x") {
+            dummy.rotation.set(0, (1 - t) * 0.15, Math.PI / 2);
+            const diam = Math.min(p.altura, p.comprimento) * escala * 0.985;
+            dummy.scale.set(diam, p.largura * escala * 0.992, diam);
+          } else if (p.formato === "cilindrico" && p.eixoCilindro === "z") {
+            dummy.rotation.set(Math.PI / 2, (1 - t) * 0.15, 0);
+            const diam = Math.min(p.largura, p.altura) * escala * 0.985;
+            dummy.scale.set(diam, p.comprimento * escala * 0.992, diam);
+          } else {
+            dummy.rotation.set(0, (1 - t) * 0.15, 0);
+            dummy.scale.set(p.largura * escala * 0.985, p.altura * escala * 0.992, p.comprimento * escala * 0.985);
+          }
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         }

@@ -250,4 +250,38 @@ describe('montagem de carga', () => {
   expect(r.equilibrio?.seguranca.soltos).toBe(0);
   expect(r.equilibrio?.seguranca.travados).toBe(3);
  });
+ it('carrega sempre da frente (cabine) para o fundo sem deixar pilha solta presa na porta', () => {
+  const bauLongo = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 240, capacidade_peso_kg: 15000 };
+  const caixas = { ...linha, id: 'cx', nome: 'Caixa', comprimento: 100, largura: 80, altura: 100, peso: 100, quantidade: 8, permiteEmpilharEmCima: true };
+  const cilindros = {
+   ...linha,
+   id: 'cil',
+   nome: 'Cilindro',
+   formato: 'cilindrico' as const,
+   comprimento: 40,
+   largura: 40,
+   altura: 100,
+   peso: 25,
+   quantidade: 20,
+   permiteEmpilharEmCima: true,
+  };
+  const r = simularCarga(bauLongo, [caixas, cilindros]);
+  expect(r.posicoes).toHaveLength(28);
+  // Todos os volumes empilhados (y > 0) precisam estar apoiados na frente (z = 0 ou encostados em outro volume na frente)
+  for (const p of r.posicoes) {
+   if (p.y > 0.1) {
+    const apoiadoFrente = p.z <= 1.5 || r.posicoes.some(o =>
+     o.id !== p.id
+     && Math.abs(o.z + o.comprimento - p.z) <= 1.5
+     && Math.min(p.y + p.altura, o.y + o.altura) - Math.max(p.y, o.y) >= Math.min(p.altura, o.altura) * 0.25
+     && Math.min(p.x + p.largura, o.x + o.largura) - Math.max(p.x, o.x) >= Math.min(p.largura, o.largura) * 0.25,
+    );
+    expect(apoiadoFrente).toBe(true);
+   }
+  }
+  // Nenhum volume encostado na porta quando a carga ocupa menos da metade do comprimento
+  const maxZ = Math.max(...r.posicoes.map(p => p.z + p.comprimento));
+  expect(maxZ).toBeLessThan(bauLongo.comprimento_interno_cm - 100);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+ });
 });
