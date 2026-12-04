@@ -220,9 +220,9 @@ export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = fals
   if (cilindro) {
     const diam = Math.max(W, D);
     if (preferirRotacionado) {
-      adicionar(H, diam, diam, 'x');
       adicionar(diam, H, diam, 'z');
       adicionar(diam, diam, H, 'y');
+      adicionar(H, diam, diam, 'x');
     } else {
       adicionar(diam, diam, H, 'y');
       adicionar(diam, H, diam, 'z');
@@ -396,6 +396,15 @@ function gerarPontosBercoCilindro(
       const czB = base.pos.z + base.pos.comprimento / 2;
       const cyB = base.pos.y + base.pos.altura / 2;
       const Rsum = rB + rNovo;
+      // No eixo X (transversal), o lado traseiro (porta) é aberto: só permite berço contra a parede/barreira frontal
+      // se o cilindro de baixo estiver calçado atrás por outro volume, evitando que escorregue para a porta.
+      const baseCalcadaAtras = alocadas.some(c =>
+        c.idx !== base.idx
+        && Math.abs(c.pos.z - (base.pos.z + base.pos.comprimento)) <= FOLGA_CONTATO_CM
+        && sobrepoeIntervalo(base.pos.x, base.pos.x + base.pos.largura, c.pos.x, c.pos.x + c.pos.largura, Math.min(base.pos.largura, c.pos.largura) * 0.25)
+        && sobrepoeIntervalo(base.pos.y, base.pos.y + base.pos.altura, c.pos.y, c.pos.y + c.pos.altura, Math.min(base.pos.altura, c.pos.altura) * 0.25),
+      );
+      if (!baseCalcadaAtras) continue;
       const tentarParedeFrenteZ = (zCand: number, xIni: number, yMinBar?: number, yMaxBar?: number) => {
         const czNovo = zCand + rNovo;
         const dz = czB - czNovo;
@@ -545,11 +554,14 @@ function verificarApoioEPeso(
   x: number, y: number, z: number, w: number, d: number, peso: number,
   ordemEntregaNova: number,
   alocadas: CaixaAlocada[],
+  formatoNovo?: 'retangular' | 'cilindrico',
+  eixoNovo?: 'y' | 'x' | 'z',
 ): { ok: boolean; suportes: { idx: number; fracao: number }[]; acrescimos?: Map<number, number> } {
   if (y <= EPS) return { ok: true, suportes: [] };
   const areaBase = w * d;
   let areaApoiada = 0;
   const contatos: { idx: number; area: number }[] = [];
+  const novoCilindroDeitado = formatoNovo === 'cilindrico' && (eixoNovo === 'x' || eixoNovo === 'z');
 
   for (const c of alocadas) {
     const p = c.pos;
@@ -559,12 +571,23 @@ function verificarApoioEPeso(
     if (!c.permiteEmpilharEmCima) return { ok: false, suportes: [] };
     // Nunca empilha um pedido que sai depois em cima de um pedido que precisa sair antes
     if (ordemEntregaNova > c.ordemEntrega) return { ok: false, suportes: [] };
+    const suporteCilindroDeitado = p.formato === 'cilindrico' && (p.eixoCilindro === 'x' || p.eixoCilindro === 'z');
+    // Cilindro deitado nunca pode empilhar topo-com-topo sobre o topo curvo de outro cilindro deitado (escorrega);
+    // empilhamento entre cilindros deitados só é permitido no rebaixo (berço) via gerarPontosBercoCilindro.
+    if (novoCilindroDeitado && suporteCilindroDeitado) return { ok: false, suportes: [] };
     areaApoiada += area;
     contatos.push({ idx: c.idx, area });
   }
 
   if (areaApoiada + EPS < areaBase * APOIO_MINIMO_RATIO || !contatos.length) {
     return { ok: false, suportes: [] };
+  }
+  // Também não permite apoiar um volume qualquer no topo curvo de um único cilindro deitado
+  if (contatos.length === 1) {
+    const unico = alocadas[contatos[0]!.idx]!.pos;
+    if (unico.formato === 'cilindrico' && (unico.eixoCilindro === 'x' || unico.eixoCilindro === 'z')) {
+      return { ok: false, suportes: [] };
+    }
   }
 
   const suportes = contatos.map(ct => ({ idx: ct.idx, fracao: ct.area / areaApoiada }));
@@ -690,7 +713,23 @@ export function avaliarSegurancaCarga(
     const c = checarContencaoVolume(p.x, p.y, p.z, p.largura, p.comprimento, p.altura, larguraBau, outros);
     const emBerco = estaEmBercoCilindro(p, outros, larguraBau);
     const frenteOk = c.apoiadoFrente || emBerco;
-    if (emBerco || (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita)) {
+    // Cilindro deitado transversal (eixo X) rola no eixo Z (frente/porta), não no eixo X:
+    // encostar as pontas nas laterais não trava a rolagem — exige berço ou contenção também atrás.
+    const cilindroTransversal = p.formato === 'cilindrico' && p.eixoCilindro === 'x';
+    const apoiadoTras = cilindroTransversal && outros.some(o =>
+      Math.abs(o.z - (p.z + p.comprimento)) <= FOLGA_CONTATO_CM
+      && sobrepoeIntervalo(p.y, p.y + p.altura, o.y, o.y + o.altura, Math.min(p.altura, o.altura) * 0.25)
+      && sobrepoeIntervalo(p.x, p.x + p.largura, o.x, o.x + o.largura, Math.min(p.largura, o.largura) * 0.25),
+    );
+    if (cilindroTransversal) {
+      if (emBerco || (frenteOk && apoiadoTras)) {
+        travados++;
+      } else if (frenteOk) {
+        apoioParcial++;
+      } else {
+        soltos++;
+      }
+    } else if (emBerco || (frenteOk && c.apoiadoEsquerda && c.apoiadoDireita)) {
       travados++;
     } else if (frenteOk && (c.apoiadoEsquerda || c.apoiadoDireita)) {
       apoioParcial++;
@@ -955,21 +994,27 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
         }
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
+        const cilindroTransversal = l.formato === 'cilindrico' && o.eixoCilindro === 'x';
         // Cilindros deitados completam primeiro o piso (camada por camada) e, ao empilhar, priorizam sempre o berço (entre cilindros ou contra a parede lateral)
         const bonusBerco = cilindroDeitado
           ? (yCand <= EPS
-            ? -38
+            ? -42
             : emBerco
               ? -38 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
               : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
           : 0;
+        // Cilindro deitado no eixo X (transversal) tende a rolar longitudinalmente em direção à porta ao acelerar;
+        // penaliza forte frente ao eixo Z (travado pelas paredes laterais fixas) e ao cilindro em pé.
+        const penalidadeTransversal = cilindroTransversal ? 45 : 0;
         // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
+        // (para cilindro transversal, encostar as pontas nas laterais não impede rolagem longitudinal)
         const bonusTravamento =
-          (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
+          (!cilindroTransversal && contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
           + (contencao.encostaOutroLateral ? -15 : 0)
           + (yCand > EPS && contencao.apoiadoFrente ? -5 : 0);
         const score =
           penalidadePedido
+          + penalidadeTransversal
           + (zCand / comprimento) * 85
           + (l.permiteEmpilharEmCima ? (yCand / altura) * 30 : (yCand / altura) * 15)
           + bonusTravamento
@@ -1021,7 +1066,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           for (const xCand of xsSet) {
             if (xCand < -EPS || xCand + o.w > largura + EPS) continue;
             if (colide3D(xCand, pt.y, pt.z, o.w, o.h, o.d, alocadas, l.formato, o.eixoCilindro)) continue;
-            const checagem = verificarApoioEPeso(xCand, pt.y, pt.z, o.w, o.d, l.peso, ordemEntrega, alocadas);
+            const checagem = verificarApoioEPeso(xCand, pt.y, pt.z, o.w, o.d, l.peso, ordemEntrega, alocadas, l.formato, o.eixoCilindro);
             if (!checagem.ok) continue;
             avaliarCandidato(xCand, pt.y, pt.z, o, checagem.suportes, checagem.acrescimos, false);
             if (!balancearLateral && melhor) break;
@@ -1075,7 +1120,10 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         adicionarPonto(melhor.x, 0, melhor.z + melhor.d);
       }
       if (l.permiteEmpilharEmCima) {
-        adicionarPonto(melhor.x, melhor.y + melhor.h, melhor.z);
+        const ehCilindroDeitado = l.formato === 'cilindrico' && (melhor.eixoCilindro === 'x' || melhor.eixoCilindro === 'z');
+        if (!ehCilindroDeitado) {
+          adicionarPonto(melhor.x, melhor.y + melhor.h, melhor.z);
+        }
       }
 
       if (pontos.length > 600) {

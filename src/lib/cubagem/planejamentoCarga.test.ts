@@ -343,4 +343,81 @@ describe('montagem de carga', () => {
   expect(r.equilibrio?.seguranca.soltos).toBe(0);
   expect(r.equilibrio?.seguranca.status).toBe('segura');
  });
+ it('nunca empilha cilindros deitados topo-com-topo e evita rolos transversais soltos voltados para a porta', () => {
+  // Cenário semelhante ao baú com caixas na frente e muitos rolos/tubos atrás (orientação livre)
+  const bau = { comprimento_interno_cm: 600, largura_interna_cm: 220, altura_interna_cm: 220, capacidade_peso_kg: 15000 };
+  const caixas = {
+   ...linha,
+   id: 'cx1',
+   nome: 'Caixa',
+   comprimento: 100,
+   largura: 100,
+   altura: 80,
+   peso: 120,
+   quantidade: 6,
+   permiteEmpilharEmCima: true,
+  };
+  const rolos = {
+   ...linha,
+   id: 'roloLivre',
+   nome: 'Rolo 20x180',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 180,
+   peso: 18,
+   quantidade: 60,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+  };
+  const r = simularCarga(bau, [caixas, rolos]);
+  const posRolos = r.posicoes.filter(p => p.linhaId === 'roloLivre');
+  expect(posRolos).toHaveLength(60);
+  // Com orientação livre, não deve escolher eixo X (transversal) que rola para a porta
+  expect(posRolos.every(p => p.eixoCilindro !== 'x')).toBe(true);
+  // Nenhum cilindro deitado pode ficar empilhado diretamente topo-com-topo sobre outro cilindro do mesmo eixo
+  for (const p of posRolos) {
+   if (p.y <= 0.1 || p.eixoCilindro === 'y') continue;
+   const topoSobreUm = posRolos.some(o =>
+    o.id !== p.id
+    && o.eixoCilindro === p.eixoCilindro
+    && Math.abs(o.y + o.altura - p.y) <= 0.5
+    && Math.abs(o.x - p.x) <= 0.5
+    && Math.abs(o.z - p.z) <= 0.5,
+   );
+   expect(topoSobreUm).toBe(false);
+  }
+ });
+ it('mesmo quando travado em deitado transversal (eixo X), só empilha em berço estável sem topo-com-topo', () => {
+  const bau = { comprimento_interno_cm: 400, largura_interna_cm: 200, altura_interna_cm: 120, capacidade_peso_kg: 10000 };
+  const rolos = {
+   ...linha,
+   id: 'roloX',
+   nome: 'Rolo transversal',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 180,
+   peso: 20,
+   quantidade: 25,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+   sentidoObrigatorio: 'deitado_transversal' as const,
+  };
+  const r = simularCarga(bau, [rolos]);
+  expect(r.posicoes).toHaveLength(25);
+  const empilhados = r.posicoes.filter(p => p.y > 0.1);
+  expect(empilhados.length).toBeGreaterThan(0);
+  for (const p of empilhados) {
+   // Nenhum cilindro transversal empilhado diretamente em cima (mesmo z) de outro cilindro
+   const topoSobreUm = r.posicoes.some(o =>
+    o.id !== p.id
+    && Math.abs(o.y + o.altura - p.y) <= 0.5
+    && Math.abs(o.z - p.z) <= 0.5,
+   );
+   expect(topoSobreUm).toBe(false);
+   // Deve estar na altura de berço (y ≈ 17,32 cm na 2ª camada, não 20 cm)
+   expect(p.y % 20).not.toBeCloseTo(0, 1);
+  }
+ });
 });
