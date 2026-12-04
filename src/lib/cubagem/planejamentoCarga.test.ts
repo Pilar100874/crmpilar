@@ -182,4 +182,22 @@ describe('montagem de carga', () => {
   expect(seg.status).toBe('instavel');
   expect(seg.soltos).toBe(1);
  });
+ it('mantém unidades juntas quando manterAgrupado está ativo e permite separar quando desativado', () => {
+  const bauLargo = { comprimento_interno_cm: 400, largura_interna_cm: 240, altura_interna_cm: 200, capacidade_peso_kg: 5000 };
+  const item = { ...linha, id: 'grp', nome: 'Caixa agrupada', comprimento: 120, largura: 80, altura: 80, peso: 200, quantidade: 2, sentidoObrigatorio: 'longitudinal' as const };
+
+  const agrupado = simularCarga(bauLargo, [{ ...item, manterAgrupado: true }]);
+  expect(agrupado.posicoes).toHaveLength(2);
+  const [a, b] = agrupado.posicoes.sort((p1, p2) => p1.x - p2.x || p1.z - p2.z);
+  // Encostadas uma na outra (lateralmente ou em profundidade)
+  const encostadasX = Math.abs(a.x + a.largura - b.x) <= 1.5 && a.z === b.z;
+  const encostadasZ = Math.abs(a.z + a.comprimento - b.z) <= 1.5 && a.x === b.x;
+  expect(encostadasX || encostadasZ).toBe(true);
+
+  const livre = simularCarga(bauLargo, [{ ...item, manterAgrupado: false }]);
+  expect(livre.posicoes).toHaveLength(2);
+  const xsLivre = livre.posicoes.map(p => p.x).sort((x1, x2) => x1 - x2);
+  expect(xsLivre[0]).toBe(0);
+  expect(xsLivre[1]).toBeGreaterThanOrEqual(120);
+ });
 });

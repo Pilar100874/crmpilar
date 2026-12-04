@@ -24,6 +24,8 @@ export interface VolumeCarga {
   permiteQualquerAngulo?: boolean;
   /** Trava opcional de sentido dentro do baú ('livre' ou undefined = automático). */
   sentidoObrigatorio?: SentidoObrigatorioCarga;
+  /** true = mantém todas as unidades deste item juntas/contíguas no baú; false/undefined = pode intercalar para equilibrar peso/espaço. */
+  manterAgrupado?: boolean;
 }
 export interface PosicaoCarga {
   id: string; linhaId: string; nome: string; x: number; y: number; z: number;
@@ -551,7 +553,8 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     if (Math.abs(a.linha.peso - b.linha.peso) > EPS) return b.linha.peso - a.linha.peso;
     const areaA = a.linha.largura * a.linha.comprimento;
     const areaB = b.linha.largura * b.linha.comprimento;
-    return areaB - areaA;
+    if (Math.abs(areaA - areaB) > EPS) return areaB - areaA;
+    return a.linha.id.localeCompare(b.linha.id);
   });
 
   const motivoSemEspaco = algumPermiteEmpilhar ? 'Sem espaço livre (piso e empilhamento)' : 'Sem espaço livre no piso';
@@ -624,6 +627,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               }
             }
           }
+          const mesmasLinha = l.manterAgrupado ? alocadas.filter(a => a.pos.linhaId === l.id).map(a => a.pos) : [];
 
           for (const xCand of xsSet) {
             if (xCand < -EPS || xCand + o.w > largura + EPS) continue;
@@ -655,6 +659,26 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
             const desvioX = meioX > EPS ? Math.abs(novoCgX - meioX) / meioX : 0;
             // Penaliza colocar um pedido que sai antes atrás da fronteira de um pedido que sai depois
             const penalidadePedido = ordensDistintas > 1 && pt.y <= EPS && pt.z + EPS < zFronteiraEntrega ? 1000 : 0;
+            // Quando o usuário exige manter este item agrupado, prioriza fortemente encostar nas unidades já alocadas do mesmo item
+            let bonusAgrupamento = 0;
+            if (mesmasLinha.length > 0) {
+              const encostaMesmo = mesmasLinha.some(m => {
+                const contX = (Math.abs(m.x + m.largura - xCand) <= FOLGA_CONTATO_CM || Math.abs(xCand + o.w - m.x) <= FOLGA_CONTATO_CM)
+                  && sobrepoeIntervalo(pt.z, pt.z + o.d, m.z, m.z + m.comprimento, 1)
+                  && sobrepoeIntervalo(pt.y, pt.y + o.h, m.y, m.y + m.altura, 1);
+                const contZ = (Math.abs(m.z + m.comprimento - pt.z) <= FOLGA_CONTATO_CM || Math.abs(pt.z + o.d - m.z) <= FOLGA_CONTATO_CM)
+                  && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+                  && sobrepoeIntervalo(pt.y, pt.y + o.h, m.y, m.y + m.altura, 1);
+                const contY = Math.abs(m.y + m.altura - pt.y) <= FOLGA_CONTATO_CM
+                  && sobrepoeIntervalo(xCand, xCand + o.w, m.x, m.x + m.largura, 1)
+                  && sobrepoeIntervalo(pt.z, pt.z + o.d, m.z, m.z + m.comprimento, 1);
+                return contX || contZ || contY;
+              });
+              const cxCand = xCand + o.w / 2;
+              const czCand = pt.z + o.d / 2;
+              const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
+              bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
+            }
             // Bônus de segurança: prioriza travamento completo (dois lados apoiados) e apoio mútuo entre produtos
             const bonusTravamento =
               (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -8 : 0)
@@ -664,6 +688,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               penalidadePedido
               + (l.permiteEmpilharEmCima ? (pt.y / altura) * 50 + (pt.z / comprimento) * 20 : (pt.z / comprimento) * 30 + (pt.y / altura) * 15)
               + bonusTravamento
+              + bonusAgrupamento
               + desvioX * 12;
 
             if (!melhor || score < melhor.score - EPS) {

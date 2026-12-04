@@ -92,6 +92,7 @@ const novoVolume = (): VolumeCarga => ({
   pesoMaximoEmCimaKg: null,
   permiteQualquerAngulo: false,
   sentidoObrigatorio: "livre",
+  manterAgrupado: false,
 });
 
 const vazioConsolidacao = {
@@ -768,6 +769,24 @@ export default function CVPlanejamentoCargas() {
                             <Plus className="h-3 w-3" />
                           </Button>
                         </div>
+                      </div>
+
+                      {/* Opção de manter o produto agrupado ou livre na distribuição */}
+                      <div className="flex items-center justify-between gap-2 rounded-md border border-sim-border/70 bg-sim-panel/70 px-2 py-1.5">
+                        <div className="min-w-0">
+                          <Label htmlFor={`agrupar-prod-${l.id}`} className="block text-[11px] font-medium text-sim-muted">
+                            Manter agrupado
+                          </Label>
+                          <span className="block text-[10px] text-sim-muted">
+                            {l.manterAgrupado ? "Unidades juntas no baú" : "Pode intercalar na carga"}
+                          </span>
+                        </div>
+                        <Switch
+                          id={`agrupar-prod-${l.id}`}
+                          aria-label={`Manter ${l.nome} agrupado`}
+                          checked={Boolean(l.manterAgrupado)}
+                          onCheckedChange={(manterAgrupado) => alterar(l.id, { manterAgrupado })}
+                        />
                       </div>
 
                       {/* Orientação diretamente no produto */}
