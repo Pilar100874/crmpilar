@@ -429,3 +429,130 @@ export function progressoVolumeAnimado(indice: number, total: number, progressoG
   const clamped = Math.max(0, Math.min(1, bruto));
   return clamped * clamped * (3 - 2 * clamped);
 }
+
+export type NivelPesoMetro = "vazio" | "leve" | "medio" | "pesado";
+
+export const CORES_NIVEL_PESO: Record<NivelPesoMetro, string> = {
+  vazio: "#475569",
+  leve: "#22c55e",
+  medio: "#f59e0b",
+  pesado: "#ef4444",
+};
+
+export interface FaixaPesoMetro {
+  indice: number;
+  inicioCm: number;
+  fimCm: number;
+  inicioM: number;
+  fimM: number;
+  rotulo: string;
+  pesoKg: number;
+  percentualCarga: number;
+  nivel: NivelPesoMetro;
+  cor: string;
+}
+
+export interface ResumoPesoPorMetro {
+  comprimentoCm: number;
+  pesoTotalKg: number;
+  pesoMaximoMetroKg: number;
+  limiteMedioPorMetroKg: number | null;
+  faixas: FaixaPesoMetro[];
+}
+
+function formatarMetroCurto(metros: number): string {
+  return Number.isInteger(metros) ? String(metros) : metros.toFixed(1).replace(".", ",");
+}
+
+/**
+ * Divide o comprimento interno do compartimento em faixas de 1 metro (da cabine para a porta)
+ * e calcula o peso acumulado em cada metro, rateando proporcionalmente volumes que cruzam
+ * mais de uma faixa.
+ */
+export function calcularDistribuicaoPesoPorMetro(
+  posicoes: PosicaoCarga[],
+  comprimentoInternoCm: number,
+  capacidadeKg?: number | null,
+): ResumoPesoPorMetro {
+  const comprimentoCm = Math.max(100, Math.round(comprimentoInternoCm || 600));
+  const qtdFaixas = Math.max(1, Math.ceil(comprimentoCm / 100));
+  const pesos = new Array<number>(qtdFaixas).fill(0);
+
+  let pesoTotalKg = 0;
+  for (const p of posicoes) {
+    const peso = Number.isFinite(p.peso) && p.peso > 0 ? p.peso : 0;
+    if (peso <= 0) continue;
+    pesoTotalKg += peso;
+
+    const zIni = Math.max(0, Math.min(comprimentoCm, p.z));
+    const compVol = Math.max(0.001, p.comprimento);
+    const zFim = Math.max(zIni, Math.min(comprimentoCm, p.z + compVol));
+    const trechoTotal = zFim - zIni;
+
+    if (trechoTotal <= 0.0001) {
+      const idx = Math.min(qtdFaixas - 1, Math.max(0, Math.floor(zIni / 100)));
+      pesos[idx] = (pesos[idx] ?? 0) + peso;
+      continue;
+    }
+
+    const faixaIni = Math.max(0, Math.floor(zIni / 100));
+    const faixaFim = Math.min(qtdFaixas - 1, Math.floor(Math.max(zIni, zFim - 0.0001) / 100));
+    for (let i = faixaIni; i <= faixaFim; i++) {
+      const fIni = i * 100;
+      const fFim = Math.min(comprimentoCm, (i + 1) * 100);
+      const sobreposicao = Math.max(0, Math.min(zFim, fFim) - Math.max(zIni, fIni));
+      if (sobreposicao > 0) {
+        pesos[i] = (pesos[i] ?? 0) + peso * (sobreposicao / trechoTotal);
+      }
+    }
+  }
+
+  const pesoMaximoMetroKg = pesos.reduce((m, v) => Math.max(m, v), 0);
+  const comprimentoM = comprimentoCm / 100;
+  const limiteMedioPorMetroKg =
+    capacidadeKg && capacidadeKg > 0 && comprimentoM > 0 ? capacidadeKg / comprimentoM : null;
+
+  const faixas: FaixaPesoMetro[] = pesos.map((pesoBruto, indice) => {
+    const inicioCm = indice * 100;
+    const fimCm = Math.min(comprimentoCm, (indice + 1) * 100);
+    const inicioM = inicioCm / 100;
+    const fimM = fimCm / 100;
+    const pesoKg = Math.round(pesoBruto * 10) / 10;
+    const percentualCarga = pesoTotalKg > 0 ? (pesoBruto / pesoTotalKg) * 100 : 0;
+
+    let nivel: NivelPesoMetro = "vazio";
+    if (pesoBruto > 0.01) {
+      const proporcao = pesoMaximoMetroKg > 0 ? pesoBruto / pesoMaximoMetroKg : 0;
+      const acimaLimite = limiteMedioPorMetroKg !== null && pesoBruto > limiteMedioPorMetroKg * 1.15;
+      if (acimaLimite || proporcao >= 0.75) {
+        nivel = "pesado";
+      } else if (proporcao >= 0.4) {
+        nivel = "medio";
+      } else {
+        nivel = "leve";
+      }
+    }
+    const cor = CORES_NIVEL_PESO[nivel];
+
+    return {
+      indice,
+      inicioCm,
+      fimCm,
+      inicioM,
+      fimM,
+      rotulo: `${formatarMetroCurto(inicioM)}–${formatarMetroCurto(fimM)} m`,
+      pesoKg,
+      percentualCarga,
+      nivel,
+      cor,
+    };
+  });
+
+  return {
+    comprimentoCm,
+    pesoTotalKg: Math.round(pesoTotalKg * 10) / 10,
+    pesoMaximoMetroKg: Math.round(pesoMaximoMetroKg * 10) / 10,
+    limiteMedioPorMetroKg: limiteMedioPorMetroKg ? Math.round(limiteMedioPorMetroKg * 10) / 10 : null,
+    faixas,
+  };
+}

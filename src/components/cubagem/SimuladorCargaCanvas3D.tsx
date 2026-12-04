@@ -5,7 +5,9 @@ import { GalpaoIndustrial3D } from "./GalpaoIndustrial3D";
 import { Veiculo3D, alturaPisoVeiculo } from "./Veiculo3D";
 import { CargaAnimada3D } from "./Mercadorias3D";
 import { CameraControlador3D, CuboNavegacao3D } from "./CameraENavegacao3D";
-import { numeroPositivo, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { DistribuicaoPesoMetros3D } from "./DistribuicaoPesoMetros3D";
+import { capacidadeEfetivaPesoKg, numeroPositivo, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { CORES_NIVEL_PESO, calcularDistribuicaoPesoPorMetro } from "@/lib/cubagem/coresModos";
 import { inferirTipoMercadoria, type PosicaoCarga, type VolumeCarga } from "@/lib/cubagem/planejamentoCarga";
 import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
 import { inferirConfigVeiculo3D, obterModeloBiblioteca } from "@/lib/cubagem/bibliotecaVeiculos3D";
@@ -176,6 +178,13 @@ export function SimuladorCargaCanvas3D({
     [posicoes, linhas],
   );
 
+  const resumoPesoMetros = useMemo(() => {
+    if (modoVisualizacao !== "peso" || posicoes.length === 0) return null;
+    const comprimentoCm = numeroPositivo(veiculo?.comprimento_interno_cm) ?? 600;
+    const capacidadeKg = veiculo ? capacidadeEfetivaPesoKg(veiculo) : null;
+    return calcularDistribuicaoPesoPorMetro(posicoes, comprimentoCm, capacidadeKg);
+  }, [modoVisualizacao, posicoes, veiculo]);
+
   const dpr: [number, number] =
     qualidade === "baixo" ? [0.75, 1] : qualidade === "medio" ? [1, 1.25] : qualidade === "alto" ? [1, 1.5] : [1.25, 2];
 
@@ -236,6 +245,17 @@ export function SimuladorCargaCanvas3D({
               selecionado={selecionado}
               progressoRef={progressoRef}
               onSelecionar={onSelecionar}
+              offsetX={offsetPrincipal}
+            />
+          )}
+
+          {resumoPesoMetros && (
+            <DistribuicaoPesoMetros3D
+              resumo={resumoPesoMetros}
+              bauLargura={bau.w}
+              bauComprimento={bau.d}
+              pisoY={pisoY}
+              escala={bau.escala}
               offsetX={offsetPrincipal}
             />
           )}
@@ -301,9 +321,58 @@ export function SimuladorCargaCanvas3D({
         )}
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded border border-sim-border bg-sim-panel/85 px-2.5 py-1 text-[11px] text-sim-muted sm:block">
-        Arraste para orbitar 360° · Botão direito para mover · Role para zoom
-      </div>
+      {resumoPesoMetros ? (
+        <div className="absolute inset-x-3 bottom-3 z-10 rounded-lg border border-sim-border bg-sim-panel/92 p-2.5 shadow-lg backdrop-blur-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-sim-text">
+              Distribuição de peso por metro (frente → porta)
+            </span>
+            <div className="flex flex-wrap items-center gap-3 text-[10px] text-sim-muted">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.leve }} /> Leve
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.medio }} /> Médio
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_NIVEL_PESO.pesado }} /> Pesado
+              </span>
+            </div>
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {resumoPesoMetros.faixas.map((f) => {
+              const alturaPct =
+                resumoPesoMetros.pesoMaximoMetroKg > 0
+                  ? Math.max(f.pesoKg > 0 ? 12 : 0, Math.round((f.pesoKg / resumoPesoMetros.pesoMaximoMetroKg) * 100))
+                  : 0;
+              return (
+                <div
+                  key={f.indice}
+                  className="flex min-w-[74px] flex-1 flex-col justify-between rounded border border-sim-border/80 bg-sim-bg/85 px-2 py-1.5"
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px] text-sim-muted">
+                    <span>{f.rotulo}</span>
+                    <span>{Math.round(f.percentualCarga)}%</span>
+                  </div>
+                  <div className="my-1 h-1.5 w-full overflow-hidden rounded-full bg-sim-border/60">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{ width: `${alturaPct}%`, backgroundColor: f.cor }}
+                    />
+                  </div>
+                  <span className="text-[11px] font-semibold text-sim-text">
+                    {Math.round(f.pesoKg).toLocaleString("pt-BR")} kg
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded border border-sim-border bg-sim-panel/85 px-2.5 py-1 text-[11px] text-sim-muted sm:block">
+          Arraste para orbitar 360° · Botão direito para mover · Role para zoom
+        </div>
+      )}
     </div>
   );
 }

@@ -759,6 +759,7 @@ export default function CVPlanejamentoCargas() {
               <button
                 key={m.valor}
                 type="button"
+                title={m.descricao}
                 onClick={() => setModoVisualizacao(m.valor)}
                 className={cn(
                   "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",

@@ -51,16 +51,16 @@ export const TIPOS_MERCADORIA_3D: { valor: TipoMercadoria3D; rotulo: string }[] 
   { valor: "embalagem_industrial", rotulo: "Embalagem industrial" },
 ];
 
-export const MODOS_VISUALIZACAO_3D: { valor: ModoVisualizacao3D; rotulo: string }[] = [
-  { valor: "realista", rotulo: "Realista" },
-  { valor: "tecnico", rotulo: "Técnico" },
-  { valor: "raiox", rotulo: "Raio-X" },
-  { valor: "destino", rotulo: "Destino" },
-  { valor: "cliente", rotulo: "Cliente" },
-  { valor: "peso", rotulo: "Peso" },
-  { valor: "fragilidade", rotulo: "Fragilidade" },
-  { valor: "sequencia", rotulo: "Sequência" },
-  { valor: "comparacao", rotulo: "Comparação" },
+export const MODOS_VISUALIZACAO_3D: { valor: ModoVisualizacao3D; rotulo: string; descricao: string }[] = [
+  { valor: "realista", rotulo: "Realista", descricao: "Mostra o veículo e as embalagens com texturas e cores reais" },
+  { valor: "tecnico", rotulo: "Técnico", descricao: "Exibe os volumes em tom neutro com contorno para leitura técnica" },
+  { valor: "raiox", rotulo: "Raio-X", descricao: "Deixa a carroceria semitransparente para enxergar o interior" },
+  { valor: "destino", rotulo: "Destino", descricao: "Colore a carga conforme o destino ou rota de entrega" },
+  { valor: "cliente", rotulo: "Cliente", descricao: "Colore os volumes separando visualmente por cliente" },
+  { valor: "peso", rotulo: "Peso", descricao: "Colore a carga por faixa de peso e aponta o peso a cada 1 metro" },
+  { valor: "fragilidade", rotulo: "Fragilidade", descricao: "Destaca em vermelho os itens marcados como frágeis" },
+  { valor: "sequencia", rotulo: "Sequência", descricao: "Colore e numera os volumes (#1, #2...) na ordem de carregamento" },
+  { valor: "comparacao", rotulo: "Comparação", descricao: "Coloca um segundo veículo lado a lado para comparar a carga" },
 ];
 
 export const MODOS_RAIOX_3D: { valor: ModoRaioX3D; rotulo: string }[] = [
@@ -151,8 +151,12 @@ export const useSimulador3DStore = create<EstadoSimulador3D>((set) => ({
   setModoVisualizacao: (modoVisualizacao) =>
     set((s) => ({
       modoVisualizacao,
-      modoRaioX: modoVisualizacao === "raiox" && s.modoRaioX === "fechado" ? "semitransparente" : s.modoRaioX,
-      transparencia: modoVisualizacao === "raiox" && s.transparencia < 30 ? 68 : s.transparencia,
+      modoRaioX:
+        (modoVisualizacao === "raiox" || modoVisualizacao === "peso") && s.modoRaioX === "fechado"
+          ? "semitransparente"
+          : s.modoRaioX,
+      transparencia:
+        (modoVisualizacao === "raiox" || modoVisualizacao === "peso") && s.transparencia < 30 ? 68 : s.transparencia,
     })),
   setModoRaioX: (modoRaioX) => set({ modoRaioX, transparencia: opacidadePadraoRaioX(modoRaioX) }),
   setTransparencia: (valor) => set({ transparencia: Math.max(0, Math.min(100, Math.round(valor))) }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calcularDistribuicaoPesoPorMetro,
   calcularMetricasCarregamentoAoVivo,
   calcularLayoutEsperaPedidos,
   calcularPosicoesEspera,
@@ -156,5 +157,29 @@ describe("Visualização 3D - modos, cores e animação", () => {
     expect(inferirTipoMercadoria("retangular", "caixa")).toBe("caixa_papelao");
     expect(opacidadePadraoRaioX("fechado")).toBe(0);
     expect(opacidadePadraoRaioX("somente_piso")).toBe(100);
+  });
+
+  it("calcula a distribuição de peso a cada 1 metro com rateio proporcional entre faixas", () => {
+    const volumes: PosicaoCarga[] = [
+      // Volume de 120 cm com 300 kg cruzando a divisa de 1 m (40 cm em 0-1m = 100 kg; 80 cm em 1-2m = 200 kg)
+      { ...amostra, id: "m1", z: 60, comprimento: 120, peso: 300 },
+      // Volume de 100 cm com 600 kg totalmente em 2-3m
+      { ...amostra, id: "m2", z: 200, comprimento: 100, peso: 600 },
+    ];
+    const resumo = calcularDistribuicaoPesoPorMetro(volumes, 450, 2000);
+    expect(resumo.faixas).toHaveLength(5);
+    expect(resumo.faixas[0]!.rotulo).toBe("0–1 m");
+    expect(resumo.faixas[4]!.rotulo).toBe("4–4,5 m");
+    expect(resumo.faixas[0]!.pesoKg).toBeCloseTo(100, 1);
+    expect(resumo.faixas[1]!.pesoKg).toBeCloseTo(200, 1);
+    expect(resumo.faixas[2]!.pesoKg).toBeCloseTo(600, 1);
+    expect(resumo.faixas[3]!.pesoKg).toBe(0);
+    expect(resumo.faixas[4]!.pesoKg).toBe(0);
+    expect(resumo.pesoTotalKg).toBeCloseTo(900, 1);
+    expect(resumo.faixas[2]!.nivel).toBe("pesado");
+    expect(resumo.faixas[2]!.cor).toBe("#ef4444");
+    expect(resumo.faixas[0]!.nivel).toBe("leve");
+    expect(resumo.faixas[0]!.cor).toBe("#22c55e");
+    expect(resumo.faixas[3]!.nivel).toBe("vazio");
   });
 });
