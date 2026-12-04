@@ -125,11 +125,13 @@ describe('montagem de carga', () => {
   const r = simularCarga(bauLargo, [pesado]);
   expect(r.posicoes).toHaveLength(2);
   expect(r.equilibrio?.status).toBe('equilibrada');
+  expect(r.equilibrio?.seguranca.status).toBe('segura');
+  expect(r.equilibrio?.seguranca.travados).toBe(2);
   expect(Math.abs((r.equilibrio?.esquerdaPct ?? 0) - 50)).toBeLessThanOrEqual(5);
-  // Um volume deve ficar na lateral esquerda e o outro na direita
+  // Gira para 120 cm na largura (2 × 120 = 240 cm): ficam encostados um no outro e nas duas paredes, 0 vão e 50%/50% de peso
   const xs = r.posicoes.map(p => p.x).sort((a, b) => a - b);
   expect(xs[0]).toBe(0);
-  expect(xs[1]).toBeGreaterThanOrEqual(120);
+  expect(xs[1]).toBe(120);
  });
  it('sequencia entrada e saída (LIFO) para vários pedidos: última entrega no fundo, 1ª entrega perto da porta', () => {
   const bau = { comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220, capacidade_peso_kg: 8000 };
@@ -193,11 +195,9 @@ describe('montagem de carga', () => {
   const encostadasX = Math.abs(a.x + a.largura - b.x) <= 1.5 && a.z === b.z;
   const encostadasZ = Math.abs(a.z + a.comprimento - b.z) <= 1.5 && a.x === b.x;
   expect(encostadasX || encostadasZ).toBe(true);
-
-  const livre = simularCarga(bauLargo, [{ ...item, manterAgrupado: false }]);
-  expect(livre.posicoes).toHaveLength(2);
-  const xsLivre = livre.posicoes.map(p => p.x).sort((x1, x2) => x1 - x2);
-  expect(xsLivre[0]).toBe(0);
-  expect(xsLivre[1]).toBeGreaterThanOrEqual(120);
+  // Mesmo com 2 volumes que não fecham a largura toda, ficam apoiados um no outro (sem corredor vazio no meio)
+  expect(agrupado.posicoes[0]!.x === 0 && agrupado.posicoes[1]!.x === 80 || agrupado.posicoes[1]!.x === 0 && agrupado.posicoes[0]!.x === 80).toBe(true);
+  expect(agrupado.equilibrio?.seguranca.soltos).toBe(0);
+  expect(agrupado.equilibrio?.seguranca.travados).toBe(1);
  });
 });

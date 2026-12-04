@@ -613,12 +613,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           if (pt.y + o.h > altura + EPS) continue;
           if (pt.z + o.d > comprimento + EPS) continue;
 
-          // No modo balanceado, testa também encostar na lateral direita (largura - o.w) no mesmo (y, z)
+          // Testa o ponto atual e, se fechar vão encostando em outro volume, encostar na lateral direita
           const xsSet = new Set<number>([pt.x]);
           if (balancearLateral && pt.y <= EPS) {
-            if (Math.abs(pt.x) <= EPS && largura - o.w > EPS) {
-              xsSet.add(Math.round((largura - o.w) * 100) / 100);
-            }
             // Permite encostar à esquerda de volumes já colocados na lateral direita, fechando vãos e travando um no outro
             for (const c of alocadas) {
               if (Math.abs(c.pos.y - pt.y) <= EPS && sobrepoeIntervalo(pt.z, pt.z + o.d, c.pos.z, c.pos.z + c.pos.comprimento, 1)) {
@@ -679,17 +676,18 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               const minDist = Math.min(...mesmasLinha.map(m => Math.hypot(cxCand - (m.x + m.largura / 2), czCand - (m.z + m.comprimento / 2))));
               bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
             }
-            // Bônus de segurança: prioriza travamento completo (dois lados apoiados) e apoio mútuo entre produtos
+            // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
             const bonusTravamento =
-              (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -8 : 0)
-              + (contencao.encostaOutroLateral ? -2 : 0);
-            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > travamento mútuo > equilíbrio lateral
+              (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
+              + (contencao.encostaOutroLateral ? -15 : 0)
+              + (pt.y > EPS && contencao.apoiadoFrente ? -5 : 0);
+            // Prioriza: manter ordem de entrega > altura baixa > compactação no fundo > travamento/apoio mútuo > equilíbrio lateral
             const score =
               penalidadePedido
               + (l.permiteEmpilharEmCima ? (pt.y / altura) * 50 + (pt.z / comprimento) * 20 : (pt.z / comprimento) * 30 + (pt.y / altura) * 15)
               + bonusTravamento
               + bonusAgrupamento
-              + desvioX * 12;
+              + desvioX * 6;
 
             if (!melhor || score < melhor.score - EPS) {
               melhor = {
