@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { OrcamentoTelaCheia } from "./OrcamentoTelaCheia";
 import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
@@ -110,6 +111,7 @@ interface POSViewProps {
   initialEmpresaId?: string | null;
   /** Confere o cadastro antes de criar orçamento novo; pode abrir o formulário para completar. */
   validarCadastro?: (contatoId: string, empresaId: string) => Promise<boolean>;
+  permitirTelaCheia?: boolean;
 }
 
 export default function POSView({ 
@@ -123,7 +125,8 @@ export default function POSView({
   showPanelToggle = false,
   onTogglePanel,
   initialEmpresaId,
-  validarCadastro
+  validarCadastro,
+  permitirTelaCheia = false,
 }: POSViewProps) {
   const isMobile = useIsMobile();
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -1267,8 +1270,12 @@ export default function POSView({
     <ContatoFormSheet open={criarContatoCadastro} onOpenChange={setCriarContatoCadastro} onSuccess={aoSalvarCadastro} />
   </>;
 
+  const apresentar = (conteudo: React.ReactNode) => permitirTelaCheia
+    ? <OrcamentoTelaCheia>{conteudo}</OrcamentoTelaCheia>
+    : conteudo;
+
   if (isCompact) {
-    return (
+    return apresentar(
       <>
         <>{formulariosCadastro}<MobilePOSLayout
           produtos={produtos}
@@ -1339,7 +1346,7 @@ export default function POSView({
     );
   }
 
-  return (
+  return apresentar(
     <div className="flex flex-col h-full bg-muted dark:bg-background">
       {formulariosCadastro}
       {veiculoCargaSugestao && (

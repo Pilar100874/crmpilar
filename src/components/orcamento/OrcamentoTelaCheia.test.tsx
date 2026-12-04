@@ -1,0 +1,33 @@
+import { useState } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { OrcamentoTelaCheia } from "./OrcamentoTelaCheia";
+
+afterEach(cleanup);
+
+function PedidoTeste() {
+  const [quantidade, setQuantidade] = useState(5);
+  return <input aria-label="Quantidade" type="number" value={quantidade} onChange={e => setQuantidade(Number(e.target.value))} />;
+}
+
+describe("Orçamento em tela cheia", () => {
+  it("preserva a quantidade digitada ao maximizar e restaurar", () => {
+    render(<OrcamentoTelaCheia><PedidoTeste /></OrcamentoTelaCheia>);
+    fireEvent.change(screen.getByLabelText("Quantidade"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Maximizar orçamento" }));
+    expect((screen.getByLabelText("Quantidade") as HTMLInputElement).valueAsNumber).toBe(12);
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar orçamento" }));
+    expect((screen.getByLabelText("Quantidade") as HTMLInputElement).valueAsNumber).toBe(12);
+  });
+
+  it("restaura a rolagem e mantém a quantidade ao sair por Esc", () => {
+    document.body.style.overflow = "auto";
+    render(<OrcamentoTelaCheia><PedidoTeste /></OrcamentoTelaCheia>);
+    fireEvent.change(screen.getByLabelText("Quantidade"), { target: { value: "18" } });
+    fireEvent.click(screen.getByRole("button", { name: "Maximizar orçamento" }));
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.body.style.overflow).toBe("auto");
+    expect((screen.getByLabelText("Quantidade") as HTMLInputElement).valueAsNumber).toBe(18);
+  });
+});

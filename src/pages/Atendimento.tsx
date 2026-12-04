@@ -8472,6 +8472,7 @@ ${recentMessages}
             />
           )}
           <POSView
+            permitirTelaCheia
             estabelecimentoId={estabelecimentoId} 
             orcamentoId={selectedOrcamentoId || undefined}
             onClose={() => {
@@ -9713,6 +9714,7 @@ function MobileMainContent({
     return (
       <div className="h-full bg-gray-100">
         <POSView 
+          permitirTelaCheia
           estabelecimentoId={estabelecimentoId} 
           orcamentoId={selectedOrcamentoId || undefined}
           onClose={onOrcamentoClose}
