@@ -1,14 +1,19 @@
-import { AlertTriangle, CheckCircle2, Sparkles, Truck, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Sparkles, Truck, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatarCubagem } from "@/lib/cubagem/calculosCubagem";
-import type { SugestaoVeiculo, VeiculoParaSugestao } from "@/lib/cubagem/sugerirVeiculoCarga";
+import type { ProgressoSugestaoVeiculos, SugestaoVeiculo, VeiculoParaSugestao } from "@/lib/cubagem/sugerirVeiculoCarga";
 import { qtd } from "@/lib/estoque/contexto";
 import { cn } from "@/lib/utils";
+
+export interface EstadoProgressoEtapaVeiculo extends ProgressoSugestaoVeiculos {
+  calculando: boolean;
+}
 
 interface Props<T extends VeiculoParaSugestao> {
   sugestoes: SugestaoVeiculo<T>[];
   vehicleId: string;
+  progressoCalculo?: EstadoProgressoEtapaVeiculo;
   onSelecionarVeiculo: (sugestao: SugestaoVeiculo<T>) => void;
   onUsarRecomendado: () => void;
   onAbrirCubagemVeiculo: (id: string) => void;
@@ -17,10 +22,53 @@ interface Props<T extends VeiculoParaSugestao> {
 export function EtapaVeiculoWizard<T extends VeiculoParaSugestao>({
   sugestoes,
   vehicleId,
+  progressoCalculo,
   onSelecionarVeiculo,
   onUsarRecomendado,
   onAbrirCubagemVeiculo,
 }: Props<T>) {
+  if (progressoCalculo?.calculando) {
+    const pct = Math.max(0, Math.min(100, Math.round(progressoCalculo.porcentagem)));
+    return (
+      <div className="p-4 sm:p-6">
+        <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-sim-border bg-sim-panel p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-sim-text">Analisando veículos para a carga...</p>
+                <p className="truncate text-xs text-sim-muted">
+                  {progressoCalculo.veiculoAtual
+                    ? `Simulando: ${progressoCalculo.veiculoAtual}`
+                    : "Preparando cálculo de cubagem e peso"}
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 font-mono text-lg font-bold text-primary">{pct}%</span>
+          </div>
+          <div
+            className="h-2.5 w-full overflow-hidden rounded-full bg-sim-border"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progresso da análise de veículos"
+          >
+            <div className="h-full rounded-full bg-primary transition-all duration-200" style={{ width: `${pct}%` }} />
+          </div>
+          <div className="flex items-center justify-between text-xs text-sim-muted">
+            <span>
+              {progressoCalculo.total > 0
+                ? `Veículo ${Math.min(progressoCalculo.processados + (pct < 100 ? 1 : 0), progressoCalculo.total)} de ${progressoCalculo.total}`
+                : "Carregando frota..."}
+            </span>
+            <span>Calculando espaço, peso e equilíbrio</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const recomendado = sugestoes.find((s) => s.recomendado) ?? null;
 
   return (

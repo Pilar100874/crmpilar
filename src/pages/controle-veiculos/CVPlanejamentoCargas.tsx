@@ -32,7 +32,7 @@ import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanva
 import { PainelRaioXECamera } from "@/components/cubagem/PainelRaioXECamera";
 import { BarraAnimacaoCarga } from "@/components/cubagem/BarraAnimacaoCarga";
 import { EtapaVolumesWizard, type GrupoConsolidacao, type ProdutoWizard } from "@/components/cubagem/EtapaVolumesWizard";
-import { EtapaVeiculoWizard } from "@/components/cubagem/EtapaVeiculoWizard";
+import { EtapaVeiculoWizard, type EstadoProgressoEtapaVeiculo } from "@/components/cubagem/EtapaVeiculoWizard";
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
 import {
   capacidadeEfetivaPesoKg,
@@ -49,7 +49,7 @@ import {
   type VolumeCarga,
   type ResultadoCarga,
 } from "@/lib/cubagem/planejamentoCarga";
-import { sugerirVeiculosParaCarga, type SugestaoVeiculo } from "@/lib/cubagem/sugerirVeiculoCarga";
+import { type SugestaoVeiculo } from "@/lib/cubagem/sugerirVeiculoCarga";
 import {
   MODOS_VISUALIZACAO_3D,
   TIPOS_MERCADORIA_3D,
@@ -140,6 +140,14 @@ export default function CVPlanejamentoCargas() {
   const [painelDirAberto, setPainelDirAberto] = useState(false);
   const [abaDireita, setAbaDireita] = useState<"visual" | "volume">("visual");
   const [catalogoAberto, setCatalogoAberto] = useState(false);
+  const [sugestoesVeiculos, setSugestoesVeiculos] = useState<SugestaoVeiculo<Veiculo>[]>([]);
+  const [progressoSugestoes, setProgressoSugestoes] = useState<EstadoProgressoEtapaVeiculo>({
+    calculando: false,
+    porcentagem: 0,
+    processados: 0,
+    total: 0,
+    veiculoAtual: "",
+  });
 
   const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
   const projecao = useSimulador3DStore((s) => s.projecao);
@@ -157,6 +165,8 @@ export default function CVPlanejamentoCargas() {
   useEtapasPendentes("planejamento-carga", pendente, "Planejamento de cargas");
 
   const worker = useRef<Worker | null>(null);
+  const workerSugestoes = useRef<Worker | null>(null);
+  const assinaturaSugestoesRef = useRef<string>("");
   const veiculo = veiculos.find((v) => v.id === vehicleId);
   const veiculoComp = veiculos.find((v) => v.id === veiculoCompId && v.id !== vehicleId);
   const atual = linhas.find((l) => l.id === selecionado);
@@ -168,10 +178,88 @@ export default function CVPlanejamentoCargas() {
       .slice(0, 30);
   }, [produtos, busca]);
 
-  const sugestoesVeiculos = useMemo<SugestaoVeiculo<Veiculo>[]>(() => {
-    if (etapa !== "veiculo" || !linhas.length || !veiculos.length) return [];
-    return sugerirVeiculosParaCarga(veiculos, linhas);
-  }, [etapa, veiculos, linhas]);
+  const assinaturaSugestoes = useMemo(
+    () => JSON.stringify({ linhas, veiculos: veiculos.map((v) => [v.id, v.comprimento_interno_cm, v.largura_interna_cm, v.altura_interna_cm, v.peso_bruto_maximo_kg, v.tara_kg, v.capacidade_peso_kg]) }),
+    [linhas, veiculos],
+  );
+
+  useEffect(() => {
+    if (etapa !== "veiculo") {
+      workerSugestoes.current?.terminate();
+      workerSugestoes.current = null;
+      return;
+    }
+    if (!linhas.length || !veiculos.length) {
+      setSugestoesVeiculos([]);
+      setProgressoSugestoes({ calculando: false, porcentagem: 0, processados: 0, total: 0, veiculoAtual: "" });
+      return;
+    }
+    if (assinaturaSugestoesRef.current === assinaturaSugestoes && sugestoesVeiculos.length > 0) {
+      return;
+    }
+
+    workerSugestoes.current?.terminate();
+    const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
+    workerSugestoes.current = w;
+    setProgressoSugestoes({
+      calculando: true,
+      porcentagem: 0,
+      processados: 0,
+      total: veiculos.length,
+      veiculoAtual: veiculos[0]?.name ?? "",
+    });
+
+    w.onmessage = (e) => {
+      if (workerSugestoes.current !== w) return;
+      if (e.data?.tipo === "progresso") {
+        setProgressoSugestoes({
+          calculando: true,
+          porcentagem: e.data.porcentagem ?? 0,
+          processados: e.data.processados ?? 0,
+          total: e.data.total ?? veiculos.length,
+          veiculoAtual: e.data.veiculoAtual ?? "",
+        });
+        return;
+      }
+      if (e.data?.tipo === "concluido") {
+        assinaturaSugestoesRef.current = assinaturaSugestoes;
+        setSugestoesVeiculos(e.data.sugestoes as SugestaoVeiculo<Veiculo>[]);
+        setProgressoSugestoes({
+          calculando: false,
+          porcentagem: 100,
+          processados: veiculos.length,
+          total: veiculos.length,
+          veiculoAtual: "",
+        });
+        w.terminate();
+        workerSugestoes.current = null;
+        return;
+      }
+      if (e.data?.erro) {
+        toast.error(e.data.erro);
+        setProgressoSugestoes((p) => ({ ...p, calculando: false }));
+        w.terminate();
+        workerSugestoes.current = null;
+      }
+    };
+
+    w.onerror = () => {
+      if (workerSugestoes.current !== w) return;
+      toast.error("Não foi possível analisar os veículos para esta carga.");
+      setProgressoSugestoes((p) => ({ ...p, calculando: false }));
+      w.terminate();
+      workerSugestoes.current = null;
+    };
+
+    w.postMessage({ tipo: "sugerir_veiculos", veiculos, linhas });
+
+    return () => {
+      if (workerSugestoes.current === w) {
+        w.terminate();
+        workerSugestoes.current = null;
+      }
+    };
+  }, [etapa, assinaturaSugestoes]);
 
   const resultadoComparacao = useMemo(() => {
     if (modoVisualizacao !== "comparacao" || !veiculoComp || !linhas.length) return null;
@@ -657,6 +745,7 @@ export default function CVPlanejamentoCargas() {
         <EtapaVeiculoWizard
           sugestoes={sugestoesVeiculos}
           vehicleId={vehicleId}
+          progressoCalculo={progressoSugestoes}
           onSelecionarVeiculo={(s) => selecionarSugestaoVeiculo(s, false)}
           onUsarRecomendado={usarRecomendadoEAvancar}
           onAbrirCubagemVeiculo={(id) => navigate(`/controle-veiculos/veiculos?veiculo=${id}&aba=cubagem`)}

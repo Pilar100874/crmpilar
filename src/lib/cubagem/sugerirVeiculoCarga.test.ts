@@ -91,4 +91,14 @@ describe("sugerirVeiculosParaCarga", () => {
     expect(sugestoes[0]?.pendentes).toBeGreaterThan(0);
     expect(sugestoes[0]?.motivoRecomendacao).toContain("excedente");
   });
+
+  it("reporta o progresso em porcentagem veículo a veículo até 100%", () => {
+    const eventos: number[] = [];
+    sugerirVeiculosParaCarga([fiorino, vuc, carreta], [caixaBase], (p) => {
+      eventos.push(p.porcentagem);
+    });
+    expect(eventos[0]).toBe(0);
+    expect(eventos[eventos.length - 1]).toBe(100);
+    expect(eventos.some((pct) => pct > 0 && pct < 100)).toBe(true);
+  });
 });

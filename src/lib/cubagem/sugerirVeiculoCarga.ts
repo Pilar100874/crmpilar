@@ -37,6 +37,13 @@ export interface SugestaoVeiculo<T extends VeiculoParaSugestao = VeiculoParaSuge
   resultado: ResultadoCarga | null;
 }
 
+export interface ProgressoSugestaoVeiculos {
+  processados: number;
+  total: number;
+  porcentagem: number;
+  veiculoAtual: string;
+}
+
 /**
  * Avalia todos os veículos cadastrados para a carga informada e ordena do mais adequado ao menos adequado.
  * Prioriza o menor veículo em que 100% da carga cabe com segurança (sem volumes soltos),
@@ -45,11 +52,13 @@ export interface SugestaoVeiculo<T extends VeiculoParaSugestao = VeiculoParaSuge
 export function sugerirVeiculosParaCarga<T extends VeiculoParaSugestao>(
   veiculos: T[],
   linhas: VolumeCarga[],
+  aoProgredir?: (progresso: ProgressoSugestaoVeiculos) => void,
 ): SugestaoVeiculo<T>[] {
   const totalVolumes = linhas.reduce((acc, l) => acc + Math.max(0, Math.round(Number(l.quantidade) || 0)), 0);
   const pesoTotalSolicitado = linhas.reduce((acc, l) => acc + (Number(l.peso) || 0) * Math.max(0, Number(l.quantidade) || 0), 0);
+  const totalVeiculos = veiculos.length;
 
-  const lista: SugestaoVeiculo<T>[] = veiculos.map((veiculo) => {
+  const avaliarVeiculo = (veiculo: T): SugestaoVeiculo<T> => {
     const volumeBauM3 = volumeVeiculoM3(veiculo);
     const capacidadeKg = capacidadeEfetivaPesoKg(veiculo);
     const pbt = Number(veiculo.peso_bruto_maximo_kg);
@@ -147,6 +156,28 @@ export function sugerirVeiculosParaCarga<T extends VeiculoParaSugestao>(
       motivoRecomendacao: null,
       resultado,
     };
+  };
+
+  const lista: SugestaoVeiculo<T>[] = veiculos.map((veiculo, indice) => {
+    if (aoProgredir && totalVeiculos > 0) {
+      aoProgredir({
+        processados: indice,
+        total: totalVeiculos,
+        porcentagem: Math.round((indice / totalVeiculos) * 100),
+        veiculoAtual: veiculo.name,
+      });
+    }
+    const item = avaliarVeiculo(veiculo);
+    if (aoProgredir && totalVeiculos > 0) {
+      const feitos = indice + 1;
+      aoProgredir({
+        processados: feitos,
+        total: totalVeiculos,
+        porcentagem: Math.round((feitos / totalVeiculos) * 100),
+        veiculoAtual: veiculo.name,
+      });
+    }
+    return item;
   });
 
   lista.sort((a, b) => {
