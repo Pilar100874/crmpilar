@@ -1,30 +1,56 @@
 import { pack2D } from 'binpackingjs/2d';
 import { capacidadeEfetivaPesoKg, numeroPositivo, type DadosCubagemProduto, type DadosCubagemVeiculo } from './calculosCubagem';
+import type { TipoMercadoria3D } from './simuladorStore';
 
 export interface VolumeCarga {
   id: string; nome: string; sku: string; produtoIds: string[]; quantidade: number;
   comprimento: number; largura: number; altura: number; peso: number;
   formato: 'retangular' | 'cilindrico'; tipo: 'individual' | 'caixa' | 'palete'; destino: string;
+  embalagem?: TipoMercadoria3D;
+  cliente?: string;
+  fragil?: boolean;
+  ordemEntrega?: number;
 }
 export interface PosicaoCarga {
   id: string; linhaId: string; nome: string; x: number; y: number; z: number;
   comprimento: number; largura: number; altura: number; peso: number; formato: string; tipo: string;
+  embalagem?: TipoMercadoria3D;
+  destino?: string;
+  cliente?: string;
+  fragil?: boolean;
+  ordemEntrega?: number;
+  sequencia?: number;
 }
 export interface ResultadoCarga {
   posicoes: PosicaoCarga[]; pendentes: { linhaId: string; nome: string; quantidade: number; motivo: string }[];
   peso: number; volume: number; ocupacao: number; capacidade: number; veiculo: DadosCubagemVeiculo;
 }
+
+export function inferirTipoMercadoria(formato: string, tipo: string, embalagem?: TipoMercadoria3D): TipoMercadoria3D {
+  if (embalagem) return embalagem;
+  if (tipo === 'palete') return 'palete_stretch';
+  if (formato === 'cilindrico') return 'tambor';
+  if (tipo === 'caixa') return 'caixa_papelao';
+  return 'embalagem_industrial';
+}
+
 export function volumeDoProduto(p: DadosCubagemProduto & { id: string; nome: string; sku?: string | null }): VolumeCarga {
   const agrupado = p.tipo_agrupamento === 'caixa' || p.tipo_agrupamento === 'palete';
   const qtd = numeroPositivo(p.quantidade_por_agrupamento) ?? 1;
   const cilindro = !agrupado && p.formato_geometrico === 'cilindrico';
+  const formato = cilindro ? 'cilindrico' : 'retangular';
+  const tipo = agrupado ? (p.tipo_agrupamento as 'caixa' | 'palete') : 'individual';
   return {
     id: crypto.randomUUID(), produtoIds: [p.id], nome: p.nome, sku: p.sku ?? '', quantidade: 1,
     comprimento: numeroPositivo(agrupado ? p.embalagem_comprimento : cilindro ? p.diametro : p.comprimento) ?? 0,
     largura: numeroPositivo(agrupado ? p.embalagem_largura : cilindro ? p.diametro : p.largura) ?? 0,
     altura: numeroPositivo(agrupado ? p.embalagem_altura : p.altura) ?? 0,
     peso: agrupado ? numeroPositivo(p.embalagem_peso) ?? (numeroPositivo(p.peso_unitario) ?? 0) * qtd : numeroPositivo(p.peso_unitario) ?? 0,
-    formato: cilindro ? 'cilindrico' : 'retangular', tipo: agrupado ? p.tipo_agrupamento as 'caixa' | 'palete' : 'individual', destino: '',
+    formato, tipo, destino: '',
+    embalagem: inferirTipoMercadoria(formato, tipo),
+    cliente: '',
+    fragil: false,
+    ordemEntrega: 1,
   };
 }
 export function validarMontagem(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]): string | null {
@@ -39,7 +65,19 @@ export function validarMontagem(veiculo: DadosCubagemVeiculo, linhas: VolumeCarg
   return null;
 }
 export function consolidarVolumes(linhas: VolumeCarga[], dados: Pick<VolumeCarga, 'nome' | 'tipo' | 'comprimento' | 'largura' | 'altura' | 'peso'>): VolumeCarga {
-  return { ...dados, id: crypto.randomUUID(), sku: '', produtoIds: [...new Set(linhas.flatMap(l => l.produtoIds))], quantidade: 1, formato: 'retangular', destino: linhas[0]?.destino ?? '' };
+  return {
+    ...dados,
+    id: crypto.randomUUID(),
+    sku: '',
+    produtoIds: [...new Set(linhas.flatMap(l => l.produtoIds))],
+    quantidade: 1,
+    formato: 'retangular',
+    destino: linhas[0]?.destino ?? '',
+    cliente: linhas[0]?.cliente ?? '',
+    fragil: linhas.some(l => l.fragil),
+    ordemEntrega: linhas[0]?.ordemEntrega ?? 1,
+    embalagem: dados.tipo === 'palete' ? 'palete_stretch' : 'caixa_papelao',
+  };
 }
 /** Conservative floor-only packing: no packaging resistance is known, so no load is placed on another volume. */
 export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]): ResultadoCarga {
@@ -65,8 +103,19 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   const packing = tentativas.sort((a,b) => (b.packedBins[0]?.boxes.length ?? 0) - (a.packedBins[0]?.boxes.length ?? 0))[0];
   const posicoes: PosicaoCarga[] = (packing.packedBins[0]?.boxes ?? []).map(b => {
     const c = (b.sourceBox as typeof boxes[number]).ref, l = c.linha;
-    return { id: c.id, linhaId: l.id, nome: l.nome, x: b.x, y: 0, z: b.y, largura: b.width, comprimento: b.height, altura: l.altura, peso: l.peso, formato: l.formato, tipo: l.tipo };
+    return {
+      id: c.id, linhaId: l.id, nome: l.nome, x: b.x, y: 0, z: b.y,
+      largura: b.width, comprimento: b.height, altura: l.altura, peso: l.peso,
+      formato: l.formato, tipo: l.tipo,
+      embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
+      destino: l.destino || '',
+      cliente: l.cliente || '',
+      fragil: Boolean(l.fragil),
+      ordemEntrega: l.ordemEntrega ?? 1,
+    };
   });
+  posicoes.sort((a, b) => a.z - b.z || a.x - b.x || b.peso - a.peso);
+  posicoes.forEach((p, idx) => { p.sequencia = idx + 1; });
   for (const b of packing.unpackedBoxes) {
     const l = (b as typeof boxes[number]).ref.linha;
     const existente = pendentes.find(p => p.linhaId === l.id && p.motivo === 'Sem espaço livre no piso');

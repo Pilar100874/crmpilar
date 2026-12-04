@@ -38,6 +38,13 @@ export default {
             metal: "hsl(var(--cargo-metal))",
             floor: "hsl(var(--cargo-floor))",
           },
+          sim: {
+            bg: "hsl(var(--sim-bg))",
+            panel: "hsl(var(--sim-panel))",
+            border: "hsl(var(--sim-border))",
+            text: "hsl(var(--sim-text))",
+            muted: "hsl(var(--sim-muted))",
+          },
           critical: {
             DEFAULT: "hsl(var(--critical))",
             foreground: "hsl(var(--critical-foreground))",

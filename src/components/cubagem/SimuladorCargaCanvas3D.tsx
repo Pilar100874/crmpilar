@@ -1,0 +1,287 @@
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
+import { GalpaoIndustrial3D } from "./GalpaoIndustrial3D";
+import { Veiculo3D, alturaPisoVeiculo } from "./Veiculo3D";
+import { CargaAnimada3D } from "./Mercadorias3D";
+import { CameraControlador3D, CuboNavegacao3D } from "./CameraENavegacao3D";
+import { numeroPositivo, type DadosCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
+import { inferirTipoMercadoria, type PosicaoCarga, type VolumeCarga } from "@/lib/cubagem/planejamentoCarga";
+import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
+import { cn } from "@/lib/utils";
+
+class LimiteErroCena3D extends Component<{ children: ReactNode }, { erro: boolean }> {
+  state = { erro: false };
+  static getDerivedStateFromError() {
+    return { erro: true };
+  }
+  render() {
+    if (this.state.erro) {
+      return (
+        <div className="flex h-full min-h-[360px] items-center justify-center bg-sim-bg p-6 text-center text-sm text-sim-muted">
+          Não foi possível inicializar a renderização 3D neste navegador. Os cálculos e dados da carga continuam disponíveis.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export interface SimuladorCargaCanvas3DProps {
+  veiculo?: DadosCubagemVeiculo | null;
+  veiculoComparacao?: DadosCubagemVeiculo | null;
+  linhas: VolumeCarga[];
+  posicoes: PosicaoCarga[];
+  posicoesComparacao?: PosicaoCarga[];
+  selecionado?: string;
+  onSelecionar?: (linhaId: string) => void;
+  className?: string;
+}
+
+function normalizarBauMetros(v?: DadosCubagemVeiculo | null) {
+  const c = numeroPositivo(v?.comprimento_interno_cm) ?? 600;
+  const l = numeroPositivo(v?.largura_interna_cm) ?? 230;
+  const a = numeroPositivo(v?.altura_interna_cm) ?? 220;
+  const valido =
+    numeroPositivo(v?.comprimento_interno_cm) !== null &&
+    numeroPositivo(v?.largura_interna_cm) !== null &&
+    numeroPositivo(v?.altura_interna_cm) !== null;
+  // Escala real: 100 cm = 1 metro na cena (com limite seguro para veículos gigantes)
+  const maior = Math.max(c, l, a);
+  const escala = maior > 1500 ? 15 / maior : 0.01;
+  return { w: l * escala, h: a * escala, d: c * escala, escala, valido };
+}
+
+/** Converte linhas ainda não simuladas em posições provisórias de espera no piso do galpão */
+function expandirLinhasEspera(linhas: VolumeCarga[]): PosicaoCarga[] {
+  const saida: PosicaoCarga[] = [];
+  let seq = 1;
+  for (const l of linhas) {
+    const qtd = Math.min(Math.max(1, Math.floor(l.quantidade || 1)), 40);
+    if (l.comprimento <= 0 || l.largura <= 0 || l.altura <= 0) continue;
+    for (let i = 0; i < qtd; i++) {
+      saida.push({
+        id: `espera-${l.id}-${i}`,
+        linhaId: l.id,
+        nome: l.nome,
+        x: 0,
+        y: 0,
+        z: 0,
+        comprimento: l.comprimento,
+        largura: l.largura,
+        altura: l.altura,
+        peso: l.peso,
+        formato: l.formato,
+        tipo: l.tipo,
+        embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
+        destino: l.destino,
+        cliente: l.cliente,
+        fragil: l.fragil,
+        ordemEntrega: l.ordemEntrega,
+        sequencia: seq++,
+      });
+    }
+  }
+  return saida;
+}
+
+function StepperAnimacao({
+  progressoRef,
+  totalVolumes,
+  aoDesenhar,
+}: {
+  progressoRef: React.MutableRefObject<number>;
+  totalVolumes: number;
+  aoDesenhar: () => void;
+}) {
+  const desenhado = useRef(false);
+  const ultimoSync = useRef(0);
+
+  useFrame((_, delta) => {
+    if (!desenhado.current) {
+      desenhado.current = true;
+      aoDesenhar();
+    }
+    const estado = useSimulador3DStore.getState();
+    if (!estado.reproduzindo || totalVolumes <= 0) {
+      progressoRef.current = estado.progressoAnimacao;
+      return;
+    }
+    const dt = Math.min(delta, 0.05);
+    // Duração base proporcional à quantidade de volumes (entre 4s e 16s em 1x)
+    const duracaoBase = Math.max(3.5, Math.min(16, totalVolumes * 0.45));
+    const proximo = Math.min(1, progressoRef.current + (dt * estado.velocidade) / duracaoBase);
+    progressoRef.current = proximo;
+    ultimoSync.current += dt;
+    if (proximo >= 1) {
+      estado.setProgressoAnimacao(1);
+      estado.setReproduzindo(false);
+    } else if (ultimoSync.current >= 0.08) {
+      ultimoSync.current = 0;
+      estado.setProgressoAnimacao(proximo);
+    }
+  });
+  return null;
+}
+
+export function SimuladorCargaCanvas3D({
+  veiculo,
+  veiculoComparacao,
+  linhas,
+  posicoes,
+  posicoesComparacao = [],
+  selecionado,
+  onSelecionar,
+  className,
+}: SimuladorCargaCanvas3DProps) {
+  const [pronto, setPronto] = useState(false);
+  const modoVisualizacao = useSimulador3DStore((s) => s.modoVisualizacao);
+  const modoRaioX = useSimulador3DStore((s) => s.modoRaioX);
+  const transparencia = useSimulador3DStore((s) => s.transparencia);
+  const planoCorteAtivo = useSimulador3DStore((s) => s.planoCorteAtivo);
+  const planoCorte = useSimulador3DStore((s) => s.planoCorte);
+  const vista = useSimulador3DStore((s) => s.vista);
+  const projecao = useSimulador3DStore((s) => s.projecao);
+  const qualidade = useSimulador3DStore((s) => s.qualidade);
+  const reinicioCamera = useSimulador3DStore((s) => s.reinicioCamera);
+  const progressoAnimacao = useSimulador3DStore((s) => s.progressoAnimacao);
+  const modeloGlbUrl = useSimulador3DStore((s) => s.modeloGlbUrl);
+  const setVista = useSimulador3DStore((s) => s.setVista);
+
+  const progressoRef = useRef(progressoAnimacao);
+  useEffect(() => {
+    progressoRef.current = posicoes.length > 0 ? progressoAnimacao : 0;
+  }, [progressoAnimacao, posicoes.length]);
+
+  const bau = useMemo(() => normalizarBauMetros(veiculo), [veiculo]);
+  const bauComp = useMemo(() => normalizarBauMetros(veiculoComparacao), [veiculoComparacao]);
+  const pisoY = alturaPisoVeiculo(bau.h);
+  const comparando = modoVisualizacao === "comparacao" && Boolean(veiculoComparacao);
+  const offsetPrincipal = comparando ? -(bau.w / 2 + 1.2) : 0;
+  const offsetComparacao = comparando ? bauComp.w / 2 + 1.2 : 0;
+
+  const volumesCena = useMemo(
+    () => (posicoes.length > 0 ? posicoes : expandirLinhasEspera(linhas)),
+    [posicoes, linhas],
+  );
+
+  const dpr: [number, number] =
+    qualidade === "baixo" ? [0.75, 1] : qualidade === "medio" ? [1, 1.25] : qualidade === "alto" ? [1, 1.5] : [1.25, 2];
+
+  const distanciaCamera = Math.max(bau.d * 1.45, 7.5) * (comparando ? 1.35 : 1);
+
+  return (
+    <div
+      className={cn("relative h-full min-h-[420px] w-full overflow-hidden bg-sim-bg", className)}
+      data-scene-ready={pronto ? "true" : undefined}
+    >
+      <LimiteErroCena3D>
+        <Canvas
+          shadows="percentage"
+          dpr={dpr}
+          gl={{
+            antialias: qualidade !== "baixo",
+            alpha: false,
+            preserveDrawingBuffer: true,
+            toneMapping: ACESFilmicToneMapping,
+            toneMappingExposure: 1.05,
+            outputColorSpace: SRGBColorSpace,
+            localClippingEnabled: true,
+          }}
+        >
+          <GalpaoIndustrial3D qualidade={qualidade} />
+
+          <Veiculo3D
+            largura={bau.w}
+            altura={bau.h}
+            comprimento={bau.d}
+            modoRaioX={modoRaioX}
+            transparencia={transparencia}
+            planoCorteAtivo={planoCorteAtivo}
+            planoCorte={planoCorte}
+            portasAbertas={modoRaioX !== "fechado"}
+            modeloGlbUrl={modeloGlbUrl}
+            posicao={[offsetPrincipal, 0, 0]}
+            valido={bau.valido}
+          />
+
+          {volumesCena.length > 0 && (
+            <CargaAnimada3D
+              posicoes={volumesCena}
+              bauLargura={bau.w}
+              bauComprimento={bau.d}
+              pisoY={pisoY}
+              escala={bau.escala}
+              modoVisualizacao={modoVisualizacao}
+              selecionado={selecionado}
+              progressoRef={progressoRef}
+              onSelecionar={onSelecionar}
+              offsetX={offsetPrincipal}
+            />
+          )}
+
+          {comparando && (
+            <>
+              <Veiculo3D
+                largura={bauComp.w}
+                altura={bauComp.h}
+                comprimento={bauComp.d}
+                modoRaioX={modoRaioX}
+                transparencia={transparencia}
+                planoCorteAtivo={planoCorteAtivo}
+                planoCorte={planoCorte}
+                portasAbertas={modoRaioX !== "fechado"}
+                posicao={[offsetComparacao, 0, 0]}
+                valido={bauComp.valido}
+              />
+              {posicoesComparacao.length > 0 && (
+                <CargaAnimada3D
+                  posicoes={posicoesComparacao}
+                  bauLargura={bauComp.w}
+                  bauComprimento={bauComp.d}
+                  pisoY={alturaPisoVeiculo(bauComp.h)}
+                  escala={bauComp.escala}
+                  modoVisualizacao="realista"
+                  progressoRef={progressoRef}
+                  offsetX={offsetComparacao}
+                />
+              )}
+            </>
+          )}
+
+          <CameraControlador3D
+            vista={vista}
+            projecao={projecao}
+            reinicio={reinicioCamera}
+            alvo={[0, pisoY + bau.h * 0.45, 0]}
+            distancia={distanciaCamera}
+          />
+          <StepperAnimacao
+            progressoRef={progressoRef}
+            totalVolumes={posicoes.length}
+            aoDesenhar={() => setPronto(true)}
+          />
+        </Canvas>
+      </LimiteErroCena3D>
+
+      {/* Cubo de navegação 3D no canto superior direito */}
+      <CuboNavegacao3D vista={vista} onSelecionarVista={setVista} className="absolute right-3 top-3 z-10" />
+
+      {/* Badge de modelo procedural provisório ou GLB importado */}
+      <div className="pointer-events-none absolute left-3 top-3 z-10 flex max-w-[calc(100%-132px)] flex-wrap items-center gap-1.5">
+        <span className="truncate rounded border border-sim-border bg-sim-panel/90 px-2 py-1 text-[11px] text-sim-muted backdrop-blur-sm">
+          {modeloGlbUrl ? "Modelo GLB personalizado" : "Modelo procedural provisório (pronto para GLB)"}
+        </span>
+        {posicoes.length === 0 && linhas.length > 0 && (
+          <span className="rounded border border-primary/40 bg-sim-panel/90 px-2 py-1 text-[11px] text-sim-text">
+            Mercadorias aguardando simulação no piso do galpão
+          </span>
+        )}
+      </div>
+
+      <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden rounded border border-sim-border bg-sim-panel/85 px-2.5 py-1 text-[11px] text-sim-muted sm:block">
+        Arraste para orbitar 360° · Botão direito para mover · Role para zoom
+      </div>
+    </div>
+  );
+}

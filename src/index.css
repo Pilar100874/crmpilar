@@ -52,6 +52,11 @@ All colors MUST be HSL.
     --cargo-edge: 28 32% 31%;
     --cargo-metal: 210 12% 62%;
     --cargo-floor: 215 16% 42%;
+    --sim-bg: 216 19% 5%;
+    --sim-panel: 213 18% 10%;
+    --sim-border: 212 14% 19%;
+    --sim-text: 216 33% 97%;
+    --sim-muted: 218 11% 65%;
 
     --critical: 0 84% 55%;
     --critical-foreground: 0 0% 100%;
@@ -131,6 +136,11 @@ All colors MUST be HSL.
     --cargo-edge: 30 24% 76%;
     --cargo-metal: 210 12% 48%;
     --cargo-floor: 215 16% 32%;
+    --sim-bg: 216 19% 5%;
+    --sim-panel: 213 18% 10%;
+    --sim-border: 212 14% 19%;
+    --sim-text: 216 33% 97%;
+    --sim-muted: 218 11% 65%;
 
     --critical: 0 72% 51%;
     --critical-foreground: 0 0% 100%;
