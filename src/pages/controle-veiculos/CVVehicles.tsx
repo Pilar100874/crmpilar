@@ -12,7 +12,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { VeiculoCubagemTab } from "@/components/cv/VeiculoCubagemTab";
-import { formatarCubagem, validarCubagemVeiculo, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
+import { VeiculoIsoPreview } from "@/components/cv/VeiculoIsoPreview";
+import { validarCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
@@ -544,6 +545,13 @@ export default function CVVehicles() {
                 </CardHeader>
 
                 <CardContent className="space-y-3 px-3 sm:px-4 pb-4 flex-1 min-w-0">
+                  <VeiculoIsoPreview
+                    vehicleType={v.vehicle_type}
+                    comprimentoCm={v.comprimento_interno_cm}
+                    larguraCm={v.largura_interna_cm}
+                    alturaCm={v.altura_interna_cm}
+                  />
+
                   <div className="flex items-center justify-between gap-2 text-sm min-w-0">
                     <span className="text-muted-foreground shrink-0">Placa</span>
                     <Badge variant="outline" className="font-mono truncate max-w-[60%]">{v.plate}</Badge>
@@ -552,11 +560,6 @@ export default function CVVehicles() {
                     <span className="text-muted-foreground shrink-0">Tipo</span>
                     <span className="truncate text-right">{(v as any).fleet_type || TYPES.find(t => t.value === v.vehicle_type)?.label}</span>
                   </div>
-
-                  {volumeVeiculoM3(v) !== null && <div className="flex items-center justify-between gap-2 text-sm min-w-0">
-                    <span className="text-muted-foreground shrink-0">Cubagem interna</span>
-                    <span className="font-medium truncate">{formatarCubagem(volumeVeiculoM3(v))}</span>
-                  </div>}
 
                   <div className="flex items-center justify-between gap-2 text-sm min-w-0">
                     <span className="text-muted-foreground flex items-center gap-1 shrink-0"><Gauge className="h-4 w-4" />KM Atual</span>
