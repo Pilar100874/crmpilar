@@ -62,6 +62,8 @@ interface SimulacaoCargaOrcamentoDialogProps {
   estabelecimentoId: string;
   itens: ItemCarrinhoCarga[];
   onAjustarQuantidade: (produtoId: string, deltaUnidades: number) => void;
+  veiculoPadraoId?: string | null;
+  onSelecionarVeiculo?: (veiculoId: string) => void;
 }
 
 export function SimulacaoCargaOrcamentoDialog({
@@ -70,6 +72,8 @@ export function SimulacaoCargaOrcamentoDialog({
   estabelecimentoId,
   itens,
   onAjustarQuantidade,
+  veiculoPadraoId,
+  onSelecionarVeiculo,
 }: SimulacaoCargaOrcamentoDialogProps) {
   const [veiculos, setVeiculos] = useState<VeiculoOrcamento[]>([]);
   const [produtosMap, setProdutosMap] = useState<Map<string, ProdutoCubagemRow>>(new Map());
@@ -83,6 +87,8 @@ export function SimulacaoCargaOrcamentoDialog({
 
   const workerRef = useRef<Worker | null>(null);
   const workerAumentoRef = useRef<Worker | null>(null);
+  const veiculoPadraoRef = useRef(veiculoPadraoId);
+  veiculoPadraoRef.current = veiculoPadraoId;
 
 
   const produtoIdsChave = useMemo(
@@ -186,7 +192,8 @@ export function SimulacaoCargaOrcamentoDialog({
       if (e.data?.tipo === "analise_orcamento") {
         const res = e.data.analise as AnaliseCargaOrcamento<VeiculoOrcamento>;
         setAnalise(res);
-        const melhorId = res.melhorVeiculo?.veiculo.id ?? "";
+        const padrao = res.sugestoes.find(s => s.veiculo.id === veiculoPadraoRef.current && s.cabeTudo);
+        const melhorId = padrao?.veiculo.id ?? res.melhorVeiculo?.veiculo.id ?? "";
         setVeiculoSelecionadoId(melhorId);
         setSugestoesAumentoAtuais(res.sugestoesAumento);
         setCalculando(false);
@@ -231,6 +238,7 @@ export function SimulacaoCargaOrcamentoDialog({
   // Quando o vendedor seleciona outro veículo no combo, recalcula as sugestões de aumento para aquele veículo
   const handleTrocarVeiculo = (novoId: string) => {
     setVeiculoSelecionadoId(novoId);
+    onSelecionarVeiculo?.(novoId);
     const sug = analise?.sugestoes.find((s) => s.veiculo.id === novoId);
     if (!sug || !sug.cabeTudo) {
       setSugestoesAumentoAtuais([]);

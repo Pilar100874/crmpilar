@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -161,6 +162,8 @@ export default function POSView({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [showConjuntoDialog, setShowConjuntoDialog] = useState(false);
   const [showCarga3DDialog, setShowCarga3DDialog] = useState(false);
+  const [veiculoCargaSugestao, setVeiculoCargaSugestao] = useState<SugestaoVeiculoPedido | null>(null);
+  const [veiculoCargaPreferidoId, setVeiculoCargaPreferidoId] = useState<string | null>(null);
   const [conjuntoSelecionado, setConjuntoSelecionado] = useState<string | null>(null);
   const [conjuntoItens, setConjuntoItens] = useState<Array<{
     id: string;
@@ -772,6 +775,9 @@ export default function POSView({
       if (error) throw error;
 
       if (data) {
+        const sugestaoSalva = data.veiculo_carga_sugestao as unknown as SugestaoVeiculoPedido | null;
+        setVeiculoCargaSugestao(sugestaoSalva);
+        setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
         setSelectedEmpresa(data.empresa_id);
         
@@ -1090,6 +1096,16 @@ export default function POSView({
       }
 
       // Gerar token de compartilhamento no cliente para evitar dependência de funções no banco
+      let sugestaoTransporte: SugestaoVeiculoPedido | null = null;
+      try {
+        sugestaoTransporte = await calcularVeiculoPadraoPedido(
+          estabelecimentoId,
+          Array.from(cartItems.values()).map(item => ({ produtoId: item.produto.id, quantidade: item.quantity })),
+          veiculoCargaPreferidoId,
+        );
+      } catch {
+        toast.warning("O pedido será salvo sem sugestão de veículo; não foi possível concluir a análise da carga.");
+      }
       const token = crypto.randomUUID().replace(/-/g, '');
       // Criar orçamento já com o token e valor final após regras
       const { data: orcamento, error: orcamentoError } = await supabase
@@ -1103,6 +1119,7 @@ export default function POSView({
           valor_total: valorFinal,
           valor_desconto: valorInicial - valorFinal,
           token_compartilhamento: token,
+          veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
         })
         .select()
         .single();
@@ -1146,7 +1163,9 @@ export default function POSView({
       setShareLink(link);
 
       setCurrentOrcamentoId(orcamento.id);
+      setVeiculoCargaSugestao(sugestaoTransporte);
       toast.success('Orçamento criado com sucesso!');
+      if (sugestaoTransporte) toast.success(`Veículo sugerido: ${sugestaoTransporte.placa} · ${sugestaoTransporte.nome}`);
       // Limpar carrinho
       setCartItems(new Map());
       setSelectedEmpresa("");
@@ -1308,6 +1327,8 @@ export default function POSView({
           estabelecimentoId={estabelecimentoId}
           itens={itensCarga3D}
           onAjustarQuantidade={updateQuantity}
+          veiculoPadraoId={veiculoCargaPreferidoId ?? veiculoCargaSugestao?.veiculoId}
+          onSelecionarVeiculo={setVeiculoCargaPreferidoId}
         />
         <ConjuntoSelectorDialog
           open={showConjuntoDialog}
@@ -1321,6 +1342,14 @@ export default function POSView({
   return (
     <div className="flex flex-col h-full bg-muted dark:bg-background">
       {formulariosCadastro}
+      {veiculoCargaSugestao && (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-2 text-xs">
+          <Truck className="h-4 w-4 text-primary" />
+          <span>Veículo sugerido no pedido:</span>
+          <strong>{veiculoCargaSugestao.placa} · {veiculoCargaSugestao.nome}</strong>
+          <span className="text-muted-foreground">{veiculoCargaSugestao.volumes} volumes · {Math.round(veiculoCargaSugestao.pesoKg)} kg</span>
+        </div>
+      )}
       <div className="flex flex-1 overflow-hidden">
         {/* Grade de Produtos - Lado Esquerdo */}
         <div className="flex-1 flex flex-col bg-muted dark:bg-background min-w-0">
@@ -3260,6 +3289,8 @@ export default function POSView({
         estabelecimentoId={estabelecimentoId}
         itens={itensCarga3D}
         onAjustarQuantidade={updateQuantity}
+        veiculoPadraoId={veiculoCargaPreferidoId ?? veiculoCargaSugestao?.veiculoId}
+        onSelecionarVeiculo={setVeiculoCargaPreferidoId}
       />
 
     </div>

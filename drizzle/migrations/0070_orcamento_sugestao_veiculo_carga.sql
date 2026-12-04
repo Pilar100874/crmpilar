@@ -1,0 +1,2 @@
+ALTER TABLE public.orcamentos ADD COLUMN IF NOT EXISTS veiculo_carga_sugestao jsonb;
+COMMENT ON COLUMN public.orcamentos.veiculo_carga_sugestao IS 'Sugestão de transporte calculada com a carga completa ao salvar: veículo, placa, nome, volumes, peso e cubagem. Não representa reserva nem despacho.';

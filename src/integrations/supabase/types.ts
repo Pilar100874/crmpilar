@@ -18330,6 +18330,7 @@ export type Database = {
           updated_at: string | null
           valor_desconto: number | null
           valor_total: number | null
+          veiculo_carga_sugestao: Json | null
           vendedor_id: string | null
         }
         ComputedFields: never
@@ -18359,6 +18360,7 @@ export type Database = {
           updated_at?: string | null
           valor_desconto?: number | null
           valor_total?: number | null
+          veiculo_carga_sugestao?: Json | null
           vendedor_id?: string | null
         }
         Update: {
@@ -18387,6 +18389,7 @@ export type Database = {
           updated_at?: string | null
           valor_desconto?: number | null
           valor_total?: number | null
+          veiculo_carga_sugestao?: Json | null
           vendedor_id?: string | null
         }
         Relationships: [
