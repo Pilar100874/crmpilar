@@ -1,4 +1,3 @@
-import { pack2D } from 'binpackingjs/2d';
 import { capacidadeEfetivaPesoKg, numeroPositivo, type DadosCubagemProduto, type DadosCubagemVeiculo } from './calculosCubagem';
 import type { TipoMercadoria3D } from './simuladorStore';
 
@@ -10,6 +9,10 @@ export interface VolumeCarga {
   cliente?: string;
   fragil?: boolean;
   ordemEntrega?: number;
+  /** Se outros volumes podem ser empilhados em cima deste volume. */
+  permiteEmpilharEmCima?: boolean;
+  /** Peso máximo suportado em cima (kg); null/undefined quando permiteEmpilharEmCima = true significa sem limite. */
+  pesoMaximoEmCimaKg?: number | null;
 }
 export interface PosicaoCarga {
   id: string; linhaId: string; nome: string; x: number; y: number; z: number;
@@ -40,6 +43,8 @@ export function volumeDoProduto(p: DadosCubagemProduto & { id: string; nome: str
   const cilindro = !agrupado && p.formato_geometrico === 'cilindrico';
   const formato = cilindro ? 'cilindrico' : 'retangular';
   const tipo = agrupado ? (p.tipo_agrupamento as 'caixa' | 'palete') : 'individual';
+  const permiteEmpilharEmCima = Boolean(p.permite_empilhamento_acima);
+  const pesoMaximoEmCimaKg = permiteEmpilharEmCima ? numeroPositivo(p.peso_maximo_empilhamento_kg) : null;
   return {
     id: crypto.randomUUID(), produtoIds: [p.id], nome: p.nome, sku: p.sku ?? '', quantidade: 1,
     comprimento: numeroPositivo(agrupado ? p.embalagem_comprimento : cilindro ? p.diametro : p.comprimento) ?? 0,
@@ -51,6 +56,8 @@ export function volumeDoProduto(p: DadosCubagemProduto & { id: string; nome: str
     cliente: '',
     fragil: false,
     ordemEntrega: 1,
+    permiteEmpilharEmCima,
+    pesoMaximoEmCimaKg,
   };
 }
 export function validarMontagem(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]): string | null {
@@ -60,6 +67,11 @@ export function validarMontagem(veiculo: DadosCubagemVeiculo, linhas: VolumeCarg
   for (const l of linhas) {
     if (!l.nome.trim() || ![l.comprimento, l.largura, l.altura, l.peso].every(v => Number.isFinite(v) && v > 0)) return `Informe medidas e peso de ${l.nome || 'todos os volumes'}.`;
     if (!Number.isInteger(l.quantidade) || l.quantidade < 1) return `Informe uma quantidade inteira de volumes para ${l.nome}.`;
+    if (l.permiteEmpilharEmCima && l.pesoMaximoEmCimaKg !== null && l.pesoMaximoEmCimaKg !== undefined) {
+      if (!Number.isFinite(l.pesoMaximoEmCimaKg) || l.pesoMaximoEmCimaKg <= 0) {
+        return `Informe um peso máximo válido para empilhamento sobre ${l.nome}.`;
+      }
+    }
   }
   if (linhas.reduce((n, l) => n + l.quantidade, 0) > 5000) return 'Separe este planejamento em cargas de até 5.000 volumes.';
   return null;
@@ -77,9 +89,108 @@ export function consolidarVolumes(linhas: VolumeCarga[], dados: Pick<VolumeCarga
     fragil: linhas.some(l => l.fragil),
     ordemEntrega: linhas[0]?.ordemEntrega ?? 1,
     embalagem: dados.tipo === 'palete' ? 'palete_stretch' : 'caixa_papelao',
+    permiteEmpilharEmCima: false,
+    pesoMaximoEmCimaKg: null,
   };
 }
-/** Conservative floor-only packing: no packaging resistance is known, so no load is placed on another volume. */
+
+const EPS = 1e-6;
+const APOIO_MINIMO_RATIO = 0.8;
+
+interface CaixaAlocada {
+  idx: number;
+  pos: PosicaoCarga;
+  permiteEmpilharEmCima: boolean;
+  pesoMaximoEmCimaKg: number | null;
+  pesoAcimaKg: number;
+  suportes: { idx: number; fracao: number }[];
+}
+
+function areaSobreposicaoXZ(
+  ax: number, aw: number, az: number, ad: number,
+  bx: number, bw: number, bz: number, bd: number,
+): number {
+  const ox = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+  if (ox <= EPS) return 0;
+  const oz = Math.min(az + ad, bz + bd) - Math.max(az, bz);
+  return oz > EPS ? ox * oz : 0;
+}
+
+function colide3D(
+  x: number, y: number, z: number, w: number, h: number, d: number,
+  alocadas: CaixaAlocada[],
+): boolean {
+  for (const c of alocadas) {
+    const p = c.pos;
+    if (
+      x < p.x + p.largura - EPS && x + w > p.x + EPS &&
+      y < p.y + p.altura - EPS && y + h > p.y + EPS &&
+      z < p.z + p.comprimento - EPS && z + d > p.z + EPS
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Calcula o acréscimo de peso que seria propagado a cada caixa ancestral até o piso
+ * caso um novo volume com `pesoNovo` fosse apoiado em `suportesDiretos`.
+ */
+function propagarPeso(
+  suportesDiretos: { idx: number; fracao: number }[],
+  pesoNovo: number,
+  alocadas: CaixaAlocada[],
+): Map<number, number> {
+  const acrescimos = new Map<number, number>();
+  const fila: { idx: number; carga: number }[] = suportesDiretos.map(s => ({ idx: s.idx, carga: pesoNovo * s.fracao }));
+  while (fila.length > 0) {
+    const { idx, carga } = fila.pop()!;
+    acrescimos.set(idx, (acrescimos.get(idx) ?? 0) + carga);
+    const caixa = alocadas[idx]!;
+    for (const sup of caixa.suportes) {
+      fila.push({ idx: sup.idx, carga: carga * sup.fracao });
+    }
+  }
+  return acrescimos;
+}
+
+function verificarApoioEPeso(
+  x: number, y: number, z: number, w: number, d: number, peso: number,
+  alocadas: CaixaAlocada[],
+): { ok: boolean; suportes: { idx: number; fracao: number }[]; acrescimos?: Map<number, number> } {
+  if (y <= EPS) return { ok: true, suportes: [] };
+  const areaBase = w * d;
+  let areaApoiada = 0;
+  const contatos: { idx: number; area: number }[] = [];
+
+  for (const c of alocadas) {
+    const p = c.pos;
+    if (Math.abs(p.y + p.altura - y) > 0.01) continue;
+    const area = areaSobreposicaoXZ(x, w, z, d, p.x, p.largura, p.z, p.comprimento);
+    if (area <= EPS) continue;
+    if (!c.permiteEmpilharEmCima) return { ok: false, suportes: [] };
+    areaApoiada += area;
+    contatos.push({ idx: c.idx, area });
+  }
+
+  if (areaApoiada + EPS < areaBase * APOIO_MINIMO_RATIO || !contatos.length) {
+    return { ok: false, suportes: [] };
+  }
+
+  const suportes = contatos.map(ct => ({ idx: ct.idx, fracao: ct.area / areaApoiada }));
+  const acrescimos = propagarPeso(suportes, peso, alocadas);
+  for (const [idx, delta] of acrescimos.entries()) {
+    const caixa = alocadas[idx]!;
+    if (!caixa.permiteEmpilharEmCima) return { ok: false, suportes: [] };
+    if (caixa.pesoMaximoEmCimaKg !== null && caixa.pesoAcimaKg + delta > caixa.pesoMaximoEmCimaKg + 1e-6) {
+      return { ok: false, suportes: [] };
+    }
+  }
+  return { ok: true, suportes, acrescimos };
+}
+
+/** Empilhamento 3D respeitando permissão de empilhamento, limite de peso suportado em cima (com propagação entre camadas) e sustentação física. */
 export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]): ResultadoCarga {
   const erro = validarMontagem(veiculo, linhas);
   if (erro) throw new Error(erro);
@@ -87,7 +198,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   const capacidade = capacidadeEfetivaPesoKg(veiculo) ?? 0;
   const pendentes: ResultadoCarga['pendentes'] = [], candidatos: { linha: VolumeCarga; id: string }[] = [];
   let pesoCandidato = 0;
+  let algumPermiteEmpilhar = false;
   for (const l of linhas) {
+    if (l.permiteEmpilharEmCima) algumPermiteEmpilhar = true;
     let excesso = 0;
     if (l.altura > altura || !((l.largura <= largura && l.comprimento <= comprimento) || (l.comprimento <= largura && l.largura <= comprimento))) {
       pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: l.quantidade, motivo: 'Dimensões maiores que o compartimento' }); continue;
@@ -98,29 +211,134 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     }
     if (excesso) pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: excesso, motivo: 'Limite de peso atingido' });
   }
-  const boxes = candidatos.map(c => ({ width: c.linha.largura, height: c.linha.comprimento, ref: c }));
-  const tentativas = [boxes, boxes.map(b => ({ ...b, constrainRotation: true })), boxes.map(b => ({ ...b, width: b.height, height: b.width, constrainRotation: true }))].map(caixas => pack2D({ bins: [{ width: largura, height: comprimento }], boxes: caixas }));
-  const packing = tentativas.sort((a,b) => (b.packedBins[0]?.boxes.length ?? 0) - (a.packedBins[0]?.boxes.length ?? 0))[0];
-  const posicoes: PosicaoCarga[] = (packing.packedBins[0]?.boxes ?? []).map(b => {
-    const c = (b.sourceBox as typeof boxes[number]).ref, l = c.linha;
-    return {
-      id: c.id, linhaId: l.id, nome: l.nome, x: b.x, y: 0, z: b.y,
-      largura: b.width, comprimento: b.height, altura: l.altura, peso: l.peso,
-      formato: l.formato, tipo: l.tipo,
-      embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
-      destino: l.destino || '',
-      cliente: l.cliente || '',
-      fragil: Boolean(l.fragil),
-      ordemEntrega: l.ordemEntrega ?? 1,
-    };
+
+  // Ordena itens para alocar primeiro bases empilháveis (maior resistência e peso/base) e por último não-empilháveis
+  candidatos.sort((a, b) => {
+    const empA = a.linha.permiteEmpilharEmCima ? 1 : 0;
+    const empB = b.linha.permiteEmpilharEmCima ? 1 : 0;
+    if (empA !== empB) return empB - empA;
+    const capA = a.linha.permiteEmpilharEmCima ? (a.linha.pesoMaximoEmCimaKg ?? Number.POSITIVE_INFINITY) : -1;
+    const capB = b.linha.permiteEmpilharEmCima ? (b.linha.pesoMaximoEmCimaKg ?? Number.POSITIVE_INFINITY) : -1;
+    if (capA !== capB) return capB - capA;
+    const areaA = a.linha.largura * a.linha.comprimento;
+    const areaB = b.linha.largura * b.linha.comprimento;
+    if (Math.abs(areaA - areaB) > EPS) return areaB - areaA;
+    return b.linha.peso - a.linha.peso;
   });
-  posicoes.sort((a, b) => a.z - b.z || a.x - b.x || b.peso - a.peso);
-  posicoes.forEach((p, idx) => { p.sequencia = idx + 1; });
-  for (const b of packing.unpackedBoxes) {
-    const l = (b as typeof boxes[number]).ref.linha;
-    const existente = pendentes.find(p => p.linhaId === l.id && p.motivo === 'Sem espaço livre no piso');
-    if (existente) existente.quantidade++; else pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: 1, motivo: 'Sem espaço livre no piso' });
+
+  const motivoSemEspaco = algumPermiteEmpilhar ? 'Sem espaço livre (piso e empilhamento)' : 'Sem espaço livre no piso';
+
+  const rodarTentativa = (preferirRotacionado: boolean) => {
+    const alocadas: CaixaAlocada[] = [];
+    const naoAlocados: VolumeCarga[] = [];
+    const pontos: { x: number; y: number; z: number }[] = [{ x: 0, y: 0, z: 0 }];
+    const pontosVistos = new Set<string>(['0|0|0']);
+
+    const adicionarPonto = (x: number, y: number, z: number) => {
+      if (x < -EPS || y < -EPS || z < -EPS || x >= largura - EPS || y >= altura - EPS || z >= comprimento - EPS) return;
+      const rx = Math.round(x * 100) / 100;
+      const ry = Math.round(y * 100) / 100;
+      const rz = Math.round(z * 100) / 100;
+      const chave = `${rx}|${ry}|${rz}`;
+      if (pontosVistos.has(chave)) return;
+      pontosVistos.add(chave);
+      pontos.push({ x: rx, y: ry, z: rz });
+    };
+
+    for (const cand of candidatos) {
+      const l = cand.linha;
+      const orientacoes: [number, number][] = Math.abs(l.largura - l.comprimento) > EPS
+        ? (preferirRotacionado ? [[l.comprimento, l.largura], [l.largura, l.comprimento]] : [[l.largura, l.comprimento], [l.comprimento, l.largura]])
+        : [[l.largura, l.comprimento]];
+
+      // Bases empilháveis preenchem camada por camada (piso primeiro); não-empilháveis aproveitam topos próximos ao fundo
+      const pontosOrdenados = [...pontos].sort((a, b) => (
+        l.permiteEmpilharEmCima
+          ? (a.y - b.y || a.z - b.z || a.x - b.x)
+          : (a.z - b.z || a.y - b.y || a.x - b.x)
+      ));
+
+      let melhor: {
+        x: number; y: number; z: number; w: number; d: number;
+        suportes: { idx: number; fracao: number }[];
+        acrescimos?: Map<number, number>;
+      } | null = null;
+
+      for (const pt of pontosOrdenados) {
+        if (pt.y + l.altura > altura + EPS) continue;
+        for (const [w, d] of orientacoes) {
+          if (pt.x + w > largura + EPS || pt.z + d > comprimento + EPS) continue;
+          if (colide3D(pt.x, pt.y, pt.z, w, l.altura, d, alocadas)) continue;
+          const checagem = verificarApoioEPeso(pt.x, pt.y, pt.z, w, d, l.peso, alocadas);
+          if (!checagem.ok) continue;
+          melhor = { x: pt.x, y: pt.y, z: pt.z, w, d, suportes: checagem.suportes, acrescimos: checagem.acrescimos };
+          break;
+        }
+        if (melhor) break;
+      }
+
+      if (!melhor) {
+        naoAlocados.push(l);
+        continue;
+      }
+
+      const pos: PosicaoCarga = {
+        id: cand.id, linhaId: l.id, nome: l.nome, x: melhor.x, y: melhor.y, z: melhor.z,
+        largura: melhor.w, comprimento: melhor.d, altura: l.altura, peso: l.peso,
+        formato: l.formato, tipo: l.tipo,
+        embalagem: inferirTipoMercadoria(l.formato, l.tipo, l.embalagem),
+        destino: l.destino || '',
+        cliente: l.cliente || '',
+        fragil: Boolean(l.fragil),
+        ordemEntrega: l.ordemEntrega ?? 1,
+      };
+      const idxNova = alocadas.length;
+      alocadas.push({
+        idx: idxNova,
+        pos,
+        permiteEmpilharEmCima: Boolean(l.permiteEmpilharEmCima),
+        pesoMaximoEmCimaKg: l.permiteEmpilharEmCima ? (l.pesoMaximoEmCimaKg ?? null) : null,
+        pesoAcimaKg: 0,
+        suportes: melhor.suportes,
+      });
+      if (melhor.acrescimos) {
+        for (const [idxSup, delta] of melhor.acrescimos.entries()) {
+          alocadas[idxSup]!.pesoAcimaKg += delta;
+        }
+      }
+
+      adicionarPonto(melhor.x + melhor.w, melhor.y, melhor.z);
+      adicionarPonto(melhor.x, melhor.y, melhor.z + melhor.d);
+      if (melhor.y > EPS) {
+        adicionarPonto(melhor.x + melhor.w, 0, melhor.z);
+        adicionarPonto(melhor.x, 0, melhor.z + melhor.d);
+      }
+      if (l.permiteEmpilharEmCima) {
+        adicionarPonto(melhor.x, melhor.y + l.altura, melhor.z);
+      }
+
+      if (pontos.length > 600) {
+        pontos.sort((a, b) => a.y - b.y || a.z - b.z || a.x - b.x);
+        pontos.length = 450;
+      }
+    }
+    return { alocadas, naoAlocados };
+  };
+
+  const tNormal = rodarTentativa(false);
+  const tRotacionada = tNormal.naoAlocados.length > 0 ? rodarTentativa(true) : tNormal;
+  const escolhida = tRotacionada.alocadas.length > tNormal.alocadas.length ? tRotacionada : tNormal;
+
+  for (const l of escolhida.naoAlocados) {
+    const existente = pendentes.find(p => p.linhaId === l.id && p.motivo === motivoSemEspaco);
+    if (existente) existente.quantidade++;
+    else pendentes.push({ linhaId: l.id, nome: l.nome, quantidade: 1, motivo: motivoSemEspaco });
   }
+
+  const posicoes = escolhida.alocadas.map(a => a.pos);
+  // Sequência de carregamento: do fundo para a porta, de baixo para cima, da esquerda para a direita
+  posicoes.sort((a, b) => a.z - b.z || a.y - b.y || a.x - b.x || b.peso - a.peso);
+  posicoes.forEach((p, idx) => { p.sequencia = idx + 1; });
   const peso = posicoes.reduce((n,p) => n+p.peso,0);
   const volume = posicoes.reduce((n,p) => n+p.comprimento*p.largura*p.altura/1e6,0);
   return { posicoes, pendentes, peso, volume, ocupacao: volume / (comprimento*largura*altura/1e6) * 100, capacidade, veiculo: { ...veiculo } };

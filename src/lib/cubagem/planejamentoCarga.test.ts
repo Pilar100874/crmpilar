@@ -21,4 +21,39 @@ describe('montagem de carga', () => {
  it('informa falta de espaço sem empilhar sem resistência conhecida', () => {const r=simularCarga(veiculo,[{...linha,quantidade:13}]);expect(r.posicoes).toHaveLength(12);expect(r.pendentes[0].motivo).toBe('Sem espaço livre no piso');});
  it('exige peso e medidas para simular', () => {expect(()=>simularCarga(veiculo,[{...linha,peso:0}])).toThrow('Informe medidas e peso');});
  it('representa cilindros com envelope conservador', () => {const v=volumeDoProduto({id:'p',nome:'Tambor',formato_geometrico:'cilindrico',diametro:60,altura:100,peso_unitario:40});expect([v.comprimento,v.largura,v.altura]).toEqual([60,60,100]);});
+ it('empilha em duas camadas quando o produto permite empilhar sem limite de peso', () => {
+  const r = simularCarga(veiculo, [{ ...linha, quantidade: 24, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: null }]);
+  expect(r.posicoes).toHaveLength(24);
+  expect(r.pendentes).toHaveLength(0);
+  const noPiso = r.posicoes.filter(p => p.y === 0);
+  const empilhadas = r.posicoes.filter(p => p.y === 80);
+  expect(noPiso).toHaveLength(12);
+  expect(empilhadas).toHaveLength(12);
+ });
+ it('respeita o peso máximo suportado em cima somando camadas acumuladas', () => {
+  // Compartimento cabe apenas 1 caixa na base (120x100) e altura 300 (até 3 camadas de altura 80)
+  const bauPequeno = { comprimento_interno_cm: 120, largura_interna_cm: 100, altura_interna_cm: 300, capacidade_peso_kg: 1000 };
+  // Cada caixa pesa 30 kg e suporta no máximo 50 kg em cima -> só cabe 1 caixa em cima (30 kg <= 50), não 2 (60 kg > 50)
+  const r = simularCarga(bauPequeno, [{ ...linha, quantidade: 3, peso: 30, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: 50 }]);
+  expect(r.posicoes).toHaveLength(2);
+  expect(r.posicoes.map(p => p.y).sort((a, b) => a - b)).toEqual([0, 80]);
+  expect(r.pendentes[0].quantidade).toBe(1);
+ });
+ it('coloca volume não empilhável em cima de base empilhável respeitando o limite de peso', () => {
+  const bauPequeno = { comprimento_interno_cm: 120, largura_interna_cm: 100, altura_interna_cm: 200, capacidade_peso_kg: 1000 };
+  const base = { ...linha, id: 'base', nome: 'Base', quantidade: 1, peso: 40, altura: 80, permiteEmpilharEmCima: true, pesoMaximoEmCimaKg: 35 };
+  const topo = { ...linha, id: 'topo', nome: 'Topo', quantidade: 1, peso: 25, altura: 80, permiteEmpilharEmCima: false, pesoMaximoEmCimaKg: null };
+  const r = simularCarga(bauPequeno, [topo, base]);
+  expect(r.posicoes).toHaveLength(2);
+  const posBase = r.posicoes.find(p => p.linhaId === 'base')!;
+  const posTopo = r.posicoes.find(p => p.linhaId === 'topo')!;
+  expect(posBase.y).toBe(0);
+  expect(posTopo.y).toBe(80);
+  expect(posBase.sequencia!).toBeLessThan(posTopo.sequencia!);
+ });
+ it('herda regras de empilhamento do cadastro do produto em volumeDoProduto', () => {
+  const v = volumeDoProduto({ id: 'p', nome: 'Caixa', comprimento: 60, largura: 40, altura: 40, peso_unitario: 10, permite_empilhamento_acima: true, peso_maximo_empilhamento_kg: 80 });
+  expect(v.permiteEmpilharEmCima).toBe(true);
+  expect(v.pesoMaximoEmCimaKg).toBe(80);
+ });
 });

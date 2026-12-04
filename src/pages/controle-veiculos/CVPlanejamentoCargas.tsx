@@ -81,6 +81,8 @@ const novoVolume = (): VolumeCarga => ({
   cliente: "",
   fragil: false,
   ordemEntrega: 1,
+  permiteEmpilharEmCima: false,
+  pesoMaximoEmCimaKg: null,
 });
 
 const vazioConsolidacao = {
@@ -185,7 +187,7 @@ export default function CVPlanejamentoCargas() {
             for (let inicio = 0; ; inicio += 1000) {
               const { data, error } = await supabase
                 .from("produtos")
-                .select("id,nome,sku:codigo,sku_secundario,formato_geometrico,comprimento,largura,altura,diametro,peso_unitario,tipo_agrupamento,quantidade_por_agrupamento,embalagem_comprimento,embalagem_largura,embalagem_altura,embalagem_peso")
+                .select("id,nome,sku:codigo,sku_secundario,formato_geometrico,comprimento,largura,altura,diametro,peso_unitario,tipo_agrupamento,quantidade_por_agrupamento,embalagem_comprimento,embalagem_largura,embalagem_altura,embalagem_peso,permite_empilhamento_acima,peso_maximo_empilhamento_kg")
                 .eq("estabelecimento_id", estabelecimentoId)
                 .order("id")
                 .range(inicio, inicio + 999);
@@ -868,6 +870,57 @@ export default function CVPlanejamentoCargas() {
                   <div className="flex items-center justify-between rounded-md border border-sim-border bg-sim-bg/60 px-2.5 py-2">
                     <Label htmlFor="volume-fragil" className="text-xs text-sim-text">Mercadoria frágil</Label>
                     <Switch id="volume-fragil" checked={Boolean(atual.fragil)} onCheckedChange={(fragil) => alterar(atual.id, { fragil })} />
+                  </div>
+                  <div className="space-y-2 rounded-md border border-sim-border bg-sim-bg/60 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="volume-empilhar" className="text-xs text-sim-text">Permite empilhar em cima</Label>
+                      <Switch
+                        id="volume-empilhar"
+                        checked={Boolean(atual.permiteEmpilharEmCima)}
+                        onCheckedChange={(checked) => alterar(atual.id, {
+                          permiteEmpilharEmCima: checked,
+                          pesoMaximoEmCimaKg: checked ? (atual.pesoMaximoEmCimaKg ?? null) : null,
+                        })}
+                      />
+                    </div>
+                    {atual.permiteEmpilharEmCima && (
+                      <div className="space-y-2 border-t border-sim-border/60 pt-2">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={atual.pesoMaximoEmCimaKg == null ? "default" : "outline"}
+                            className="h-7 text-[11px]"
+                            onClick={() => alterar(atual.id, { pesoMaximoEmCimaKg: null })}
+                          >
+                            Sem limite
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={atual.pesoMaximoEmCimaKg != null ? "default" : "outline"}
+                            className="h-7 text-[11px]"
+                            onClick={() => alterar(atual.id, { pesoMaximoEmCimaKg: atual.pesoMaximoEmCimaKg ?? 50 })}
+                          >
+                            Limite (kg)
+                          </Button>
+                        </div>
+                        {atual.pesoMaximoEmCimaKg != null && (
+                          <div>
+                            <Label htmlFor="volume-peso-empilhamento" className="text-[11px] text-sim-muted">Peso máx. suportado em cima (kg) *</Label>
+                            <Input
+                              id="volume-peso-empilhamento"
+                              type="number"
+                              min="0.01"
+                              step="0.01"
+                              value={atual.pesoMaximoEmCimaKg || ""}
+                              onChange={(e) => alterar(atual.id, { pesoMaximoEmCimaKg: Number(e.target.value) })}
+                              className="mt-1 h-8 border-sim-border bg-sim-bg text-xs text-sim-text"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
