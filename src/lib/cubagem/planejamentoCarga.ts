@@ -898,6 +898,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     const pontos: { x: number; y: number; z: number }[] = [{ x: 0, y: 0, z: 0 }];
     const pontosVistos = new Set<string>(['0|0|0']);
     let pesoAcumulado = 0;
+    let pesoMetadeFrente = 0;
     let momentoXAcumulado = 0;
     let ordemAnterior: number | null = null;
     let zFronteiraEntrega = 0;
@@ -991,12 +992,13 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
         const cilindroLongitudinal = l.formato === 'cilindrico' && o.eixoCilindro === 'z';
         const cilindroTransversal = l.formato === 'cilindrico' && o.eixoCilindro === 'x';
-        // Cilindros deitados completam primeiro o piso (camada por camada) e, ao empilhar, priorizam sempre o berço (entre cilindros ou contra a parede lateral)
+        // Cilindros deitados completam camada por camada na mesma seção Z (piso e depois berço até o teto)
+        // sem vazar pelo piso em direção à porta antes de subir na seção atual
         const bonusBerco = cilindroDeitado
           ? (yCand <= EPS
             ? -42
             : emBerco
-              ? -38 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
+              ? -42 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
               : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
           : 0;
         // Sempre prioriza cilindros rolando no sentido das laterais do veículo (eixo Z, travados pelas paredes laterais)
@@ -1004,18 +1006,28 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         // Cilindro deitado no eixo X (transversal) tende a rolar longitudinalmente em direção à porta ao acelerar;
         // penaliza forte frente ao eixo Z (travado pelas paredes laterais fixas) e ao cilindro em pé.
         const penalidadeTransversal = cilindroTransversal ? 45 : 0;
+        // Proteção contra excesso de peso no eixo dianteiro: só evita empilhar mais na metade da frente
+        // quando o peso na metade dianteira já ultrapassaria 55% da capacidade útil do veículo.
+        const meioZ = comprimento / 2;
+        const fracaoFrenteCand = o.d > EPS ? Math.max(0, Math.min(zCand + o.d, meioZ) - zCand) / o.d : 0;
+        const excessoEixoDianteiro = yCand > EPS && fracaoFrenteCand > 0.25 && (pesoMetadeFrente + l.peso * fracaoFrenteCand) > capacidade * 0.55;
+        const penalidadeEixoDianteiro = excessoEixoDianteiro ? 120 : 0;
         // Bônus de segurança: prioriza travamento completo (fechar a largura sem vão) e apoio mútuo (um produto encostado no outro)
         // (para cilindro transversal, encostar as pontas nas laterais não impede rolagem longitudinal)
         const bonusTravamento =
           (!cilindroTransversal && contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -30 : 0)
           + (contencao.encostaOutroLateral ? -15 : 0)
           + (yCand > EPS && contencao.apoiadoFrente ? -5 : 0);
+        // Compactação em paredes da frente para o fundo: avançar em Z custa mais do que subir em altura (Y)
+        // dentro da mesma seção, empilhando caixas e rolos na frente para sobrar espaço livre e reto no fundo.
+        const custoAvancoZ = (zCand / Math.min(comprimento, 400)) * 220;
         const score =
           penalidadePedido
           + penalidadeTransversal
+          + penalidadeEixoDianteiro
           + bonusCilindroLateral
-          + (zCand / comprimento) * 85
-          + (l.permiteEmpilharEmCima ? (yCand / altura) * 30 : (yCand / altura) * 15)
+          + custoAvancoZ
+          + (l.permiteEmpilharEmCima ? (yCand / altura) * 20 : (yCand / altura) * 12)
           + bonusTravamento
           + bonusBerco
           + bonusAgrupamento
@@ -1080,6 +1092,9 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
       }
 
       pesoAcumulado += l.peso;
+      const meioZAtual = comprimento / 2;
+      const fracaoFrenteAloc = melhor.d > EPS ? Math.max(0, Math.min(melhor.z + melhor.d, meioZAtual) - melhor.z) / melhor.d : 0;
+      pesoMetadeFrente += l.peso * fracaoFrenteAloc;
       momentoXAcumulado += l.peso * (melhor.x + melhor.w / 2);
 
       const pos: PosicaoCarga = {

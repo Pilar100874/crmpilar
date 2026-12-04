@@ -420,4 +420,41 @@ describe('montagem de carga', () => {
    expect(p.y % 20).not.toBeCloseTo(0, 1);
   }
  });
+ it('empilha caixas e rolos na frente quando não há excesso de peso nos eixos, deixando espaço livre no fundo', () => {
+  // Carreta longa (1000 cm) com carga leve/média: deve empilhar caixas e rolos na frente em parede compacta
+  const carreta = { comprimento_interno_cm: 1000, largura_interna_cm: 240, altura_interna_cm: 240, capacidade_peso_kg: 25000 };
+  const caixas = {
+   ...linha,
+   id: 'cxEmp',
+   nome: 'Caixa grande',
+   comprimento: 100,
+   largura: 100,
+   altura: 80,
+   peso: 80,
+   quantidade: 12,
+   permiteEmpilharEmCima: true,
+  };
+  const rolos = {
+   ...linha,
+   id: 'roloEmp',
+   nome: 'Rolo lateral',
+   formato: 'cilindrico' as const,
+   comprimento: 20,
+   largura: 20,
+   altura: 150,
+   peso: 15,
+   quantidade: 30,
+   permiteEmpilharEmCima: true,
+   permiteQualquerAngulo: true,
+  };
+  const r = simularCarga(carreta, [caixas, rolos]);
+  expect(r.posicoes).toHaveLength(42);
+  // As 12 caixas (2 por largura × 3 de altura = 6 por parede) devem ocupar no máximo 200 cm de comprimento (2 paredes cheias)
+  const maxZCaixas = Math.max(...r.posicoes.filter(p => p.linhaId === 'cxEmp').map(p => p.z + p.comprimento));
+  expect(maxZCaixas).toBeLessThanOrEqual(205);
+  // Os 30 rolos de 20×150 cabem empilhados na lateral (2 de largura × várias camadas em berço) sem avançar até o fundo
+  const maxZTotal = Math.max(...r.posicoes.map(p => p.z + p.comprimento));
+  expect(maxZTotal).toBeLessThanOrEqual(460);
+  expect(r.equilibrio?.seguranca.soltos).toBe(0);
+ });
 });
