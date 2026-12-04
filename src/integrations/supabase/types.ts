@@ -25617,7 +25617,9 @@ export type Database = {
           numero_folhas: number | null
           observacoes_frete: string | null
           origem: string | null
+          permite_empilhamento_acima: boolean
           peso_frete_tipo: string | null
+          peso_maximo_empilhamento_kg: number | null
           peso_unitario: number | null
           prazo_reposicao_dias: number
           preco_ativo: boolean | null
@@ -25694,7 +25696,9 @@ export type Database = {
           numero_folhas?: number | null
           observacoes_frete?: string | null
           origem?: string | null
+          permite_empilhamento_acima?: boolean
           peso_frete_tipo?: string | null
+          peso_maximo_empilhamento_kg?: number | null
           peso_unitario?: number | null
           prazo_reposicao_dias?: number
           preco_ativo?: boolean | null
@@ -25770,7 +25774,9 @@ export type Database = {
           numero_folhas?: number | null
           observacoes_frete?: string | null
           origem?: string | null
+          permite_empilhamento_acima?: boolean
           peso_frete_tipo?: string | null
+          peso_maximo_empilhamento_kg?: number | null
           peso_unitario?: number | null
           prazo_reposicao_dias?: number
           preco_ativo?: boolean | null

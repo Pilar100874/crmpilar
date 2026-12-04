@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { VisualizadorCubagem3D } from "@/components/cubagem/VisualizadorCubagem3D";
 import { formatarCubagem, resumoCubagemProduto, type DadosCubagemProduto } from "@/lib/cubagem/calculosCubagem";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,8 @@ export function ProdutoCubagemTab({ dados, onChange }: ProdutoCubagemTabProps) {
   const cilindro = dados.formato_geometrico === "cilindrico";
   const agrupamento = dados.tipo_agrupamento || "individual";
   const consolidado = agrupamento !== "individual";
+  const permiteEmpilhar = Boolean(dados.permite_empilhamento_acima);
+  const semLimitePeso = dados.sem_limite_peso_empilhamento ?? true;
   const visualizacao = consolidado ? {
     comprimento: dados.embalagem_comprimento,
     largura: dados.embalagem_largura,
@@ -93,6 +96,67 @@ export function ProdutoCubagemTab({ dados, onChange }: ProdutoCubagemTabProps) {
                 <CampoMedida id="produto-cubagem-embalagem_peso" label={`Peso bruto do ${agrupamento} (kg)`} valor={dados.embalagem_peso} aoMudar={valor => onChange({ embalagem_peso: valor })} passo="0.001" />
                 <p className="self-center rounded-md bg-background/70 p-3 text-xs leading-relaxed text-muted-foreground">Se o peso bruto ficar vazio, o sistema estima pela quantidade × peso unitário. Na separação, as dimensões individuais são ignoradas e prevalecem as medidas informadas aqui.</p>
               </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm"><Layers className="h-4 w-4 text-primary" />Empilhamento sobre o material</CardTitle>
+          <CardDescription>Defina se outros itens podem ser apoiados em cima deste material e qual peso ele suporta.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="produto-cubagem-permite_empilhamento_acima" className="text-sm font-medium cursor-pointer">
+                Permite empilhar outros materiais em cima
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {permiteEmpilhar ? "Outros volumes podem ser empilhados sobre este produto." : "Nenhum outro item poderá ser empilhado sobre este material."}
+              </p>
+            </div>
+            <Switch
+              id="produto-cubagem-permite_empilhamento_acima"
+              checked={permiteEmpilhar}
+              onCheckedChange={(checked) => onChange({
+                permite_empilhamento_acima: checked,
+                ...(checked ? {} : { peso_maximo_empilhamento_kg: "", sem_limite_peso_empilhamento: true }),
+              })}
+            />
+          </div>
+
+          {permiteEmpilhar && (
+            <div className="space-y-3 rounded-lg border border-primary/30 bg-accent/30 p-3 sm:p-4">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant={semLimitePeso ? "default" : "outline"}
+                  className="h-auto min-h-10 whitespace-normal py-2"
+                  onClick={() => onChange({ sem_limite_peso_empilhamento: true, peso_maximo_empilhamento_kg: "" })}
+                >
+                  Sem limite de peso
+                </Button>
+                <Button
+                  type="button"
+                  variant={!semLimitePeso ? "default" : "outline"}
+                  className="h-auto min-h-10 whitespace-normal py-2"
+                  onClick={() => onChange({ sem_limite_peso_empilhamento: false })}
+                >
+                  Com limite de peso (kg)
+                </Button>
+              </div>
+              {!semLimitePeso && (
+                <div className="max-w-xs">
+                  <CampoMedida
+                    id="produto-cubagem-peso_maximo_empilhamento_kg"
+                    label="Peso máximo suportado em cima (kg)"
+                    valor={dados.peso_maximo_empilhamento_kg}
+                    aoMudar={valor => onChange({ peso_maximo_empilhamento_kg: valor })}
+                    obrigatorio
+                  />
+                </div>
+              )}
             </div>
           )}
         </CardContent>

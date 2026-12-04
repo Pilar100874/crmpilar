@@ -15,6 +15,9 @@ export interface DadosCubagemProduto {
   embalagem_largura?: NumeroInformado;
   embalagem_altura?: NumeroInformado;
   embalagem_peso?: NumeroInformado;
+  permite_empilhamento_acima?: boolean;
+  sem_limite_peso_empilhamento?: boolean;
+  peso_maximo_empilhamento_kg?: NumeroInformado;
 }
 
 export interface DadosCubagemVeiculo {
@@ -96,7 +99,20 @@ export function resumoCubagemProduto(dados: DadosCubagemProduto) {
   };
 }
 
-function validarPositivo(dados: DadosCubagemProduto, campo: keyof DadosCubagemProduto, titulo: string): FalhaCubagem | null {
+type CampoNumericoProduto =
+  | "comprimento"
+  | "largura"
+  | "altura"
+  | "diametro"
+  | "peso_unitario"
+  | "quantidade_por_agrupamento"
+  | "embalagem_comprimento"
+  | "embalagem_largura"
+  | "embalagem_altura"
+  | "embalagem_peso"
+  | "peso_maximo_empilhamento_kg";
+
+function validarPositivo(dados: DadosCubagemProduto, campo: CampoNumericoProduto, titulo: string): FalhaCubagem | null {
   const valor = dados[campo];
   if (preenchido(valor) && numeroPositivo(valor) === null) {
     return { campo, mensagem: `${titulo} deve ser maior que zero.` };
@@ -109,12 +125,20 @@ export function validarCubagemProduto(dados: DadosCubagemProduto): FalhaCubagem 
   const pesoInvalido = validarPositivo(dados, "peso_unitario", "O peso unitário");
   if (pesoInvalido) return pesoInvalido;
 
+  if (dados.permite_empilhamento_acima && !dados.sem_limite_peso_empilhamento) {
+    if (!preenchido(dados.peso_maximo_empilhamento_kg)) {
+      return { campo: "peso_maximo_empilhamento_kg", mensagem: "Informe o peso máximo suportado em cima (kg) ou selecione Sem limite." };
+    }
+    const pesoEmpInvalido = validarPositivo(dados, "peso_maximo_empilhamento_kg", "O peso máximo suportado em cima");
+    if (pesoEmpInvalido) return pesoEmpInvalido;
+  }
+
   if (agrupado) {
     const quantidade = Number(dados.quantidade_por_agrupamento);
     if (!Number.isInteger(quantidade) || quantidade < 1) {
       return { campo: "quantidade_por_agrupamento", mensagem: "Informe uma quantidade inteira de itens por volume, igual ou maior que 1." };
     }
-    const campos: [keyof DadosCubagemProduto, string][] = [
+    const campos: [CampoNumericoProduto, string][] = [
       ["embalagem_comprimento", "Comprimento da caixa/palete"],
       ["embalagem_largura", "Largura da caixa/palete"],
       ["embalagem_altura", "Altura da caixa/palete"],
@@ -127,7 +151,7 @@ export function validarCubagemProduto(dados: DadosCubagemProduto): FalhaCubagem 
     return validarPositivo(dados, "embalagem_peso", "O peso bruto da caixa/palete");
   }
 
-  const campos: [keyof DadosCubagemProduto, string][] = dados.formato_geometrico === "cilindrico"
+  const campos: [CampoNumericoProduto, string][] = dados.formato_geometrico === "cilindrico"
     ? [["diametro", "Diâmetro"], ["altura", "Altura"]]
     : [["comprimento", "Comprimento"], ["largura", "Largura"], ["altura", "Altura"]];
   const algumaDimensao = campos.some(([campo]) => preenchido(dados[campo]));

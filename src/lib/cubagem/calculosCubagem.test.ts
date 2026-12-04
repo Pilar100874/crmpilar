@@ -75,6 +75,48 @@ describe("cubagem de produtos", () => {
       quantidade_por_agrupamento: 4,
     }).pesoSeparacaoKg).toBe(10);
   });
+
+  it("permite empilhar em cima sem limite de peso sem exigir valor em kg", () => {
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: true,
+      sem_limite_peso_empilhamento: true,
+      peso_maximo_empilhamento_kg: "",
+    })).toBeNull();
+  });
+
+  it("exige peso máximo maior que zero quando permite empilhar com limite", () => {
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: true,
+      sem_limite_peso_empilhamento: false,
+      peso_maximo_empilhamento_kg: "",
+    })?.campo).toBe("peso_maximo_empilhamento_kg");
+
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: true,
+      sem_limite_peso_empilhamento: false,
+      peso_maximo_empilhamento_kg: "0",
+    })?.campo).toBe("peso_maximo_empilhamento_kg");
+
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: true,
+      sem_limite_peso_empilhamento: false,
+      peso_maximo_empilhamento_kg: "-10",
+    })?.campo).toBe("peso_maximo_empilhamento_kg");
+
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: true,
+      sem_limite_peso_empilhamento: false,
+      peso_maximo_empilhamento_kg: "120.5",
+    })).toBeNull();
+  });
+
+  it("não exige peso máximo quando o material não permite empilhamento em cima", () => {
+    expect(validarCubagemProduto({
+      permite_empilhamento_acima: false,
+      sem_limite_peso_empilhamento: false,
+      peso_maximo_empilhamento_kg: "",
+    })).toBeNull();
+  });
 });
 
 describe("cubagem e peso do veículo", () => {
