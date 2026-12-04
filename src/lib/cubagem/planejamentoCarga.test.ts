@@ -373,8 +373,8 @@ describe('montagem de carga', () => {
   const r = simularCarga(bau, [caixas, rolos]);
   const posRolos = r.posicoes.filter(p => p.linhaId === 'roloLivre');
   expect(posRolos).toHaveLength(60);
-  // Com orientação livre, não deve escolher eixo X (transversal) que rola para a porta
-  expect(posRolos.every(p => p.eixoCilindro !== 'x')).toBe(true);
+  // Com orientação livre, deve sempre priorizar eixo Z (rolando no sentido das laterais do veículo)
+  expect(posRolos.every(p => p.eixoCilindro === 'z')).toBe(true);
   // Nenhum cilindro deitado pode ficar empilhado diretamente topo-com-topo sobre outro cilindro do mesmo eixo
   for (const p of posRolos) {
    if (p.y <= 0.1 || p.eixoCilindro === 'y') continue;

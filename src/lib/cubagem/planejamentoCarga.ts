@@ -219,15 +219,10 @@ export function orientacoesPermitidas(l: VolumeCarga, preferirRotacionado = fals
 
   if (cilindro) {
     const diam = Math.max(W, D);
-    if (preferirRotacionado) {
-      adicionar(diam, H, diam, 'z');
-      adicionar(diam, diam, H, 'y');
-      adicionar(H, diam, diam, 'x');
-    } else {
-      adicionar(diam, diam, H, 'y');
-      adicionar(diam, H, diam, 'z');
-      adicionar(H, diam, diam, 'x');
-    }
+    // Sempre tenta primeiro deitado no sentido das laterais do veículo (eixo Z: rola contra as paredes laterais fixas)
+    adicionar(diam, H, diam, 'z');
+    adicionar(diam, diam, H, 'y');
+    adicionar(H, diam, diam, 'x');
     return lista;
   }
 
@@ -994,6 +989,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
           bonusAgrupamento = (encostaMesmo ? -35 : 0) + (minDist / Math.max(largura, comprimento)) * 20;
         }
         const cilindroDeitado = l.formato === 'cilindrico' && (o.eixoCilindro === 'x' || o.eixoCilindro === 'z');
+        const cilindroLongitudinal = l.formato === 'cilindrico' && o.eixoCilindro === 'z';
         const cilindroTransversal = l.formato === 'cilindrico' && o.eixoCilindro === 'x';
         // Cilindros deitados completam primeiro o piso (camada por camada) e, ao empilhar, priorizam sempre o berço (entre cilindros ou contra a parede lateral)
         const bonusBerco = cilindroDeitado
@@ -1003,6 +999,8 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
               ? -38 - (contencao.apoiadoEsquerda || contencao.apoiadoDireita ? 4 : 0)
               : (contencao.apoiadoEsquerda && contencao.apoiadoDireita ? -12 : 0))
           : 0;
+        // Sempre prioriza cilindros rolando no sentido das laterais do veículo (eixo Z, travados pelas paredes laterais)
+        const bonusCilindroLateral = cilindroLongitudinal ? -30 : 0;
         // Cilindro deitado no eixo X (transversal) tende a rolar longitudinalmente em direção à porta ao acelerar;
         // penaliza forte frente ao eixo Z (travado pelas paredes laterais fixas) e ao cilindro em pé.
         const penalidadeTransversal = cilindroTransversal ? 45 : 0;
@@ -1015,6 +1013,7 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
         const score =
           penalidadePedido
           + penalidadeTransversal
+          + bonusCilindroLateral
           + (zCand / comprimento) * 85
           + (l.permiteEmpilharEmCima ? (yCand / altura) * 30 : (yCand / altura) * 15)
           + bonusTravamento
