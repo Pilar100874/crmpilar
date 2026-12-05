@@ -4,6 +4,7 @@
 - [x] Reduzir consumo gráfico e adicionar recuperação do Planejamento de Carga 3D e Localizações 3D.
 - [x] Validar fluxos completos e perda de contexto WebGL em viewports móveis, sem erros no console.
 - [x] Melhorar hierarquia, enquadramento da câmera e controles do Planejamento e das Localizações 3D em tablets e celulares.
+- [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
 - [x] Cadastro de setores e endereços (Rua, Módulo, Nível e Posição) com geração rápida.

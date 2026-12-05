@@ -179,7 +179,7 @@ export default function CVPlanejamentoCargas() {
   const confirmarSaida = useConfirmarSaidaEtapas();
   const serializado = JSON.stringify({ nome, vehicleId, linhas, resultado });
   const pendente = (linhas.length > 0 || nome.trim().length > 0) && serializado !== salvo;
-  useEtapasPendentes("planejamento-carga", pendente, "Planejamento de cargas");
+  useEtapasPendentes("planejamento-carga", pendente, "Planejamento de cargas", descartarAoSair);
 
   const worker = useRef<Worker | null>(null);
   const workerSugestoes = useRef<Worker | null>(null);
@@ -634,6 +634,17 @@ export default function CVPlanejamentoCargas() {
     setEtapa("volumes");
     setSalvo("");
   };
+
+  function descartarAoSair() {
+    novo();
+    setVehicleId(params.get("veiculo") ?? "");
+    setVeiculoCompId("");
+    setBusca("");
+    setGrupo(vazioConsolidacao);
+    setExcluir(null);
+    setMaximizado(false);
+    setCatalogoAberto(false);
+  }
 
   const iniciarNovo = () => {
     if (!confirmarSaida(novo, ["planejamento-carga"])) novo();

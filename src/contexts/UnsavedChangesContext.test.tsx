@@ -81,6 +81,19 @@ describe("Saída de telas por etapas", () => {
     fireEvent.click(screen.getByText("Sair sem salvar"));
     expect(window.location.pathname).toBe("/outro");
   });
+  it("Saída confirmada executa a limpeza do assistente antes de trocar de módulo", () => {
+    function Assistente() {
+      const nav = useNavigate();
+      const [etapa, setEtapa] = useState(2);
+      useEtapasPendentes("planejamento-carga", true, "Planejamento de cargas", () => setEtapa(0));
+      return <><output data-testid="etapa-limpeza">{etapa}</output><button onClick={() => nav("/outro")}>Trocar módulo</button></>;
+    }
+    render(<BrowserRouter><UnsavedChangesProvider><Assistente /></UnsavedChangesProvider></BrowserRouter>);
+    fireEvent.click(screen.getByText("Trocar módulo"));
+    fireEvent.click(screen.getByText("Sair sem salvar"));
+    expect(screen.getByTestId("etapa-limpeza")).toHaveTextContent("0");
+    expect(window.location.pathname).toBe("/outro");
+  });
   it("Consulta na mesma tela não descarta preenchimento", () => {
     montar(); preencher(); fireEvent.click(screen.getByText("Consulta interna"));
     expect(window.location.search).toBe("?busca=1");
