@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
+import { falhaConexaoLocalizacoes, salvarEAtualizarLocalizacoes } from "@/lib/estoque/salvarLocalizacoes";
 
 interface Vinculo { id:string;localizacao_id:string;produto_id:string;produtos:{nome:string;codigo:string|null}|null }
 interface Produto {id:string;nome:string;codigo:string|null}
@@ -19,7 +20,7 @@ async function lerCompleto<T>(consulta:(inicio:number,fim:number)=>PromiseLike<{
   const lista:T[]=[];
   for(let i=0;;i+=1000){const {data,error}=await consulta(i,i+999);if(error)throw error;if(!data)throw new Error("Não foi possível ler os endereços.");lista.push(...data);if(data.length<1000)return lista;}
 }
-const erroTexto=(erro:unknown)=>erro && typeof erro==="object" && "message" in erro ? String(erro.message) : "Não foi possível salvar. Tente novamente.";
+const erroTexto=(erro:unknown)=>falhaConexaoLocalizacoes(erro) ? "Não foi possível conectar ao serviço. Verifique sua conexão e tente carregar a lista novamente." : erro && typeof erro==="object" && "message" in erro ? String(erro.message) : "Não foi possível salvar. Tente novamente.";
 export default function LocalizacoesEstoque() {
   const {estabelecimentoId,usuarioId}=useContextoInterno();
   const [setores,setSetores]=useState<SetorEstoque[]>([]);const [setorId,setSetorId]=useState("");
@@ -62,19 +63,37 @@ export default function LocalizacoesEstoque() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
     setSalvando(true);
     try{
-      let id=setorId;
-      if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout}).eq("id",setorId);if(error)throw error;}
-      else {const {data,error}=await supabase.rpc("estoque_criar_setor",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes});if(error)throw error;id=data;}
-      await carregarSetores(id);setDialogo(false);toast.success(editando?"Setor atualizado. Endereços e produtos preservados.":`${preview.length} endereços criados.`);
-    }catch(e){toast.error(erroTexto(e));}finally{setSalvando(false);}
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{
+        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout}).eq("id",setorId);if(error)throw error;return setorId;}
+        const {data,error}=await supabase.rpc("estoque_criar_setor",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes});if(error)throw error;return data;
+      },id=>carregarSetores(id));
+      setDialogo(false);
+      if(retorno.erroAtualizacao){setFalha("O setor foi salvo, mas não foi possível atualizar a lista. Clique em Tentar novamente; não é necessário criar os endereços de novo.");toast.warning("Setor salvo. A lista ainda não foi atualizada.");}
+      else {setFalha("");toast.success(editando?"Setor atualizado. Endereços e produtos preservados.":`${preview.length} endereços criados.`);}
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"Conexão interrompida: salvamento não confirmado. Dados mantidos; confira a lista antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
+  }
+  async function tentarCarregarNovamente(){
+    setCarregando(true);
+    try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
   }
   async function vincularProduto(){
     if(!produtoId||!local||!estabelecimentoId)return;setSalvando(true);
-    try{const {error}=await supabase.from("estoque_produto_localizacoes").upsert({estabelecimento_id:estabelecimentoId,localizacao_id:local.id,produto_id:produtoId},{onConflict:"localizacao_id,produto_id"});if(error)throw error;await carregarLocais();setProdutoId("");toast.success("Produto localizado neste endereço.");}catch(e){toast.error(erroTexto(e));}finally{setSalvando(false);}
+    try{
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_produto_localizacoes").upsert({estabelecimento_id:estabelecimentoId,localizacao_id:local.id,produto_id:produtoId},{onConflict:"localizacao_id,produto_id"});if(error)throw error;},()=>carregarLocais());
+      setProdutoId("");
+      if(retorno.erroAtualizacao){setFalha("Produto vinculado. Não foi possível atualizar a lista; clique em Tentar novamente.");toast.warning("Produto vinculado. A lista ainda não foi atualizada.");}
+      else toast.success("Produto localizado neste endereço.");
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir o vínculo antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
   async function confirmarExclusao(){
     if(!excluir)return;setSalvando(true);
-    try{const {error}=excluir.tipo==="setor"?await supabase.from("estoque_setores").delete().eq("id",excluir.id):await supabase.from("estoque_produto_localizacoes").delete().eq("id",excluir.id);if(error)throw error;if(excluir.tipo==="setor")await carregarSetores();else await carregarLocais();setExcluir(null);toast.success("Exclusão concluída.");}catch(e){toast.error(erroTexto(e));}finally{setSalvando(false);}
+    const alvo=excluir;
+    try{
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=alvo.tipo==="setor"?await supabase.from("estoque_setores").delete().eq("id",alvo.id):await supabase.from("estoque_produto_localizacoes").delete().eq("id",alvo.id);if(error)throw error;},async()=>{if(alvo.tipo==="setor")await carregarSetores();else await carregarLocais();});
+      setExcluir(null);
+      if(retorno.erroAtualizacao){setFalha("Exclusão concluída. Não foi possível atualizar a lista; clique em Tentar novamente.");toast.warning("Exclusão concluída. A lista ainda não foi atualizada.");}
+      else toast.success("Exclusão concluída.");
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir se a exclusão foi concluída antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
   return <div className="min-w-0 space-y-3 sm:space-y-4">
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2.5 shadow-sm sm:flex-row sm:items-center sm:p-3">
@@ -87,7 +106,7 @@ export default function LocalizacoesEstoque() {
         {setor&&<><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm(setor);setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Excluir setor" aria-label="Excluir setor" onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
       </div>
     </div>
-    {falha&&<div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{falha}<Button variant="outline" size="sm" className="ml-2" onClick={()=>window.location.reload()}>Tentar novamente</Button></div>}
+    {falha&&<div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
     {!estabelecimentoId&&<p className="text-sm text-muted-foreground">Aguardando identificação da empresa e do usuário interno.</p>}
     {carregando&&<div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin"/></div>}
     {!carregando&&!setor&&!falha&&<div className="flex flex-col items-center gap-3 py-16 text-center"><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2></div>}
