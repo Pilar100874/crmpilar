@@ -1,5 +1,9 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Estabilidade em tablets e celulares
+- [x] Reduzir consumo gráfico e adicionar recuperação do Planejamento de Carga 3D e Localizações 3D.
+- [x] Validar fluxos completos e perda de contexto WebGL em viewports móveis, sem erros no console.
+
 ## Localizações de estoque
 - [x] Cadastro de setores e endereços (Rua, Módulo, Nível e Posição) com geração rápida.
 - [x] Associar produtos às posições e consultar por endereço ou produto.

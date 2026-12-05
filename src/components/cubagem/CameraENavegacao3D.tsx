@@ -18,6 +18,7 @@ interface CameraControladorProps {
 export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5, estatico = false, permitirRotacaoEstatica = false }: CameraControladorProps) {
   const controlesRef = useRef<any>(null);
   const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
   const animando = useRef(false);
   const posAlvo = useRef(new Vector3(distancia * 0.72, distancia * 0.48, distancia * 0.78));
   const targetAlvo = useRef(new Vector3(...alvo));
@@ -44,6 +45,7 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
 
   useFrame((_, delta) => {
     if (!animando.current) return;
+    invalidate();
     const dt = Math.min(delta, 0.05);
     const fator = 1 - Math.exp(-7 * dt);
     camera.position.lerp(posAlvo.current, fator);

@@ -1,5 +1,5 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ACESFilmicToneMapping, SRGBColorSpace } from "three";
 import { GalpaoIndustrial3D } from "./GalpaoIndustrial3D";
 import { Veiculo3D, alturaPisoVeiculo } from "./Veiculo3D";
@@ -16,23 +16,13 @@ import {
   type ConfigVeiculo3D,
 } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { cn } from "@/lib/utils";
-
-class LimiteErroCena3D extends Component<{ children: ReactNode }, { erro: boolean }> {
-  state = { erro: false };
-  static getDerivedStateFromError() {
-    return { erro: true };
-  }
-  render() {
-    if (this.state.erro) {
-      return (
-        <div className="flex h-full min-h-[360px] items-center justify-center bg-sim-bg p-6 text-center text-sm text-sim-muted">
-          Não foi possível inicializar a renderização 3D neste navegador. Os cálculos e dados da carga continuam disponíveis.
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+import {
+  AvisoRecuperacaoCanvas3D,
+  LimiteErroCanvas3D,
+  MonitorContextoCanvas3D,
+  useRecuperacaoCanvas3D,
+} from "./RecuperacaoCanvas3D";
+import { usePerfilGraficoCanvas3D } from "./usePerfilGraficoCanvas3D";
 
 export interface SimuladorCargaCanvas3DProps {
   veiculo?: DadosCubagemVeiculo | null;
@@ -112,6 +102,7 @@ function StepperAnimacao({
 }) {
   const desenhado = useRef(false);
   const ultimoSync = useRef(0);
+  const invalidate = useThree((estado) => estado.invalidate);
 
   useFrame((_, delta) => {
     if (!desenhado.current) {
@@ -127,6 +118,7 @@ function StepperAnimacao({
       progressoRef.current = estado.progressoAnimacao;
       return;
     }
+    invalidate();
     const dt = Math.min(delta, 0.05);
     // Duração base proporcional à quantidade de volumes (entre 4s e 16s em 1x)
     const duracaoBase = Math.max(4, Math.min(18, totalVolumes * 0.55));
@@ -162,6 +154,7 @@ export function SimuladorCargaCanvas3D({
   permitirRotacaoEstatica = false,
 }: SimuladorCargaCanvas3DProps) {
   const [pronto, setPronto] = useState(false);
+  const { chaveCena, contextoPerdido, recuperar, aoPerderContexto, aoRestaurarContexto } = useRecuperacaoCanvas3D();
   const modoVisualizacao = useSimulador3DStore((s) => apresentacaoEstatica ? "realista" : s.modoVisualizacao);
   const modoRaioX = useSimulador3DStore((s) => apresentacaoEstatica ? "sem_laterais" : s.modoRaioX);
   const transparencia = useSimulador3DStore((s) => apresentacaoEstatica ? 65 : s.transparencia);
@@ -173,7 +166,9 @@ export function SimuladorCargaCanvas3D({
   const idsDescarregados = useMemo(() => apresentacaoEstatica ? [] : idsDescarregadosStore, [apresentacaoEstatica, idsDescarregadosStore]);
   const vista = useSimulador3DStore((s) => apresentacaoEstatica ? "isometrica" : s.vista);
   const projecao = useSimulador3DStore((s) => s.projecao);
-  const qualidade = useSimulador3DStore((s) => s.qualidade);
+  const qualidadeSelecionada = useSimulador3DStore((s) => s.qualidade);
+  const perfilGrafico = usePerfilGraficoCanvas3D(qualidadeSelecionada);
+  const qualidade = perfilGrafico.qualidadeEfetiva;
   const reinicioCamera = useSimulador3DStore((s) => s.reinicioCamera);
   const progressoAnimacao = useSimulador3DStore((s) => apresentacaoEstatica ? 1 : s.progressoAnimacao);
   const modeloGlbUrl = useSimulador3DStore((s) => s.modeloGlbUrl);
@@ -217,9 +212,6 @@ export function SimuladorCargaCanvas3D({
     return calcularDistribuicaoPesoPorMetro(posicoes, comprimentoCm, capacidadeKg);
   }, [modoVisualizacao, posicoes, veiculo]);
 
-  const dpr: [number, number] =
-    qualidade === "baixo" ? [0.75, 1] : qualidade === "medio" ? [1, 1.25] : qualidade === "alto" ? [1, 1.5] : [1.25, 2];
-
   const distanciaCamera = Math.max(bau.d * 1.55, 8.6) * (comparando ? 1.35 : 1);
 
   return (
@@ -227,20 +219,28 @@ export function SimuladorCargaCanvas3D({
       className={cn("relative h-full min-h-[380px] w-full overflow-hidden bg-sim-canvasDark", className)}
       data-scene-ready={pronto ? "true" : undefined}
     >
-      <LimiteErroCena3D>
+      <LimiteErroCanvas3D
+        chaveCena={chaveCena}
+        onRecuperar={recuperar}
+        mensagem="Não foi possível manter a renderização 3D neste navegador. Os cálculos e dados da carga continuam disponíveis."
+      >
         <Canvas
-          shadows="percentage"
-          dpr={dpr}
+          key={chaveCena}
+          frameloop={contextoPerdido ? "never" : "demand"}
+          shadows={perfilGrafico.shadows ? "percentage" : false}
+          dpr={perfilGrafico.dpr}
           gl={{
-            antialias: qualidade !== "baixo",
+            antialias: perfilGrafico.antialias,
             alpha: false,
-            preserveDrawingBuffer: true,
+            preserveDrawingBuffer: false,
+            powerPreference: "high-performance",
             toneMapping: ACESFilmicToneMapping,
             toneMappingExposure: 1.05,
             outputColorSpace: SRGBColorSpace,
             localClippingEnabled: true,
           }}
         >
+          <MonitorContextoCanvas3D aoPerder={aoPerderContexto} aoRestaurar={aoRestaurarContexto} />
           <GalpaoIndustrial3D
             qualidade={qualidade}
             centroLogistico={!apresentacaoEstatica}
@@ -343,7 +343,8 @@ export function SimuladorCargaCanvas3D({
             estatico={apresentacaoEstatica}
           />
         </Canvas>
-      </LimiteErroCena3D>
+      </LimiteErroCanvas3D>
+      {contextoPerdido && <AvisoRecuperacaoCanvas3D onRecuperar={recuperar} />}
 
       {/* Cubo de navegação 3D */}
       {!ocultarControlesPadrao && (
