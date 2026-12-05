@@ -2,6 +2,7 @@ import { Suspense, lazy, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Boxes,
+  MapPin,
   ArrowLeftRight,
   Upload,
   FileInput,
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { useModulosPermitidos } from "@/components/permissoes/ContextoPermissao";
 
 const Estoque = lazy(() => import("./Estoque"));
+const LocalizacoesEstoque = lazy(() => import("./LocalizacoesEstoque"));
 const ImportacaoSaldosIniciais = lazy(() => import("./ImportacaoSaldosIniciais"));
 const PainelEntradas = lazy(() => import("../fiscal/PainelEntradas"));
 const DocumentosDfe = lazy(() => import("../fiscal/DocumentosDfe"));
@@ -34,6 +36,7 @@ interface EstoqueTabItem {
 
 const TAB_ITEMS: EstoqueTabItem[] = [
   { id: "saldos", label: "Saldos", path: "/estoque/saldos", icon: Boxes, description: "Saldos atuais, estoque mínimo e ajustes manuais" },
+  { id: "localizacoes", label: "Localizações · 3D", path: "/estoque/localizacoes", icon: MapPin, description: "Setores, ruas, módulos, níveis e posições dos produtos" },
   { id: "movimentacoes", label: "Movimentações", path: "/estoque/movimentacoes", icon: ArrowLeftRight, description: "Histórico de entradas, saídas e ajustes de estoque" },
   { id: "importar-saldos", label: "Importar Saldos Iniciais", path: "/estoque/importar-saldos", icon: Upload, description: "Importe o saldo inicial dos produtos por filial via planilha ou API" },
   { id: "entrada", label: "Importar NF-e / XML", path: "/estoque/entrada", icon: FileInput, description: "Importação e lançamento de notas fiscais de entrada" },
@@ -42,6 +45,7 @@ const TAB_ITEMS: EstoqueTabItem[] = [
 ];
 
 function tabFromPath(pathname: string): string {
+  if (pathname.startsWith("/estoque/localizacoes")) return "localizacoes";
   if (pathname.startsWith("/estoque/movimentacoes")) return "movimentacoes";
   if (pathname.startsWith("/estoque/importar-saldos")) return "importar-saldos";
   if (pathname.startsWith("/estoque/entrada")) return "entrada";
@@ -67,6 +71,8 @@ export default function EstoqueHub() {
 
   const renderContent = () => {
     switch (currentTabItem.id) {
+      case "localizacoes":
+        return <LocalizacoesEstoque />;
       case "saldos":
         return <Estoque secao="saldos" />;
       case "movimentacoes":
@@ -169,7 +175,7 @@ export default function EstoqueHub() {
         </div>
 
         <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
-          <Card className="min-w-0">
+          <Card className={cn("min-w-0", currentTabItem.id === "localizacoes" && "border-0 shadow-none bg-transparent")}>
             <CardHeader className="px-3 sm:px-6 py-3 sm:pb-4">
               <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <CurrentIcon className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />

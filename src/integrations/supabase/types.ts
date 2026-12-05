@@ -10312,6 +10312,45 @@ export type Database = {
         }
         Relationships: []
       }
+      estoque_localizacoes: {
+        Row: {
+          estabelecimento_id: string
+          id: string
+          modulo: number
+          nivel: number
+          posicao: number
+          rua: number
+          setor_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          estabelecimento_id: string
+          id?: string
+          modulo: number
+          nivel: number
+          posicao: number
+          rua: number
+          setor_id: string
+        }
+        Update: {
+          estabelecimento_id?: string
+          id?: string
+          modulo?: number
+          nivel?: number
+          posicao?: number
+          rua?: number
+          setor_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_localizacoes_setor_id_estabelecimento_id_fkey"
+            columns: ["setor_id", "estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_setores"
+            referencedColumns: ["id", "estabelecimento_id"]
+          },
+        ]
+      }
       estoque_movimentos: {
         Row: {
           chave_fiscal: string | null
@@ -10378,6 +10417,43 @@ export type Database = {
           },
         ]
       }
+      estoque_produto_localizacoes: {
+        Row: {
+          estabelecimento_id: string
+          id: string
+          localizacao_id: string
+          produto_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          estabelecimento_id: string
+          id?: string
+          localizacao_id: string
+          produto_id: string
+        }
+        Update: {
+          estabelecimento_id?: string
+          id?: string
+          localizacao_id?: string
+          produto_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_produto_localizacoes_localizacao_id_estabeleciment_fkey"
+            columns: ["localizacao_id", "estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id", "estabelecimento_id"]
+          },
+          {
+            foreignKeyName: "estoque_produto_localizacoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_saldos_unidade: {
         Row: {
           estabelecimento_id: string
@@ -10427,6 +10503,61 @@ export type Database = {
             columns: ["unidade_id"]
             isOneToOne: false
             referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_setores: {
+        Row: {
+          created_at: string
+          criado_por: string
+          estabelecimento_id: string
+          id: string
+          layout: string
+          modulos: number
+          niveis: number
+          nome: string
+          posicoes: number
+          ruas: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por: string
+          estabelecimento_id: string
+          id?: string
+          layout?: string
+          modulos: number
+          niveis: number
+          nome: string
+          posicoes: number
+          ruas: number
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string
+          estabelecimento_id?: string
+          id?: string
+          layout?: string
+          modulos?: number
+          niveis?: number
+          nome?: string
+          posicoes?: number
+          ruas?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_setores_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_setores_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
             referencedColumns: ["id"]
           },
         ]
@@ -34408,6 +34539,17 @@ export type Database = {
       disparar_regras_agenda: {
         Args: { _contexto?: Json; _customer: string; _gatilho: string }
         Returns: number
+      }
+      estoque_criar_setor: {
+        Args: {
+          p_layout: string
+          p_modulos: number
+          p_niveis: number
+          p_nome: string
+          p_posicoes: number
+          p_ruas: number
+        }
+        Returns: string
       }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }
       executar_regras_agenda: {

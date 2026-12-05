@@ -738,6 +738,7 @@ const App = () => (
               <Route path="/compras/configuracoes" element={<ComprasHub />} />
               <Route path="/estoque" element={<EstoqueHub />} />
               <Route path="/estoque/saldos" element={<EstoqueHub />} />
+              <Route path="/estoque/localizacoes" element={<EstoqueHub />} />
               <Route path="/estoque/movimentacoes" element={<EstoqueHub />} />
               <Route path="/estoque/entrada" element={<EstoqueHub />} />
               <Route path="/estoque/importar-saldos" element={<EstoqueHub />} />

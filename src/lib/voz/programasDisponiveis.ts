@@ -79,6 +79,7 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   { path: "/compras/necessidade", label: "Compras - Necessidade de Compra", categoria: "Compras" },
   { path: "/compras/cotacoes", label: "Compras - Cotações", categoria: "Compras" },
   { path: "/estoque/saldos", label: "Estoque - Saldos", categoria: "Estoque" },
+  { path: "/estoque/localizacoes", label: "Estoque - Localizações 3D", categoria: "Estoque" },
   { path: "/estoque/movimentacoes", label: "Estoque - Movimentações", categoria: "Estoque" },
   { path: "/estoque/importar-saldos", label: "Estoque - Importar Saldos Iniciais", categoria: "Estoque" },
   { path: "/estoque/entrada", label: "Estoque - Entrada de NF-e", categoria: "Estoque" },

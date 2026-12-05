@@ -15,6 +15,7 @@ export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
   ],
   "Estoque": [
     { id: "saldos", label: "Saldos" },
+    { id: "localizacoes", label: "Localizações · 3D" },
     { id: "movimentacoes", label: "Movimentações" },
     { id: "importar-saldos", label: "Importar Saldos Iniciais" },
     { id: "entrada", label: "Importar NF-e / XML" },

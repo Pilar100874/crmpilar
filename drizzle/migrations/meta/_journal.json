@@ -505,6 +505,13 @@
       "when": 1796414376741,
       "tag": "0071_sentido_transporte_item_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796438596216,
+      "tag": "0072_localizacoes_estoque_3d",
+      "breakpoints": true
     }
   ]
 }

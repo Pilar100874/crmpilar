@@ -2156,6 +2156,10 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Saldos"
     },
     {
+      "id": "localizacoes",
+      "label": "Localizações · 3D"
+    },
+    {
       "id": "movimentacoes",
       "label": "Movimentações"
     },

@@ -1,0 +1,29 @@
+import { describe, it, expect } from "vitest";
+import { gerarEnderecos, geometriaModulo, geometriaPosicao, validarSetor, type ConfigSetor } from "./localizacoes";
+const config: ConfigSetor = {nome:"A",layout:"tradicional",ruas:2,modulos:3,niveis:2,posicoes:2};
+describe("endereçamento do estoque", () => {
+  it("gera Setor/Rua/Módulo/Nível/Posição sem duplicações",()=>{
+    const lista=gerarEnderecos(config); expect(lista).toHaveLength(24);
+    expect(lista[23]).toEqual({rua:2,modulo:3,nivel:2,posicao:2});
+    expect(new Set(lista.map(l=>JSON.stringify(l))).size).toBe(24);
+  });
+  it("mantém módulos paralelos no tradicional",()=>expect(geometriaModulo(config,2,2).angulo).toBe(0));
+  it("forma dois lados diagonais na escama de peixe",()=>{
+    expect(geometriaModulo({...config,layout:"escama"},1,2).angulo).toBe(-Math.PI/4);
+    expect(geometriaModulo({...config,layout:"escama"},2,2).angulo).toBe(Math.PI/4);
+  });
+  it("combina ruas paralelas e diagonais no híbrido",()=>{
+    const c={...config,ruas:4,layout:"hibrido" as const};
+    expect(geometriaModulo(c,1,1).angulo).toBe(0);
+    expect(geometriaModulo(c,3,1).angulo).toBe(-Math.PI/4);
+  });
+  it("distingue níveis e posições dentro do módulo",()=>{
+    const a=geometriaPosicao(config,{rua:1,modulo:1,nivel:1,posicao:1});
+    const b=geometriaPosicao(config,{rua:1,modulo:1,nivel:2,posicao:2});
+    expect(b.y-a.y).toBe(1.25); expect(b.z-a.z).toBeCloseTo(1.2);
+  });
+  it("limita geração a 2000 endereços e rejeita fracionários",()=>{
+    expect(validarSetor({...config,ruas:20,modulos:30,niveis:10,posicoes:10})).not.toBeNull();
+    expect(validarSetor({...config,ruas:1.5})).not.toBeNull();
+  });
+});
