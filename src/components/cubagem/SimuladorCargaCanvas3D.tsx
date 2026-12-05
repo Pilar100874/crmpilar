@@ -216,7 +216,7 @@ export function SimuladorCargaCanvas3D({
 
   return (
     <div
-      className={cn("relative h-full min-h-[380px] w-full overflow-hidden bg-sim-canvasDark", className)}
+      className={cn("relative h-full min-h-[320px] w-full overflow-hidden bg-sim-canvasDark sm:min-h-[380px]", className)}
       data-scene-ready={pronto ? "true" : undefined}
     >
       <LimiteErroCanvas3D

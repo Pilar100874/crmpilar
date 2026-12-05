@@ -91,51 +91,51 @@ export function BarraAnimacaoCarga({
   }, [simulado, alocados, totalVolumes, nomeCompartimento, pesoKg, metricas.pesoTotalKg, ocupacao, metricas.aproveitamentoTotalPct, pendentes]);
 
   return (
-    <div className="border-t border-sim-border bg-sim-panel px-3 py-2.5 text-sim-text">
+    <div className="border-t border-sim-border bg-sim-panel px-2.5 py-2.5 text-sim-text sm:px-3">
       {simulado && (
-        <div className="mb-3 grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="mb-2.5 grid grid-cols-1 gap-2 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           {/* Quadro 1: Métricas em tempo real do carregamento (grade 3x2) */}
-          <div className="grid grid-cols-2 gap-x-5 gap-y-3 rounded-lg border border-sim-border bg-sim-bg px-4 py-3 text-sim-text sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-x-2 gap-y-2.5 rounded-lg border border-sim-border bg-sim-bg px-2.5 py-2.5 text-sim-text sm:gap-x-4 sm:px-4 sm:py-3">
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Carregados</p>
-              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.carregados)}</p>
-              <p className="truncate text-[11px] text-sim-muted">de {formatarInteiro(alocados)} volumes</p>
+              <p className="truncate text-base font-bold leading-tight text-sim-text sm:text-lg">{formatarInteiro(metricas.carregados)}</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">de {formatarInteiro(alocados)} volumes</p>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Restantes</p>
-              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.restantes)}</p>
-              <p className="truncate text-[11px] text-sim-muted">fora do veículo</p>
+              <p className="truncate text-base font-bold leading-tight text-sim-text sm:text-lg">{formatarInteiro(metricas.restantes)}</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">fora do veículo</p>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Peso</p>
-              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarInteiro(metricas.pesoCarregadoKg)} kg</p>
-              <p className="truncate text-[11px] text-sim-muted">
+              <p className="truncate text-base font-bold leading-tight text-sim-text sm:text-lg">{formatarInteiro(metricas.pesoCarregadoKg)} kg</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">
                 {capacidadeKg !== null ? `limite ${formatarInteiro(capacidadeKg)} kg` : "sem limite informado"}
               </p>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Volume</p>
-              <p className="truncate text-lg font-bold leading-tight text-sim-text">{formatarVolumeM3(metricas.volumeCarregadoM3)} m³</p>
-              <p className="truncate text-[11px] text-sim-muted">
+              <p className="truncate text-base font-bold leading-tight text-sim-text sm:text-lg">{formatarVolumeM3(metricas.volumeCarregadoM3)} m³</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">
                 {metricas.volumeCompartimentoM3 !== null ? `de ${formatarVolumeM3(metricas.volumeCompartimentoM3)} m³` : "compartimento"}
               </p>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Aproveitamento</p>
-              <p className="truncate text-lg font-bold leading-tight text-sim-text">{Math.round(metricas.aproveitamentoPct)}%</p>
-              <p className="truncate text-[11px] text-sim-muted">do compartimento</p>
+              <p className="truncate text-base font-bold leading-tight text-sim-text sm:text-lg">{Math.round(metricas.aproveitamentoPct)}%</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">do compartimento</p>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-wider text-sim-muted">Não alocadas</p>
-              <p className={cn("truncate text-lg font-bold leading-tight", pendentes > 0 ? "text-destructive" : "text-sim-text")}>
+              <p className={cn("truncate text-base font-bold leading-tight sm:text-lg", pendentes > 0 ? "text-destructive" : "text-sim-text")}>
                 {formatarInteiro(pendentes)}
               </p>
-              <p className="truncate text-[11px] text-sim-muted">{pendentes === 0 ? "tudo coube" : "ficaram de fora"}</p>
+              <p className="truncate text-[10px] text-sim-muted sm:text-[11px]">{pendentes === 0 ? "tudo coube" : "ficaram de fora"}</p>
             </div>
           </div>
 
           {/* Quadro 2: Resumo textual da simulação */}
-          <div className="flex flex-col justify-center rounded-lg border border-sim-border bg-sim-bg px-4 py-3 text-sim-text">
+          <div className="flex flex-col justify-center rounded-lg border border-sim-border bg-sim-bg px-3 py-2.5 text-sim-text sm:px-4 sm:py-3">
             <p className="text-xs font-medium text-sim-muted">
               {reproduzindo
                 ? `Carregando volume ${Math.min(metricas.carregados + 1, alocados)} de ${alocados} do lado do veículo...`

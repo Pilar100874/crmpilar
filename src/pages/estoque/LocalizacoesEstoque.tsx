@@ -76,44 +76,63 @@ export default function LocalizacoesEstoque() {
     if(!excluir)return;setSalvando(true);
     try{const {error}=excluir.tipo==="setor"?await supabase.from("estoque_setores").delete().eq("id",excluir.id):await supabase.from("estoque_produto_localizacoes").delete().eq("id",excluir.id);if(error)throw error;if(excluir.tipo==="setor")await carregarSetores();else await carregarLocais();setExcluir(null);toast.success("Exclusão concluída.");}catch(e){toast.error(erroTexto(e));}finally{setSalvando(false);}
   }
-  return <div className="min-w-0 space-y-4">
-    <div className="flex flex-wrap items-center gap-2">
-      <Select value={setorId||undefined} onValueChange={setSetorId}><SelectTrigger className="w-full sm:w-64" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger><SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select>
-      <Button size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button>
-      {setor&&<><Button size="icon" variant="ghost" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm(setor);setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="ghost" title="Excluir setor" aria-label="Excluir setor" onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
+  return <div className="min-w-0 space-y-3 sm:space-y-4">
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2.5 shadow-sm sm:flex-row sm:items-center sm:p-3">
+      <Select value={setorId||undefined} onValueChange={setSetorId}>
+        <SelectTrigger className="h-10 w-full min-w-0 rounded-lg sm:w-72" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
+        <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
+      </Select>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:flex">
+        <Button className="h-10 rounded-lg" size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button>
+        {setor&&<><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm(setor);setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Excluir setor" aria-label="Excluir setor" onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
+      </div>
     </div>
     {falha&&<div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{falha}<Button variant="outline" size="sm" className="ml-2" onClick={()=>window.location.reload()}>Tentar novamente</Button></div>}
     {!estabelecimentoId&&<p className="text-sm text-muted-foreground">Aguardando identificação da empresa e do usuário interno.</p>}
     {carregando&&<div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin"/></div>}
     {!carregando&&!setor&&!falha&&<div className="flex flex-col items-center gap-3 py-16 text-center"><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2></div>}
     {setor&&!carregando&&!falha&&<>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-y py-3 text-sm"><span className="font-medium">{LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome}</span><div className="flex flex-wrap gap-4 text-muted-foreground"><span><strong className="text-foreground">{locais.length}</strong> posições</span><span><strong className="text-foreground">{vinculados.size}</strong> com produtos</span><span><strong className="text-foreground">{locais.length-vinculados.size}</strong> sem produtos</span></div></div>
-      <div className="flex min-w-0 items-center gap-2"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/><Input className="pl-9" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/></div><Button size="icon" variant={modo==="3d"?"secondary":"ghost"} aria-label="Mapa 3D" title="Mapa 3D" onClick={()=>setModo("3d")}><Box className="h-4 w-4"/></Button><Button size="icon" variant={modo==="lista"?"secondary":"ghost"} aria-label="Lista de endereços" title="Lista de endereços" onClick={()=>setModo("lista")}><List className="h-4 w-4"/></Button></div>
+      <section className="rounded-xl border bg-card p-3 shadow-sm" aria-label="Resumo do setor">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Layout do estoque</span>
+          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[[locais.length,"Posições"],[vinculados.size,"Com produtos"],[locais.length-vinculados.size,"Disponíveis"]].map(([valor,titulo])=><div key={titulo} className="min-w-0 rounded-lg bg-muted/45 px-2 py-2 text-center sm:text-left"><strong className="block text-lg leading-tight text-foreground">{valor}</strong><span className="block truncate text-[10px] text-muted-foreground sm:text-xs">{titulo}</span></div>)}
+        </div>
+      </section>
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input className="h-10 rounded-lg pl-9" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/></div>
+        <div className="flex shrink-0 rounded-lg border bg-muted/30 p-1">
+          <Button size="icon" variant={modo==="3d"?"secondary":"ghost"} className="h-8 w-8" aria-label="Mapa 3D" title="Mapa 3D" onClick={()=>setModo("3d")}><Box className="h-4 w-4"/></Button>
+          <Button size="icon" variant={modo==="lista"?"secondary":"ghost"} className="h-8 w-8" aria-label="Lista de endereços" title="Lista de endereços" onClick={()=>setModo("lista")}><List className="h-4 w-4"/></Button>
+        </div>
+      </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-3">
           {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculados={vinculados} selecionado={selecionado} onSelecionar={setSelecionado}/>}
-          {(modo==="lista"||busca)&&<div className="min-w-0 divide-y rounded-md border">
+          {(modo==="lista"||busca)&&<div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
             {!filtrados.length&&<p className="p-4 text-sm text-muted-foreground">Nenhum endereço encontrado.</p>}
             {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" className={`h-auto w-full justify-start whitespace-normal rounded-none px-3 py-3 text-left ${selecionado===l.id?"bg-accent":""}`} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs sm:text-sm">{codigoLocalizacao(l)}</span><span className="block truncate text-xs text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>v.produtos?.nome).join(", ")||"Sem produtos"}</span></span></Button>)}
             {filtrados.length>30&&<div className="flex items-center justify-between p-2"><Button size="sm" variant="ghost" disabled={pagina===0} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-xs">{pagina+1} / {Math.ceil(filtrados.length/30)}</span><Button size="sm" variant="ghost" disabled={(pagina+1)*30>=filtrados.length} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div>}
           </div>}
         </div>
-        <aside className="min-w-0 space-y-4 border-t pt-4 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
+        <aside className="min-w-0 space-y-4 rounded-xl border bg-card p-3.5 shadow-sm sm:p-4 xl:ml-0">
           <h3 className="flex items-center gap-2 font-semibold"><MapPin className="h-4 w-4 text-primary"/>Endereço do produto</h3>
           {local?<><div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
             <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">Produtos neste endereço</h4>{vinculos.filter(v=>v.localizacao_id===local.id).map(v=><div key={v.id} className="flex items-center gap-2"><div className="min-w-0 flex-1 text-sm"><p className="break-words">{v.produtos?.nome||"Produto indisponível"}</p><p className="text-xs text-muted-foreground">{v.produtos?.codigo}</p></div><Button size="icon" variant="ghost" aria-label={`Remover ${v.produtos?.nome||"produto"}`} title="Remover vínculo" onClick={()=>setExcluir({tipo:"vinculo",id:v.id,nome:v.produtos?.nome||"Produto"})}><Trash2 className="h-4 w-4"/></Button></div>)}{!vinculados.has(local.id)&&<p className="text-sm text-muted-foreground">Sem produtos vinculados.</p>}</div>
             <div className="space-y-2 border-t pt-3"><Label htmlFor="buscar-produto-loc">Vincular produto</Label><Input id="buscar-produto-loc" value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome ou código do produto"/><Select value={produtoId} onValueChange={setProdutoId}><SelectTrigger aria-label="Produto para vincular" className="min-w-0"><SelectValue placeholder="Selecionar produto"/></SelectTrigger><SelectContent className="max-w-[calc(100vw-2rem)]">{produtos.filter(p=>!vinculos.some(v=>v.localizacao_id===local.id&&v.produto_id===p.id)).map(p=><SelectItem key={p.id} value={p.id}><span className="block max-w-64 truncate">{p.nome} {p.codigo?`· ${p.codigo}`:""}</span></SelectItem>)}</SelectContent></Select><Button className="w-full" size="sm" disabled={!produtoId||salvando} onClick={vincularProduto}><Plus className="mr-2 h-4 w-4"/>Vincular</Button></div>
-          </>:<p className="text-sm text-muted-foreground">Nenhuma posição selecionada.</p>}
+          </>:<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-muted/25 px-4 py-7 text-center"><span className="rounded-full bg-primary/10 p-2.5 text-primary"><MapPin className="h-5 w-5"/></span><p className="text-sm font-medium">Selecione uma posição</p><p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Toque em um endereço no mapa ou na lista para ver e vincular produtos.</p></div>}
         </aside>
       </div>
     </>}
-    <Dialog open={dialogo} onOpenChange={aberto=>{if(!salvando)setDialogo(aberto);}}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto"><DialogHeader className="pr-8"><DialogTitle>{editando?"Editar setor":"Criação rápida de localizações"}</DialogTitle></DialogHeader>
+    <Dialog open={dialogo} onOpenChange={aberto=>{if(!salvando)setDialogo(aberto);}}><DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-3xl gap-4 overflow-y-auto overflow-x-hidden rounded-xl p-4 sm:w-[calc(100%-2rem)] sm:p-6"><DialogHeader className="pr-8"><DialogTitle>{editando?"Editar setor":"Criação rápida de localizações"}</DialogTitle></DialogHeader>
       <div className="space-y-4"><div className="space-y-1"><Label htmlFor="nome-setor">Setor</Label><Input id="nome-setor" value={form.nome} maxLength={80} onChange={e=>setForm(f=>({...f,nome:e.target.value}))} placeholder="Ex.: Expedição A"/></div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">{LAYOUTS_ESTOQUE.map(l=><Button key={l.id} variant={form.layout===l.id?"secondary":"outline"} aria-pressed={form.layout===l.id} className="h-auto flex-col gap-2 py-3" onClick={()=>setForm(f=>({...f,layout:l.id}))}><svg viewBox="0 0 100 44" className="!h-10 !w-24 shrink-0" aria-hidden="true"><path d="M50 2V42" className="stroke-muted-foreground" strokeDasharray="2 3"/>{[0,1,2].flatMap(i=>[-1,1].map(lado=><rect key={`${i}-${lado}`} x={lado===-1?15:62} y={5+i*12} width="24" height="6" rx="1" className="fill-primary" transform={l.id==="escama"||l.id==="hibrido"&&i>0?`rotate(${lado*30} ${lado===-1?27:74} ${8+i*12})`:undefined}/>))}</svg>{l.nome}</Button>)}</div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{([["ruas","Ruas",20],["modulos","Módulos por rua",30],["niveis","Níveis por módulo",10],["posicoes","Posições por nível",10]] as const).map(([campo,titulo,max])=><div key={campo} className="space-y-1"><Label htmlFor={campo} className="text-xs">{titulo}</Label><Input id={campo} type="number" min={1} max={max} step={1} disabled={editando} value={form[campo]} onChange={e=>setForm(f=>({...f,[campo]:Number(e.target.value)}))}/></div>)}</div>
         {preview.length>0&&<><LocalizacoesCanvas3D config={form} locais={preview} vinculados={new Set()} compacto/><p className="text-sm font-medium">{preview.length.toLocaleString("pt-BR")} endereços · {form.ruas} ruas × {form.modulos} módulos × {form.niveis} níveis × {form.posicoes} posições</p></>}
         {form.nome&&validarSetor(form)&&<p className="text-sm text-destructive">{validarSetor(form)}</p>}
-      </div><DialogFooter><Button variant="outline" disabled={salvando} onClick={()=>setDialogo(false)}>Cancelar</Button><Button disabled={salvando||!!validarSetor(form)} onClick={salvarSetor}>{salvando&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando?"Salvar":"Criar endereços"}</Button></DialogFooter>
+      </div><DialogFooter className="grid grid-cols-2 gap-2 sm:flex"><Button variant="outline" disabled={salvando} onClick={()=>setDialogo(false)}>Cancelar</Button><Button disabled={salvando||!!validarSetor(form)} onClick={salvarSetor}>{salvando&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando?"Salvar":"Criar endereços"}</Button></DialogFooter>
     </DialogContent></Dialog>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={aberto=>{if(!aberto&&!salvando)setExcluir(null);}} onConfirm={confirmarExclusao} itemName={excluir?.nome} isLoading={salvando} description={excluir?.tipo==="setor"?`Excluir o setor “${excluir.nome}”, seus endereços e vínculos de produtos? Os produtos e seus saldos não serão excluídos.`:undefined}/>
   </div>;

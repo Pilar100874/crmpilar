@@ -693,10 +693,10 @@ export default function CVPlanejamentoCargas() {
   }, [configVeiculo]);
 
   return (
-    <div className="p-3 sm:p-6">
+    <div className="p-2 sm:p-6">
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-sim-border bg-sim-bg text-sim-text shadow-sm">
       {/* BARRA SUPERIOR: Título, Planos salvos e Ações gerais */}
-      <header className="space-y-3 border-b border-sim-border bg-sim-panel px-3 py-3 sm:px-5">
+      <header className="space-y-2.5 border-b border-sim-border bg-sim-panel px-3 py-3 sm:space-y-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
@@ -737,7 +737,7 @@ export default function CVPlanejamentoCargas() {
               onClick={() => setCatalogoAberto((v) => !v)}
             >
               <Layers className="mr-1 h-3.5 w-3.5" />
-              Biblioteca 3D
+              <span className="sm:hidden">Biblioteca</span><span className="hidden sm:inline">Biblioteca 3D</span>
             </Button>
             <Button
               type="button"
@@ -747,14 +747,14 @@ export default function CVPlanejamentoCargas() {
               onClick={() => navigate(`/controle-veiculos/veiculos${vehicleId ? `?veiculo=${vehicleId}&aba=cubagem` : ""}`)}
             >
               <Truck className="mr-1 h-3.5 w-3.5" />
-              Cubagem e peso
+              <span className="sm:hidden">Cubagem</span><span className="hidden sm:inline">Cubagem e peso</span>
             </Button>
           </div>
         </div>
 
         {/* Barra de etapas do Wizard em setas */}
         <nav aria-label="Etapas do planejamento de carga" className="space-y-1.5">
-          <div className="flex w-full flex-wrap gap-1">
+          <div className="flex w-full gap-1 overflow-hidden">
             {ETAPAS_WIZARD.map((item, k) => {
               const ativa = item.id === etapa;
               const concluida = k < idxEtapa;
@@ -770,7 +770,7 @@ export default function CVPlanejamentoCargas() {
                         : "polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%)",
                   }}
                   className={cn(
-                    "flex min-w-0 flex-1 basis-[9rem] items-center justify-center gap-1.5 py-2 pl-5 pr-4 text-xs font-semibold transition-colors sm:text-sm",
+                    "flex min-w-0 flex-1 basis-0 items-center justify-center gap-1 px-2 py-2 pl-3 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:pl-5 sm:pr-4 sm:text-sm",
                     ativa
                       ? "bg-primary text-primary-foreground"
                       : concluida
@@ -781,7 +781,8 @@ export default function CVPlanejamentoCargas() {
                   <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/85 text-[11px] font-bold text-foreground">
                     {k + 1}
                   </span>
-                  <span className="truncate">{item.titulo}</span>
+                  <span className="truncate sm:hidden">{item.id === "volumes" ? "Volumes" : item.id === "veiculo" ? "Veículo" : "Simulação 3D"}</span>
+                  <span className="hidden truncate sm:inline">{item.titulo}</span>
                   {item.id === "volumes" && totalVolumes > 0 && (
                     <span className="rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground">{totalVolumes}</span>
                   )}
@@ -893,79 +894,95 @@ export default function CVPlanejamentoCargas() {
         <div className={cn(maximizado && "fixed inset-0 z-[10000] flex h-dvh w-screen flex-col overflow-hidden bg-sim-bg")}>
           {/* Barra de controles 3D na Etapa 3 (oculta no modo maximizado para usar 100% da tela) */}
           {!maximizado && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2 sm:px-5">
-            {/* No mobile/tablet exibe os botões de modo aqui; no desktop ficam no menu lateral flutuante sobre o 3D */}
-            <div className="flex flex-wrap items-center gap-1 lg:hidden">
-              {MODOS_VISUALIZACAO_3D.map((m) => (
-              <button
-                key={m.valor}
-                type="button"
-                title={m.descricao}
-                onClick={() => setModoVisualizacao(m.valor)}
-                className={cn(
-                  "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
-                  modoVisualizacao === m.valor
-                    ? "bg-primary text-primary-foreground"
-                    : "border border-sim-border bg-sim-bg text-sim-muted hover:bg-sim-border hover:text-sim-text",
-                )}
-              >
-                {m.rotulo}
-              </button>
-            ))}
+          <div className="space-y-2 border-b border-sim-border bg-sim-panel/70 px-3 py-2.5 sm:px-5">
+            {/* Seletor compacto no celular e modos em uma linha fluida no tablet. */}
+            <div className="w-full lg:hidden">
+              <div className="sm:hidden">
+                <Select value={modoVisualizacao} onValueChange={setModoVisualizacao}>
+                  <SelectTrigger className="h-9 w-full border-sim-border bg-sim-bg text-xs text-sim-text" aria-label="Modo de visualização 3D">
+                    <SelectValue placeholder="Modo de visualização" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODOS_VISUALIZACAO_3D.map((m) => <SelectItem key={m.valor} value={m.valor}>{m.rotulo}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="hidden flex-wrap items-center gap-1 sm:flex">
+                {MODOS_VISUALIZACAO_3D.map((m) => (
+                  <button
+                    key={m.valor}
+                    type="button"
+                    title={m.descricao}
+                    onClick={() => setModoVisualizacao(m.valor)}
+                    className={cn(
+                      "rounded-md px-2 py-1.5 text-[11px] font-medium transition-colors",
+                      modoVisualizacao === m.valor
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-sim-border bg-sim-bg text-sim-muted hover:bg-sim-border hover:text-sim-text",
+                    )}
+                  >
+                    {m.rotulo}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="hidden items-center gap-2 text-xs text-sim-muted lg:flex">
               <span className="font-medium text-sim-text">{veiculo?.name ?? "Veículo"}</span>
               {veiculo?.plate && <span>· {veiculo.plate}</span>}
               <span>· Arraste para orbitar 360°</span>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <Input
                 id="carga-nome-salvar"
                 aria-label="Nome do planejamento"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 placeholder="Nome para salvar *"
-                className="h-7 w-40 border-sim-border bg-sim-bg text-xs text-sim-text placeholder:text-sim-muted sm:w-48"
+                className="h-9 w-full border-sim-border bg-sim-bg text-xs text-sim-text placeholder:text-sim-muted sm:h-8 sm:w-48"
               />
-              <Button type="button" size="sm" variant="outline" className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-muted hover:text-sim-text" onClick={() => setProjecao(projecao === "perspectiva" ? "ortografica" : "perspectiva")}>
-                {projecao === "perspectiva" ? "Perspectiva" : "Ortográfica"}
-              </Button>
-              <Button type="button" size="icon" variant="outline" className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text" title="Restaurar câmera" onClick={resetarCamera}>
-                <RotateCcw className="h-3.5 w-3.5" />
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={simulando || !veiculo || !linhas.length} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text lg:hidden" onClick={simular}>
-                {simulando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Play className="mr-1 h-3 w-3" />}
-                Recalcular
-              </Button>
-              <Button type="button" size="sm" variant="outline" disabled={!resultado} className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-text" onClick={exportar}>
-                <Download className="mr-1 h-3 w-3" />
-                CSV
-              </Button>
-              <Button type="button" size="sm" disabled={salvando || simulando || !linhas.length} className="h-7 px-2.5 text-[11px]" onClick={salvar}>
-                {salvando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Save className="mr-1 h-3 w-3" />}
-                Salvar
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 border-sim-border bg-sim-bg px-2 text-[11px] text-sim-muted hover:text-sim-text"
-                title={maximizado ? "Restaurar tamanho da simulação (Esc)" : "Maximizar área da simulação 3D"}
-                onClick={() => setMaximizado((v) => !v)}
-              >
-                {maximizado ? <Minimize2 className="mr-1 h-3.5 w-3.5" /> : <Maximize2 className="mr-1 h-3.5 w-3.5" />}
-                {maximizado ? "Restaurar" : "Maximizar"}
-              </Button>
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-7 w-7 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text"
-                title={painelDirAberto ? "Recolher propriedades e raio-X" : "Abrir propriedades e raio-X"}
-                onClick={() => setPainelDirAberto((v) => !v)}
-              >
-                {painelDirAberto ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
-              </Button>
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_repeat(5,2rem)] gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
+                <Button type="button" size="sm" variant="outline" disabled={simulando || !veiculo || !linhas.length} className="h-8 min-w-0 border-sim-border bg-sim-bg px-1.5 text-[11px] text-sim-text lg:hidden" onClick={simular}>
+                  {simulando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Play className="mr-1 h-3 w-3" />}
+                  <span className="sm:hidden">Calcular</span><span className="hidden sm:inline">Recalcular</span>
+                </Button>
+                <Button type="button" size="sm" disabled={salvando || simulando || !linhas.length} className="h-8 min-w-0 px-2 text-[11px]" onClick={salvar}>
+                  {salvando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Save className="mr-1 h-3 w-3" />}
+                  Salvar
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="h-8 w-8 border-sim-border bg-sim-bg p-0 text-[10px] text-sim-muted hover:text-sim-text sm:w-auto sm:px-2 sm:text-[11px]" title="Alternar projeção" onClick={() => setProjecao(projecao === "perspectiva" ? "ortografica" : "perspectiva")}>
+                  <span className="sm:hidden">{projecao === "perspectiva" ? "3D" : "2D"}</span><span className="hidden sm:inline">{projecao === "perspectiva" ? "Perspectiva" : "Ortográfica"}</span>
+                </Button>
+                <Button type="button" size="icon" variant="outline" className="h-8 w-8 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text sm:h-7 sm:w-7" title="Restaurar câmera" aria-label="Restaurar câmera" onClick={resetarCamera}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={!resultado} className="h-8 w-8 border-sim-border bg-sim-bg p-0 text-sim-text sm:h-7 sm:w-auto sm:px-2 sm:text-[11px]" title="Exportar CSV" aria-label="Exportar CSV" onClick={exportar}>
+                  <Download className="h-3.5 w-3.5 sm:mr-1" /><span className="hidden sm:inline">CSV</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 w-8 border-sim-border bg-sim-bg p-0 text-sim-muted hover:text-sim-text sm:h-7 sm:w-auto sm:px-2 sm:text-[11px]"
+                  title={maximizado ? "Restaurar tamanho da simulação (Esc)" : "Maximizar área da simulação 3D"}
+                  aria-label={maximizado ? "Restaurar tamanho da simulação" : "Maximizar área da simulação 3D"}
+                  onClick={() => setMaximizado((v) => !v)}
+                >
+                  {maximizado ? <Minimize2 className="h-3.5 w-3.5 sm:mr-1" /> : <Maximize2 className="h-3.5 w-3.5 sm:mr-1" />}
+                  <span className="hidden sm:inline">{maximizado ? "Restaurar" : "Maximizar"}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-8 w-8 border-sim-border bg-sim-bg text-sim-muted hover:text-sim-text sm:h-7 sm:w-7"
+                  title={painelDirAberto ? "Recolher propriedades e raio-X" : "Abrir propriedades e raio-X"}
+                  aria-label={painelDirAberto ? "Recolher propriedades e raio-X" : "Abrir propriedades e raio-X"}
+                  onClick={() => setPainelDirAberto((v) => !v)}
+                >
+                  {painelDirAberto ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+                </Button>
+              </div>
+              <p className="text-center text-[10px] text-sim-muted sm:hidden">Arraste para girar · use dois dedos para aproximar</p>
             </div>
           </div>
           )}
@@ -1038,7 +1055,7 @@ export default function CVPlanejamentoCargas() {
                   }}
                 />
               }
-              className={maximizado ? "h-full min-h-0 flex-1" : "h-[480px] lg:h-[680px]"}
+              className={maximizado ? "h-full min-h-0 flex-1" : "h-[360px] sm:h-[500px] lg:h-[680px]"}
             />
             {resultado && resultado.pendentes.length > 0 && (
               <div className="border-t border-destructive/40 bg-sim-panel px-3 py-2">
@@ -1316,7 +1333,7 @@ export default function CVPlanejamentoCargas() {
               </Button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-lg:w-full max-lg:justify-end">
             {etapa === "volumes" && (
               <Button type="button" size="sm" onClick={() => irParaEtapa("veiculo")}>
                 <Sparkles className="mr-1.5 h-3.5 w-3.5" />
@@ -1331,7 +1348,7 @@ export default function CVPlanejamentoCargas() {
               </Button>
             )}
             {etapa === "simulacao" && (
-              <>
+              <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:gap-2">
                 <Button type="button" size="sm" variant="outline" disabled={!resultado} className="border-sim-border bg-sim-bg text-sim-text" onClick={exportar}>
                   <Download className="mr-1.5 h-3.5 w-3.5" />
                   Exportar CSV
@@ -1340,7 +1357,7 @@ export default function CVPlanejamentoCargas() {
                   {salvando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
                   Salvar planejamento
                 </Button>
-              </>
+              </div>
             )}
           </div>
         </footer>

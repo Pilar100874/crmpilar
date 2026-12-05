@@ -25,7 +25,8 @@ type ModuloCena = ReturnType<typeof geometriaModulo> & { rua: number; modulo: nu
 function Camera({ vista, centro, escala, reset }: { vista: string; centro: [number, number, number]; escala: number; reset: number }) {
   const { camera, controls, size, invalidate } = useThree();
   useEffect(() => {
-    const distancia = escala * Math.max(1, size.height / size.width);
+    const ajusteTela = size.width < 640 ? 1.22 : size.width < 1024 ? 1.08 : 1;
+    const distancia = escala * Math.max(1.08, size.height / Math.max(size.width, 1)) * ajusteTela;
     camera.position.set(centro[0] + (vista === "topo" ? 0 : distancia * 0.85), vista === "topo" ? distancia * 1.7 : distancia, centro[2] + (vista === "topo" ? 0.01 : distancia));
     camera.lookAt(...centro);
     const orbit = controls as unknown as { target?: { set: (x: number, y: number, z: number) => void }; update?: () => void };
@@ -155,7 +156,7 @@ export default function LocalizacoesCanvas3D({ config, locais, vinculados, selec
   }, [modulos, config.niveis]);
 
   return (
-    <div className={`relative w-full min-w-0 overflow-hidden rounded-md border bg-sim-bg ${compacto ? "h-64" : "h-[420px] sm:h-[540px]"}`}>
+    <div className={`relative w-full min-w-0 overflow-hidden rounded-xl border bg-sim-bg shadow-sm ${compacto ? "h-56 sm:h-64" : "h-[350px] sm:h-[480px] lg:h-[540px]"}`}>
       <LimiteErroCanvas3D
         chaveCena={chaveCena}
         onRecuperar={recuperar}
@@ -191,13 +192,25 @@ export default function LocalizacoesCanvas3D({ config, locais, vinculados, selec
         </Canvas>
       </LimiteErroCanvas3D>
       {contextoPerdido && <AvisoRecuperacaoCanvas3D onRecuperar={recuperar} />}
-      <span className="absolute left-2 top-2 rounded-sm border bg-background/95 px-2 py-1 text-[10px] text-muted-foreground">Vista esquemática</span>
-      <div className="absolute right-2 top-2 flex gap-1 rounded-md border bg-background/95 p-1">
-        <Button size="icon" variant={vista === "perspectiva" ? "secondary" : "ghost"} className="h-8 w-8" title="Perspectiva 3D" aria-label="Perspectiva 3D" onClick={() => setVista("perspectiva")}><View className="h-4 w-4" /></Button>
-        <Button size="icon" variant={vista === "topo" ? "secondary" : "ghost"} className="h-8 w-8" title="Vista de cima" aria-label="Vista de cima" onClick={() => setVista("topo")}><Scan className="h-4 w-4" /></Button>
-        <Button size="icon" variant="ghost" className="h-8 w-8" title="Centralizar" aria-label="Centralizar" onClick={() => setReset((valor) => valor + 1)}><RotateCcw className="h-4 w-4" /></Button>
+      <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border bg-background/90 px-2.5 py-1.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm">
+        <View className="h-3.5 w-3.5 text-primary" />
+        Mapa 3D do setor
+      </span>
+      <div className="absolute right-2 top-2 flex gap-0.5 rounded-lg border bg-background/90 p-1 shadow-sm backdrop-blur-sm">
+        <Button size="icon" variant={vista === "perspectiva" ? "secondary" : "ghost"} className="h-9 w-9 sm:h-8 sm:w-8" title="Perspectiva 3D" aria-label="Perspectiva 3D" onClick={() => setVista("perspectiva")}><View className="h-4 w-4" /></Button>
+        <Button size="icon" variant={vista === "topo" ? "secondary" : "ghost"} className="h-9 w-9 sm:h-8 sm:w-8" title="Vista de cima" aria-label="Vista de cima" onClick={() => setVista("topo")}><Scan className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-8 sm:w-8" title="Centralizar" aria-label="Centralizar" onClick={() => setReset((valor) => valor + 1)}><RotateCcw className="h-4 w-4" /></Button>
       </div>
-      {!compacto && <div className="absolute bottom-2 left-2 flex flex-wrap gap-3 rounded-md border bg-background/95 px-3 py-2 text-xs"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-primary" />Com produtos</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm border bg-secondary" />Sem produtos</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-destructive" />Selecionada</span></div>}
+      {!compacto && <>
+        <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border bg-background/90 px-2.5 py-2 text-[10px] shadow-sm backdrop-blur-sm sm:text-xs">
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary" />Com produtos</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm border bg-secondary" />Sem produtos</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-destructive" />Selecionada</span>
+        </div>
+        <p className="pointer-events-none absolute bottom-2 right-2 hidden rounded-lg border bg-background/90 px-2.5 py-2 text-[11px] text-muted-foreground shadow-sm backdrop-blur-sm md:block">
+          Arraste para girar · pinça ou rolagem para aproximar
+        </p>
+      </>}
     </div>
   );
 }

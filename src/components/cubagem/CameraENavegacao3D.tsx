@@ -18,18 +18,21 @@ interface CameraControladorProps {
 export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia = 9.5, estatico = false, permitirRotacaoEstatica = false }: CameraControladorProps) {
   const controlesRef = useRef<any>(null);
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const animando = useRef(false);
-  const posAlvo = useRef(new Vector3(distancia * 0.72, distancia * 0.48, distancia * 0.78));
+  const fatorEnquadramento = size.width < 640 ? 1.2 : size.width < 1024 ? 1.08 : 1;
+  const distanciaEfetiva = distancia * fatorEnquadramento;
+  const posAlvo = useRef(new Vector3(distanciaEfetiva * 0.72, distanciaEfetiva * 0.48, distanciaEfetiva * 0.78));
   const targetAlvo = useRef(new Vector3(...alvo));
 
   useEffect(() => {
     const mapa: Record<VistaCamera3D, [number, number, number]> = {
-      isometrica: [distancia * 0.76, distancia * 0.46, distancia * 0.78],
-      frontal: [0, alvo[1] + distancia * 0.15, -distancia * 1.15],
-      traseira: [0, alvo[1] + distancia * 0.18, distancia * 1.15],
-      lateral: [distancia * 1.18, alvo[1] + distancia * 0.14, 0.01],
-      superior: [0.01, distancia * 1.35, 0.01],
+      isometrica: [distanciaEfetiva * 0.76, distanciaEfetiva * 0.46, distanciaEfetiva * 0.78],
+      frontal: [0, alvo[1] + distanciaEfetiva * 0.15, -distanciaEfetiva * 1.15],
+      traseira: [0, alvo[1] + distanciaEfetiva * 0.18, distanciaEfetiva * 1.15],
+      lateral: [distanciaEfetiva * 1.18, alvo[1] + distanciaEfetiva * 0.14, 0.01],
+      superior: [0.01, distanciaEfetiva * 1.35, 0.01],
     };
     const [x, y, z] = mapa[vista];
     posAlvo.current.set(alvo[0] + x, y, alvo[2] + z);
@@ -41,7 +44,7 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
       return;
     }
     animando.current = true;
-  }, [vista, reinicio, projecao, alvo[0], alvo[1], alvo[2], distancia, estatico, camera]);
+  }, [vista, reinicio, projecao, alvo[0], alvo[1], alvo[2], distanciaEfetiva, estatico, camera]);
 
   useFrame((_, delta) => {
     if (!animando.current) return;
@@ -68,9 +71,9 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
   return (
     <>
       {projecao === "ortografica" ? (
-        <OrthographicCamera makeDefault position={[distancia * 0.76, distancia * 0.46, distancia * 0.78]} zoom={52} near={0.05} far={140} />
+        <OrthographicCamera makeDefault position={[distanciaEfetiva * 0.76, distanciaEfetiva * 0.46, distanciaEfetiva * 0.78]} zoom={size.width < 640 ? 42 : 52} near={0.05} far={140} />
       ) : (
-        <PerspectiveCamera makeDefault position={[distancia * 0.76, distancia * 0.46, distancia * 0.78]} fov={38} near={0.05} far={140} />
+        <PerspectiveCamera makeDefault position={[distanciaEfetiva * 0.76, distanciaEfetiva * 0.46, distanciaEfetiva * 0.78]} fov={38} near={0.05} far={140} />
       )}
       {(!estatico || permitirRotacaoEstatica) && <OrbitControls
         ref={controlesRef}
@@ -81,7 +84,7 @@ export function CameraControlador3D({ vista, projecao, reinicio, alvo, distancia
         enablePan={!estatico}
         enableZoom={!estatico}
         minDistance={2.2}
-        maxDistance={34}
+        maxDistance={Math.max(34, distanciaEfetiva * 2.5)}
         maxPolarAngle={Math.PI / 2.02}
         onStart={() => {
           animando.current = false;
