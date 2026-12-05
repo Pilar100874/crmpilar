@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle, Download, FileSpreadsheet } from "lucide-re
 import { supabase } from "@/integrations/supabase/client";
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
 import { analisarExistenciaImportacao, type ProdutoExistenteChaves } from "@/lib/produtos/importacaoProduto";
+import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import * as XLSX from "xlsx";
 
 interface FieldMappingConfig {
@@ -86,18 +87,17 @@ export function ApiImportWizardStep6({
         setNcmCodigos(new Set(ncmData.map(n => n.codigo)));
       }
 
-      // Carregar chaves dos produtos já cadastrados no estabelecimento
-      let query = supabase
-        .from("produtos")
-        .select("codigo, sku_secundario, nome");
-      if (estabelecimentoId) {
-        query = query.eq("estabelecimento_id", estabelecimentoId);
-      }
-      const { data: produtosData } = await query;
-      
-      if (produtosData) {
-        setExistingProdutos(produtosData);
-      }
+      // Carregar todas as chaves para a prévia reconhecer também produtos além dos primeiros 1.000
+      const produtosData = await carregarTodosPaginado<ProdutoExistenteChaves>((inicio, fim) => {
+        const query = supabase
+          .from("produtos")
+          .select("id, codigo, sku_secundario, nome");
+        return (estabelecimentoId ? query.eq("estabelecimento_id", estabelecimentoId) : query)
+          .order("id")
+          .range(inicio, fim);
+      });
+
+      setExistingProdutos(produtosData);
     } catch (error) {
       console.error("Erro ao carregar dados de validação:", error);
     } finally {

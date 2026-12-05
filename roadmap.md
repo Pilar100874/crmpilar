@@ -1,5 +1,10 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Correções de orçamentos e importações
+- [x] Corrigir a geração automática do código de compartilhamento em todos os orçamentos sem código informado.
+- [x] Carregar todo o cadastro na prévia e nas importações de produtos e saldos iniciais, sem aceitar leituras incompletas.
+- [x] Testar produtos além dos primeiros 1.000 e validar a gravação real de orçamento sem código.
+
 ## Estabilidade em tablets e celulares
 - [x] Reduzir consumo gráfico e adicionar recuperação do Planejamento de Carga 3D e Localizações 3D.
 - [x] Validar fluxos completos e perda de contexto WebGL em viewports móveis, sem erros no console.

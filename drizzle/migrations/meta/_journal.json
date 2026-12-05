@@ -512,6 +512,13 @@
       "when": 1796438596216,
       "tag": "0072_localizacoes_estoque_3d",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796480935899,
+      "tag": "0073_corrigir_geracao_token_orcamento",
+      "breakpoints": true
     }
   ]
 }

@@ -88,4 +88,31 @@ describe("importacaoSaldos", () => {
     expect(res.erros).toHaveLength(1);
     expect(res.erros[0].mensagem).toContain("Saldo inicial inválido");
   });
+
+  it("calcula a diferença de um produto depois dos primeiros 1.000 sem zerar o saldo atual", () => {
+    const catalogo: ProdutoSaldoRef[] = Array.from({ length: 1001 }, (_, indice) => ({
+      id: `p-${indice + 1}`,
+      nome: `Produto ${indice + 1}`,
+      codigo: `SKU-${indice + 1}`,
+      sku_secundario: null,
+    }));
+    const res = prepararLinhasSaldosIniciais({
+      rawData: [{ cod: "SKU-1001", saldo: "50" }],
+      filters: [],
+      fieldMapping: {
+        codigo: { type: "field", value: "cod" },
+        saldo: { type: "field", value: "saldo" },
+      },
+      unidadeModo: "fixa",
+      unidadeFixaId: "u-sp",
+      produtos: catalogo,
+      unidades,
+      saldosAtuais: new Map([["p-1001:u-sp", 30]]),
+    });
+
+    expect(res.erros).toHaveLength(0);
+    expect(res.validas[0]?.saldoAtual).toBe(30);
+    expect(res.validas[0]?.saldoNovo).toBe(50);
+    expect(res.validas[0]?.diferenca).toBe(20);
+  });
 });

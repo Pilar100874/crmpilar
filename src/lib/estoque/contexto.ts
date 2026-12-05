@@ -37,7 +37,8 @@ export async function carregarTodosPaginado<T = any>(
   let inicio = 0;
   while (true) {
     const { data, error } = await criarQuery(inicio, inicio + tamanhoLote - 1);
-    if (error || !data?.length) break;
+    if (error) throw error;
+    if (!data?.length) break;
     resultado.push(...data);
     if (data.length < tamanhoLote) break;
     inicio += tamanhoLote;

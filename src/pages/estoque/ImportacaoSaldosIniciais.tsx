@@ -9,7 +9,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { ArrowLeft, ArrowRight, Boxes, CheckCircle2, Edit, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useContextoInterno } from "@/lib/estoque/contexto";
+import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
 import { ApiImportWizardStep0 } from "@/components/importacao-api/ApiImportWizardStep0";
 import { ApiImportWizardStep1, type TemplateColumnDef } from "@/components/importacao-api/ApiImportWizardStep1";
 import { ApiImportWizardStep2 } from "@/components/importacao-api/ApiImportWizardStep2";
@@ -95,17 +95,30 @@ export default function ImportacaoSaldosIniciais({ embedded = false }: { embedde
     if (!ctx.estabelecimentoId) return;
     setLoading(true);
     try {
-      const [relRes, uniRes, prodRes, salRes] = await Promise.all([
+      const [relRes, uniRes, produtosBase, saldosBase] = await Promise.all([
         sb.from("relatorios_importacao").select("*").eq("estabelecimento_id", ctx.estabelecimentoId).order("created_at", { ascending: false }),
         sb.from("unidades").select("id, nome, cnpj, cidade, uf").eq("estabelecimento_id", ctx.estabelecimentoId).order("nome"),
-        sb.from("produtos").select("id, nome, codigo, sku_secundario, unidade").eq("estabelecimento_id", ctx.estabelecimentoId),
-        sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", ctx.estabelecimentoId),
+        carregarTodosPaginado<ProdutoSaldoRef>((inicio, fim) =>
+          sb.from("produtos")
+            .select("id, nome, codigo, sku_secundario, unidade")
+            .eq("estabelecimento_id", ctx.estabelecimentoId)
+            .order("id")
+            .range(inicio, fim)
+        ),
+        carregarTodosPaginado<{ produto_id: string; unidade_id: string; saldo: number }>((inicio, fim) =>
+          sb.from("estoque_saldos_unidade")
+            .select("produto_id, unidade_id, saldo")
+            .eq("estabelecimento_id", ctx.estabelecimentoId)
+            .order("produto_id")
+            .order("unidade_id")
+            .range(inicio, fim)
+        ),
       ]);
       setRelatorios((relRes.data ?? []).filter((r: any) => r.configuracao?.tipo === "saldos_iniciais"));
       setUnidades(uniRes.data ?? []);
-      setProdutos(prodRes.data ?? []);
+      setProdutos(produtosBase);
       const mapa = new Map<string, number>();
-      for (const s of salRes.data ?? []) mapa.set(`${s.produto_id}:${s.unidade_id}`, Number(s.saldo ?? 0));
+      for (const s of saldosBase) mapa.set(`${s.produto_id}:${s.unidade_id}`, Number(s.saldo ?? 0));
       setSaldosAtuais(mapa);
     } finally {
       setLoading(false);

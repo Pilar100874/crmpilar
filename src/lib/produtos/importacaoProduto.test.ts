@@ -63,4 +63,20 @@ describe("importacaoProduto", () => {
     expect(encontrarProdutoParaEstoque({ codigo: "FORN-99" }, existentes)?.id).toBe("p1");
     expect(encontrarProdutoParaEstoque({ codigo: "INT-01" }, existentes)?.id).toBe("p1");
   });
+
+  it("reconhece como existente um produto depois dos primeiros 1.000", () => {
+    const existentes = Array.from({ length: 1001 }, (_, indice) => ({
+      id: `p-${indice + 1}`,
+      codigo: `SKU-${indice + 1}`,
+      sku_secundario: null,
+      nome: `Produto ${indice + 1}`,
+    }));
+    const res = analisarExistenciaImportacao([
+      { codigo: "SKU-1001", sku_secundario: null, nome: "Produto 1001" },
+    ], existentes);
+
+    expect(res.paraImportar).toHaveLength(0);
+    expect(res.ignorados).toHaveLength(1);
+    expect(res.ignorados[0]?.motivo).toBe("codigo_existente");
+  });
 });

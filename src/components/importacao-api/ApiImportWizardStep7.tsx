@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
 import { analisarExistenciaImportacao, encontrarProdutoParaEstoque, normalizarChaveProduto } from "@/lib/produtos/importacaoProduto";
+import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 
 interface Props {
   finalData: any[];
@@ -44,14 +45,17 @@ export function ApiImportWizardStep7({
         return;
       }
 
+      const listaExistentes = await carregarTodosPaginado((inicio, fim) =>
+        supabase
+          .from("produtos")
+          .select("id, codigo, sku_secundario, nome")
+          .eq("estabelecimento_id", estabelecimentoId)
+          .order("id")
+          .range(inicio, fim)
+      );
+
       if (importMode === "stock_only") {
         // Modo atualização de estoque: buscar produto por SKU secundário ou código e atualizar estoque
-        const { data: produtosExistentes } = await supabase
-          .from("produtos")
-          .select("id, codigo, sku_secundario")
-          .eq("estabelecimento_id", estabelecimentoId);
-
-        const listaExistentes = produtosExistentes || [];
         let updated = 0;
         let notFound = 0;
 
@@ -80,14 +84,7 @@ export function ApiImportWizardStep7({
       }
 
       // Modo completo: validar existência e ignorar produtos que já existem
-      const { data: produtosExistentes, error: existError } = await supabase
-        .from("produtos")
-        .select("id, codigo, sku_secundario, nome")
-        .eq("estabelecimento_id", estabelecimentoId);
-
-      if (existError) throw existError;
-
-      const { paraImportar, ignorados } = analisarExistenciaImportacao(finalData, produtosExistentes || []);
+      const { paraImportar, ignorados } = analisarExistenciaImportacao(finalData, listaExistentes);
 
       const dataToInsert = paraImportar.map(item => {
         const standardFields: any = {
