@@ -63,8 +63,8 @@ All colors MUST be HSL.
     --wms-bloqueada: 0 76% 51%;
     --wms-inativa: 215 12% 52%;
 
-    /* Galpão logístico 3D: fundo preto e piso cinza chapado */
-    --galpao-fundo: 0 0% 0%;
+    /* Galpão logístico 3D: fundo branco e piso cinza chapado */
+    --galpao-fundo: 0 0% 100%;
     --galpao-piso: 0 0% 42%;
     --galpao-selecionado: 315 100% 60%;
 
