@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
-import { Box3, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from "three";
 import modelo from "@/assets/models/warehouse/racks.glb.asset.json";
 
 export interface InstanciaPeca {
@@ -9,9 +9,10 @@ export interface InstanciaPeca {
   dimensoes: [number,number,number];
   angulo?: number;
   enderecoId?: string;
+  variante?: number;
 }
 // Each imported mesh retains its original PBR material. Repetition uses one draw per mesh.
-export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false}:{nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean}) {
+export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,corDestaque}:{nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;corDestaque?:Color}) {
   const {scenes}=useGLTF(modelo.url, false, true);
   const meshes=useMemo(()=>{
     const origem=scenes.map(scene=>scene.getObjectByName(nome)).find(Boolean);
@@ -30,9 +31,9 @@ export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false}:{nom
     });
     return saida;
   },[scenes,nome]);
-  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras}/>)}</>;
+  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} corDestaque={corDestaque}/>)}</>;
 }
-function MalhaPeca({item,instancias,onSelecionar,sombras}:{item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean}) {
+function MalhaPeca({item,instancias,onSelecionar,sombras,corDestaque}:{item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;corDestaque?:Color}) {
   const ref=useRef<InstancedMesh>(null);const invalidate=useThree(s=>s.invalidate);
   useLayoutEffect(()=>{
     if(!ref.current)return;const transform=new Object3D();
@@ -44,6 +45,8 @@ function MalhaPeca({item,instancias,onSelecionar,sombras}:{item:{mesh:Mesh;matri
   },[instancias,item,invalidate]);
   if(!instancias.length)return null;
   const selecionar=(e:ThreeEvent<MouseEvent>)=>{const id=e.instanceId===undefined?undefined:instancias[e.instanceId]?.enderecoId;if(id){e.stopPropagation();onSelecionar?.(id);}};
-  return <instancedMesh ref={ref} args={[item.mesh.geometry,item.mesh.material,instancias.length]} dispose={null} castShadow={sombras} receiveShadow={sombras} onClick={selecionar}/>;
+  return <instancedMesh ref={ref} args={[item.mesh.geometry,item.mesh.material,instancias.length]} dispose={null} castShadow={sombras} receiveShadow={sombras} onClick={selecionar}>
+    {corDestaque&&<meshStandardMaterial color={corDestaque} emissive={corDestaque} emissiveIntensity={0.45} roughness={0.4} metalness={0.05}/>}
+  </instancedMesh>;
 }
 useGLTF.preload(modelo.url,false,true);

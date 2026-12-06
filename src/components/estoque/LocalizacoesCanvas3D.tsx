@@ -14,7 +14,7 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--primary"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--galpao-selecionado"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 function Posicoes({ config, locais, vinculados, selecionado, onSelecionar, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; selecionado?: string; onSelecionar?: (id: string) => void; cores: CoresCena; sombras: boolean }) {
@@ -38,15 +38,26 @@ function Posicoes({ config, locais, vinculados, selecionado, onSelecionar, cores
     ref.current.computeBoundingSphere();
     invalidate();
   }, [config, locais, selecionado, vinculados, cores, invalidate]);
+  const localSelecionado = locais.find((local) => local.id === selecionado);
+  const pontoSelecionado = localSelecionado ? geometriaPosicao(config, localSelecionado) : null;
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, locais.length]} castShadow={sombras} receiveShadow={sombras} onClick={(evento) => {
-      evento.stopPropagation();
-      const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
-      if (local) onSelecionar?.(local.id);
-    }}>
-      <boxGeometry />
-      <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.28} depthWrite={false} />
-    </instancedMesh>
+    <>
+      <instancedMesh ref={ref} args={[undefined, undefined, locais.length]} castShadow={sombras} receiveShadow={sombras} onClick={(evento) => {
+        evento.stopPropagation();
+        const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
+        if (local) onSelecionar?.(local.id);
+      }}>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.28} depthWrite={false} />
+      </instancedMesh>
+      {localSelecionado && pontoSelecionado && <mesh
+        position={[pontoSelecionado.x, (localSelecionado.nivel - 1) * 1.25 + 0.1, pontoSelecionado.z]}
+        rotation={[0, pontoSelecionado.angulo, 0]}
+      >
+        <boxGeometry args={[1.08, 0.07, 2.34 / config.posicoes]} />
+        <meshBasicMaterial color={cores.selecionado} transparent opacity={0.95} depthWrite={false} />
+      </mesh>}
+    </>
   );
 }
 
@@ -83,10 +94,10 @@ export default function LocalizacoesCanvas3D({config,locais,vinculados,seleciona
      <ambientLight intensity={1.1}/><hemisphereLight intensity={1}/>
      <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculados={vinculados} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculados={vinculados} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
      <Posicoes config={config} locais={locais} vinculados={vinculados} selecionado={idSelecionado} onSelecionar={selecionar} cores={cores} sombras={false}/>
      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
-     {local&&ponto&&<Html position={[ponto.x,ponto.y+.65,ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-primary bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-primary"/>{codigoLocalizacao(local)}</div></Html>}
+     {local&&ponto&&<Html position={[ponto.x,ponto.y+.65,ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={2} maxDistance={limites.escala*5} maxPolarAngle={Math.PI/2.02}/>
      <CameraGalpao3D vista={vista} limites={limites} reset={reset} movimento={movimento}/>
     </Canvas>
@@ -96,7 +107,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculados,seleciona
    {vista==="pessoa"&&<div className="absolute bottom-3 left-3 grid grid-cols-3 gap-1 rounded-md border bg-background/95 p-1" aria-label="Movimentação pelo galpão">{[{icon:ArrowUp,nome:"Avançar",f:1,l:0,classe:"col-start-2"},{icon:ArrowLeft,nome:"Mover à esquerda",f:0,l:-1,classe:"col-start-1"},{icon:ArrowDown,nome:"Recuar",f:-1,l:0,classe:""},{icon:ArrowRight,nome:"Mover à direita",f:0,l:1,classe:""}].map(d=><Button key={d.nome} aria-label={d.nome} title={d.nome} size="icon" variant="secondary" className={`h-12 w-12 touch-none ${d.classe}`} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);movimento.current={frente:d.f,lado:d.l};window.dispatchEvent(new Event('galpao:mover'));}} onPointerUp={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}} onPointerCancel={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}}><d.icon className="h-5 w-5"/></Button>)}</div>}
    {maximizado&&local&&<div className="absolute right-2 top-2 max-h-[50%] w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border bg-background/95 p-3 text-xs">{detalhesSelecionado??codigoLocalizacao(local)}</div>}
   </div>
-  <div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]">{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}</div>
+  <div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]">{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span></div>
  </div>;
  return maximizado?createPortal(conteudo,document.body):conteudo;
 }
