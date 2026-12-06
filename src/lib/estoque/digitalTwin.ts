@@ -19,6 +19,11 @@ export function statusPosicao(local: PosicaoWMS, vinculado: boolean): StatusArma
 export function quantidadeInformada(valor: number | null | undefined): number | null {
   return valor === null || valor === undefined ? null : Number.isFinite(Number(valor)) && Number(valor) >= 0 ? Number(valor) : null;
 }
+export function quantidadeLancamentoValida(valor: string): number | null {
+  if (!valor.trim()) return null;
+  const quantidade = Number(valor);
+  return Number.isFinite(quantidade) && quantidade > 0 ? quantidade : null;
+}
 export function limitesGalpao(config: ConfigSetor) {
   const modulos = Array.from({length:config.ruas * config.modulos}, (_,i) => ({
     ...geometriaModulo(config, Math.floor(i/config.modulos)+1, i%config.modulos+1),
