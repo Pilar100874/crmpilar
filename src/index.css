@@ -67,6 +67,8 @@ All colors MUST be HSL.
     --galpao-fundo: 0 0% 100%;
     --galpao-piso: 0 0% 42%;
     --galpao-selecionado: 315 100% 60%;
+    --galpao-produto: 30 48% 58%;
+    --galpao-produto-detalhe: 29 32% 34%;
 
     --cargo-surface: 33 48% 65%;
     --cargo-edge: 28 32% 31%;

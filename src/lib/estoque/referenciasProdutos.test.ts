@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distribuirReferencias, imagensProdutoWMS, referenciasPorLocalizacao, type VinculoWMS } from "./referenciasProdutos";
+import { dimensoesProduto3D, distribuirReferencias, imagensProdutoWMS, referenciasPorLocalizacao, type VinculoWMS } from "./referenciasProdutos";
 
 const produto = { nome: "Interfolha", codigo: "INT-01", foto_url: "legada.jpg", foto_url_2: "legada-2.jpg", foto_url_3: null };
 
@@ -34,7 +34,26 @@ describe("referências visuais dos produtos", () => {
     expect(grupos.a[0].nome).toBe("Sem foto");
   });
 
-  it("reduz os cartões sem ocultar produtos quando há vários no endereço", () => {
+  it("monta o produto retangular com as proporções das medidas cadastradas", () => {
+    const modelo = dimensoesProduto3D({ nome: "Caixa alta", codigo: "CX", formato_geometrico: "retangular", largura: 50, comprimento: 100, altura: 200 });
+    expect(modelo.cilindro).toBe(false);
+    expect(modelo.h).toBeCloseTo(0.95);
+    expect(modelo.w).toBeCloseTo(0.2375);
+    expect(modelo.d).toBeCloseTo(0.475);
+  });
+
+  it("monta cilindros pelo diâmetro e respeita as medidas da embalagem agrupada", () => {
+    const cilindro = dimensoesProduto3D({ nome: "Bobina", codigo: "BOB", formato_geometrico: "cilindrico", diametro: 40, altura: 90 });
+    expect(cilindro.cilindro).toBe(true);
+    expect(cilindro.w).toBeCloseTo(cilindro.d);
+    expect(cilindro.h).toBeCloseTo(0.95);
+    const palete = dimensoesProduto3D({ nome: "Palete", codigo: "PAL", tipo_agrupamento: "palete", formato_geometrico: "cilindrico", diametro: 40, altura: 90, embalagem_largura: 100, embalagem_comprimento: 120, embalagem_altura: 80 });
+    expect(palete.cilindro).toBe(false);
+    expect(palete.h / palete.d).toBeCloseTo(80 / 120);
+    expect(palete.w / palete.d).toBeCloseTo(100 / 120);
+  });
+
+  it("reduz os modelos sem ocultar produtos quando há vários no endereço", () => {
     const dois = distribuirReferencias(2);
     const quatro = distribuirReferencias(4);
     expect(dois.deslocamentos).toHaveLength(2);
