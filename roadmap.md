@@ -6,6 +6,7 @@
 - [x] Testar produtos além dos primeiros 1.000 e validar a gravação real de orçamento sem código.
 
 ## Estabilidade em tablets e celulares
+- [x] Corrigir reprodução, retomada e progresso da carga sob demanda nos controles desktop/mobile; testes passaram, conferência visual bloqueada pelo acesso disponível.
 - [x] Reduzir consumo gráfico e adicionar recuperação do Planejamento de Carga 3D e Localizações 3D.
 - [x] Validar fluxos completos e perda de contexto WebGL em viewports móveis, sem erros no console.
 - [x] Melhorar hierarquia, enquadramento da câmera e controles do Planejamento e das Localizações 3D em tablets e celulares.

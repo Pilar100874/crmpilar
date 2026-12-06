@@ -23,6 +23,7 @@ import {
   useRecuperacaoCanvas3D,
 } from "./RecuperacaoCanvas3D";
 import { usePerfilGraficoCanvas3D } from "./usePerfilGraficoCanvas3D";
+import { useAtualizacaoAnimacao3D } from "./useAtualizacaoAnimacao3D";
 
 export interface SimuladorCargaCanvas3DProps {
   veiculo?: DadosCubagemVeiculo | null;
@@ -103,6 +104,7 @@ function StepperAnimacao({
   const desenhado = useRef(false);
   const ultimoSync = useRef(0);
   const invalidate = useThree((estado) => estado.invalidate);
+  useAtualizacaoAnimacao3D(progressoRef, estatico);
 
   useFrame((_, delta) => {
     if (!desenhado.current) {
@@ -132,7 +134,7 @@ function StepperAnimacao({
       ultimoSync.current = 0;
       estado.setProgressoAnimacao(proximo);
     }
-  });
+  }, -1);
   return null;
 }
 
