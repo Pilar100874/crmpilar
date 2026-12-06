@@ -14,7 +14,7 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--sim-bg"),selecionado:cor("--primary"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--primary"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 function Posicoes({ config, locais, vinculados, selecionado, onSelecionar, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; selecionado?: string; onSelecionar?: (id: string) => void; cores: CoresCena; sombras: boolean }) {
@@ -75,7 +75,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculados,seleciona
    <span className="flex items-center gap-1.5 text-xs font-semibold"><View className="h-4 w-4 text-primary"/>{compacto?"Prévia do setor":"Galpão logístico"}</span>
    <div className="flex flex-wrap gap-0.5">{ferramentas.map(f=><Button key={f.nome} size="icon" variant={f.ativo?"secondary":"ghost"} className="h-9 w-9" aria-label={f.nome} title={f.nome} onClick={f.acao}><f.icon className="h-4 w-4"/></Button>)}</div>
   </div>
-  <div className={maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-sim-bg":`relative overflow-hidden border bg-sim-bg ${compacto?"h-64":"h-[420px] sm:h-[540px] lg:h-[600px]"}`} data-scene-ready={pronto?"true":undefined}>
+  <div className={maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-64":"h-[420px] sm:h-[540px] lg:h-[600px]"}`} data-scene-ready={pronto?"true":undefined}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
     <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance"}}>
      <MonitorContextoCanvas3D aoPerder={recuperacao.aoPerderContexto} aoRestaurar={recuperacao.aoRestaurarContexto}/>
@@ -83,7 +83,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculados,seleciona
      <ambientLight intensity={1.1}/><hemisphereLight intensity={1}/>
      <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculados={vinculados} cobertura={cobertura} sombras={perfil.shadows} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculados={vinculados} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
      <Posicoes config={config} locais={locais} vinculados={vinculados} selecionado={idSelecionado} onSelecionar={selecionar} cores={cores} sombras={false}/>
      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,ponto.y+.65,ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-primary bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-primary"/>{codigoLocalizacao(local)}</div></Html>}

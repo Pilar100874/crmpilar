@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { Color } from "three";
 import { geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
 
-export function GalpaoLogistico3D({config,locais,vinculados,cobertura,sombras,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculados:Set<string>;cobertura:boolean;sombras:boolean;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+export function GalpaoLogistico3D({config,locais,vinculados,cobertura,sombras,corPiso,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculados:Set<string>;cobertura:boolean;sombras:boolean;corPiso:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config),[config]);
  const pecas=useMemo(()=>{
@@ -28,9 +29,12 @@ export function GalpaoLogistico3D({config,locais,vinculados,cobertura,sombras,on
  useEffect(()=>{invalidate();},[invalidate]);
  useFrame(()=>{if(!desenhado.current){desenhado.current=true;onPronto();}});
  const altura=b.altura;
- const piso:InstanciaPeca[]=[{posicao:[b.centro[0],-.16,b.centro[2]],dimensoes:[b.largura,.15,b.comprimento]}];
  return <group>
-  <PecasGalpaoGLB nome="wk_floor_concrete_4x4" instancias={piso} sombras={sombras}/>
+  {/* Piso cinza chapado: superfície lisa, sem textura de concreto */}
+  <mesh position={[b.centro[0],-.16,b.centro[2]]} receiveShadow={sombras}>
+   <boxGeometry args={[b.largura,.15,b.comprimento]}/>
+   <meshStandardMaterial color={corPiso} roughness={.92} metalness={0}/>
+  </mesh>
   {cobertura&&<PecasGalpaoGLB nome="wk_roof_panel_4x4" instancias={[{posicao:[b.centro[0],altura,b.centro[2]],dimensoes:[b.largura,.2,b.comprimento]}]} sombras={sombras}/>}
   <PecasGalpaoGLB nome="wk_rack_upright_6m" instancias={pecas.pilares} onSelecionar={onSelecionar} sombras={sombras}/>
   <PecasGalpaoGLB nome="wk_rack_beam_2700" instancias={pecas.vigas} onSelecionar={onSelecionar} sombras={sombras}/>

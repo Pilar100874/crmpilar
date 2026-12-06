@@ -7,6 +7,7 @@
 .wms-reservada { background-color: hsl(var(--wms-reservada)); }
 .wms-bloqueada { background-color: hsl(var(--wms-bloqueada)); }
 .wms-inativa { background-color: hsl(var(--wms-inativa)); }
+.bg-galpao-fundo { background-color: hsl(var(--galpao-fundo)); }
 
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
@@ -58,6 +59,10 @@ All colors MUST be HSL.
     --wms-reservada: 47 95% 52%;
     --wms-bloqueada: 0 76% 51%;
     --wms-inativa: 215 12% 52%;
+
+    /* Galpão logístico 3D: fundo preto e piso cinza chapado */
+    --galpao-fundo: 0 0% 0%;
+    --galpao-piso: 0 0% 42%;
 
     --cargo-surface: 33 48% 65%;
     --cargo-edge: 28 32% 31%;
