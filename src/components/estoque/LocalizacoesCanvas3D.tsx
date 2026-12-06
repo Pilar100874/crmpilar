@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Grid, Html, OrbitControls } from "@react-three/drei";
 import { Color, InstancedMesh, Object3D } from "three";
-import { RotateCcw, Scan, View } from "lucide-react";
+import { MapPin, RotateCcw, Scan, View } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { geometriaModulo, geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, geometriaModulo, geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import {
   AvisoRecuperacaoCanvas3D,
   LimiteErroCanvas3D,
@@ -127,6 +127,14 @@ function EstruturaModulos({ config, modulos, cores, sombras }: { config: ConfigS
 export default function LocalizacoesCanvas3D({ config, locais, vinculados, selecionado, onSelecionar, compacto = false }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; selecionado?: string; onSelecionar?: (id: string) => void; compacto?: boolean }) {
   const [vista, setVista] = useState("perspectiva");
   const [reset, setReset] = useState(0);
+  const [selecaoLocal, setSelecaoLocal] = useState("");
+  const idSelecionado = selecionado ?? selecaoLocal;
+  const enderecoSelecionado = locais.find((local) => local.id === idSelecionado);
+  const pontoSelecionado = enderecoSelecionado ? geometriaPosicao(config, enderecoSelecionado) : null;
+  const selecionarEndereco = (id: string) => {
+    setSelecaoLocal(id);
+    onSelecionar?.(id);
+  };
   const [cores, setCores] = useState(coresTema);
   const perfilGrafico = usePerfilGraficoCanvas3D("medio");
   const { chaveCena, contextoPerdido, recuperar, aoPerderContexto, aoRestaurarContexto } = useRecuperacaoCanvas3D();
@@ -186,7 +194,15 @@ export default function LocalizacoesCanvas3D({ config, locais, vinculados, selec
             </Html>
           ))}
           <EstruturaModulos config={config} modulos={modulos} cores={cores} sombras={perfilGrafico.shadows} />
-          <Posicoes config={config} locais={locais} vinculados={vinculados} selecionado={selecionado} onSelecionar={onSelecionar} cores={cores} sombras={perfilGrafico.shadows} />
+          <Posicoes config={config} locais={locais} vinculados={vinculados} selecionado={idSelecionado} onSelecionar={selecionarEndereco} cores={cores} sombras={perfilGrafico.shadows} />
+          {enderecoSelecionado && pontoSelecionado && (
+            <Html position={[pontoSelecionado.x, pontoSelecionado.y + 0.8, pontoSelecionado.z]} center zIndexRange={[2, 1]} style={{ pointerEvents: "none" }}>
+              <div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1.5 whitespace-nowrap rounded-md border border-primary bg-background/95 px-2 py-1.5 text-[11px] font-semibold text-foreground shadow-sm">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                {codigoLocalizacao(enderecoSelecionado)}
+              </div>
+            </Html>
+          )}
           <OrbitControls makeDefault enableDamping minDistance={3} maxDistance={escala * 8} maxPolarAngle={Math.PI / 2.05} />
           <Camera vista={vista} centro={centro} escala={escala} reset={reset} />
         </Canvas>
