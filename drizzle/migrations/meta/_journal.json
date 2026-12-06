@@ -526,6 +526,20 @@
       "when": 1796587300975,
       "tag": "0074_localizacoes_digital_twin",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796589221498,
+      "tag": "0075_configurar_longarinas_estoque",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796589553350,
+      "tag": "0076_indexar_longarinas_por_setor",
+      "breakpoints": true
     }
   ]
 }

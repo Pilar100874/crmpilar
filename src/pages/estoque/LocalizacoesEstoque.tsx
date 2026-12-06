@@ -16,6 +16,8 @@ import { falhaConexaoLocalizacoes, salvarEAtualizarLocalizacoes } from "@/lib/es
 type Vinculo = VinculoWMS;
 import { EnderecoDigitalTwinPanel, ResumoEnderecoWMS, type VinculoWMS } from "@/components/estoque/EnderecoDigitalTwinPanel";
 import { statusPosicao, STATUS_ARMAZENAGEM, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
+import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { LongarinasModuloPanel } from "@/components/estoque/LongarinasModuloPanel";
 interface Produto {id:string;nome:string;codigo:string|null}
 const inicial:ConfigSetor={nome:"",layout:"tradicional",ruas:4,modulos:6,niveis:3,posicoes:2};
 async function lerCompleto<T>(consulta:(inicio:number,fim:number)=>PromiseLike<{data:T[]|null;error:unknown}>):Promise<T[]> {
@@ -27,26 +29,31 @@ export default function LocalizacoesEstoque() {
   const {estabelecimentoId,usuarioId}=useContextoInterno();
   const [setores,setSetores]=useState<SetorEstoque[]>([]);const [setorId,setSetorId]=useState("");
   const [locais,setLocais]=useState<PosicaoWMS[]>([]);const [vinculos,setVinculos]=useState<Vinculo[]>([]);
+  const [longarinas,setLongarinas]=useState<AjusteLongarina[]>([]);const [previaLongarina,setPreviaLongarina]=useState<AjusteLongarina|null>(null);
   const [selecionado,setSelecionado]=useState("");const [busca,setBusca]=useState("");const [modo,setModo]=useState("3d");const [pagina,setPagina]=useState(0);
   const [carregando,setCarregando]=useState(true);const [falha,setFalha]=useState("");const [salvando,setSalvando]=useState(false);
   const [dialogo,setDialogo]=useState(false);const [editando,setEditando]=useState(false);const [form,setForm]=useState<ConfigSetor>(inicial);
   const [excluir,setExcluir]=useState<{tipo:"setor"|"vinculo";id:string;nome:string}|null>(null);
   const [produtoBusca,setProdutoBusca]=useState("");const [produtos,setProdutos]=useState<Produto[]>([]);const [produtoId,setProdutoId]=useState("");
   const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
+  const longarinasCena=useMemo(()=>previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas,[longarinas,previaLongarina]);
+  const ajusteSelecionado=local?obterAjusteLongarina(longarinasCena,local):null;
   async function carregarSetores(preferido?:string) {
     if(!estabelecimentoId)return;
     const dados=await lerCompleto<SetorEstoque>((a,b)=>supabase.from("estoque_setores").select("*").eq("estabelecimento_id",estabelecimentoId).order("nome").order("id").range(a,b).returns<SetorEstoque[]>());
     setSetores(dados);setSetorId(atual=>dados.some(s=>s.id===(preferido||atual))?(preferido||atual):(dados[0]?.id||""));
   }
   async function carregarLocais() {
-    if(!estabelecimentoId||!setorId){setLocais([]);setVinculos([]);return;}
-    const [enderecos,links]=await Promise.all([
+    if(!estabelecimentoId||!setorId){setLocais([]);setVinculos([]);setLongarinas([]);setPreviaLongarina(null);return;}
+    const [enderecos,links,ajustes]=await Promise.all([
       lerCompleto<PosicaoWMS>((a,b)=>supabase.from("estoque_localizacoes").select("*").eq("setor_id",setorId).order("rua").order("modulo").order("nivel").order("posicao").range(a,b).returns<PosicaoWMS[]>()),
       lerCompleto<Vinculo>((a,b)=>supabase.from("estoque_produto_localizacoes").select("id,localizacao_id,produto_id,quantidade,produtos(nome,codigo),estoque_localizacoes!inner(setor_id)").eq("estoque_localizacoes.setor_id",setorId).order("id").range(a,b)),
-    ]);setLocais(enderecos);setVinculos(links);
+      lerCompleto<AjusteLongarina>((a,b)=>supabase.from("estoque_longarinas_config").select("*").eq("setor_id",setorId).order("rua").order("modulo").order("nivel").range(a,b).returns<AjusteLongarina[]>()),
+    ]);setLocais(enderecos);setVinculos(links);setLongarinas(ajustes);
   }
   useEffect(()=>{if(!estabelecimentoId)return;setCarregando(true);carregarSetores().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[estabelecimentoId]);
-  useEffect(()=>{setSelecionado("");setBusca("");setPagina(0);setFalha("");setCarregando(true);carregarLocais().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[setorId,estabelecimentoId]);
+  useEffect(()=>{setSelecionado("");setBusca("");setPagina(0);setFalha("");setPreviaLongarina(null);setCarregando(true);carregarLocais().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[setorId,estabelecimentoId]);
+  useEffect(()=>setPreviaLongarina(null),[selecionado]);
   useEffect(()=>{
     setProdutoId("");if(!estabelecimentoId||!local){setProdutos([]);return;}
     let ativo=true;const timer=setTimeout(async()=>{
@@ -77,6 +84,14 @@ export default function LocalizacoesEstoque() {
   async function tentarCarregarNovamente(){
     setCarregando(true);
     try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
+  }
+  async function salvarLongarina(ajuste:AjusteLongarina){
+    if(!estabelecimentoId||!setor)return;setSalvando(true);
+    try{
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_longarinas_config").upsert({estabelecimento_id:estabelecimentoId,setor_id:setor.id,rua:ajuste.rua,modulo:ajuste.modulo,nivel:ajuste.nivel,altura_cm:ajuste.altura_cm,removida:ajuste.removida,updated_at:new Date().toISOString()},{onConflict:"setor_id,rua,modulo,nivel"});if(error)throw error;},()=>carregarLocais());
+      setPreviaLongarina(null);
+      if(retorno.erroAtualizacao)toast.warning("Longarinas salvas. Atualize a lista para conferir.");else toast.success("Longarinas do módulo atualizadas.");
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira o ajuste antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
   async function vincularProduto(){
     if(!produtoId||!local||!estabelecimentoId)return;setSalvando(true);
@@ -131,7 +146,7 @@ export default function LocalizacoesEstoque() {
       </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-3">
-          {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculados={vinculados} selecionado={selecionado} onSelecionar={setSelecionado} detalhesSelecionado={local?<ResumoEnderecoWMS local={local} vinculos={vinculos}/>:undefined}/>}
+          {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} detalhesSelecionado={local?<ResumoEnderecoWMS local={local} vinculos={vinculos}/>:undefined}/>}
           {(modo==="lista"||busca)&&<div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
             {!filtrados.length&&<p className="p-4 text-sm text-muted-foreground">Nenhum endereço encontrado.</p>}
             {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" className={`h-auto w-full justify-start whitespace-normal rounded-none px-3 py-3 text-left ${selecionado===l.id?"bg-accent":""}`} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs sm:text-sm">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-xs text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>v.produtos?.nome).join(", ")||"Sem produtos"}</span></span></Button>)}
@@ -140,7 +155,7 @@ export default function LocalizacoesEstoque() {
         </div>
         <aside className="min-w-0 space-y-4 rounded-xl border bg-card p-3.5 shadow-sm sm:p-4 xl:ml-0">
           <h3 className="flex items-center gap-2 font-semibold"><MapPin className="h-4 w-4 text-primary"/>Endereço do produto</h3>
-          {local?<><EnderecoDigitalTwinPanel local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/><div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
+          {local?<><EnderecoDigitalTwinPanel local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/>{setor&&ajusteSelecionado&&<LongarinasModuloPanel local={local} config={setor} ajuste={ajusteSelecionado} salvando={salvando} onPrevia={setPreviaLongarina} onSalvar={salvarLongarina}/>}<div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
             <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">Produtos neste endereço</h4>{vinculos.filter(v=>v.localizacao_id===local.id).map(v=><div key={v.id} className="flex items-center gap-2"><div className="min-w-0 flex-1 text-sm"><p className="break-words">{v.produtos?.nome||"Produto indisponível"}</p><p className="text-xs text-muted-foreground">{v.produtos?.codigo}</p></div><Button size="icon" variant="ghost" aria-label={`Remover ${v.produtos?.nome||"produto"}`} title="Remover vínculo" onClick={()=>setExcluir({tipo:"vinculo",id:v.id,nome:v.produtos?.nome||"Produto"})}><Trash2 className="h-4 w-4"/></Button></div>)}{!vinculados.has(local.id)&&<p className="text-sm text-muted-foreground">Sem produtos vinculados.</p>}</div>
             <div className="space-y-2 border-t pt-3"><Label htmlFor="buscar-produto-loc">Vincular produto</Label><Input id="buscar-produto-loc" value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome ou código do produto"/><Select value={produtoId} onValueChange={setProdutoId}><SelectTrigger aria-label="Produto para vincular" className="min-w-0"><SelectValue placeholder="Selecionar produto"/></SelectTrigger><SelectContent className="max-w-[calc(100vw-2rem)]">{produtos.filter(p=>!vinculos.some(v=>v.localizacao_id===local.id&&v.produto_id===p.id)).map(p=><SelectItem key={p.id} value={p.id}><span className="block max-w-64 truncate">{p.nome} {p.codigo?`· ${p.codigo}`:""}</span></SelectItem>)}</SelectContent></Select><Button className="w-full" size="sm" disabled={!produtoId||salvando} onClick={vincularProduto}><Plus className="mr-2 h-4 w-4"/>Vincular</Button></div>
           </>:<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-muted/25 px-4 py-7 text-center"><span className="rounded-full bg-primary/10 p-2.5 text-primary"><MapPin className="h-5 w-5"/></span><p className="text-sm font-medium">Selecione uma posição</p><p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Toque em um endereço no mapa ou na lista para ver e vincular produtos.</p></div>}

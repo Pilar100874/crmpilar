@@ -10360,6 +10360,51 @@ export type Database = {
           },
         ]
       }
+      estoque_longarinas_config: {
+        Row: {
+          altura_cm: number
+          estabelecimento_id: string
+          id: string
+          modulo: number
+          nivel: number
+          removida: boolean
+          rua: number
+          setor_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          altura_cm?: number
+          estabelecimento_id: string
+          id?: string
+          modulo: number
+          nivel: number
+          removida?: boolean
+          rua: number
+          setor_id: string
+          updated_at?: string
+        }
+        Update: {
+          altura_cm?: number
+          estabelecimento_id?: string
+          id?: string
+          modulo?: number
+          nivel?: number
+          removida?: boolean
+          rua?: number
+          setor_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_longarinas_config_setor_id_estabelecimento_id_fkey"
+            columns: ["setor_id", "estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_setores"
+            referencedColumns: ["id", "estabelecimento_id"]
+          },
+        ]
+      }
       estoque_movimentos: {
         Row: {
           chave_fiscal: string | null

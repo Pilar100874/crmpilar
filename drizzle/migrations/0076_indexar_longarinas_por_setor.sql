@@ -1,0 +1,1 @@
+CREATE INDEX estoque_longarinas_config_setor_estab_idx ON public.estoque_longarinas_config (setor_id, estabelecimento_id);

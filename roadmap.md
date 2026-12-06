@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Permitir reposicionar ou remover longarinas por módulo e nível, com prévia e gravação preservando endereços e produtos.
 - [x] Inspecionar o kit GLB comprado, a licença incluída e o peso gráfico do galpão completo.
 - [x] Finalizar o mapa Digital Twin com os modelos reais comprados e validar seleção, estados e navegação.
 - [x] Seguir a referência de porta-paletes azuis/laranjas, sem paredes, docas nem empilhadeira.
