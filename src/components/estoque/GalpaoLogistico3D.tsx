@@ -4,9 +4,11 @@ import { Color } from "three";
 import { geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
+import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
 
-export function GalpaoLogistico3D({config,locais,vinculados,longarinas=[],selecionado,cobertura,sombras,corPiso,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;sombras:boolean;corPiso:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,sombras,corPiso,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;sombras:boolean;corPiso:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config),[config]);
  const pecas=useMemo(()=>{
@@ -48,5 +50,6 @@ export function GalpaoLogistico3D({config,locais,vinculados,longarinas=[],seleci
   <PecasGalpaoGLB nome="wk_rack_deck_2700" instancias={pecas.decks} sombras={sombras}/>
   {["wk_pallet_wrapped_full","wk_pallet_wrapped_half","wk_pallet_wrapped_sacks"].map((nome,i)=><PecasGalpaoGLB key={nome} nome={nome} instancias={paletesComuns.filter(p=>p.variante===i)} onSelecionar={onSelecionar} sombras={false}/>)}
   {["wk_pallet_wrapped_full","wk_pallet_wrapped_half","wk_pallet_wrapped_sacks"].map((nome,i)=><PecasGalpaoGLB key={`${nome}-selecionado`} nome={nome} instancias={paleteSelecionado.filter(p=>p.variante===i)} onSelecionar={onSelecionar} sombras={false} corDestaque={corSelecionado}/>)}
+  <ReferenciasProdutos3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={selecionado} corSelecionado={corSelecionado} onSelecionar={onSelecionar}/>
  </group>;
 }

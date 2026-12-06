@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { codigoLocalizacao, geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { AvisoRecuperacaoCanvas3D, LimiteErroCanvas3D, MonitorContextoCanvas3D, useRecuperacaoCanvas3D } from "@/components/cubagem/RecuperacaoCanvas3D";
 import { usePerfilGraficoCanvas3D } from "@/components/cubagem/usePerfilGraficoCanvas3D";
 import { GalpaoLogistico3D } from "./GalpaoLogistico3D";
@@ -62,7 +63,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
   );
 }
 
-export default function LocalizacoesCanvas3D({config,locais,vinculados,longarinas=[],selecionado,onSelecionar,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
@@ -95,10 +96,10 @@ export default function LocalizacoesCanvas3D({config,locais,vinculados,longarina
      <ambientLight intensity={1.1}/><hemisphereLight intensity={1}/>
      <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
      <Posicoes config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} cores={cores} sombras={false}/>
      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
-     {local&&ponto&&<Html position={[ponto.x,obterAjusteLongarina(longarinas,local).altura_cm/100+.65,ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
+     {local&&ponto&&<Html position={[ponto.x,obterAjusteLongarina(longarinas,local).altura_cm/100+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={2} maxDistance={limites.escala*5} maxPolarAngle={Math.PI/2.02}/>
      <CameraGalpao3D vista={vista} limites={limites} reset={reset} movimento={movimento}/>
     </Canvas>

@@ -9,8 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { STATUS_ARMAZENAGEM, quantidadeInformada, statusPosicao, type PosicaoWMS, type StatusArmazenagem } from "@/lib/estoque/digitalTwin";
 import { codigoLocalizacao } from "@/lib/estoque/localizacoes";
 import { salvarEAtualizarLocalizacoes } from "@/lib/estoque/salvarLocalizacoes";
+import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
+export type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 
-export interface VinculoWMS {id:string;localizacao_id:string;produto_id:string;quantidade?:number|null;produtos:{nome:string;codigo:string|null}|null}
 export function ResumoEnderecoWMS({local,vinculos}:{local:PosicaoWMS;vinculos:VinculoWMS[]}) {
  const links=vinculos.filter(v=>v.localizacao_id===local.id);
  return <div className="space-y-2"><p className="font-semibold">{codigoLocalizacao(local)}</p><p>{STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(local,links.length>0))?.nome}</p><p>Capacidade: {local.capacidade==null?"Não informada":`${Number(local.capacidade).toLocaleString("pt-BR")} ${local.capacidade_unidade??""}`}</p>{links.map(v=><div key={v.id} className="border-t pt-2"><p className="break-words font-medium">{v.produtos?.nome??"Produto indisponível"}</p><p>SKU: {v.produtos?.codigo??"Não informado"}</p><p>Quantidade: {quantidadeInformada(v.quantidade)==null?"Não informada":Number(v.quantidade).toLocaleString("pt-BR")}</p></div>)}{!links.length&&<p className="text-muted-foreground">Sem produtos vinculados.</p>}</div>;

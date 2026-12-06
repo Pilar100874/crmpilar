@@ -47,7 +47,7 @@ export default function LocalizacoesEstoque() {
     if(!estabelecimentoId||!setorId){setLocais([]);setVinculos([]);setLongarinas([]);setPreviaLongarina(null);return;}
     const [enderecos,links,ajustes]=await Promise.all([
       lerCompleto<PosicaoWMS>((a,b)=>supabase.from("estoque_localizacoes").select("*").eq("setor_id",setorId).order("rua").order("modulo").order("nivel").order("posicao").range(a,b).returns<PosicaoWMS[]>()),
-      lerCompleto<Vinculo>((a,b)=>supabase.from("estoque_produto_localizacoes").select("id,localizacao_id,produto_id,quantidade,produtos(nome,codigo),estoque_localizacoes!inner(setor_id)").eq("estoque_localizacoes.setor_id",setorId).order("id").range(a,b)),
+      lerCompleto<Vinculo>((a,b)=>supabase.from("estoque_produto_localizacoes").select("id,localizacao_id,produto_id,quantidade,produtos(nome,codigo,foto_url,foto_url_2,foto_url_3,produto_imagens(url,is_principal,ordem)),estoque_localizacoes!inner(setor_id)").eq("estoque_localizacoes.setor_id",setorId).order("id").range(a,b)),
       lerCompleto<AjusteLongarina>((a,b)=>supabase.from("estoque_longarinas_config").select("*").eq("setor_id",setorId).order("rua").order("modulo").order("nivel").range(a,b).returns<AjusteLongarina[]>()),
     ]);setLocais(enderecos);setVinculos(links);setLongarinas(ajustes);
   }
@@ -146,7 +146,7 @@ export default function LocalizacoesEstoque() {
       </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-3">
-          {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} detalhesSelecionado={local?<ResumoEnderecoWMS local={local} vinculos={vinculos}/>:undefined}/>}
+          {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} detalhesSelecionado={local?<ResumoEnderecoWMS local={local} vinculos={vinculos}/>:undefined}/>}
           {(modo==="lista"||busca)&&<div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
             {!filtrados.length&&<p className="p-4 text-sm text-muted-foreground">Nenhum endereço encontrado.</p>}
             {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" className={`h-auto w-full justify-start whitespace-normal rounded-none px-3 py-3 text-left ${selecionado===l.id?"bg-accent":""}`} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs sm:text-sm">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-xs text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>v.produtos?.nome).join(", ")||"Sem produtos"}</span></span></Button>)}
