@@ -19,9 +19,16 @@ function coresTema() {
  return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--galpao-selecionado"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
-function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; cores: CoresCena; sombras: boolean }) {
+function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; cores: CoresCena; sombras: boolean }) {
   const ref = useRef<InstancedMesh>(null);
+  const arraste = useRef<string | null>(null);
   const invalidate = useThree((estado) => estado.invalidate);
+  useEffect(() => {
+    const cancelar = () => { arraste.current = null; };
+    window.addEventListener("pointerup", cancelar);
+    window.addEventListener("pointercancel", cancelar);
+    return () => { window.removeEventListener("pointerup", cancelar); window.removeEventListener("pointercancel", cancelar); };
+  }, []);
   useEffect(() => {
     if (!ref.current) return;
     const objeto = new Object3D();
@@ -44,11 +51,22 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
   const pontoSelecionado = localSelecionado ? geometriaPosicao(config, localSelecionado) : null;
   return (
     <>
-      <instancedMesh ref={ref} args={[undefined, undefined, locais.length]} castShadow={sombras} receiveShadow={sombras} onClick={(evento) => {
-        evento.stopPropagation();
-        const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
-        if (local) onSelecionar?.(local.id);
-      }}>
+      <instancedMesh ref={ref} args={[undefined, undefined, locais.length]} castShadow={sombras} receiveShadow={sombras}
+        onPointerDown={(evento) => {
+          const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
+          arraste.current = local && vinculados.has(local.id) ? local.id : null;
+        }}
+        onPointerUp={(evento) => {
+          const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
+          const origem = arraste.current;
+          arraste.current = null;
+          if (origem && local && origem !== local.id) { evento.stopPropagation(); onMover?.(origem, local.id); }
+        }}
+        onClick={(evento) => {
+          evento.stopPropagation();
+          const local = evento.instanceId === undefined ? null : locais[evento.instanceId];
+          if (local) onSelecionar?.(local.id);
+        }}>
         <boxGeometry />
         <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.28} depthWrite={false} />
       </instancedMesh>
@@ -63,12 +81,12 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
   );
 }
 
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
  const selecionar=(id:string)=>{setSelecaoLocal(id);onSelecionar?.(id);};
- const [cores,setCores]=useState(coresTema);const limites=useMemo(()=>limitesGalpao(config),[config]);
+ const [cores,setCores]=useState(coresTema);const limites=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const perfil=usePerfilGraficoCanvas3D("medio");const recuperacao=useRecuperacaoCanvas3D();
  const movimento=useRef({frente:0,lado:0});const {active,progress}=useProgress();
  const aoPronto=useCallback(()=>setPronto(true),[]);
@@ -97,7 +115,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
      <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
-     <Posicoes config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} cores={cores} sombras={false}/>
+      <Posicoes config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,obterAjusteLongarina(longarinas,local).altura_cm/100+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={2} maxDistance={limites.escala*5} maxPolarAngle={Math.PI/2.02}/>

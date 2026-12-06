@@ -22,6 +22,8 @@
 - [x] Associar produtos às posições e consultar por endereço ou produto.
 - [x] Visualização 3D selecionável nos layouts tradicional, escama de peixe e híbrido.
 - [x] Integrar ao menu de estoque, testar persistência e conferir desktop/celular.
+- [x] Criar movimentação por arraste ou digitação, com tudo ou produto/quantidade.
+- [x] Criar vagas temporárias no chão e validar ida e retorno dos materiais.
 
 ## Sentido de transporte no pedido
 - [x] Melhorar as ilustrações e exibi-las somente nas opções dos dropdowns do pedido e planejamento.

@@ -10324,6 +10324,7 @@ export type Database = {
           rua: number
           setor_id: string
           status_armazenagem: string | null
+          temporaria: boolean
         }
         ComputedFields: never
         Insert: {
@@ -10337,6 +10338,7 @@ export type Database = {
           rua: number
           setor_id: string
           status_armazenagem?: string | null
+          temporaria?: boolean
         }
         Update: {
           capacidade?: number | null
@@ -10349,6 +10351,7 @@ export type Database = {
           rua?: number
           setor_id?: string
           status_armazenagem?: string | null
+          temporaria?: boolean
         }
         Relationships: [
           {
@@ -34597,6 +34600,10 @@ export type Database = {
         Args: { _contexto?: Json; _customer: string; _gatilho: string }
         Returns: number
       }
+      estoque_criar_chao_temporario: {
+        Args: { p_setor: string }
+        Returns: string
+      }
       estoque_criar_setor: {
         Args: {
           p_layout: string
@@ -34607,6 +34614,15 @@ export type Database = {
           p_ruas: number
         }
         Returns: string
+      }
+      estoque_mover_produtos: {
+        Args: {
+          p_destino: string
+          p_origem: string
+          p_produto?: string
+          p_quantidade?: number
+        }
+        Returns: number
       }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }
       executar_regras_agenda: {

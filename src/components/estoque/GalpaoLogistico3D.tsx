@@ -10,7 +10,7 @@ import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
 
 export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,sombras,corPiso,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;sombras:boolean;corPiso:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
- const b=useMemo(()=>limitesGalpao(config),[config]);
+ const b=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const pecas=useMemo(()=>{
   const pilares:InstanciaPeca[]=[],vigas:InstanciaPeca[]=[],decks:InstanciaPeca[]=[],paletes:InstanciaPeca[]=[];
   for(const m of b.modulos){

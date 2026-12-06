@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gerarEnderecos, geometriaModulo, geometriaPosicao, validarSetor, type ConfigSetor } from "./localizacoes";
+import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, type ConfigSetor } from "./localizacoes";
 const config: ConfigSetor = {nome:"A",layout:"tradicional",ruas:2,modulos:3,niveis:2,posicoes:2};
 describe("endereçamento do estoque", () => {
   it("gera Setor/Rua/Módulo/Nível/Posição sem duplicações",()=>{
@@ -31,6 +31,14 @@ describe("endereçamento do estoque", () => {
     const a=geometriaPosicao(config,{rua:1,modulo:1,nivel:1,posicao:1});
     const b=geometriaPosicao(config,{rua:1,modulo:1,nivel:2,posicao:2});
     expect(b.y-a.y).toBe(1.25); expect(b.z-a.z).toBeCloseTo(1.2);
+  });
+  it("identifica vagas temporárias no chão sem misturá-las aos racks",()=>{
+    const chao={rua:1,modulo:1,nivel:1,posicao:1001,temporaria:true};
+    expect(codigoLocalizacao(chao)).toBe("CHÃO · T01");
+    expect(codigoLocalizacao({rua:1,modulo:1,nivel:1,posicao:1})).toBe("R01 · M01 · N01 · P01");
+    const rack=geometriaPosicao(config,{rua:1,modulo:1,nivel:1,posicao:1});
+    const piso=geometriaPosicao(config,chao);
+    expect(piso.y).toBe(.13);expect(piso.z).toBeGreaterThan(rack.z);
   });
   it("limita geração a 2000 endereços e rejeita fracionários",()=>{
     expect(validarSetor({...config,ruas:20,modulos:30,niveis:10,posicoes:10})).not.toBeNull();

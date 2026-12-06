@@ -1,0 +1,44 @@
+import { quantidadeLancamentoValida } from "./digitalTwin";
+import type { VinculoWMS } from "./referenciasProdutos";
+
+export type EscopoMovimentacao = "tudo" | "produto";
+export interface DadosMovimentacao {
+  origem: string;
+  destino: string;
+  escopo: EscopoMovimentacao;
+  produtoId: string;
+  quantidade: string;
+}
+export interface ParametrosMovimentacao {
+  p_origem: string;
+  p_destino: string;
+  p_produto: string | null;
+  p_quantidade: number | null;
+}
+
+export function prepararMovimentacao(
+  dados: DadosMovimentacao,
+  vinculos: VinculoWMS[],
+): { erro: string; parametros?: never } | { erro?: never; parametros: ParametrosMovimentacao } {
+  if (!dados.origem || !dados.destino) return { erro: "Selecione a origem e o destino." };
+  if (dados.origem === dados.destino) return { erro: "Escolha um destino diferente da origem." };
+  const itens = vinculos.filter(v => v.localizacao_id === dados.origem);
+  if (!itens.length) return { erro: "A origem não possui produtos para mover." };
+
+  if (dados.escopo === "tudo") {
+    if (itens.some(v => v.quantidade == null || v.quantidade <= 0)) {
+      return { erro: "Preencha uma quantidade maior que zero para todos os produtos da origem antes de mover tudo." };
+    }
+    return { parametros: { p_origem: dados.origem, p_destino: dados.destino, p_produto: null, p_quantidade: null } };
+  }
+
+  const item = itens.find(v => v.produto_id === dados.produtoId);
+  if (!item) return { erro: "Selecione qual produto deseja mover." };
+  if (item.quantidade == null || item.quantidade <= 0) {
+    return { erro: "Informe a quantidade atual do produto na origem antes de movê-lo." };
+  }
+  const quantidade = quantidadeLancamentoValida(dados.quantidade);
+  if (quantidade === null) return { erro: "Informe uma quantidade maior que zero." };
+  if (quantidade > item.quantidade) return { erro: `A quantidade máxima disponível é ${item.quantidade.toLocaleString("pt-BR")}.` };
+  return { parametros: { p_origem: dados.origem, p_destino: dados.destino, p_produto: item.produto_id, p_quantidade: quantidade } };
+}
