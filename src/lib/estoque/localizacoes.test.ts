@@ -15,7 +15,17 @@ describe("endereçamento do estoque", () => {
   it("combina ruas paralelas e diagonais no híbrido",()=>{
     const c={...config,ruas:4,layout:"hibrido" as const};
     expect(geometriaModulo(c,1,1).angulo).toBe(0);
-    expect(geometriaModulo(c,3,1).angulo).toBe(-Math.PI/4);
+    expect(geometriaModulo(c,3,1).angulo).toBe(Math.PI/4);
+  });
+  it.each(["tradicional", "escama", "hibrido"] as const)("ordena fisicamente as ruas 1, 2, 3 e 4 no layout %s", (layout) => {
+    const c = {...config, ruas:4, layout};
+    const ruas = [3, 1, 2, 4].map(rua => ({rua, x:geometriaModulo(c, rua, 1).x}));
+    expect(ruas.sort((a,b) => a.x-b.x).map(item => item.rua)).toEqual([1, 2, 3, 4]);
+    for (let rua=1; rua<4; rua++) {
+      const atual = Array.from({length:c.modulos}, (_,i) => geometriaModulo(c,rua,i+1).x);
+      const seguinte = Array.from({length:c.modulos}, (_,i) => geometriaModulo(c,rua+1,i+1).x);
+      expect(Math.max(...atual)+1.2).toBeLessThan(Math.min(...seguinte));
+    }
   });
   it("distingue níveis e posições dentro do módulo",()=>{
     const a=geometriaPosicao(config,{rua:1,modulo:1,nivel:1,posicao:1});
