@@ -5,9 +5,9 @@ Evoluir **Estoque → Localizações · 3D** para um galpão industrial interati
 
 ## Modelo e licença — primeiro passo obrigatório
 - O kit solicitado foi localizado no CGTrader: **Warehouse and Logistics Kit 187 PBR Assets Racking Docks**, com GLB, galpão demonstrativo de 30 × 40 m, estruturas, paletes, docas e empilhadeiras. O anúncio informa 253.300 triângulos para o conjunto de peças, 47 texturas de até 2.048 px e validação glTF pelo autor. Isso não confirma o custo gráfico do galpão montado.
-- A licença comercial proíbe redistribuir os arquivos, inclusive modificados. Não comprar nem publicar o GLB sem autorização adequada para disponibilização em aplicação web. Aguardar o arquivo e sua licença enviados pelo usuário.
+- Kit comprado recebido: `Warehouse-Logistics-Kit-v1.0.2-GLB.zip`. A licença incluída permite uso e modificação em aplicativos próprios e restringe redistribuição como arquivo avulso, pacote, template ou asset store. Usar somente as peças necessárias na aplicação, sem disponibilizar o ZIP ou o catálogo bruto para download.
 - Alternativa identificada: **Warehouse Starter**, do mesmo autor, gratuito e CC0, anunciado com 15 peças e pacote GLB de 8,3 MB. Não equivale ao galpão completo: inspecionar seu conteúdo antes de confirmar quais estruturas atende.
-- Antes de implementar a cena, validar o arquivo real: tamanho, materiais/texturas incorporadas, escala, quantidade de triângulos, nomes das partes, compatibilidade e licença. Nenhum modelo ainda foi baixado ou validado neste trabalho.
+- Inspeção inicial do arquivo real concluída: `Demo/wk_demo_warehouse.glb`, 17.608.088 bytes, GLB 2 com tamanho consistente, 1.468 nós, 162 malhas, 57 materiais e 47 imagens incorporadas, sem imagens externas ou extensões obrigatórias. Há nomes identificáveis de cobertura, racks, docas, paletes e empilhadeiras. As malhas únicas somam 193.466 triângulos, mas a cena montada repete 3.448.674 triângulos: não carregar a demonstração inteira sem otimização, especialmente em celular/tablet. Escala, compatibilidade visual e orçamento gráfico final ainda exigem conferência no renderizador.
 - Não substituir o modelo solicitado por caixas genéricas. Se nenhum arquivo elegível atender ao galpão completo, manter a tela atual e informar quais peças faltam.
 
 ## Experiência e navegação
@@ -31,7 +31,7 @@ Evoluir **Estoque → Localizações · 3D** para um galpão industrial interati
 - Manter React 18, Three.js, React Three Fiber 8 e Drei 9 existentes.
 - Usar `useGLTF`, com materiais/texturas preservados e cópias independentes das cenas. Publicar o modelo elegível em `/public/models/warehouse.glb`, conforme solicitado; não referenciar esse caminho antes de o arquivo existir e ser validado.
 - Separar carregamento do modelo, mapeamento logístico e controles de câmera em módulos pequenos; manter a geometria compartilhada para os endereços e os layouts.
-- Preferir Meshopt, texturas dimensionadas e instanciamento dos modelos reais repetidos. Draco somente com decodificador local configurado. Preservar nomes e hierarquia necessários à cobertura e à seleção.
+- Reutilizar as peças GLB compradas para montar um galpão dimensionado ao setor salvo, em vez de assumir que as oito ruas fixas da demonstração representam o estoque real. Instanciar estruturas repetidas, reduzir detalhes distantes e paletes decorativos, otimizar com Meshopt e dimensionar texturas preservando os materiais. Draco somente com decodificador local configurado. Preservar nomes e hierarquia necessários à cobertura e à seleção.
 - Desenhar sob demanda; iniciar quadros explicitamente durante navegação, mantendo os limites de qualidade e a recuperação WebGL já implementados.
 - Adicionar somente os campos de posição necessários, com regras de acesso equivalentes às atuais, migração preservando dados e permissões existentes, e usuários internos resolvidos antes da gravação.
 
@@ -42,4 +42,4 @@ Evoluir **Estoque → Localizações · 3D** para um galpão industrial interati
 - Medir objetos e triângulos da cena montada; desempenho em aparelhos físicos permanece uma verificação adicional, não comprovada pelo navegador do ambiente.
 
 ## Dependência para iniciar a cena final
-Arquivo GLB adequado e licença compatível, ou alternativa CC0 que efetivamente contenha as peças necessárias. A aprovação do plano não autoriza compras.
+O kit e a licença já foram recebidos e inspecionados. Próximo passo: aprovação do plano, otimização dos modelos e validação visual antes de substituir o mapa atual. Nenhuma compra adicional será realizada.

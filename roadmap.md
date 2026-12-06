@@ -13,7 +13,8 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
-- [ ] Galpão logístico Digital Twin com modelo GLB real: aguarda validação do arquivo/licença e aprovação do plano.
+- [x] Inspecionar o kit GLB comprado, a licença incluída e o peso gráfico do galpão completo.
+- [ ] Galpão logístico Digital Twin com modelo GLB real: aguarda aprovação do plano; otimização e validação visual precedem a substituição do mapa.
 - [x] Cadastro de setores e endereços (Rua, Módulo, Nível e Posição) com geração rápida.
 - [x] Associar produtos às posições e consultar por endereço ou produto.
 - [x] Visualização 3D selecionável nos layouts tradicional, escama de peixe e híbrido.
