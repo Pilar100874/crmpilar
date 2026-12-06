@@ -10314,6 +10314,8 @@ export type Database = {
       }
       estoque_localizacoes: {
         Row: {
+          capacidade: number | null
+          capacidade_unidade: string | null
           estabelecimento_id: string
           id: string
           modulo: number
@@ -10321,9 +10323,12 @@ export type Database = {
           posicao: number
           rua: number
           setor_id: string
+          status_armazenagem: string | null
         }
         ComputedFields: never
         Insert: {
+          capacidade?: number | null
+          capacidade_unidade?: string | null
           estabelecimento_id: string
           id?: string
           modulo: number
@@ -10331,8 +10336,11 @@ export type Database = {
           posicao: number
           rua: number
           setor_id: string
+          status_armazenagem?: string | null
         }
         Update: {
+          capacidade?: number | null
+          capacidade_unidade?: string | null
           estabelecimento_id?: string
           id?: string
           modulo?: number
@@ -10340,6 +10348,7 @@ export type Database = {
           posicao?: number
           rua?: number
           setor_id?: string
+          status_armazenagem?: string | null
         }
         Relationships: [
           {
@@ -10423,6 +10432,7 @@ export type Database = {
           id: string
           localizacao_id: string
           produto_id: string
+          quantidade: number | null
         }
         ComputedFields: never
         Insert: {
@@ -10430,12 +10440,14 @@ export type Database = {
           id?: string
           localizacao_id: string
           produto_id: string
+          quantidade?: number | null
         }
         Update: {
           estabelecimento_id?: string
           id?: string
           localizacao_id?: string
           produto_id?: string
+          quantidade?: number | null
         }
         Relationships: [
           {

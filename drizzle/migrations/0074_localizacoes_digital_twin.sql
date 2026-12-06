@@ -1,0 +1,4 @@
+ALTER TABLE public.estoque_localizacoes ADD COLUMN status_armazenagem text NULL CHECK (status_armazenagem IN ('disponivel','ocupada','reservada','bloqueada','inativa')), ADD COLUMN capacidade numeric NULL CHECK (capacidade >= 0), ADD COLUMN capacidade_unidade text NULL CHECK (capacidade_unidade IN ('kg','m3','paletes','unidades'));
+ALTER TABLE public.estoque_produto_localizacoes ADD COLUMN quantidade numeric NULL CHECK (quantidade >= 0);
+COMMENT ON COLUMN public.estoque_localizacoes.status_armazenagem IS 'Estado informado do endereço; NULL conserva classificação visual pelos vínculos, sem inferir saldo físico.';
+COMMENT ON COLUMN public.estoque_produto_localizacoes.quantidade IS 'Quantidade informada por endereço para futura integração WMS; nunca derivada do saldo total do produto.';

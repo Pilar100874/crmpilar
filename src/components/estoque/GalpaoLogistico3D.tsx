@@ -1,0 +1,40 @@
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
+import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
+
+export function GalpaoLogistico3D({config,locais,vinculados,cobertura,sombras,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculados:Set<string>;cobertura:boolean;sombras:boolean;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+ const invalidate=useThree(s=>s.invalidate);
+ const b=useMemo(()=>limitesGalpao(config),[config]);
+ const pecas=useMemo(()=>{
+  const pilares:InstanciaPeca[]=[],vigas:InstanciaPeca[]=[],decks:InstanciaPeca[]=[],paletes:InstanciaPeca[]=[];
+  for(const m of b.modulos){
+   const primeiro=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo);
+   for(const z of [-1.25,1.25])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,1.2],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
+   for(let nivel=0;nivel<config.niveis;nivel++){
+    for(const x of [-.57,.57])vigas.push({posicao:[m.x+Math.cos(m.angulo)*x,nivel*1.25+.05,m.z-Math.sin(m.angulo)*x],dimensoes:[2.5,.1,.08],angulo:m.angulo+Math.PI/2,enderecoId:locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===nivel+1)?.id});
+    decks.push({posicao:[m.x,nivel*1.25+.03,m.z],dimensoes:[2.5,.05,1.1],angulo:m.angulo+Math.PI/2});
+   }
+  }
+  // A pallet is an address marker, not a representation of the saved product quantity.
+  for(const l of locais){
+   if(statusPosicao(l as PosicaoWMS,vinculados.has(l.id))!=="ocupada"||paletes.length>=64)continue;
+   const p=geometriaPosicao(config,l);paletes.push({posicao:[p.x,(l.nivel-1)*1.25+.1,p.z],dimensoes:[.88,.85,2.1/config.posicoes],angulo:p.angulo,enderecoId:l.id});
+  }
+  return {pilares,vigas,decks,paletes};
+ },[b,config,locais,vinculados]);
+ const desenhado=useRef(false);
+ useEffect(()=>{invalidate();},[invalidate]);
+ useFrame(()=>{if(!desenhado.current){desenhado.current=true;onPronto();}});
+ const altura=b.altura;
+ const piso:InstanciaPeca[]=[{posicao:[b.centro[0],-.16,b.centro[2]],dimensoes:[b.largura,.15,b.comprimento]}];
+ return <group>
+  <PecasGalpaoGLB nome="wk_floor_concrete_4x4" instancias={piso} sombras={sombras}/>
+  {cobertura&&<PecasGalpaoGLB nome="wk_roof_panel_4x4" instancias={[{posicao:[b.centro[0],altura,b.centro[2]],dimensoes:[b.largura,.2,b.comprimento]}]} sombras={sombras}/>}
+  <PecasGalpaoGLB nome="wk_rack_upright_6m" instancias={pecas.pilares} onSelecionar={onSelecionar} sombras={sombras}/>
+  <PecasGalpaoGLB nome="wk_rack_beam_2700" instancias={pecas.vigas} onSelecionar={onSelecionar} sombras={sombras}/>
+  <PecasGalpaoGLB nome="wk_rack_deck_2700" instancias={pecas.decks} sombras={sombras}/>
+  {["wk_pallet_wrapped_full","wk_pallet_wrapped_half","wk_pallet_wrapped_sacks"].map((nome,i)=><PecasGalpaoGLB key={nome} nome={nome} instancias={pecas.paletes.filter((_,j)=>j%3===i)} onSelecionar={onSelecionar} sombras={false}/>)}
+ </group>;
+}

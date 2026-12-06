@@ -14,7 +14,8 @@
 
 ## Localizações de estoque
 - [x] Inspecionar o kit GLB comprado, a licença incluída e o peso gráfico do galpão completo.
-- [ ] Galpão logístico Digital Twin com modelo GLB real: aguarda aprovação do plano; otimização e validação visual precedem a substituição do mapa.
+- [x] Finalizar o mapa Digital Twin com os modelos reais comprados e validar seleção, estados e navegação.
+- [x] Seguir a referência de porta-paletes azuis/laranjas, sem paredes, docas nem empilhadeira.
 - [x] Cadastro de setores e endereços (Rua, Módulo, Nível e Posição) com geração rápida.
 - [x] Associar produtos às posições e consultar por endereço ou produto.
 - [x] Visualização 3D selecionável nos layouts tradicional, escama de peixe e híbrido.
