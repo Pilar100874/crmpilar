@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 import { codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
@@ -10,10 +10,13 @@ export function moverSelecao(c: ConfigSetor, s: Exclude<SelecaoPlanta, null>, x:
   return s.tipo === "vaga" ? moverVagaPlanta(c, s.posicao, x, z, angulo ?? geometriaSelecao(c, s).angulo) : moverModuloPlanta(c, s.rua, s.modulo, x, z, angulo);
 }
 
-interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
+interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; /** Wheel and pinch ask for a new zoom; the parent owns the value. */ onZoom?: (zoom: number) => void; /** Changing this number brings the drawing back to the centre. */ enquadrar?: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
 
-/** Top-view plan: click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
-export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
+export const ZOOM_PLANTA = { min: 0.5, max: 8 };
+const limitarZoom = (z: number) => Math.min(ZOOM_PLANTA.max, Math.max(ZOOM_PLANTA.min, z));
+
+/** Top-view plan: the wheel or a pinch zooms at the pointer, the middle/right button or two fingers pan, click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
+export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, onZoom, enquadrar, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   // The gesture keeps the layout it started from, so the offset never accumulates rounding.
   const arraste = useRef<{ grupo: ObjetoPlanta[]; base: ConfigSetor; x: number; z: number } | null>(null);
@@ -36,6 +39,59 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, tamanho };
   }, [modulos, config.layout, config.largura_modulo_cm, config.profundidade_modulo_cm, galpao?.x, galpao?.z, galpao?.largura, galpao?.comprimento]);
   const tamanho = bounds.tamanho / zoom;
+  // Pan offset of the view, in metres from the drawing centre.
+  const [desvio, setDesvio] = useState({ x: 0, z: 0 });
+  useEffect(() => { setDesvio({ x: 0, z: 0 }); }, [enquadrar]);
+  const cx = bounds.x + desvio.x, cz = bounds.z + desvio.z;
+  const vistaAtual = useRef({ zoom, cx, cz, base: bounds.tamanho, bx: bounds.x, bz: bounds.z, onZoom });
+  vistaAtual.current = { zoom, cx, cz, base: bounds.tamanho, bx: bounds.x, bz: bounds.z, onZoom };
+  const dedos = useRef(new Map<number, { x: number; y: number }>());
+  const gesto = useRef<{ tipo: "pinca"; distancia: number; zoom: number; x: number; z: number } | { tipo: "mover"; x: number; y: number; cx: number; cz: number } | null>(null);
+  /** Metres per screen pixel and the screen centre of the drawing, for a given zoom. */
+  const escala = (z: number) => { const r = svg.current!.getBoundingClientRect(); return { m: vistaAtual.current.base / z / Math.max(1, Math.min(r.width, r.height)), mx: r.left + r.width / 2, my: r.top + r.height / 2 }; };
+  /** Applies a zoom keeping the world point (x, z) under the screen point (sx, sy). */
+  const ancorar = (novo: number, x: number, z: number, sx: number, sy: number) => {
+    const v = vistaAtual.current, e = escala(novo);
+    setDesvio({ x: x - (sx - e.mx) * e.m - v.bx, z: z - (sy - e.my) * e.m - v.bz });
+    if (novo !== v.zoom) v.onZoom?.(novo);
+  };
+  const mundo = (sx: number, sy: number) => { const v = vistaAtual.current, e = escala(v.zoom); return { x: v.cx + (sx - e.mx) * e.m, z: v.cz + (sy - e.my) * e.m }; };
+  // React registers wheel listeners as passive, so the page would scroll behind the plan.
+  useEffect(() => {
+    const el = svg.current; if (!el) return;
+    const roda = (e: WheelEvent) => {
+      e.preventDefault();
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
+      const p = mundo(e.clientX, e.clientY);
+      ancorar(limitarZoom(vistaAtual.current.zoom * Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015))), p.x, p.z, e.clientX, e.clientY);
+    };
+    el.addEventListener("wheel", roda, { passive: false });
+    return () => el.removeEventListener("wheel", roda);
+  }, []);
+  const soltarGesto = () => { const a = arraste.current; if (a) onChange(a.base); arraste.current = null; laco.current = null; setArea(null); };
+  const iniciarGesto = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) {
+      // Middle or right button drags the view, like panning the 3D map.
+      e.preventDefault(); e.stopPropagation(); soltarGesto();
+      gesto.current = { tipo: "mover", x: e.clientX, y: e.clientY, cx: vistaAtual.current.cx, cz: vistaAtual.current.cz }; e.currentTarget.setPointerCapture(e.pointerId); return;
+    }
+    if (e.pointerType !== "touch") return;
+    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedos.current.size !== 2) return;
+    e.stopPropagation(); soltarGesto();
+    const [a, b] = [...dedos.current.values()], p = mundo((a.x + b.x) / 2, (a.y + b.y) / 2);
+    gesto.current = { tipo: "pinca", distancia: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: vistaAtual.current.zoom, x: p.x, z: p.z };
+  };
+  const moverGesto = (e: React.PointerEvent) => {
+    const g = gesto.current; if (!g) return false;
+    if (g.tipo === "mover") { const v = vistaAtual.current, m = escala(v.zoom).m; setDesvio({ x: g.cx - (e.clientX - g.x) * m - v.bx, z: g.cz - (e.clientY - g.y) * m - v.bz }); return true; }
+    if (!dedos.current.has(e.pointerId)) return true;
+    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [a, b] = [...dedos.current.values()]; if (!b) return true;
+    ancorar(limitarZoom(g.zoom * Math.hypot(a.x - b.x, a.y - b.y) / g.distancia), g.x, g.z, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    return true;
+  };
+  const fimGesto = (e: React.PointerEvent) => { dedos.current.delete(e.pointerId); const g = gesto.current; if (!g) return false; if (g.tipo === "mover" || dedos.current.size === 0) gesto.current = null; return true; };
   const ponto = (x: number, y: number) => {
     const elemento = svg.current, matriz = elemento?.getScreenCTM();
     if (!elemento || !matriz) return null;
@@ -44,7 +100,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     const p = elemento.createSVGPoint(); p.x = x; p.y = y;
     const q = p.matrixTransform(matriz.inverse()); return { x: q.x, z: q.y };
   };
-  conversor.current = { converter: ponto, centro: { x: bounds.x, z: bounds.z } };
+  conversor.current = { converter: ponto, centro: { x: Math.round(cx * 4) / 4, z: Math.round(cz * 4) / 4 } };
   const iniciar = (s: ObjetoPlanta) => (e: React.PointerEvent<SVGGElement>) => {
     e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true });
     if (aditivo || e.shiftKey || e.ctrlKey || e.metaKey) { onSelecionar(alternarSelecao(selecionados, s)); return; }
@@ -67,17 +123,19 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     else if (e.key === "Escape") onSelecionar([]);
     else if ((e.key === "Delete" || e.key === "Backspace") && selecionados.length) { e.preventDefault(); onExcluir?.(); }
   };
-  return <svg ref={svg} role="img" aria-label="Planta do armazenamento" viewBox={`${bounds.x-tamanho/2} ${bounds.z-tamanho/2} ${tamanho} ${tamanho}`}
+  return <svg ref={svg} role="img" aria-label="Planta do armazenamento" viewBox={`${cx-tamanho/2} ${cz-tamanho/2} ${tamanho} ${tamanho}`}
     className={`h-full min-h-[320px] w-full touch-none select-none bg-background ${destacarSoltura ? "outline outline-2 -outline-offset-2 outline-primary" : "outline-none"}`}
-    tabIndex={-1} onKeyDown={atalhos}
-    onPointerDown={e => { const p = ponto(e.clientX, e.clientY); if (!p) return; laco.current = { ...p, somar: !!aditivo || e.shiftKey || e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); }}
+    tabIndex={-1} onKeyDown={atalhos} onPointerDownCapture={iniciarGesto} onContextMenu={e => e.preventDefault()}
+    onPointerDown={e => { if (gesto.current) return; const p = ponto(e.clientX, e.clientY); if (!p) return; laco.current = { ...p, somar: !!aditivo || e.shiftKey || e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); }}
     onPointerMove={e => {
+      if (moverGesto(e)) return;
       const p = ponto(e.clientX, e.clientY); if (!p) return;
       const a = arraste.current, l = laco.current;
       if (a) onChange(deslocarGrupo(a.base, a.grupo, grade(p.x - a.x), grade(p.z - a.z), ocupados));
       else if (l) setArea({ x: Math.min(l.x, p.x), z: Math.min(l.z, p.z), w: Math.abs(p.x - l.x), h: Math.abs(p.z - l.z) });
     }}
-    onPointerUp={() => {
+    onPointerUp={e => {
+      if (fimGesto(e)) return;
       const l = laco.current; arraste.current = null; laco.current = null;
       if (!l) return;
       // A plain click on empty space clears; a dragged area selects what is inside it.
@@ -85,14 +143,14 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
       else { const dentro = objetosNoRetangulo(config, todos(), { x: area.x, z: area.z }, { x: area.x + area.w, z: area.z + area.h }); onSelecionar(l.somar ? [...selecionados, ...dentro.filter(o => !marcado(o))] : dentro); }
       setArea(null);
     }}
-    onPointerCancel={() => { arraste.current = null; laco.current = null; setArea(null); }}>
+    onPointerCancel={e => { fimGesto(e); arraste.current = null; laco.current = null; setArea(null); }}>
     <defs>
       <pattern id="grade-planta-fina" width=".25" height=".25" patternUnits="userSpaceOnUse"><path d="M.25 0H0V.25" className="stroke-border" fill="none" strokeWidth=".008"/></pattern>
       <pattern id="grade-planta" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="url(#grade-planta-fina)"/><path d="M1 0H0V1" className="stroke-border" fill="none" strokeWidth=".025"/></pattern>
     </defs>
-    <rect x={bounds.x-tamanho} y={bounds.z-tamanho} width={tamanho*2} height={tamanho*2} fill="url(#grade-planta)"/>
+    <rect x={cx-tamanho*4} y={cz-tamanho*4} width={tamanho*8} height={tamanho*8} fill="url(#grade-planta)"/>
     {galpao && <g className="pointer-events-none" aria-label="Limite do galpão">
-      <rect x={galpao.x-galpao.largura/2} y={galpao.z-galpao.comprimento/2} width={galpao.largura} height={galpao.comprimento} className="fill-muted/40 stroke-foreground" strokeWidth={tamanho*.006}/>
+      <rect x={galpao.x-galpao.largura/2} y={galpao.z-galpao.comprimento/2} width={galpao.largura} height={galpao.comprimento} className="fill-muted/40 stroke-foreground" strokeWidth={tamanho*.003}/>
       <text x={galpao.x} y={galpao.z-galpao.comprimento/2-tamanho*.015} textAnchor="middle" className="fill-foreground font-semibold" fontSize={tamanho*.028}>{galpao.largura.toLocaleString("pt-BR")} m</text>
       <text x={galpao.x-galpao.largura/2-tamanho*.015} y={galpao.z} textAnchor="middle" className="fill-foreground font-semibold" fontSize={tamanho*.028} transform={`rotate(-90 ${galpao.x-galpao.largura/2-tamanho*.015} ${galpao.z})`}>{galpao.comprimento.toLocaleString("pt-BR")} m</text>
     </g>}
