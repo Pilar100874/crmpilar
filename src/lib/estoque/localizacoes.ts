@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -28,9 +28,17 @@ export function proximaVagaChao(c: ConfigSetor, existentes: number[], temporaria
   for (let p = inicio; p < inicio + limite; p++) if (!usadas.has(p)) return p;
   return null;
 }
-export function moverVagaPlanta(c: ConfigSetor, posicao: number, x: number, z: number, angulo = 0): ConfigSetor {
+const medidaValida = (v: unknown, padrao: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 2000 ? n : padrao; };
+/** Floor slot size in metres (default 120 × 240 cm), stored with its plan position. */
+export function medidasVagaChao(c: ConfigSetor, posicao: number) {
+  const v = c.planta_modulos?.[chaveVagaChao(posicao)];
+  return { largura: medidaValida(v?.largura_cm, 120) / 100, profundidade: medidaValida(v?.profundidade_cm, 240) / 100 };
+}
+export function moverVagaPlanta(c: ConfigSetor, posicao: number, x: number, z: number, angulo = 0, medidas?: { largura_cm: number; profundidade_cm: number }): ConfigSetor {
   if (![x, z, angulo].every(Number.isFinite)) return c;
-  return { ...c, planta_modulos: { ...c.planta_modulos, [chaveVagaChao(posicao)]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo } } };
+  const atual = c.planta_modulos?.[chaveVagaChao(posicao)];
+  const largura_cm = medidaValida(medidas?.largura_cm ?? atual?.largura_cm, 120), profundidade_cm = medidaValida(medidas?.profundidade_cm ?? atual?.profundidade_cm, 240);
+  return { ...c, planta_modulos: { ...c.planta_modulos, [chaveVagaChao(posicao)]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo, largura_cm, profundidade_cm } } };
 }
 export function setorNoChao(c: ConfigSetor) { return c.tipo_armazenagem === "chao"; }
 export function posicaoNoChao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return setorNoChao(c) || ehVagaChao(l); }
@@ -38,7 +46,7 @@ export function medidasModulo(c: ConfigSetor) {
   return { largura: Number(c.largura_modulo_cm ?? 250) / 100, profundidade: Number(c.profundidade_modulo_cm ?? 120) / 100, altura: Number(c.altura_util_cm ?? 300) / 100 };
 }
 export function medidasPosicao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) {
-  if (ehVagaChao(l)) return { largura: 1.2, profundidade: 2.4 };
+  if (ehVagaChao(l)) return medidasVagaChao(c, l.posicao);
   const m = medidasModulo(c);
   return { largura: m.profundidade, profundidade: m.largura / c.posicoes };
 }
