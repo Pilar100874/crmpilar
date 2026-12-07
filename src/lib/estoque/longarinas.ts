@@ -58,9 +58,9 @@ export function adicionarLongarina(config: Pick<ConfigSetor, "niveis">, local: R
   return { ...(reutilizar ?? { setor_id: local.setor_id, rua: local.rua, modulo: local.modulo, nivel: Math.max(config.niveis, ...todas.map(a => a.nivel)) + 1 }), altura_cm, removida: false };
 }
 
-/** Visible sequence follows height from top to bottom, independently of immutable structural keys. */
+/** Visible sequence follows height from bottom to top, independently of immutable structural keys. */
 export function numeroLongarina(longarinas: AjusteLongarina[], nivel: number) {
-  const indice = longarinas.filter(a => !a.removida).sort((a, b) => b.altura_cm - a.altura_cm || a.nivel - b.nivel).findIndex(a => a.nivel === nivel);
+  const indice = longarinas.filter(a => !a.removida).sort((a, b) => a.altura_cm - b.altura_cm || a.nivel - b.nivel).findIndex(a => a.nivel === nivel);
   return indice < 0 ? null : indice + 1;
 }
 
