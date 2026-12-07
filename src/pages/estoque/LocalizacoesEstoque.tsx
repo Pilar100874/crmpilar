@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +22,7 @@ import { imagensProdutoWMS, type ProdutoWMS } from "@/lib/estoque/referenciasPro
 import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
+import { LocalizarProdutoPainel, type ProdutoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
 import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import { ehChaoTemporario, vagasChaoPlanta } from "@/lib/estoque/localizacoes";
 interface Produto {id:string;nome:string;codigo:string|null}
@@ -54,7 +55,10 @@ export default function LocalizacoesEstoque() {
   const [movendoDe,setMovendoDe]=useState("");const [confirmarNovo,setConfirmarNovo]=useState(false);const [confirmar,setConfirmar]=useState<"editar"|"salvar"|null>(null);
   const area=useRef<HTMLDivElement>(null);const largo=useAreaLarga(area);
   const [maximizado,setMaximizado]=useState(false);const [painelAberto,setPainelAberto]=useState(()=>window.innerWidth>=1180);
-  const [abertos,setAbertos]=useState<string[]>(["Endereços"]);
+  const [abertos,setAbertos]=useState<string[]>(["Localizar produto","Endereços"]);
+  const [destacados,setDestacados]=useState<Set<string>>(()=>new Set());const selecaoPendente=useRef("");const [produtoLocalizado,setProdutoLocalizado]=useState<ProdutoLocalizado|null>(null);
+  const destacar=useCallback((ids:string[])=>setDestacados(atual=>atual.size===ids.length&&ids.every(id=>atual.has(id))?atual:new Set(ids)),[]);
+  const abrirLocalizado=useCallback((setorDestino:string,id:string)=>{if(setorDestino===setorId)setSelecionado(id);else{selecaoPendente.current=id;setSetorId(setorDestino);}},[setorId]);
   const alternarGrupo=(nome:string)=>setAbertos(a=>a.includes(nome)?a.filter(n=>n!==nome):[...a,nome]);
   useEffect(()=>{if(!maximizado)return;const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]'))setMaximizado(false);};window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[maximizado]);
   const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
@@ -74,7 +78,7 @@ export default function LocalizacoesEstoque() {
     ]);setLocais(enderecos);setVinculos(links);setLongarinas(ajustes);
   }
   useEffect(()=>{if(!estabelecimentoId)return;setCarregando(true);carregarSetores().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[estabelecimentoId]);
-  useEffect(()=>{setSelecionado("");setBusca("");setPagina(0);setFalha("");setPreviaLongarina(null);setCarregando(true);carregarLocais().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[setorId,estabelecimentoId]);
+  useEffect(()=>{setSelecionado("");setBusca("");setPagina(0);setFalha("");setPreviaLongarina(null);setCarregando(true);carregarLocais().then(()=>{if(selecaoPendente.current){setSelecionado(selecaoPendente.current);selecaoPendente.current="";}}).catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[setorId,estabelecimentoId]);
   useEffect(()=>setPreviaLongarina(null),[selecionado]);
   useEffect(()=>{if(!selecionado||dialogo)setMovendoDe("");},[selecionado,dialogo]);
   useEffect(()=>{
@@ -176,7 +180,7 @@ export default function LocalizacoesEstoque() {
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
     {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined}/>}
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={destacados}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -203,6 +207,9 @@ export default function LocalizacoesEstoque() {
             <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+            <Grupo nome="Localizar produto" icone={PackageSearch} total={destacados.size||undefined} aberto={abertos.includes("Localizar produto")} onAlternar={()=>alternarGrupo("Localizar produto")}>
+              {estabelecimentoId&&<LocalizarProdutoPainel estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produto={produtoLocalizado} onProduto={setProdutoLocalizado} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
+            </Grupo>
             <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
               <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>
               <div className="grid grid-cols-2 gap-1.5 py-1 pr-1">

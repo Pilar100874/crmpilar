@@ -10,6 +10,7 @@
 .bg-galpao-fundo { background-color: hsl(var(--galpao-fundo)); }
 .border-galpao-vaga-fixa { border-color: hsl(var(--galpao-vaga-fixa)); }
 .bg-galpao-selecionado { background-color: hsl(var(--galpao-selecionado)); }
+.bg-galpao-localizado { background-color: hsl(var(--galpao-localizado)); }
 .border-galpao-selecionado { border-color: hsl(var(--galpao-selecionado)); }
 .text-galpao-selecionado { color: hsl(var(--galpao-selecionado)); }
 
@@ -75,6 +76,7 @@ All colors MUST be HSL.
     --galpao-luz: 45 30% 98%;
     --galpao-selecionado: 315 100% 60%;
     --galpao-vaga-fixa: 52 100% 55%;
+    --galpao-localizado: 190 100% 42%;
     --galpao-produto: 32 42% 66%;
     --galpao-produto-detalhe: 30 30% 46%;
 

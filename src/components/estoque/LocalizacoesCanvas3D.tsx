@@ -17,10 +17,10 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),localizado:cor("--galpao-localizado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
-function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; cores: CoresCena; sombras: boolean }) {
+function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, destacados, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; destacados?: Set<string>; cores: CoresCena; sombras: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const arraste = useRef<string | null>(null);
   const alvos = useRef<InstancedMesh>(null);
@@ -53,13 +53,13 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
       objeto.scale.set(medidas.largura*0.82, 0.025, medidas.profundidade*0.9);
       objeto.updateMatrix();
       ref.current?.setMatrixAt(indice, objeto.matrix);
-      ref.current?.setColorAt(indice, local.id === selecionado ? cores.selecionado : cores.status[statusPosicao(local as PosicaoWMS, vinculados.has(local.id))]);
+      ref.current?.setColorAt(indice, local.id === selecionado ? cores.selecionado : destacados?.has(local.id) ? cores.localizado : cores.status[statusPosicao(local as PosicaoWMS, vinculados.has(local.id))]);
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     ref.current.computeBoundingSphere();
     invalidate();
-  }, [config, locais, longarinas, selecionado, vinculados, cores, invalidate]);
+  }, [config, locais, longarinas, selecionado, vinculados, destacados, cores, invalidate]);
   // In move mode each address gets a full-height invisible target, so the product itself can be grabbed and dropped on.
   useEffect(() => {
     if (!modoMover || !alvos.current) return;
@@ -139,6 +139,11 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
         <boxGeometry args={[medidasPosicao(config, localSobre).largura * 0.95, 0.9, medidasPosicao(config, localSobre).profundidade * 0.96]} />
         <meshBasicMaterial color={cores.selecionado} transparent opacity={0.45} depthWrite={false} />
       </mesh>}
+      {/* Addresses holding the searched product are painted as a translucent block around the merchandise. */}
+      {destacados && locais.filter((l) => destacados.has(l.id) && l.id !== selecionado).map((l) => { const p = geometriaPosicao(config, l), m = medidasPosicao(config, l); return <mesh key={l.id} position={[p.x, alturaBasePosicao(config, l, longarinas) + 0.5, p.z]} rotation={[0, p.angulo, 0]} raycast={() => null}>
+        <boxGeometry args={[m.largura * 0.96, 1, m.profundidade * 0.97]} />
+        <meshBasicMaterial color={cores.localizado} transparent opacity={0.5} depthWrite={false} />
+      </mesh>; })}
       {localSelecionado && pontoSelecionado && <mesh
         position={[pontoSelecionado.x, alturaBasePosicao(config, localSelecionado, longarinas) + (posicaoNoChao(config,localSelecionado) ? 0.02 : 0.1), pontoSelecionado.z]}
         rotation={[0, pontoSelecionado.angulo, 0]}
@@ -151,9 +156,9 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 }
 
 export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
- return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
+ return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
@@ -236,7 +241,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Lightformer intensity={.7} position={[0,3,14]} scale={[16,3,1]}/>
      </Environment>
      <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
-      <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} cores={cores} sombras={false}/>
+      <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} cores={cores} sombras={false}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
