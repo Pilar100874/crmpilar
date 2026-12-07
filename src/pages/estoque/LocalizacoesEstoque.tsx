@@ -3,7 +3,7 @@ import { Boxes, Plus, Search, Wand2, Pencil, Trash2, MapPin, Loader2, List, Box,
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
-import { codigoLocalizacao, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import LocalizacoesCanvas3D from "@/components/estoque/LocalizacoesCanvas3D";
 import { EditorVisualSetor } from "@/components/estoque/EditorVisualSetor";
 import { Button } from "@/components/ui/button";
@@ -89,15 +89,19 @@ export default function LocalizacoesEstoque() {
   async function salvarSetor() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
     if(editando&&setor&&alteracaoAtingeOcupados(setor,form,elementosOcupados(locais,vinculados))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
+    const expansao=editando&&setor?expansaoSetor(setor,form):null;
+    const novos=expansao?expansao.ruas*expansao.modulos*expansao.niveis*expansao.posicoes-(setor?.ruas??0)*(setor?.modulos??0)*(setor?.niveis??0)*(setor?.posicoes??0):0;
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
-        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);return setorId;}
+        if(editando){
+          if(expansao){const {error:e1}=await supabase.rpc("estoque_expandir_setor",{p_setor:setorId,p_ruas:expansao.ruas,p_modulos:expansao.modulos,p_niveis:expansao.niveis,p_posicoes:expansao.posicoes});if(e1)throw e1;}
+          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);return setorId;}
         const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;await criarVagasDesenhadas(data);return data;
       },async id=>{await carregarSetores(id);if(editando)await carregarLocais();});
       setDialogo(false);
       if(retorno.erroAtualizacao){setFalha("O setor foi salvo, mas não foi possível atualizar a lista. Clique em Tentar novamente; não é necessário criar os endereços de novo.");toast.warning("Setor salvo. A lista ainda não foi atualizada.");}
-      else {setFalha("");toast.success(editando?"Setor atualizado. Endereços e produtos preservados.":`${preview.length} endereços criados.`);}
+      else {setFalha("");toast.success(editando?(novos?`Setor atualizado: ${novos} novos endereços.`:"Setor atualizado. Endereços e produtos preservados."):`${preview.length} endereços criados.`);}
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"Conexão interrompida: salvamento não confirmado. Dados mantidos; confira a lista antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
   async function tentarCarregarNovamente(){

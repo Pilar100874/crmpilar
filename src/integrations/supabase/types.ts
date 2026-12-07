@@ -34665,6 +34665,16 @@ export type Database = {
         Args: { p_posicoes: number[]; p_setor: string }
         Returns: number
       }
+      estoque_expandir_setor: {
+        Args: {
+          p_modulos: number
+          p_niveis: number
+          p_posicoes: number
+          p_ruas: number
+          p_setor: string
+        }
+        Returns: number
+      }
       estoque_mover_produtos: {
         Args: {
           p_destino: string

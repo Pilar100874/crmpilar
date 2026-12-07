@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { chaveVagaChao, ehVagaChao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { chaveVagaChao, congelarPlanta, crescerDimensao, ehVagaChao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados } from "@/lib/estoque/protecaoArmazenamento";
 import { type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
@@ -44,6 +44,20 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const mudarForm = (novo: ConfigSetor) => { if (alteracaoAtingeOcupados(form, novo, ocupados)) { toast.error(AVISO_ELEMENTO_OCUPADO); return; } onChange(novo); };
   const total = form.ruas * form.modulos * form.niveis * form.posicoes;
   const atualizar = (patch: Partial<ConfigSetor>) => mudarForm({ ...form, ...patch });
+  // Em setor salvo as quantidades só crescem, e os módulos existentes ficam exatamente onde estão.
+  const mudarDimensao = (campo: DimensaoSetor, valor: number) => {
+    if (!editando) { atualizar({ [campo]: valor } as Partial<ConfigSetor>); return; }
+    const cresceu = crescerDimensao(form, campo, valor);
+    if (cresceu === form) return;
+    onChange((campo === "ruas" || campo === "modulos") ? { ...congelarPlanta(form), [campo]: cresceu[campo] } : cresceu);
+  };
+  const salvoTotais = useMemo(() => {
+    const racks = locaisSalvos.filter(l => !ehVagaChao(l));
+    if (!racks.length) return null;
+    const maior = (pegar: (l: LocalizacaoEstoque) => number) => Math.max(...racks.map(pegar));
+    return maior(l => l.rua) * maior(l => l.modulo) * maior(l => l.nivel) * maior(l => l.posicao);
+  }, [locaisSalvos]);
+  const novos = editando && salvoTotais !== null ? Math.max(0, total - salvoTotais) : 0;
   const atual = selecao ? geometriaSelecao(form, selecao) : null;
   const selecionado3d = selecao?.tipo === "modulo" ? locais.find(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo && l.nivel === Math.min(nivel, form.niveis))?.id : selecao?.tipo === "vaga" ? locais.find(l => ehVagaChao(l) && l.posicao === selecao.posicao)?.id : undefined;
 
@@ -55,10 +69,11 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     onChange(moverVagaPlanta(form, posicao, x, z, 0, medidasNovas[temporaria ? "temporaria" : "fixa"])); selecionar({ tipo: "vaga", posicao });
   };
   const novoModulo = (x = centro().x, z = centro().z) => {
-    if (editando) { toast.info("Num setor salvo a quantidade de módulos é preservada; mova os existentes."); return; }
     if (form.modulos >= 30 || form.ruas * (form.modulos + 1) * form.niveis * form.posicoes > 2000) { toast.error("Limite de módulos do setor atingido."); return; }
     const modulo = form.modulos + 1;
-    onChange(moverModuloPlanta({ ...form, modulos: modulo }, form.ruas, modulo, x, z, 0)); selecionar({ tipo: "modulo", rua: form.ruas, modulo });
+    // Ao crescer um setor salvo, os módulos existentes ficam onde estão.
+    const base = { ...(editando ? congelarPlanta(form) : form), modulos: modulo };
+    onChange(moverModuloPlanta(base, form.ruas, modulo, x, z, 0)); selecionar({ tipo: "modulo", rua: form.ruas, modulo });
   };
   const soltar = (item: ItemBiblioteca, x?: number, z?: number) => item === "modulo" ? novoModulo(x, z) : novaVaga(item === "temporaria", x, z);
   // Pointer-based library drag works with mouse and touch; a tap adds the item at the centre.
@@ -89,10 +104,10 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
         <Bloco titulo="Biblioteca">
           <p className="text-xs text-muted-foreground">Arraste para a planta ou toque para adicionar.</p>
           {biblioteca.map(([item, nome, Icon, cor]) => <div key={item} className={`space-y-2 rounded-md border bg-background p-2 transition ${arrastandoItem === item ? "ring-2 ring-primary" : "hover:border-primary/60"}`}>
-            <button type="button" aria-label={`Adicionar ${nome}`} disabled={item === "modulo" && editando} onPointerDown={e => iniciarItem(item, e)} className="flex w-full touch-none cursor-grab items-center gap-2 text-left text-sm font-medium active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" aria-label={`Adicionar ${nome}`} onPointerDown={e => iniciarItem(item, e)} className="flex w-full touch-none cursor-grab items-center gap-2 text-left text-sm font-medium active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50">
               <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground"/><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon className={`h-4 w-4 ${cor}`}/></span><span className="min-w-0 truncate">{nome}</span>
             </button>
-            {item === "modulo" ? <p className="text-[11px] text-muted-foreground">{form.largura_modulo_cm ?? 250} × {form.profundidade_modulo_cm ?? 120} cm{editando ? " · quantidade preservada" : ""}</p>
+            {item === "modulo" ? <p className="text-[11px] text-muted-foreground">{form.largura_modulo_cm ?? 250} × {form.profundidade_modulo_cm ?? 120} cm</p>
               : <div className="grid grid-cols-2 gap-1">{(["largura_cm", "profundidade_cm"] as const).map(campo => <Input key={campo} aria-label={`${campo === "largura_cm" ? "Largura" : "Profundidade"} da ${nome.toLowerCase()} (cm)`} title={campo === "largura_cm" ? "Largura (cm)" : "Profundidade (cm)"} className="h-8 px-2 text-xs" type="number" min={1} max={2000} value={medidasNovas[item][campo]} onChange={e => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], [campo]: Number(e.target.value) } }))}/>)}</div>}
           </div>)}
         </Bloco>
@@ -100,9 +115,10 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           <div className="grid grid-cols-3 gap-1">{LAYOUTS_ESTOQUE.map(l => <Button key={l.id} size="sm" variant={form.layout === l.id ? "secondary" : "outline"} aria-pressed={form.layout === l.id} className="h-auto whitespace-normal px-1 py-1.5 text-[11px] leading-tight" disabled={medidasBloqueadas} onClick={() => atualizar({ layout: l.id })}>{l.nome}</Button>)}</div>
           {([["ruas", "Ruas", 20], ["modulos", chao ? "Áreas por rua" : "Módulos por rua", 30], ["niveis", "Níveis", 10], ["posicoes", "Posições", 10]] as const).filter(([c]) => !(chao && c === "niveis")).map(([campo, nome, max]) => <div key={campo} className="flex items-center justify-between gap-2">
             <Label htmlFor={`visual-${campo}`} className="text-xs">{nome}</Label>
-            <div className="flex shrink-0 items-center gap-1"><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] <= 1} aria-label={`Diminuir ${nome.toLowerCase()}`} onClick={() => atualizar({ [campo]: form[campo] - 1 })}><Minus className="h-3 w-3"/></Button><Input id={`visual-${campo}`} type="number" className="h-7 w-11 px-1 text-center text-xs" min={1} max={max} disabled={editando} value={form[campo]} onChange={e => atualizar({ [campo]: Number(e.target.value) })}/><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] >= max} aria-label={`Aumentar ${nome.toLowerCase()}`} onClick={() => atualizar({ [campo]: form[campo] + 1 })}><Plus className="h-3 w-3"/></Button></div>
+            <div className="flex shrink-0 items-center gap-1"><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] <= 1} aria-label={`Diminuir ${nome.toLowerCase()}`} onClick={() => mudarDimensao(campo, form[campo] - 1)}><Minus className="h-3 w-3"/></Button><Input id={`visual-${campo}`} type="number" className="h-7 w-11 px-1 text-center text-xs" min={1} max={max} value={form[campo]} onChange={e => mudarDimensao(campo, Number(e.target.value))}/><Button size="icon" variant="outline" className="h-7 w-7" disabled={form[campo] >= max} aria-label={`Aumentar ${nome.toLowerCase()}`} onClick={() => mudarDimensao(campo, form[campo] + 1)}><Plus className="h-3 w-3"/></Button></div>
           </div>)}
-          {editando && <p className="text-[11px] text-muted-foreground">Quantidades e tipo preservados neste setor.</p>}
+          {editando && <p className="text-[11px] text-muted-foreground">Em setor salvo as quantidades só aumentam; os novos endereços entram ao salvar.</p>}
+          {novos > 0 && <p className="text-[11px] font-medium text-primary">+{novos} endereços ao salvar</p>}
         </Bloco>
       </aside>
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor } from "./localizacoes";
+import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, medidasModulo, medidasPosicao, posicaoNoChao, crescerDimensao, expansaoSetor, congelarPlanta, type ConfigSetor } from "./localizacoes";
 const config: ConfigSetor = {nome:"A",layout:"tradicional",ruas:2,modulos:3,niveis:2,posicoes:2};
 describe("endereçamento do estoque", () => {
   it("gera Setor/Rua/Módulo/Nível/Posição sem duplicações",()=>{
@@ -63,5 +63,28 @@ describe("endereçamento do estoque", () => {
   });
   it.each([0,-1,NaN,Infinity])("bloqueia medidas inválidas: %s",largura_modulo_cm=>{
     expect(validarSetor({...config,largura_modulo_cm})).not.toBeNull();
+  });
+});
+describe("crescer um setor salvo", () => {
+  it("ignora valores menores que o atual e aceita maiores", () => {
+    expect(crescerDimensao(config, "modulos", 1).modulos).toBe(3);
+    expect(crescerDimensao(config, "modulos", 5).modulos).toBe(5);
+  });
+  it("respeita o limite de módulos por rua", () => {
+    expect(crescerDimensao(config, "modulos", 999).modulos).toBe(30);
+  });
+  it("devolve as novas quantidades quando o setor cresce", () => {
+    expect(expansaoSetor(config, { ...config, modulos: 4 })).toEqual({ ruas: 2, modulos: 4, niveis: 2, posicoes: 2 });
+  });
+  it("não devolve nada quando nada cresceu ou quando algo diminuiu", () => {
+    expect(expansaoSetor(config, { ...config })).toBeNull();
+    expect(expansaoSetor(config, { ...config, modulos: 2 })).toBeNull();
+  });
+  it("congelar a planta mantém a posição de cada módulo", () => {
+    const congelada = congelarPlanta(config);
+    const a = geometriaModulo(congelada, 2, 3), b = geometriaModulo(config, 2, 3);
+    expect(Math.abs(a.x - b.x)).toBeLessThan(0.01);
+    expect(Math.abs(a.z - b.z)).toBeLessThan(0.01);
+    expect(a.angulo).toBe(b.angulo);
   });
 });

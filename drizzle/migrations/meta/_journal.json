@@ -575,6 +575,13 @@
       "when": 1796648357559,
       "tag": "0081_proteger_armazenamento_ocupado",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796648888693,
+      "tag": "0082_expandir_setor_estoque",
+      "breakpoints": true
     }
   ]
 }

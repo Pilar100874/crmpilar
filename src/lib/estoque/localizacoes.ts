@@ -64,6 +64,21 @@ export function validarSetor(c: ConfigSetor): string | null {
   if (c.ruas * c.modulos * c.niveis * c.posicoes > 2000) return "Crie até 2.000 posições por setor.";
   return null;
 }
+export const DIMENSOES_SETOR = [["ruas",20],["modulos",30],["niveis",10],["posicoes",10]] as const;
+export type DimensaoSetor = typeof DIMENSOES_SETOR[number][0];
+const MAX_DIMENSOES: Record<DimensaoSetor, number> = { ruas: 20, modulos: 30, niveis: 10, posicoes: 10 };
+/** Em setor salvo as quantidades só crescem: diminuir apagaria endereços e vínculos existentes. */
+export function crescerDimensao(c: ConfigSetor, campo: DimensaoSetor, valor: number): ConfigSetor {
+  const novo = Math.min(Math.max(Math.trunc(valor) || 1, c[campo]), MAX_DIMENSOES[campo]);
+  return novo === c[campo] ? c : { ...c, [campo]: novo };
+}
+/** Quantidades a gravar quando o setor salvo cresce, ou null quando nada cresceu. */
+export function expansaoSetor(antes: ConfigSetor, depois: ConfigSetor) {
+  const campos = Object.keys(MAX_DIMENSOES) as DimensaoSetor[];
+  if (campos.some(campo => depois[campo] < antes[campo])) return null;
+  if (!campos.some(campo => depois[campo] > antes[campo])) return null;
+  return { ruas: depois.ruas, modulos: depois.modulos, niveis: setorNoChao(depois) ? 1 : depois.niveis, posicoes: depois.posicoes };
+}
 export function gerarEnderecos(c: ConfigSetor): Omit<LocalizacaoEstoque, "id" | "setor_id">[] {
   const erro = validarSetor(c); if (erro) throw new Error(erro);
   return Array.from({ length: c.ruas * c.modulos * c.niveis * c.posicoes }, (_, i) => ({
@@ -94,6 +109,17 @@ export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
   return { x: eixoRua + (diagonal ? lado * distancia * Math.sin(Math.PI/4) : 0),
     z: diagonal ? distancia*Math.cos(Math.PI/4) : distancia,
     angulo };
+}
+/** Grava a posição atual de todos os módulos na planta para que nada se mova quando o setor crescer. */
+export function congelarPlanta(c: ConfigSetor): ConfigSetor {
+  const planta = { ...c.planta_modulos };
+  for (let rua = 1; rua <= c.ruas; rua++) for (let modulo = 1; modulo <= c.modulos; modulo++) {
+    const chave = `${rua}:${modulo}`;
+    if (planta[chave]) continue;
+    const g = geometriaModulo(c, rua, modulo);
+    planta[chave] = { x: Math.round(g.x * 1e4) / 1e4, z: Math.round(g.z * 1e4) / 1e4, angulo: g.angulo };
+  }
+  return { ...c, planta_modulos: planta };
 }
 export function moverModuloPlanta(c: ConfigSetor, rua: number, modulo: number, x: number, z: number, angulo = geometriaModulo(c, rua, modulo).angulo): ConfigSetor {
   if (![x, z, angulo].every(Number.isFinite)) return c;
