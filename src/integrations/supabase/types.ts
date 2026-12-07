@@ -10579,6 +10579,7 @@ export type Database = {
           modulos: number
           niveis: number
           nome: string
+          planta_modulos: NonNullable<Json>
           posicoes: number
           profundidade_modulo_cm: number
           ruas: number
@@ -10596,6 +10597,7 @@ export type Database = {
           modulos: number
           niveis: number
           nome: string
+          planta_modulos?: NonNullable<Json>
           posicoes: number
           profundidade_modulo_cm?: number
           ruas: number
@@ -10612,6 +10614,7 @@ export type Database = {
           modulos?: number
           niveis?: number
           nome?: string
+          planta_modulos?: NonNullable<Json>
           posicoes?: number
           profundidade_modulo_cm?: number
           ruas?: number
@@ -34635,6 +34638,22 @@ export type Database = {
           p_modulos: number
           p_niveis: number
           p_nome: string
+          p_posicoes: number
+          p_profundidade: number
+          p_ruas: number
+          p_tipo: string
+        }
+        Returns: string
+      }
+      estoque_criar_setor_planta: {
+        Args: {
+          p_altura: number
+          p_largura: number
+          p_layout: string
+          p_modulos: number
+          p_niveis: number
+          p_nome: string
+          p_planta: Json
           p_posicoes: number
           p_profundidade: number
           p_ruas: number
