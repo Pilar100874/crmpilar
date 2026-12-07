@@ -7,9 +7,9 @@ import { ALTURA_PALETE_3D, TOPO_APOIO_3D, alturaBasePosicao, longarinasDoModulo,
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
 import { EstruturaGalpao3D, PisoGalpao3D } from "./EstruturaGalpao3D";
-import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
+import { ReferenciasProdutos3D, opacidadeFora } from "./ReferenciasProdutos3D";
 
-export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,estrutura,sombras,corPalete,corEstrutura,corFaixa,corLuz,corParede,corRodape,corJanela,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;estrutura:boolean;sombras:boolean;corPalete:Color;corEstrutura:Color;corFaixa:Color;corLuz:Color;corParede:Color;corRodape:Color;corJanela:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,produtosFoco,cobertura,estrutura,sombras,corPalete,corEstrutura,corFaixa,corLuz,corParede,corRodape,corJanela,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;produtosFoco?:Set<string>;cobertura:boolean;estrutura:boolean;sombras:boolean;corPalete:Color;corEstrutura:Color;corFaixa:Color;corLuz:Color;corParede:Color;corRodape:Color;corJanela:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const pecas=useMemo(()=>{
@@ -35,6 +35,8 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
   }
   return {pilares,vigas,decks,paletes};
  },[b,config,locais,vinculados,longarinas]);
+ // Pallets under addresses without the located product fade together with their merchandise.
+ const comFoco=useMemo(()=>produtosFoco?new Set(vinculos.filter(v=>produtosFoco.has(v.produto_id)).map(v=>v.localizacao_id)):null,[produtosFoco,vinculos]);
  const desenhado=useRef(false);
  useEffect(()=>{invalidate();},[invalidate]);
  useFrame(()=>{if(!desenhado.current){desenhado.current=true;onPronto();}});
@@ -48,8 +50,8 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
   <PecasGalpaoGLB nome="wk_rack_beam_2700" instancias={pecas.vigas} onSelecionar={onSelecionar} sombras={sombras}/>
   <PecasGalpaoGLB nome="wk_rack_deck_2700" instancias={pecas.decks} sombras={sombras}/>
   {pecas.paletes.map(p=><group key={p.enderecoId} position={p.posicao} rotation={[0,p.angulo??0,0]} onClick={e=>{if(p.enderecoId){e.stopPropagation();onSelecionar(p.enderecoId);}}}>
-   {[-1,0,1].map(i=><mesh key={i} position={[0,p.dimensoes[1]/2,i*p.dimensoes[2]/3]} castShadow={sombras} receiveShadow={sombras}><boxGeometry args={[p.dimensoes[0],p.dimensoes[1],p.dimensoes[2]/4]}/><meshStandardMaterial color={p.enderecoId===selecionado?corSelecionado:corPalete} roughness={.9}/></mesh>)}
+   {[-1,0,1].map(i=><mesh key={i} position={[0,p.dimensoes[1]/2,i*p.dimensoes[2]/3]} castShadow={sombras} receiveShadow={sombras}><boxGeometry args={[p.dimensoes[0],p.dimensoes[1],p.dimensoes[2]/4]}/><meshStandardMaterial color={p.enderecoId===selecionado?corSelecionado:corPalete} roughness={.9} {...opacidadeFora(!!comFoco&&p.enderecoId!==selecionado&&!comFoco.has(p.enderecoId??""))}/></mesh>)}
   </group>)}
-  <ReferenciasProdutos3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={selecionado} corSelecionado={corSelecionado} onSelecionar={onSelecionar}/>
+  <ReferenciasProdutos3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={selecionado} produtosFoco={produtosFoco} corSelecionado={corSelecionado} onSelecionar={onSelecionar}/>
  </group>;
 }

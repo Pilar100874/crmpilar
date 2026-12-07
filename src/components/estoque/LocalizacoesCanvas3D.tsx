@@ -20,7 +20,7 @@ function coresTema() {
  return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),localizado:cor("--galpao-localizado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
-function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, destacados, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; destacados?: Set<string>; cores: CoresCena; sombras: boolean }) {
+function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, destacados, somenteDestacados, cores, sombras }: { somenteDestacados?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; destacados?: Set<string>; cores: CoresCena; sombras: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const arraste = useRef<string | null>(null);
   const alvos = useRef<InstancedMesh>(null);
@@ -50,7 +50,9 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
       objeto.rotation.set(0, p.angulo, 0);
       const medidas = medidasPosicao(config, local);
       objeto.position.y = alturaBasePosicao(config, local, longarinas) + (posicaoNoChao(config,local) ? 0.02 : 0.13);
-      objeto.scale.set(medidas.largura*0.82, 0.025, medidas.profundidade*0.9);
+      // While a product is being located, only the addresses that hold it keep their marker.
+      if (somenteDestacados && local.id !== selecionado && !destacados?.has(local.id)) objeto.scale.set(0, 0, 0);
+      else objeto.scale.set(medidas.largura*0.82, 0.025, medidas.profundidade*0.9);
       objeto.updateMatrix();
       ref.current?.setMatrixAt(indice, objeto.matrix);
       ref.current?.setColorAt(indice, local.id === selecionado ? cores.selecionado : destacados?.has(local.id) ? cores.localizado : cores.status[statusPosicao(local as PosicaoWMS, vinculados.has(local.id))]);
@@ -59,7 +61,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     ref.current.computeBoundingSphere();
     invalidate();
-  }, [config, locais, longarinas, selecionado, vinculados, destacados, cores, invalidate]);
+  }, [config, locais, longarinas, selecionado, vinculados, destacados, somenteDestacados, cores, invalidate]);
   // In move mode each address gets a full-height invisible target, so the product itself can be grabbed and dropped on.
   useEffect(() => {
     if (!modoMover || !alvos.current) return;
@@ -158,7 +160,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
@@ -239,8 +241,8 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Lightformer intensity={1.2} position={[12,5,-4]} rotation={[0,-Math.PI/2,0]} scale={[14,2.5,1]}/>
       <Lightformer intensity={.7} position={[0,3,14]} scale={[16,3,1]}/>
      </Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={false} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
-      <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} cores={cores} sombras={false}/>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} produtosFoco={produtosFoco} cobertura={false} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+      <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} somenteDestacados={!!produtosFoco} cores={cores} sombras={false}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
