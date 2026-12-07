@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Gerar PDF de separação para pedido ou produtos pesquisados, com endereços, totais e campos de conferência; sete testes passaram e PDF conferido por texto e imagem. Conferência do botão na tela bloqueada pelo grupo de acesso da sessão disponível.
 - [x] Adicionar limpeza geral das pesquisas e substituir a anterior ao usar busca de endereço, produtos/pedido, QR code ou contagem por área; 18 testes passaram e a troca dos termos/saída da contagem foi conferida na tela autenticada, sem gravações. Os termos usados não retornaram produtos nesta sessão, portanto a remoção de resultados preenchidos não foi conferida visualmente.
 - [x] Ampliar área 3D, isolar/enquadrar o módulo selecionado, adicionar zoom/vista frontal e retirar a frase sobre seleção/grade; 32 testes passaram e visualização autenticada conferida em desktop/tablet/celular sem rolagem horizontal ou erros, sem salvar alterações. Desempenho e gestos em aparelhos físicos não verificados.
 - [x] Aumentar a quantidade de porta-paletes de um setor já salvo: novos endereços entram ao salvar e os existentes ficam congelados no lugar; 112 testes passaram e criar/aumentar/salvar/reler foi conferido com conta de teste real (4 → 8 endereços). Setor e vínculo temporários removidos.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Loader2, Package, Search, X } from "lucide-react";
+import { ClipboardList, Loader2, Package, Printer, Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,8 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
   const [buscando, setBuscando] = useState(false);
   const [carregando, setCarregando] = useState(produtos.length > 0);
   const [erro, setErro] = useState("");
+  const [gerandoPicking, setGerandoPicking] = useState(false);
+  const [idsCarregados, setIdsCarregados] = useState("");
   const ids = produtos.map(p => p.id).join(",");
   const consultaPedido=useRef(0);
   useEffect(()=>()=>{consultaPedido.current+=1;},[]);
@@ -65,15 +68,24 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
   }, [modo, pedidos, estabelecimentoId]);
 
   useEffect(() => {
-    if (!ids) { setLinhas([]); setCarregando(false); return; }
+    if (!ids) { setLinhas([]); setIdsCarregados(""); setCarregando(false); return; }
     let ativo = true; setCarregando(true);
     (async () => {
-      const { data, error } = await supabase.from("estoque_produto_localizacoes")
+      const data: any[] = [];
+      let error: unknown = null;
+      for (let inicio = 0; ; inicio += 1000) {
+        const pagina = await supabase.from("estoque_produto_localizacoes")
         .select("produto_id,localizacao_id,quantidade,estoque_localizacoes!inner(setor_id,rua,modulo,nivel,posicao,temporaria,estoque_setores!inner(nome))")
-        .eq("estabelecimento_id", estabelecimentoId).in("produto_id", ids.split(",")).limit(5000);
+        .eq("estabelecimento_id", estabelecimentoId).in("produto_id", ids.split(",")).order("id").range(inicio, inicio + 999);
+        if (!ativo) return;
+        if (pagina.error || !pagina.data) { error = pagina.error ?? new Error("Leitura incompleta"); break; }
+        data.push(...pagina.data);
+        if (pagina.data.length < 1000) break;
+      }
       if (!ativo) return;
       setCarregando(false);
-      if (error) { setErro("Não foi possível ler as localizações."); setLinhas([]); return; }
+      if (error) { setErro("Não foi possível ler as localizações."); setLinhas([]); setIdsCarregados(""); return; }
+      setIdsCarregados(ids);
       setErro("");
       setLinhas(((data as any[]) || []).map(d => ({
         produto_id: d.produto_id, localizacao_id: d.localizacao_id, quantidade: d.quantidade == null ? null : Number(d.quantidade),
@@ -93,6 +105,16 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
 
   const adicionar = (p: ProdutoProcurado) => { onProdutos(pedido ? [p] : produtos.some(x => x.id === p.id) ? produtos : [...produtos, p], null); setTexto(""); };
   const remover = (id: string) => onProdutos(produtos.filter(p => p.id !== id), produtos.length > 1 ? pedido : null);
+  async function imprimirPicking() {
+    if (carregando || buscando || erro || idsCarregados !== ids || !produtos.length) return;
+    setGerandoPicking(true);
+    try {
+      const { gerarPdfPicking } = await import("@/lib/estoque/impressaoPicking");
+      gerarPdfPicking(produtos, linhas, pedido).save(`separacao-${pedido ? pedido.id.slice(0, 8) : "produtos"}.pdf`);
+      toast.success("Lista de separação gerada em PDF.");
+    } catch { toast.error("Não foi possível gerar a lista de separação."); }
+    finally { setGerandoPicking(false); }
+  }
   async function escolherPedido(p: PedidoOpcao) {
     onIniciar();
     const consulta=++consultaPedido.current;
@@ -130,6 +152,9 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
         <p className="min-w-0 break-words text-[11px] font-semibold">{pedido ? pedido.rotulo : `${produtos.length} ${produtos.length === 1 ? "produto selecionado" : "produtos selecionados"}`}</p>
         <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[10px]" onClick={() => onProdutos([], null)}>Limpar</Button>
       </div>
+      <Button type="button" size="sm" variant="outline" className="h-8 w-full text-xs" disabled={gerandoPicking || carregando || buscando || !!erro || idsCarregados !== ids} onClick={imprimirPicking}>
+        {gerandoPicking ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Printer className="mr-1.5 h-4 w-4" />}Imprimir separação (PDF)
+      </Button>
       {carregando && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Carregando localizações...</p>}
       {!carregando && separacao.map(s => <div key={s.produto.id} className="min-w-0 rounded-lg bg-muted/50 p-2">
         <div className="flex items-start gap-1">
