@@ -86,8 +86,8 @@ export default function LocalizacoesEstoque() {
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
-        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm}).eq("id",setorId);if(error)throw error;return setorId;}
-        const {data,error}=await supabase.rpc("estoque_criar_setor_dimensional",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300});if(error)throw error;return data;
+        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;return setorId;}
+        const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;return data;
       },id=>carregarSetores(id));
       setDialogo(false);
       if(retorno.erroAtualizacao){setFalha("O setor foi salvo, mas não foi possível atualizar a lista. Clique em Tentar novamente; não é necessário criar os endereços de novo.");toast.warning("Setor salvo. A lista ainda não foi atualizada.");}

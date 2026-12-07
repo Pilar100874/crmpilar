@@ -1,1 +1,2 @@
 - Rack products and pallets use the shared support/clearance helpers in longarinas; imported wrapped merchandise must not double-render saved products, and removed decks cannot serve as physical supports. This keeps beam edits aligned without changing inventory links.
+- Persist module transforms in the sector's planta_modulos keyed by street/module and resolve them in geometriaModulo; the pointer-based top-view editor and 3D scene share those transforms, preserving address identities and product links.

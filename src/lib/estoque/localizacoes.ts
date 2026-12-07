@@ -4,7 +4,8 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number }
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number };
+export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
 export const POSICAO_CHAO_INICIAL = 1001;
@@ -50,6 +51,8 @@ export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"niv
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
+  const salvo = c.planta_modulos?.[`${rua}:${modulo}`];
+  if (salvo && [salvo.x, salvo.z, salvo.angulo].every(Number.isFinite)) return { x: salvo.x, z: salvo.z, angulo: salvo.angulo };
   const medidas = medidasModulo(c);
   const passo = medidas.largura + 0.1;
   const diagonal = c.layout === "escama" || (c.layout === "hibrido" && rua > Math.ceil(c.ruas/2));
@@ -62,6 +65,10 @@ export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
   return { x: eixoRua + (diagonal ? lado * distancia * Math.sin(Math.PI/4) : 0),
     z: diagonal ? distancia*Math.cos(Math.PI/4) : distancia,
     angulo };
+}
+export function moverModuloPlanta(c: ConfigSetor, rua: number, modulo: number, x: number, z: number, angulo = geometriaModulo(c, rua, modulo).angulo): ConfigSetor {
+  if (![x, z, angulo].every(Number.isFinite)) return c;
+  return { ...c, planta_modulos: { ...c.planta_modulos, [`${rua}:${modulo}`]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo } } };
 }
 export function geometriaPosicao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">) {
   if (ehChaoTemporario(l)) return geometriaChaoTemporario(c,l);

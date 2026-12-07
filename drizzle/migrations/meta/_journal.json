@@ -554,6 +554,13 @@
       "when": 1796610813913,
       "tag": "0078_estoque_areas_chao_dimensoes",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796612703317,
+      "tag": "0079_estoque_planta_arrastavel",
+      "breakpoints": true
     }
   ]
 }
