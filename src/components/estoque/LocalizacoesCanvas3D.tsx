@@ -17,7 +17,7 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-produto-detalhe"),estrutura:cor("--galpao-estrutura"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; cores: CoresCena; sombras: boolean }) {
@@ -154,12 +154,12 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   </div>
   <div className={sobreposto?"absolute inset-0 overflow-hidden bg-galpao-fundo":maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-[420px] sm:h-[560px]":"h-[480px] sm:h-[600px] lg:h-[680px]"}`} data-scene-ready={pronto?"true":undefined}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
-    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance",toneMapping:ACESFilmicToneMapping,toneMappingExposure:1.05}}>
+    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance",toneMapping:ACESFilmicToneMapping,toneMappingExposure:1.12}}>
      <MonitorContextoCanvas3D aoPerder={recuperacao.aoPerderContexto} aoRestaurar={recuperacao.aoRestaurarContexto}/>
      <color attach="background" args={[cores.fundo]}/>
      <fog attach="fog" args={[cores.fundo,limites.escala*2.5,limites.escala*12]}/>
      {/* Iluminação industrial, a mesma linguagem do planejamento de carga */}
-     <ambientLight intensity={.55} color={cores.luz}/><hemisphereLight args={[cores.luz,cores.fundo,.75]}/>
+     <ambientLight intensity={.85} color={cores.luz}/><hemisphereLight args={[cores.luz,cores.fundo,.9]}/>
      <directionalLight position={[limites.centro[0]+limites.escala*.45,limites.escala*.9+10,limites.centro[2]+limites.escala*.55]} intensity={1.75} castShadow={perfil.shadows} shadow-mapSize={perfil.recursosLimitados?[1024,1024]:[2048,2048]} shadow-bias={-.0004} shadow-normalBias={.03} shadow-camera-near={1} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5+40}/>
      <directionalLight position={[limites.centro[0]-limites.escala*.5,limites.escala*.5+6,limites.centro[2]-limites.escala*.4]} intensity={.55} color={cores.luz}/>
      <Environment resolution={perfil.recursosLimitados?64:128}>
@@ -168,7 +168,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Lightformer intensity={1.2} position={[12,5,-4]} rotation={[0,-Math.PI/2,0]} scale={[14,2.5,1]}/>
       <Lightformer intensity={.7} position={[0,3,14]} scale={[16,3,1]}/>
      </Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}

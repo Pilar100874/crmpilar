@@ -9,7 +9,7 @@ import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
 import { EstruturaGalpao3D, PisoGalpao3D } from "./EstruturaGalpao3D";
 import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
 
-export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,estrutura,sombras,corPalete,corEstrutura,corFaixa,corLuz,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;estrutura:boolean;sombras:boolean;corPalete:Color;corEstrutura:Color;corFaixa:Color;corLuz:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,estrutura,sombras,corPalete,corEstrutura,corFaixa,corLuz,corParede,corRodape,corJanela,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;estrutura:boolean;sombras:boolean;corPalete:Color;corEstrutura:Color;corFaixa:Color;corLuz:Color;corParede:Color;corRodape:Color;corJanela:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const pecas=useMemo(()=>{
@@ -42,7 +42,7 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
  return <group>
   {/* Piso de concreto do kit, no retângulo exato do galpão */}
   <PisoGalpao3D limites={b} sombras={sombras}/>
-  {estrutura&&<EstruturaGalpao3D limites={b} cobertura={cobertura} sombras={sombras} corEstrutura={corEstrutura} corFaixa={corFaixa} corLuz={corLuz}/>}
+  {estrutura&&<EstruturaGalpao3D limites={b} cobertura={cobertura} sombras={sombras} corEstrutura={corEstrutura} corFaixa={corFaixa} corLuz={corLuz} corParede={corParede} corRodape={corRodape} corJanela={corJanela}/>}
   {cobertura&&<PecasGalpaoGLB nome="wk_roof_panel_4x4" instancias={[{posicao:[b.centro[0],altura,b.centro[2]],dimensoes:[b.largura,.2,b.comprimento]}]} sombras={sombras}/>}
   <PecasGalpaoGLB nome="wk_rack_upright_6m" instancias={pecas.pilares} onSelecionar={onSelecionar} sombras={sombras}/>
   <PecasGalpaoGLB nome="wk_rack_beam_2700" instancias={pecas.vigas} onSelecionar={onSelecionar} sombras={sombras}/>

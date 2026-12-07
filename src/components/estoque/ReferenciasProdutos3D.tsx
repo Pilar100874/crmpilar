@@ -47,14 +47,19 @@ function ModeloProduto({ produto, largura, profundidadeMaxima, alturaMaxima = 0.
         <boxGeometry args={[w, h, d]} />
         <meshStandardMaterial color={cor} roughness={0.82} metalness={0.02} />
       </mesh>
-      <mesh position={[0, h + 0.003, 0]}>
-        <boxGeometry args={[Math.max(0.006, w * 0.13), 0.006, d * 1.002]} />
-        <meshStandardMaterial color={detalhe} roughness={0.72} />
+      {/* Juntas das caixas empilhadas e etiqueta, como carga paletizada real */}
+      {(h > 0.3 ? [h / 3, h * 2 / 3] : [h / 2]).map((y) => <mesh key={y} position={[0, y, 0]}>
+        <boxGeometry args={[w * 1.003, 0.008, d * 1.003]} />
+        <meshStandardMaterial color={detalhe} roughness={0.8} />
+      </mesh>)}
+      <mesh position={[0, h / 2, 0]}>
+        <boxGeometry args={[0.008, h * 0.998, d * 1.003]} />
+        <meshStandardMaterial color={detalhe} roughness={0.8} />
       </mesh>
-      <mesh position={[0, h / 2, d / 2 + 0.003]}>
-        <boxGeometry args={[Math.max(0.006, w * 0.13), h * 0.96, 0.006]} />
-        <meshStandardMaterial color={detalhe} roughness={0.72} />
-      </mesh>
+      {!selecionado && <mesh position={[w * 0.25, h * 0.84, d / 2 + 0.004]}>
+        <planeGeometry args={[Math.min(0.14, w * 0.3), Math.min(0.08, h * 0.2)]} />
+        <meshStandardMaterial color="white" roughness={0.6} />
+      </mesh>}
     </>}
   </group>;
 }
