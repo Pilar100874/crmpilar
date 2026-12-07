@@ -2,7 +2,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { createPortal } from "react-dom";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
-import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D } from "three";
+import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D, Vector3 } from "three";
+import { areaValida, enderecosNaArea, type PontoTela, type RetanguloTela } from "@/lib/estoque/contagemArea";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
@@ -20,6 +21,23 @@ function coresTema() {
  return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),localizado:cor("--galpao-localizado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
+/** Gives the area tool the screen point of every address, read from the camera at the moment of the drag. */
+function ProjetorEnderecos({ config, locais, longarinas, projetor }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; projetor: { current: (() => PontoTela[]) | null } }) {
+  const get = useThree((estado) => estado.get);
+  useEffect(() => {
+    projetor.current = () => {
+      const { camera, size } = get(); const v = new Vector3();
+      camera.updateMatrixWorld();
+      return locais.map((l) => {
+        const p = geometriaPosicao(config, l);
+        v.set(p.x, alturaBasePosicao(config, l, longarinas) + (posicaoNoChao(config, l) ? 0.1 : 0.5), p.z).project(camera);
+        return { id: l.id, x: (v.x + 1) / 2 * size.width, y: (1 - v.y) / 2 * size.height, visivel: v.z > -1 && v.z < 1 };
+      });
+    };
+    return () => { projetor.current = null; };
+  }, [config, locais, longarinas, get, projetor]);
+  return null;
+}
 function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, destacados, somenteDestacados, cores, sombras }: { somenteDestacados?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; destacados?: Set<string>; cores: CoresCena; sombras: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const arraste = useRef<string | null>(null);
@@ -160,7 +178,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
@@ -190,6 +208,8 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  const perfil=usePerfilGraficoCanvas3D("medio");const recuperacao=useRecuperacaoCanvas3D();
  const movimento=useRef({frente:0,lado:0});const {active,progress}=useProgress();
  const raiz=useRef<HTMLDivElement>(null);const [alvo,setAlvo]=useState<HTMLElement|null>(null);
+ const projetor=useRef<(()=>PontoTela[])|null>(null);const inicioArea=useRef<{x:number;y:number}|null>(null);const [areaTela,setAreaTela]=useState<RetanguloTela|null>(null);
+ const pontoArea=(e:React.PointerEvent<HTMLDivElement>)=>{const r=e.currentTarget.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
  const aoPronto=useCallback(()=>setPronto(true),[]);
  useEffect(()=>setPronto(false),[alvo,recuperacao.chaveCena]);
  useEffect(()=>{const o=new MutationObserver(()=>setCores(coresTema()));o.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});return()=>o.disconnect();},[]);
@@ -243,6 +263,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      </Environment>
      <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} produtosFoco={produtosFoco} cobertura={false} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} somenteDestacados={!!produtosFoco} cores={cores} sombras={false}/>
+     <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
@@ -251,6 +272,13 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
     </Canvas>
    </LimiteErroCanvas3D>
    {(active||!pronto)&&!recuperacao.contextoPerdido&&<div role="status" className={`absolute rounded-md border bg-background/95 p-3 text-xs ${sobreposto?"left-1/2 top-1/2 w-64 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2":"inset-x-4 top-3"}`}>Carregando galpão · {Math.round(progress)}%<progress className="mt-2 block h-1 w-full" max={100} value={progress}/></div>}
+   {areaAtiva&&<div role="application" aria-label="Marcar área para contagem" className="absolute inset-0 z-[5] cursor-crosshair touch-none select-none"
+    onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);const p=pontoArea(e);inicioArea.current=p;setAreaTela({x1:p.x,y1:p.y,x2:p.x,y2:p.y});}}
+    onPointerMove={e=>{const i=inicioArea.current;if(!i)return;const p=pontoArea(e);setAreaTela({x1:i.x,y1:i.y,x2:p.x,y2:p.y});}}
+    onPointerUp={e=>{const i=inicioArea.current;inicioArea.current=null;setAreaTela(null);if(!i)return;const p=pontoArea(e),r={x1:i.x,y1:i.y,x2:p.x,y2:p.y};if(areaValida(r))onArea?.(enderecosNaArea(projetor.current?.()??[],r),e.shiftKey);}}
+    onPointerCancel={()=>{inicioArea.current=null;setAreaTela(null);}}>
+    {areaTela&&<div className="pointer-events-none absolute border-2 border-dashed border-galpao-localizado bg-galpao-localizado/15" style={{left:Math.min(areaTela.x1,areaTela.x2),top:Math.min(areaTela.y1,areaTela.y2),width:Math.abs(areaTela.x2-areaTela.x1),height:Math.abs(areaTela.y2-areaTela.y1)}}/>}
+   </div>}
    {recuperacao.contextoPerdido&&<AvisoRecuperacaoCanvas3D onRecuperar={recuperacao.recuperar}/>}
    {vista==="pessoa"&&<div className={`absolute z-10 grid grid-cols-3 gap-1 rounded-md border bg-background/95 p-1 ${sobreposto?"bottom-14 left-1/2 -translate-x-1/2":"bottom-3 left-3"}`} aria-label="Movimentação pelo galpão">{[{icon:ArrowUp,nome:"Avançar",f:1,l:0,classe:"col-start-2"},{icon:ArrowLeft,nome:"Mover à esquerda",f:0,l:-1,classe:"col-start-1"},{icon:ArrowDown,nome:"Recuar",f:-1,l:0,classe:""},{icon:ArrowRight,nome:"Mover à direita",f:0,l:1,classe:""}].map(d=><Button key={d.nome} aria-label={d.nome} title={d.nome} size="icon" variant="secondary" className={`h-12 w-12 touch-none ${d.classe}`} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);movimento.current={frente:d.f,lado:d.l};window.dispatchEvent(new Event('galpao:mover'));}} onPointerUp={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}} onPointerCancel={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}}><d.icon className="h-5 w-5"/></Button>)}</div>}
    {maximizado&&local&&<div className="absolute right-2 top-2 max-h-[50%] w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border bg-background/95 p-3 text-xs">{detalhesSelecionado??codigoLocalizacao(local)}</div>}

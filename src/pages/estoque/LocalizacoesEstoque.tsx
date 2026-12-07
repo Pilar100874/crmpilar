@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,8 @@ import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/Movimentacao
 import { useSearchParams } from "react-router-dom";
 import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
+import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
+import { juntarContagem } from "@/lib/estoque/contagemArea";
 import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoPainel";
 import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
 import { ESCOPOS_LEITURA, ampliarAlvo, codificarLeitura, decodificarLeitura, enderecosDoAlvo, escopoDoAlvo, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
@@ -106,8 +108,12 @@ export default function LocalizacoesEstoque() {
   const setorLido=!!alvoLido&&setores.some(s=>s.id===alvoLido.setorId);
   useEffect(()=>{if(!alvoLido)return;setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);if(setorLido)setSetorId(alvoLido.setorId);},[textoLido,setorLido]);
   const leituraPronta=!!alvoLido&&setorLido&&setorId===alvoLido.setorId&&!carregando;
-  const produtosFoco=useMemo(()=>alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[alvoLido,leituraPronta,produtosLocalizados]);
-  const pintados=useMemo(()=>alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido)),locais).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados]);
+  // Stock count by area: addresses inside the rectangles dragged over the map of the open sector.
+  const [contagemAtiva,setContagemAtiva]=useState(false);const [somarContagem,setSomarContagem]=useState(false);const [contados,setContados]=useState<string[]|null>(null);
+  useEffect(()=>{setContados(null);setContagemAtiva(false);},[setorId]);
+  const contarArea=useCallback((ids:string[],comShift:boolean)=>setContados(atual=>juntarContagem(atual??[],ids,somarContagem||comShift)),[somarContagem]);
+  const produtosFoco=useMemo(()=>contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[contados,alvoLido,leituraPronta,produtosLocalizados]);
+  const pintados=useMemo(()=>contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido)),locais).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados]);
   const filtrados=useMemo(()=>{
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${l.posicao} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
   },[busca,locais,vinculos]);
@@ -197,7 +203,7 @@ export default function LocalizacoesEstoque() {
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
     {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco}/>}
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe} onArea={contarArea}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -227,6 +233,9 @@ export default function LocalizacoesEstoque() {
             <Grupo nome="Leitura por QR code" icone={QrCode} total={alvoLido&&leituraPronta?pintados.size:undefined} aberto={abertos.includes("Leitura por QR code")} onAlternar={()=>alternarGrupo("Leitura por QR code")}>
               <LeituraEnderecoPainel alvo={alvoLido} escopo={escopoLido} setorCarregado={leituraPronta} nomeSetor={setor.nome} locais={locais} vinculos={vinculos} camera={camera} onCamera={setCamera} onLer={lerEtiqueta} onEscopo={mudarEscopo} onLimpar={encerrarLeitura} onAbrir={setSelecionado}/>
               {alvoLido&&!setorLido&&<p role="alert" className="px-1 text-[11px] text-destructive">Esta etiqueta é de um setor que não existe mais.</p>}
+            </Grupo>
+            <Grupo nome="Contagem por área" icone={SquareDashedMousePointer} total={contados?.length||undefined} aberto={abertos.includes("Contagem por área")} onAlternar={()=>alternarGrupo("Contagem por área")}>
+              <ContagemAreaPainel ativa={contagemAtiva} somar={somarContagem} contados={contados} locais={locais} vinculos={vinculos} onAtiva={setContagemAtiva} onSomar={setSomarContagem} onLimpar={()=>setContados(null)} onAbrir={setSelecionado}/>
             </Grupo>
             <Grupo nome="Localizar produto" icone={PackageSearch} total={destacados.size||undefined} aberto={abertos.includes("Localizar produto")} onAlternar={()=>alternarGrupo("Localizar produto")}>
               {estabelecimentoId&&<LocalizarProdutoPainel estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produtos={produtosLocalizados} pedido={pedidoLocalizado} onProdutos={(lista,pedido)=>{setProdutosLocalizados(lista);setPedidoLocalizado(pedido);}} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
