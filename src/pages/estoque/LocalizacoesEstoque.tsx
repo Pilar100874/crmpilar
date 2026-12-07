@@ -227,11 +227,11 @@ export default function LocalizacoesEstoque() {
       {origemMovimento&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/><span className="min-w-0">Movendo de <strong>{codigoLocalizacao(origemMovimento)}</strong>: arraste o produto até o novo endereço, clique no destino ou digite.</span><Button size="sm" variant="outline" onClick={()=>setMovimento({origem:movendoDe,destino:""})}>Digitar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoDe("")}>Cancelar</Button></div>}
       {setor&&!carregando&&!falha&&<div className={`${laterais(true)} ${!largo?"pb-[5.5rem]":""}`}>
         {painelAberto&&<aside className={`${painel(true,largo?"w-72":"w-[min(18rem,48%)]")} animate-slide-in`} aria-label="Endereços">
-          <div className="p-3 pb-2">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2"><span className={`${largo?"flex":"hidden"} h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-foreground text-background`}><MapPin className="h-3.5 w-3.5"/></span><h3 className={`truncate font-bold ${largo?"text-base":"text-xs"}`}>Endereços</h3></div>
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar endereços" onClick={()=>setPainelAberto(false)}><X className="h-4 w-4"/></Button>
-            </div>
+          <div className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-border/60 px-3">
+            <div className="flex min-w-0 items-center gap-2"><span className={`${largo?"flex":"hidden"} h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary`}><MapPin className="h-4 w-4"/></span><h3 className={`truncate font-semibold leading-none ${largo?"text-base":"text-xs"}`}>Endereços</h3></div>
+            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Fechar endereços" onClick={()=>setPainelAberto(false)}><X className="h-4 w-4"/></Button>
+          </div>
+          <div className="shrink-0 p-3 pb-2">
             <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{limparPesquisas("endereco");setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
@@ -263,8 +263,8 @@ export default function LocalizacoesEstoque() {
         </aside>}
         {local&&<div className={`pointer-events-none ml-auto flex max-h-full min-h-0 min-w-0 flex-col gap-2 animate-slide-in-right ${largo?"w-80":painelAberto?"w-[min(20rem,48%)]":"w-80 max-w-full"}`}>
         <aside className={`${painel(true,"w-full")} min-h-[3.75rem] shrink`} aria-label="Dados do módulo">
-          <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
-            <div className="flex min-w-0 items-center gap-2"><span className={`${largo?"flex":"hidden"} h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15`}><MapPin className="h-4 w-4 text-primary"/></span><div className="min-w-0"><p className="truncate text-[10px] font-semibold uppercase text-muted-foreground" title="Dados do módulo">Dados do módulo</p><p className="truncate text-sm font-semibold">{codigoLocalizacao(local)}</p></div></div>
+          <div className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-border/60 px-3">
+            <div className="flex min-w-0 items-center gap-2"><span className={`${largo?"flex":"hidden"} h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary`}><MapPin className="h-4 w-4"/></span><h3 className={`truncate font-semibold leading-none ${largo?"text-base":"text-xs"}`} title="Dados do módulo">Dados do módulo</h3></div>
             <div className="flex shrink-0 items-center"><Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-expanded={!quadrosFechados.includes("modulo")} aria-label={quadrosFechados.includes("modulo")?"Expandir dados do módulo":"Recolher dados do módulo"} onClick={()=>alternarQuadro("modulo")}><ChevronDown className={`h-4 w-4 transition-transform ${quadrosFechados.includes("modulo")?"-rotate-90":""}`}/></Button><Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar propriedades" onClick={()=>setSelecionado("")}><X className="h-4 w-4"/></Button></div>
           </div>
           {!quadrosFechados.includes("modulo")&&<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
