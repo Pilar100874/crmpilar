@@ -589,6 +589,13 @@
       "when": 1796655601975,
       "tag": "0083_mover_produtos_sem_quantidade",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796661274893,
+      "tag": "0084_restrict_marketplaces_catalog_read_to_authenticated",
+      "breakpoints": true
     }
   ]
 }
