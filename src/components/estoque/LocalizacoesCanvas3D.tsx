@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D } from "three";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
@@ -159,7 +159,7 @@ export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
 export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
- const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
+ const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
@@ -212,7 +212,6 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   {nome:"Vista frontal",icon:PanelTop,ativo:vista==="frontal",acao:()=>setVista("frontal")},
   {nome:focoAtivo?"Ver setor inteiro":"Focar seleção",icon:Focus,ativo:focoAtivo,acao:()=>{if(local){setFocar(v=>!v);if(vista==="pessoa")setVista("perspectiva");}}},
   {nome:"Primeira pessoa",icon:PersonStanding,ativo:vista==="pessoa",acao:()=>setVista("pessoa")},
-  {nome:cobertura?"Ocultar cobertura":"Mostrar cobertura",icon:cobertura?EyeOff:Eye,ativo:cobertura,acao:()=>setCobertura(v=>!v)},
   {nome:estrutura?"Ocultar paredes e pilares":"Mostrar paredes e pilares",icon:Warehouse,ativo:estrutura,acao:()=>setEstrutura(v=>!v)},
   {nome:"Centralizar",icon:RotateCcw,ativo:false,acao:()=>setReset(v=>v+1)},
   {nome:"Aproximar",icon:Plus,ativo:false,acao:()=>setZoom(v=>v+1)},
@@ -240,7 +239,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Lightformer intensity={1.2} position={[12,5,-4]} rotation={[0,-Math.PI/2,0]} scale={[14,2.5,1]}/>
       <Lightformer intensity={.7} position={[0,3,14]} scale={[16,3,1]}/>
      </Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={false} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} cores={cores} sombras={false}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
