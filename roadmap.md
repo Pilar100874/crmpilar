@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Preservar formato e medidas cadastrados até o modelo do mapa, corrigindo produtos cilíndricos exibidos como caixas; testar também embalagens agrupadas.
 - [x] Permitir reposicionar ou remover longarinas por módulo e nível, com prévia e gravação preservando endereços e produtos.
 - [x] Usar modelos dimensionais 3D dos produtos lado a lado em cada posição e manter as fotos somente na relação do endereço.
 - [x] Inspecionar o kit GLB comprado, a licença incluída e o peso gráfico do galpão completo.

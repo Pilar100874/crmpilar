@@ -42,6 +42,29 @@ describe("referências visuais dos produtos", () => {
     expect(modelo.d).toBeCloseTo(0.475);
   });
 
+  it("preserva o formato cilíndrico e as medidas do vínculo até o modelo do mapa", () => {
+    const grupos = referenciasPorLocalizacao([{
+      id: "v-bobina", localizacao_id: "endereco", produto_id: "bobina",
+      produtos: { nome: "Bobina", codigo: "BOB", formato_geometrico: "cilindrico", diametro: 40, altura: 90 },
+    }]);
+    const modelo = dimensoesProduto3D(grupos.endereco[0]);
+    expect(modelo.cilindro).toBe(true);
+    expect(modelo.w).toBeCloseTo(0.95 * 40 / 90);
+    expect(modelo.d).toBeCloseTo(modelo.w);
+    expect(modelo.h).toBeCloseTo(0.95);
+  });
+
+  it("preserva as medidas de caixas e paletes agrupados no caminho até o mapa", () => {
+    const grupos = referenciasPorLocalizacao([{
+      id: "v-palete", localizacao_id: "endereco", produto_id: "palete",
+      produtos: { nome: "Palete", codigo: "PAL", tipo_agrupamento: "palete", formato_geometrico: "cilindrico", diametro: 40, altura: 90, embalagem_largura: 100, embalagem_comprimento: 120, embalagem_altura: 80 },
+    }]);
+    const modelo = dimensoesProduto3D(grupos.endereco[0]);
+    expect(modelo.cilindro).toBe(false);
+    expect(modelo.h / modelo.d).toBeCloseTo(80 / 120);
+    expect(modelo.w / modelo.d).toBeCloseTo(100 / 120);
+  });
+
   it("monta cilindros pelo diâmetro e respeita as medidas da embalagem agrupada", () => {
     const cilindro = dimensoesProduto3D({ nome: "Bobina", codigo: "BOB", formato_geometrico: "cilindrico", diametro: 40, altura: 90 });
     expect(cilindro.cilindro).toBe(true);

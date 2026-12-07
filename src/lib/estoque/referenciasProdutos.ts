@@ -30,7 +30,7 @@ export interface VinculoWMS {
   produtos: ProdutoWMS | null;
 }
 
-export interface ReferenciaProdutoWMS {
+export interface ReferenciaProdutoWMS extends ProdutoWMS {
   id: string;
   localizacaoId: string;
   nome: string;
@@ -57,6 +57,7 @@ export function referenciasPorLocalizacao(vinculos: VinculoWMS[]): Record<string
     if (!vinculo.produtos) continue;
     const imagens = imagensProdutoWMS(vinculo.produtos);
     (referencias[vinculo.localizacao_id] ??= []).push({
+      ...vinculo.produtos,
       id: vinculo.produto_id,
       localizacaoId: vinculo.localizacao_id,
       nome: vinculo.produtos.nome,
