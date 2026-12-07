@@ -6,9 +6,10 @@ import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/dig
 import { ALTURA_PALETE_3D, TOPO_APOIO_3D, alturaBasePosicao, longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
+import { EstruturaGalpao3D, PisoGalpao3D } from "./EstruturaGalpao3D";
 import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
 
-export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,sombras,corPiso,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;sombras:boolean;corPiso:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
+export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,cobertura,estrutura,sombras,corPalete,corEstrutura,corFaixa,corLuz,corSelecionado,onSelecionar,onPronto}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;cobertura:boolean;estrutura:boolean;sombras:boolean;corPalete:Color;corEstrutura:Color;corFaixa:Color;corLuz:Color;corSelecionado:Color;onSelecionar:(id:string)=>void;onPronto:()=>void}) {
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const pecas=useMemo(()=>{
@@ -39,17 +40,15 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
  useFrame(()=>{if(!desenhado.current){desenhado.current=true;onPronto();}});
  const altura=b.altura;
  return <group>
-  {/* Piso cinza chapado: superfície lisa, sem textura de concreto */}
-  <mesh position={[b.centro[0],-.16,b.centro[2]]} receiveShadow={sombras}>
-   <boxGeometry args={[b.largura,.15,b.comprimento]}/>
-   <meshStandardMaterial color={corPiso} roughness={.92} metalness={0}/>
-  </mesh>
+  {/* Piso de concreto do kit, no retângulo exato do galpão */}
+  <PisoGalpao3D limites={b} sombras={sombras}/>
+  {estrutura&&<EstruturaGalpao3D limites={b} cobertura={cobertura} sombras={sombras} corEstrutura={corEstrutura} corFaixa={corFaixa} corLuz={corLuz}/>}
   {cobertura&&<PecasGalpaoGLB nome="wk_roof_panel_4x4" instancias={[{posicao:[b.centro[0],altura,b.centro[2]],dimensoes:[b.largura,.2,b.comprimento]}]} sombras={sombras}/>}
   <PecasGalpaoGLB nome="wk_rack_upright_6m" instancias={pecas.pilares} onSelecionar={onSelecionar} sombras={sombras}/>
   <PecasGalpaoGLB nome="wk_rack_beam_2700" instancias={pecas.vigas} onSelecionar={onSelecionar} sombras={sombras}/>
   <PecasGalpaoGLB nome="wk_rack_deck_2700" instancias={pecas.decks} sombras={sombras}/>
   {pecas.paletes.map(p=><group key={p.enderecoId} position={p.posicao} rotation={[0,p.angulo??0,0]} onClick={e=>{if(p.enderecoId){e.stopPropagation();onSelecionar(p.enderecoId);}}}>
-   {[-1,0,1].map(i=><mesh key={i} position={[0,p.dimensoes[1]/2,i*p.dimensoes[2]/3]} receiveShadow={sombras}><boxGeometry args={[p.dimensoes[0],p.dimensoes[1],p.dimensoes[2]/4]}/><meshStandardMaterial color={p.enderecoId===selecionado?corSelecionado:corPiso} roughness={.9}/></mesh>)}
+   {[-1,0,1].map(i=><mesh key={i} position={[0,p.dimensoes[1]/2,i*p.dimensoes[2]/3]} castShadow={sombras} receiveShadow={sombras}><boxGeometry args={[p.dimensoes[0],p.dimensoes[1],p.dimensoes[2]/4]}/><meshStandardMaterial color={p.enderecoId===selecionado?corSelecionado:corPalete} roughness={.9}/></mesh>)}
   </group>)}
   <ReferenciasProdutos3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={selecionado} corSelecionado={corSelecionado} onSelecionar={onSelecionar}/>
  </group>;

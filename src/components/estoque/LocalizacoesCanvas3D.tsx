@@ -2,8 +2,8 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { createPortal } from "react-dom";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
-import { Color, InstancedMesh, Object3D } from "three";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus } from "lucide-react";
+import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D } from "three";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
@@ -17,7 +17,7 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-produto-detalhe"),estrutura:cor("--galpao-estrutura"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; cores: CoresCena; sombras: boolean }) {
@@ -84,7 +84,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 }
 
 export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
- const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
+ const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
@@ -112,10 +112,25 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  },[focoAtivo,local?.rua,local?.modulo,local?.posicao,config,limites,longarinas,locais]);
  const perfil=usePerfilGraficoCanvas3D("medio");const recuperacao=useRecuperacaoCanvas3D();
  const movimento=useRef({frente:0,lado:0});const {active,progress}=useProgress();
+ const raiz=useRef<HTMLDivElement>(null);const [alvo,setAlvo]=useState<HTMLElement|null>(null);
  const aoPronto=useCallback(()=>setPronto(true),[]);
- useEffect(()=>setPronto(false),[maximizado,recuperacao.chaveCena]);
+ useEffect(()=>setPronto(false),[alvo,recuperacao.chaveCena]);
  useEffect(()=>{const o=new MutationObserver(()=>setCores(coresTema()));o.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});return()=>o.disconnect();},[]);
- useEffect(()=>{if(!maximizado)return;const esc=(e:KeyboardEvent)=>{if(e.key==="Escape")setMaximizado(false);};window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[maximizado]);
+ // Inside a dialog a body portal would be inert, so the map uses the browser's own full screen there.
+ const restaurar=useCallback(()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);setMaximizado(false);setAlvo(null);},[]);
+ const alternarMaximizado=async()=>{
+  if(maximizado)return restaurar();
+  const dialogo=raiz.current?.closest<HTMLElement>('[role="dialog"]')??null;
+  if(dialogo&&raiz.current?.requestFullscreen){try{await raiz.current.requestFullscreen();setMaximizado(true);return;}catch{/* falls back to filling the dialog */}}
+  setAlvo(dialogo??document.body);setMaximizado(true);
+ };
+ useEffect(()=>{if(!maximizado)return;
+  const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.stopPropagation();restaurar();}};
+  const tela=()=>{if(!document.fullscreenElement&&!alvo)setMaximizado(false);};
+  window.addEventListener("keydown",esc,true);document.addEventListener("fullscreenchange",tela);
+  return()=>{window.removeEventListener("keydown",esc,true);document.removeEventListener("fullscreenchange",tela);};
+ },[maximizado,alvo,restaurar]);
+ useEffect(()=>()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);},[]);
  const ferramentas=[
   {nome:"Visão isométrica",icon:View,ativo:vista==="perspectiva",acao:()=>setVista("perspectiva")},
   {nome:"Vista de cima",icon:Scan,ativo:vista==="topo",acao:()=>setVista("topo")},
@@ -123,25 +138,34 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   {nome:focoAtivo?"Ver setor inteiro":"Focar seleção",icon:Focus,ativo:focoAtivo,acao:()=>{if(local){setFocar(v=>!v);if(vista==="pessoa")setVista("perspectiva");}}},
   {nome:"Primeira pessoa",icon:PersonStanding,ativo:vista==="pessoa",acao:()=>setVista("pessoa")},
   {nome:cobertura?"Ocultar cobertura":"Mostrar cobertura",icon:cobertura?EyeOff:Eye,ativo:cobertura,acao:()=>setCobertura(v=>!v)},
+  {nome:estrutura?"Ocultar paredes e pilares":"Mostrar paredes e pilares",icon:Warehouse,ativo:estrutura,acao:()=>setEstrutura(v=>!v)},
   {nome:"Centralizar",icon:RotateCcw,ativo:false,acao:()=>setReset(v=>v+1)},
   {nome:"Aproximar",icon:Plus,ativo:false,acao:()=>setZoom(v=>v+1)},
   {nome:"Afastar",icon:Minus,ativo:false,acao:()=>setZoom(v=>v-1)},
-  {nome:maximizado?"Restaurar mapa":"Tela cheia",icon:maximizado?Minimize2:Maximize2,ativo:maximizado,acao:()=>setMaximizado(v=>!v)},
  ];
- const conteudo=<div className={maximizado?"fixed inset-0 z-[200] flex min-w-0 flex-col bg-background p-2":"w-full min-w-0"}>
+ const conteudo=<div ref={raiz} className={maximizado?"pointer-events-auto fixed inset-0 z-[200] flex h-full w-full min-w-0 flex-col bg-background p-2":"w-full min-w-0"}>
   <div className="flex flex-wrap items-center justify-between gap-1.5 border bg-card px-2 py-1.5">
    <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold"><View className="h-4 w-4 shrink-0 text-primary"/><span className="truncate">{focoAtivo&&local?posicaoNoChao(config,local)?codigoLocalizacao(local):`Rua ${local.rua} · Módulo ${local.modulo}`:compacto?"Prévia do setor":"Galpão logístico"}</span></span>
-   <div className="flex flex-wrap gap-0.5">{ferramentas.map(f=><Button key={f.nome} size="icon" variant={f.ativo?"secondary":"ghost"} className="h-9 w-9" aria-label={f.nome} title={f.nome} onClick={f.acao}><f.icon className="h-4 w-4"/></Button>)}</div>
+   <div className="flex flex-wrap gap-0.5">{ferramentas.map(f=><Button key={f.nome} size="icon" variant={f.ativo?"secondary":"ghost"} className="h-9 w-9" aria-label={f.nome} title={f.nome} onClick={f.acao}><f.icon className="h-4 w-4"/></Button>)}
+    <Button size="sm" variant={maximizado?"secondary":"default"} className="ml-1 h-9 gap-1.5 px-2.5" onClick={alternarMaximizado}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{maximizado?"Restaurar":"Maximizar"}</Button></div>
   </div>
   <div className={maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-[420px] sm:h-[560px]":"h-[480px] sm:h-[600px] lg:h-[680px]"}`} data-scene-ready={pronto?"true":undefined}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
-    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance"}}>
+    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance",toneMapping:ACESFilmicToneMapping,toneMappingExposure:1.05}}>
      <MonitorContextoCanvas3D aoPerder={recuperacao.aoPerderContexto} aoRestaurar={recuperacao.aoRestaurarContexto}/>
      <color attach="background" args={[cores.fundo]}/>
-     <ambientLight intensity={1.1}/><hemisphereLight intensity={1}/>
-     <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
-     <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+     <fog attach="fog" args={[cores.fundo,limites.escala*2.5,limites.escala*12]}/>
+     {/* Iluminação industrial, a mesma linguagem do planejamento de carga */}
+     <ambientLight intensity={.55} color={cores.luz}/><hemisphereLight args={[cores.luz,cores.fundo,.75]}/>
+     <directionalLight position={[limites.centro[0]+limites.escala*.45,limites.escala*.9+10,limites.centro[2]+limites.escala*.55]} intensity={1.75} castShadow={perfil.shadows} shadow-mapSize={perfil.recursosLimitados?[1024,1024]:[2048,2048]} shadow-bias={-.0004} shadow-normalBias={.03} shadow-camera-near={1} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5+40}/>
+     <directionalLight position={[limites.centro[0]-limites.escala*.5,limites.escala*.5+6,limites.centro[2]-limites.escala*.4]} intensity={.55} color={cores.luz}/>
+     <Environment resolution={perfil.recursosLimitados?64:128}>
+      <Lightformer intensity={2.2} position={[0,10,0]} rotation={[Math.PI/2,0,0]} scale={[18,4,1]}/>
+      <Lightformer intensity={1.4} position={[-12,5,4]} rotation={[0,Math.PI/2,0]} scale={[14,2.5,1]}/>
+      <Lightformer intensity={1.2} position={[12,5,-4]} rotation={[0,-Math.PI/2,0]} scale={[14,2.5,1]}/>
+      <Lightformer intensity={.7} position={[0,3,14]} scale={[16,3,1]}/>
+     </Environment>
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
@@ -157,5 +181,5 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   </div>
   <div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]">{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</div>
  </div>;
- return maximizado?createPortal(conteudo,document.body):conteudo;
+ return maximizado&&alvo?createPortal(conteudo,alvo):conteudo;
 }

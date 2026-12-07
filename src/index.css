@@ -64,9 +64,11 @@ All colors MUST be HSL.
     --wms-bloqueada: 0 76% 51%;
     --wms-inativa: 215 12% 52%;
 
-    /* Galpão logístico 3D: fundo branco e piso cinza chapado */
-    --galpao-fundo: 0 0% 100%;
-    --galpao-piso: 0 0% 42%;
+    /* Galpão logístico 3D: ambiente escuro de centro logístico, como o planejamento de carga */
+    --galpao-fundo: 214 26% 11%;
+    --galpao-estrutura: 215 19% 35%;
+    --galpao-faixa: 45 93% 47%;
+    --galpao-luz: 213 45% 95%;
     --galpao-selecionado: 315 100% 60%;
     --galpao-vaga-fixa: 52 100% 55%;
     --galpao-produto: 30 48% 58%;

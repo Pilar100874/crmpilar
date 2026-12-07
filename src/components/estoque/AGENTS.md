@@ -5,3 +5,4 @@
 - The warehouse outline is the reserved `galpao` entry of planta_modulos (centre plus size), read only through medidasGalpao; when present it frames the plan and is the exact 3D floor, so no extra column or migration is needed.
 - Floor addresses are drawn in 3D by VagasChao3D (painted outline plus code label), and the editor preview adds drawn-but-unsaved slots to its location list, so floor slots are visible before and after saving.
 - Keep camera focus and zoom read-only in the shared warehouse viewer; fit projected bounds to the actual viewport and focus selected modules in the editor without changing saved geometry or inventory.
+- The warehouse look (kit concrete floor tiles, inward-facing cladding walls, columns, lane lines) lives in EstruturaGalpao3D and never intercepts clicks; maximizing uses the browser's full screen inside dialogs, because a body portal is inert there, and a body portal elsewhere.

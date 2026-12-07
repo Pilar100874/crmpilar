@@ -12,7 +12,7 @@ export interface InstanciaPeca {
   variante?: number;
 }
 // Each imported mesh retains its original PBR material. Repetition uses one draw per mesh.
-export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,corDestaque}:{nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;corDestaque?:Color}) {
+export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lancaSombra=true,corDestaque}:{nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;lancaSombra?:boolean;corDestaque?:Color}) {
   const {scenes}=useGLTF(modelo.url, false, true);
   const meshes=useMemo(()=>{
     const origem=scenes.map(scene=>scene.getObjectByName(nome)).find(Boolean);
@@ -31,9 +31,9 @@ export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,corDe
     });
     return saida;
   },[scenes,nome]);
-  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} corDestaque={corDestaque}/>)}</>;
+  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} lancaSombra={lancaSombra} corDestaque={corDestaque}/>)}</>;
 }
-function MalhaPeca({item,instancias,onSelecionar,sombras,corDestaque}:{item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;corDestaque?:Color}) {
+function MalhaPeca({item,instancias,onSelecionar,sombras,lancaSombra,corDestaque}:{item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;lancaSombra:boolean;corDestaque?:Color}) {
   const ref=useRef<InstancedMesh>(null);const invalidate=useThree(s=>s.invalidate);
   useLayoutEffect(()=>{
     if(!ref.current)return;const transform=new Object3D();
@@ -45,7 +45,7 @@ function MalhaPeca({item,instancias,onSelecionar,sombras,corDestaque}:{item:{mes
   },[instancias,item,invalidate]);
   if(!instancias.length)return null;
   const selecionar=(e:ThreeEvent<MouseEvent>)=>{const id=e.instanceId===undefined?undefined:instancias[e.instanceId]?.enderecoId;if(id){e.stopPropagation();onSelecionar?.(id);}};
-  return <instancedMesh ref={ref} args={[item.mesh.geometry,item.mesh.material,instancias.length]} dispose={null} castShadow={sombras} receiveShadow={sombras} onClick={selecionar}>
+  return <instancedMesh key={instancias.length} ref={ref} args={[item.mesh.geometry,item.mesh.material,instancias.length]} dispose={null} castShadow={sombras&&lancaSombra} receiveShadow={sombras} onClick={selecionar}>
     {corDestaque&&<meshStandardMaterial color={corDestaque} emissive={corDestaque} emissiveIntensity={0.45} roughness={0.4} metalness={0.05}/>}
   </instancedMesh>;
 }
