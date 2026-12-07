@@ -4,3 +4,4 @@
 - Growing a saved sector only adds address rows through estoque_expandir_setor, and the editor freezes current module positions into planta_modulos first, so occupied racks never move; shrinking is rejected everywhere.
 - The warehouse outline is the reserved `galpao` entry of planta_modulos (centre plus size), read only through medidasGalpao; when present it frames the plan and is the exact 3D floor, so no extra column or migration is needed.
 - Floor addresses are drawn in 3D by VagasChao3D (painted outline plus code label), and the editor preview adds drawn-but-unsaved slots to its location list, so floor slots are visible before and after saving.
+- Keep camera focus and zoom read-only in the shared warehouse viewer; fit projected bounds to the actual viewport and focus selected modules in the editor without changing saved geometry or inventory.

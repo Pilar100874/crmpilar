@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Ampliar área 3D, isolar/enquadrar o módulo selecionado, adicionar zoom/vista frontal e retirar a frase sobre seleção/grade; 32 testes passaram e visualização autenticada conferida em desktop/tablet/celular sem rolagem horizontal ou erros, sem salvar alterações. Desempenho e gestos em aparelhos físicos não verificados.
 - [x] Aumentar a quantidade de porta-paletes de um setor já salvo: novos endereços entram ao salvar e os existentes ficam congelados no lugar; 112 testes passaram e criar/aumentar/salvar/reler foi conferido com conta de teste real (4 → 8 endereços). Setor e vínculo temporários removidos.
 - [x] Numerar longarinas em sequência e proteger alterações/exclusões de elementos ocupados na tela e na gravação; 30 testes passaram, nove gravações indevidas recusadas pela sessão real, módulo vazio salvo/relido e desbloqueio após retirar produtos conferidos em desktop/tablet/celular. Dados temporários removidos. Teste transacional opcional depende de DATABASE_URL com permissão de escrita; a conexão restrita disponível foi substituída pela verificação autenticada.
 - [x] Criar novas longarinas diretamente no desenho, confirmar exclusões e mover todas as travessas; 44 testes passaram e adição/arraste/exclusão/gravação/releitura conferidos com conta de teste, sem alterar endereços. Prévia validada em desktop/tablet/celular; setor de teste removido.

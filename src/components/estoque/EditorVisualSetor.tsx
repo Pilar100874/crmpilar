@@ -115,7 +115,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     </div>
     {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
 
-    <div className="grid min-w-0 gap-3 lg:grid-cols-[250px_minmax(0,1fr)_290px]">
+    <div className="grid min-w-0 gap-3 xl:grid-cols-[220px_minmax(0,1fr)_270px]">
       <aside className="order-2 min-w-0 space-y-3 lg:order-1">
         <Bloco titulo="Biblioteca">
           <p className="text-xs text-muted-foreground">Escolha o que colocar na planta: arraste até o lugar desejado ou use Adicionar.</p>
@@ -158,11 +158,10 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           </div>
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
         </div>
-        <div className="relative h-[360px] min-w-0 sm:h-[480px]">
+        <div className={vista === "planta" ? "relative h-[400px] min-w-0 sm:h-[560px]" : "relative min-w-0 flex-1"}>
           {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={selecionar} conversor={conversor}/>
             : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
             : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
-          <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/90 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">Clique para selecionar · arraste para mover · grade de 25 cm</p>
         </div>
       </section>
 

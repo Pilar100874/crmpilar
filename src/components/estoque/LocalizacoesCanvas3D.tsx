@@ -3,9 +3,9 @@ import { createPortal } from "react-dom";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import { Color, InstancedMesh, Object3D } from "three";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { alturaBasePosicao, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
@@ -86,9 +86,30 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,compacto=false,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;compacto?:boolean;detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[cobertura,setCobertura]=useState(false),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
+ const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
  const selecionar=(id:string)=>{setSelecaoLocal(id);onSelecionar?.(id);};
  const [cores,setCores]=useState(coresTema);const limites=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
+ const focoAtivo=focar&&!!local&&vista!=="pessoa";
+ const locaisVisiveis=useMemo(()=>!focoAtivo||!local?locais:locais.filter(l=>posicaoNoChao(config,local)?l.id===local.id:!posicaoNoChao(config,l)&&l.rua===local.rua&&l.modulo===local.modulo),[focoAtivo,local?.id,locais,config]);
+ const limitesCamera=useMemo(()=>{
+  if(!focoAtivo||!local){
+   const medidas=medidasModulo(config);
+   const pontos=[...limites.modulos.map(g=>({...g,largura:Math.abs(Math.cos(g.angulo))*medidas.profundidade+Math.abs(Math.sin(g.angulo))*medidas.largura,profundidade:Math.abs(Math.sin(g.angulo))*medidas.profundidade+Math.abs(Math.cos(g.angulo))*medidas.largura})),...locais.filter(l=>posicaoNoChao(config,l)).map(l=>({...geometriaPosicao(config,l),...medidasPosicao(config,l)}))];
+   if(!pontos.length)return limites;
+   const minX=Math.min(...pontos.map(p=>p.x-p.largura/2)),maxX=Math.max(...pontos.map(p=>p.x+p.largura/2));
+   const minZ=Math.min(...pontos.map(p=>p.z-p.profundidade/2)),maxZ=Math.max(...pontos.map(p=>p.z+p.profundidade/2));
+   const altura=Math.max(config.niveis*1.25+.2,medidas.altura);
+   return {...limites,largura:maxX-minX,comprimento:maxZ-minZ,altura,centro:[(minX+maxX)/2,altura/2,(minZ+maxZ)/2] as [number,number,number]};
+  }
+  const chao=posicaoNoChao(config,local);
+  const g=chao?geometriaPosicao(config,local):geometriaModulo(config,local.rua,local.modulo);
+  const m=chao?medidasPosicao(config,local):medidasModulo(config);
+  const altura=chao?Math.max(1,config.altura_util_cm?config.altura_util_cm/100:1):Math.max(config.niveis*1.25,...longarinas.filter(a=>a.rua===local.rua&&a.modulo===local.modulo&&!a.removida).map(a=>a.altura_cm/100+.2));
+  const largura=Math.abs(Math.cos(g.angulo))*(chao?m.largura:m.profundidade)+Math.abs(Math.sin(g.angulo))*(chao?m.profundidade:m.largura);
+  const comprimento=Math.abs(Math.sin(g.angulo))*(chao?m.largura:m.profundidade)+Math.abs(Math.cos(g.angulo))*(chao?m.profundidade:m.largura);
+  return {...limites,largura,comprimento,altura,centro:[g.x,altura/2,g.z] as [number,number,number],escala:Math.max(largura,comprimento,altura)};
+ },[focoAtivo,local?.rua,local?.modulo,local?.posicao,config,limites,longarinas,locais]);
  const perfil=usePerfilGraficoCanvas3D("medio");const recuperacao=useRecuperacaoCanvas3D();
  const movimento=useRef({frente:0,lado:0});const {active,progress}=useProgress();
  const aoPronto=useCallback(()=>setPronto(true),[]);
@@ -98,17 +119,21 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  const ferramentas=[
   {nome:"Visão isométrica",icon:View,ativo:vista==="perspectiva",acao:()=>setVista("perspectiva")},
   {nome:"Vista de cima",icon:Scan,ativo:vista==="topo",acao:()=>setVista("topo")},
+  {nome:"Vista frontal",icon:PanelTop,ativo:vista==="frontal",acao:()=>setVista("frontal")},
+  {nome:focoAtivo?"Ver setor inteiro":"Focar seleção",icon:Focus,ativo:focoAtivo,acao:()=>{if(local){setFocar(v=>!v);if(vista==="pessoa")setVista("perspectiva");}}},
   {nome:"Primeira pessoa",icon:PersonStanding,ativo:vista==="pessoa",acao:()=>setVista("pessoa")},
   {nome:cobertura?"Ocultar cobertura":"Mostrar cobertura",icon:cobertura?EyeOff:Eye,ativo:cobertura,acao:()=>setCobertura(v=>!v)},
   {nome:"Centralizar",icon:RotateCcw,ativo:false,acao:()=>setReset(v=>v+1)},
+  {nome:"Aproximar",icon:Plus,ativo:false,acao:()=>setZoom(v=>v+1)},
+  {nome:"Afastar",icon:Minus,ativo:false,acao:()=>setZoom(v=>v-1)},
   {nome:maximizado?"Restaurar mapa":"Tela cheia",icon:maximizado?Minimize2:Maximize2,ativo:maximizado,acao:()=>setMaximizado(v=>!v)},
  ];
  const conteudo=<div className={maximizado?"fixed inset-0 z-[200] flex min-w-0 flex-col bg-background p-2":"w-full min-w-0"}>
   <div className="flex flex-wrap items-center justify-between gap-1.5 border bg-card px-2 py-1.5">
-   <span className="flex items-center gap-1.5 text-xs font-semibold"><View className="h-4 w-4 text-primary"/>{compacto?"Prévia do setor":"Galpão logístico"}</span>
+   <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold"><View className="h-4 w-4 shrink-0 text-primary"/><span className="truncate">{focoAtivo&&local?posicaoNoChao(config,local)?codigoLocalizacao(local):`Rua ${local.rua} · Módulo ${local.modulo}`:compacto?"Prévia do setor":"Galpão logístico"}</span></span>
    <div className="flex flex-wrap gap-0.5">{ferramentas.map(f=><Button key={f.nome} size="icon" variant={f.ativo?"secondary":"ghost"} className="h-9 w-9" aria-label={f.nome} title={f.nome} onClick={f.acao}><f.icon className="h-4 w-4"/></Button>)}</div>
   </div>
-  <div className={maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-64":"h-[420px] sm:h-[540px] lg:h-[600px]"}`} data-scene-ready={pronto?"true":undefined}>
+  <div className={maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-[420px] sm:h-[560px]":"h-[480px] sm:h-[600px] lg:h-[680px]"}`} data-scene-ready={pronto?"true":undefined}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
     <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance"}}>
      <MonitorContextoCanvas3D aoPerder={recuperacao.aoPerderContexto} aoRestaurar={recuperacao.aoRestaurarContexto}/>
@@ -116,13 +141,13 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <ambientLight intensity={1.1}/><hemisphereLight intensity={1}/>
      <directionalLight position={[limites.centro[0]+10,30,limites.centro[2]+10]} intensity={2.5} castShadow={perfil.shadows} shadow-mapSize={[1024,1024]} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5}/>
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
-     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
-      <Posicoes config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
-     <VagasChao3D config={config} locais={locais} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
-      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
+     <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
+      <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
+     <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
+      {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
-     <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={2} maxDistance={limites.escala*5} maxPolarAngle={Math.PI/2.02}/>
-     <CameraGalpao3D vista={vista} limites={limites} reset={reset} movimento={movimento}/>
+     <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={.5} maxDistance={limites.escala*8} maxPolarAngle={Math.PI/2.02} zoomToCursor/>
+     <CameraGalpao3D vista={vista} limites={vista==="pessoa"?limites:limitesCamera} reset={reset} movimento={movimento} zoom={zoom} angulo={focoAtivo&&ponto&&local&&!posicaoNoChao(config,local)?ponto.angulo+Math.PI/2:focoAtivo&&ponto?ponto.angulo:0}/>
     </Canvas>
    </LimiteErroCanvas3D>
    {(active||!pronto)&&!recuperacao.contextoPerdido&&<div role="status" className="absolute inset-x-4 top-3 rounded-md border bg-background/95 p-3 text-xs">Carregando galpão · {Math.round(progress)}%<progress className="mt-2 block h-1 w-full" max={100} value={progress}/></div>}

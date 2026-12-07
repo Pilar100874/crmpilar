@@ -16,8 +16,8 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
   const pilares:InstanciaPeca[]=[],vigas:InstanciaPeca[]=[],decks:InstanciaPeca[]=[],paletes:InstanciaPeca[]=[];
   for(const m of setorNoChao(config)?[]:b.modulos){
    const primeiro=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo);
+   if(!primeiro||posicaoNoChao(config,primeiro))continue;
    for(const z of [-medidas.largura/2,medidas.largura/2])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,medidas.profundidade],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
-   if(!primeiro)continue;
    for(const ajuste of longarinasDoModulo(config,primeiro,longarinas)){
     const enderecoNivel=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===ajuste.nivel)??primeiro;
     if(ajuste.removida)continue;

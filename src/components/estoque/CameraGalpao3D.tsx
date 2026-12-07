@@ -1,22 +1,41 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Vector3 } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
 import type { limitesGalpao } from "@/lib/estoque/digitalTwin";
-export type VistaGalpao="perspectiva"|"topo"|"pessoa";
+export type VistaGalpao="perspectiva"|"topo"|"frontal"|"pessoa";
 export interface MovimentoGalpao { frente:number;lado:number }
-export function CameraGalpao3D({vista,limites,reset,movimento}:{vista:VistaGalpao;limites:ReturnType<typeof limitesGalpao>;reset:number;movimento:MutableRefObject<MovimentoGalpao>}) {
+export function CameraGalpao3D({vista,limites,reset,movimento,zoom=0,angulo=0}:{vista:VistaGalpao;limites:ReturnType<typeof limitesGalpao>;reset:number;movimento:MutableRefObject<MovimentoGalpao>;zoom?:number;angulo?:number}) {
  const {camera,controls,size,invalidate,gl}=useThree();const teclas=useRef(new Set<string>());
+ const zoomAnterior=useRef(zoom);
  useEffect(()=>{
   const c=limites.centro;
   if(vista==="pessoa"){
    camera.position.set(limites.maxX-2.3,1.7,c[2]+limites.comprimento*.15);camera.lookAt(c[0],1.7,c[2]);camera.rotation.order="YXZ";
   }else{
-   const distancia=limites.escala*Math.max(.72,size.height/Math.max(1,size.width))*(size.width<640?.93:1);
-   camera.position.set(c[0]+(vista==="topo"?0:distancia*.65),vista==="topo"?distancia*1.3:distancia*.75,c[2]+(vista==="topo"?.01:distancia*.85));camera.lookAt(...c);
+   const direcao=vista==="topo"?new Vector3(0,1,.001):vista==="frontal"?new Vector3(Math.sin(angulo),.06,Math.cos(angulo)):new Vector3(.8,.65,1).normalize();
+   direcao.normalize();
+   const direita=new Vector3().crossVectors(camera.up,direcao).normalize();
+   const cima=new Vector3().crossVectors(direcao,direita).normalize();
+   const fov=camera instanceof PerspectiveCamera?camera.fov:45;
+   const tanV=Math.tan(fov*Math.PI/360),tanH=tanV*size.width/Math.max(1,size.height);
+   let distancia=2;
+   for(const x of [-limites.largura/2,limites.largura/2])for(const y of [-limites.altura/2,limites.altura/2])for(const z of [-limites.comprimento/2,limites.comprimento/2]){
+    const canto=new Vector3(x,y,z);const profundidade=canto.dot(direcao);
+    distancia=Math.max(distancia,profundidade+Math.abs(canto.dot(direita))/tanH,profundidade+Math.abs(canto.dot(cima))/tanV);
+   }
+   camera.position.copy(new Vector3(...c).addScaledVector(direcao,distancia*1.12));camera.lookAt(...c);
    const orbit=controls as unknown as {target?:Vector3;update?:()=>void};orbit?.target?.set(...c);orbit?.update?.();
   }
   invalidate();
- },[vista,limites,reset,camera,controls,size.width,size.height,invalidate]);
+ },[vista,limites,reset,angulo,camera,controls,size.width,size.height,invalidate]);
+ useEffect(()=>{
+  const passos=zoom-zoomAnterior.current;zoomAnterior.current=zoom;
+  if(!passos||vista==="pessoa")return;
+  const orbit=controls as unknown as {target?:Vector3;minDistance?:number;maxDistance?:number;update?:()=>void};
+  const alvo=orbit?.target??new Vector3(...limites.centro);const deslocamento=camera.position.clone().sub(alvo);
+  const distancia=Math.max(orbit?.minDistance??.5,Math.min(orbit?.maxDistance??3000,deslocamento.length()*Math.pow(.8,passos)));
+  camera.position.copy(alvo).add(deslocamento.normalize().multiplyScalar(distancia));orbit?.update?.();invalidate();
+ },[zoom,vista,camera,controls,invalidate,limites]);
  useEffect(()=>{
   if(vista!=="pessoa")return;
   const down=(e:KeyboardEvent)=>{if((e.target as HTMLElement)?.closest('input,textarea,[role="combobox"]'))return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();teclas.current.add(e.code);invalidate();}};
