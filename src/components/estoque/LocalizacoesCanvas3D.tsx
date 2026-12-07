@@ -4,7 +4,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D, Vector3 } from "three";
 import { areaValida, enderecosNaArea, type PontoTela, type RetanguloTela } from "@/lib/estoque/contagemArea";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
@@ -266,7 +266,6 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
-     {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={.5} maxDistance={limites.escala*8} maxPolarAngle={Math.PI/2.02} zoomToCursor/>
      <CameraGalpao3D vista={vista} limites={vista==="pessoa"?limites:limitesCamera} reset={reset} movimento={movimento} zoom={zoom} angulo={focoAtivo&&ponto&&local&&!posicaoNoChao(config,local)?ponto.angulo+Math.PI/2:focoAtivo&&ponto?ponto.angulo:0}/>
     </Canvas>
