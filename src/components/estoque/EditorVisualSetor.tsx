@@ -6,12 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { chaveVagaChao, ehVagaChao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
-import { obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
-import { LongarinasModuloPanel } from "./LongarinasModuloPanel";
+import { type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => void }
+interface Props { form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<void> | void }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -23,7 +23,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border bg-card p-3"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], salvando = false, onPreviaLongarina, onSalvarLongarina }: Props) {
+export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [selecao, setSelecao] = useState<SelecaoPlanta>(null);
@@ -40,7 +40,6 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const total = form.ruas * form.modulos * form.niveis * form.posicoes;
   const atualizar = (patch: Partial<ConfigSetor>) => onChange({ ...form, ...patch });
   const atual = selecao ? geometriaSelecao(form, selecao) : null;
-  const localLongarina = selecao?.tipo === "modulo" ? locaisSalvos.find(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo && l.nivel === nivel) : undefined;
   const selecionado3d = selecao?.tipo === "modulo" ? locais.find(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo && l.nivel === Math.min(nivel, form.niveis))?.id : selecao?.tipo === "vaga" ? locais.find(l => ehVagaChao(l) && l.posicao === selecao.posicao)?.id : undefined;
 
   const selecionar = (s: SelecaoPlanta) => { setSelecao(s); setNivel(1); };
@@ -112,7 +111,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
         </div>
         <div className="relative h-[360px] min-w-0 sm:h-[480px]">
           {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} onChange={onChange} onSelecionar={selecionar} conversor={conversor}/>
-            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={vazio} longarinas={editando ? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
+            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={vazio} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
             : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
           <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/90 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">Clique para selecionar · arraste para mover · grade de 25 cm</p>
         </div>
@@ -160,11 +159,9 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
               <Campo id="modulo-profundidade" nome="Profundidade" unidade="cm" valor={form.profundidade_modulo_cm ?? 120} onChange={v => atualizar({ profundidade_modulo_cm: v })}/>
               {chao && <Campo id="modulo-altura" nome="Altura pilha" unidade="cm" valor={form.altura_util_cm ?? 300} onChange={v => atualizar({ altura_util_cm: v })}/>}
             </div></Bloco>
-            {!chao && <Bloco titulo="Longarinas">
-              {!editando ? <p className="text-xs text-muted-foreground">Salve o setor para ajustar a altura ou remover longarinas deste módulo.</p> : <>
-                <div className="flex flex-wrap gap-1" role="group" aria-label="Nível">{Array.from({ length: form.niveis }, (_, i) => i + 1).map(n => <Button key={n} size="sm" variant={nivel === n ? "secondary" : "outline"} aria-pressed={nivel === n} className="h-8 min-w-10 px-2" onClick={() => setNivel(n)}>N{n}</Button>)}</div>
-                {localLongarina && onPreviaLongarina && onSalvarLongarina && <LongarinasModuloPanel local={localLongarina} config={form} ajuste={obterAjusteLongarina(longarinas, localLongarina)} salvando={salvando} onPrevia={onPreviaLongarina} onSalvar={onSalvarLongarina}/>}
-              </>}
+            {!chao && <Bloco titulo="Desenho do porta-paletes">
+              {!editando ? <p className="text-xs text-muted-foreground">Salve o setor para mover, excluir ou adicionar travessas deste módulo.</p>
+                : onPreviaLongarina && onSalvarLongarina && <ElevacaoPortaPaletes config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinas} salvando={salvando} onPrevia={onPreviaLongarina} onSalvar={onSalvarLongarina}/>}
             </Bloco>}
           </>}
         </>}
