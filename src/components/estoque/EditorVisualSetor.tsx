@@ -11,7 +11,7 @@ import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<void> | void }
+interface Props { form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);

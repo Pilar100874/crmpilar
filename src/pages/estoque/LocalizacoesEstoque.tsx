@@ -40,6 +40,7 @@ export default function LocalizacoesEstoque() {
   const [setores,setSetores]=useState<SetorEstoque[]>([]);const [setorId,setSetorId]=useState("");
   const [locais,setLocais]=useState<PosicaoWMS[]>([]);const [vinculos,setVinculos]=useState<Vinculo[]>([]);
   const [longarinas,setLongarinas]=useState<AjusteLongarina[]>([]);const [previaLongarina,setPreviaLongarina]=useState<AjusteLongarina|null>(null);
+  const [previasLongarinas,setPreviasLongarinas]=useState<AjusteLongarina[]>([]);
   const [selecionado,setSelecionado]=useState("");const [busca,setBusca]=useState("");const [modo,setModo]=useState("3d");const [pagina,setPagina]=useState(0);
   const [carregando,setCarregando]=useState(true);const [falha,setFalha]=useState("");const [salvando,setSalvando]=useState(false);
   const [dialogo,setDialogo]=useState(false);const [editando,setEditando]=useState(false);const [form,setForm]=useState<ConfigSetor>(inicial);
@@ -48,7 +49,8 @@ export default function LocalizacoesEstoque() {
   const [quantidadeProduto,setQuantidadeProduto]=useState("");
   const [movimento,setMovimento]=useState<{origem:string;destino:string}|null>(null);
   const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
-  const longarinasCena=useMemo(()=>previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas,[longarinas,previaLongarina]);
+  const longarinasCena=useMemo(()=>previasLongarinas.reduce(comAjusteLongarina,previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas),[longarinas,previaLongarina,previasLongarinas]);
+  useEffect(()=>{if(!dialogo)setPreviasLongarinas([]);},[dialogo]);
   async function carregarSetores(preferido?:string) {
     if(!estabelecimentoId)return;
     const dados=await lerCompleto<SetorEstoque>((a,b)=>supabase.from("estoque_setores").select("*").eq("estabelecimento_id",estabelecimentoId).order("nome").order("id").range(a,b).returns<SetorEstoque[]>());
@@ -101,12 +103,14 @@ export default function LocalizacoesEstoque() {
     try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
   }
   async function salvarLongarina(ajuste:AjusteLongarina){
-    if(!estabelecimentoId||!setor)return;setSalvando(true);
+    if(!estabelecimentoId||!setor)return false;setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_longarinas_config").upsert({estabelecimento_id:estabelecimentoId,setor_id:setor.id,rua:ajuste.rua,modulo:ajuste.modulo,nivel:ajuste.nivel,altura_cm:ajuste.altura_cm,removida:ajuste.removida,updated_at:new Date().toISOString()},{onConflict:"setor_id,rua,modulo,nivel"});if(error)throw error;},()=>carregarLocais());
       setPreviaLongarina(null);
+      setPreviasLongarinas(atuais=>atuais.filter(a=>!(a.setor_id===ajuste.setor_id&&a.rua===ajuste.rua&&a.modulo===ajuste.modulo&&a.nivel===ajuste.nivel)));
       if(retorno.erroAtualizacao)toast.warning("Longarinas salvas. Atualize a lista para conferir.");else toast.success("Longarinas do módulo atualizadas.");
-    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira o ajuste antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
+      return true;
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira o ajuste antes de tentar novamente.":erroTexto(e));return false;}finally{setSalvando(false);}
   }
 
   async function moverProdutos(parametros:ParametrosMovimentacao){
@@ -194,7 +198,7 @@ export default function LocalizacoesEstoque() {
       </div>
     </>}
     <Dialog open={dialogo} onOpenChange={aberto=>{if(!salvando){setDialogo(aberto);if(!aberto)setPreviaLongarina(null);}}}><DialogContent className="max-h-[94dvh] w-[calc(100%-1rem)] max-w-6xl gap-4 overflow-y-auto overflow-x-hidden rounded-lg p-3 sm:w-[calc(100%-2rem)] sm:p-5"><DialogHeader className="pr-8"><DialogTitle>{editando?"Editar armazenamento · 3D":"Criar armazenamento · 3D"}</DialogTitle></DialogHeader>
-      <fieldset disabled={salvando} className="min-w-0"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={setPreviaLongarina} onSalvarLongarina={salvarLongarina}/></fieldset>
+      <fieldset disabled={salvando} className="min-w-0"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina}/></fieldset>
       <DialogFooter className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-background pt-3 sm:flex"><Button variant="outline" disabled={salvando} onClick={()=>{setDialogo(false);setPreviaLongarina(null);}}>Cancelar</Button><Button disabled={salvando||!!validarSetor(form)} onClick={salvarSetor}>{salvando&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando?"Salvar alterações":"Criar endereços"}</Button></DialogFooter>
     </DialogContent></Dialog>
     <MovimentacaoLocalizacaoDialog aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>

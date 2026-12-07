@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Color } from "three";
 import { geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
-import { ALTURA_PALETE_3D, TOPO_APOIO_3D, alturaBasePosicao, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { ALTURA_PALETE_3D, TOPO_APOIO_3D, alturaBasePosicao, longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
 import { ReferenciasProdutos3D } from "./ReferenciasProdutos3D";
@@ -17,11 +17,11 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
   for(const m of setorNoChao(config)?[]:b.modulos){
    const primeiro=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo);
    for(const z of [-medidas.largura/2,medidas.largura/2])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,medidas.profundidade],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
-   for(let nivel=0;nivel<config.niveis;nivel++){
-    const enderecoNivel=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===nivel+1);
-    const ajuste=enderecoNivel?obterAjusteLongarina(longarinas,enderecoNivel):null;
-    if(ajuste?.removida)continue;
-    const altura=ajuste?ajuste.altura_cm/100:nivel*1.25;
+   if(!primeiro)continue;
+   for(const ajuste of longarinasDoModulo(config,primeiro,longarinas)){
+    const enderecoNivel=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===ajuste.nivel)??primeiro;
+    if(ajuste.removida)continue;
+    const altura=ajuste.altura_cm/100;
     for(const x of [-medidas.profundidade*.475,medidas.profundidade*.475])vigas.push({posicao:[m.x+Math.cos(m.angulo)*x,altura+.05,m.z-Math.sin(m.angulo)*x],dimensoes:[medidas.largura,.1,.08],angulo:m.angulo+Math.PI/2,enderecoId:enderecoNivel?.id});
     decks.push({posicao:[m.x,altura+.03,m.z],dimensoes:[medidas.largura,.05,medidas.profundidade*.92],angulo:m.angulo+Math.PI/2});
    }

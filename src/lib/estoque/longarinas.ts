@@ -42,12 +42,28 @@ export function obterAjusteLongarina(ajustes: AjusteLongarina[], local: Referenc
   };
 }
 
+/** Extra beams are structural only: they do not create or renumber stock addresses. */
+export function longarinasDoModulo(config: Pick<ConfigSetor, "niveis">, local: ReferenciaLongarina, ajustes: AjusteLongarina[]) {
+  const padrao = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }));
+  const extras = ajustes.filter(a => a.setor_id === local.setor_id && a.rua === local.rua && a.modulo === local.modulo && a.nivel > config.niveis);
+  return [...padrao, ...extras].sort((a, b) => a.nivel - b.nivel);
+}
+
+export function adicionarLongarina(config: Pick<ConfigSetor, "niveis">, local: ReferenciaLongarina, ajustes: AjusteLongarina[], altura: number): AjusteLongarina | null {
+  if (!Number.isFinite(altura)) return null;
+  const altura_cm = normalizarAlturaLongarinaCm(Math.round(altura / 5) * 5, alturaMaximaLongarinaCm(config));
+  const todas = longarinasDoModulo(config, local, ajustes);
+  if (todas.some(a => !a.removida && Math.abs(a.altura_cm - altura_cm) < 5)) return null;
+  const reutilizar = todas.find(a => a.removida);
+  return { ...(reutilizar ?? { setor_id: local.setor_id, rua: local.rua, modulo: local.modulo, nivel: Math.max(config.niveis, ...todas.map(a => a.nivel)) + 1 }), altura_cm, removida: false };
+}
+
 export function alturaBasePosicao(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
   if (posicaoNoChao(config, local)) return 0;
   const atual = obterAjusteLongarina(ajustes, local);
   if (!atual.removida) return atual.altura_cm / 100;
   // A removed deck cannot support merchandise; use the surviving support below.
-  const alturas = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }))
+  const alturas = longarinasDoModulo(config, local, ajustes)
     .filter(a => !a.removida && a.altura_cm <= atual.altura_cm).map(a => a.altura_cm / 100);
   return Math.max(0, ...alturas);
 }
@@ -58,7 +74,7 @@ export function apoioProduto3D(config: ConfigSetor, local: LocalizacaoEstoque, a
   if (posicaoNoChao(config, local)) return { base: 0.035, alturaDisponivel: Math.max(0, (config.altura_util_cm ?? 300) / 100 - 0.035) };
   const apoio = alturaBasePosicao(config, local, ajustes);
   const base = apoio + TOPO_APOIO_3D + ALTURA_PALETE_3D;
-  const acima = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }))
+  const acima = longarinasDoModulo(config, local, ajustes)
     .filter(a => !a.removida && a.altura_cm / 100 > apoio).map(a => a.altura_cm / 100);
   const teto = Math.min(config.niveis * 1.25, ...acima);
   return { base, alturaDisponivel: Math.max(0, teto - base - 0.03) };

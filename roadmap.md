@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Criar novas longarinas diretamente no desenho, confirmar exclusões e mover todas as travessas; 44 testes passaram e adição/arraste/exclusão/gravação/releitura conferidos com conta de teste, sem alterar endereços. Prévia validada em desktop/tablet/celular; setor de teste removido.
 - [x] Planta por arraste de porta-paletes e áreas no chão, com grade de 25 cm, rotação e salvamento compartilhado com o 3D; 37 testes passaram e criação/edição/releitura real validada com conta de teste em celular/tablet (acesso de tela simulado). Setores e vínculo temporário removidos.
 - [x] Corrigir o apoio do produto sobre o palete e limitar a altura ao próximo nível; níveis removidos usam o apoio inferior sem mudar vínculos. 40 testes passaram; prévia de produto real conferida em celular/tablet com acesso simulado, sem gravações.
 - [x] Editor visual de criação/edição com prévia de módulo/setor, medidas, distribuição e longarinas. 39 testes passaram; prévia conferida em três tamanhos com acesso simulado, pois o grupo da sessão não liberou a tela; gravação/edição reais não verificadas nesta mudança de apresentação.

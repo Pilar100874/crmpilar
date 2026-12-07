@@ -7,6 +7,8 @@ import {
   obterAjusteLongarina,
   apoioProduto3D,
   alturaBasePosicao,
+  adicionarLongarina,
+  longarinasDoModulo,
   type AjusteLongarina,
 } from "./longarinas";
 
@@ -15,6 +17,25 @@ const endereco = { ...local, id: "endereco", posicao: 1 };
 const config = { nome: "Estoque", layout: "tradicional" as const, ruas: 2, modulos: 3, niveis: 3, posicoes: 2 };
 
 describe("configuração das longarinas", () => {
+  it("cria uma longarina adicional sem alterar os três níveis de endereços", () => {
+    const nova = adicionarLongarina(config, local, [], 190);
+    expect(nova).toMatchObject({ nivel: 4, altura_cm: 190, removida: false, rua: 2, modulo: 3 });
+    expect(config.niveis).toBe(3);
+    expect(longarinasDoModulo(config, local, nova ? [nova] : [])).toHaveLength(4);
+  });
+  it("reutiliza uma longarina excluída na altura escolhida", () => {
+    const removida = { ...local, altura_cm: 125, removida: true };
+    expect(adicionarLongarina(config, local, [removida], 180)).toMatchObject({ nivel: 2, altura_cm: 180, removida: false });
+  });
+  it("não cria duas longarinas na mesma altura", () => {
+    expect(adicionarLongarina(config, local, [], 125)).toBeNull();
+  });
+  it("considera a longarina adicional como teto para os produtos", () => {
+    const extra = { ...local, nivel: 4, altura_cm: 190, removida: false };
+    const apoio = apoioProduto3D(config, endereco, [extra]);
+    expect(apoio.base + apoio.alturaDisponivel).toBeCloseTo(1.87);
+    expect(apoioProduto3D(config, endereco, [{ ...extra, removida: true }]).alturaDisponivel).toBeCloseTo(1);
+  });
   it("apoia a mercadoria sobre o palete ao reposicionar a longarina", () => {
     const ajuste = { ...local, altura_cm: 180, removida: false };
     expect(apoioProduto3D(config, endereco, [ajuste]).base).toBeCloseTo(2.02);
