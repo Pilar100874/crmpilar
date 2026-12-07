@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { Boxes, Plus, Search, Wand2, Pencil, Trash2, MapPin, Loader2, List, Box, ArrowRightLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Boxes, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
 import { codigoLocalizacao, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
-import LocalizacoesCanvas3D from "@/components/estoque/LocalizacoesCanvas3D";
+import LocalizacoesCanvas3D, { LegendaGalpao } from "@/components/estoque/LocalizacoesCanvas3D";
 import { EditorVisualSetor } from "@/components/estoque/EditorVisualSetor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { falhaConexaoLocalizacoes, salvarEAtualizarLocalizacoes } from "@/lib/estoque/salvarLocalizacoes";
 
@@ -49,6 +49,11 @@ export default function LocalizacoesEstoque() {
   const [produtoBusca,setProdutoBusca]=useState("");const [produtos,setProdutos]=useState<Produto[]>([]);const [produtoId,setProdutoId]=useState("");
   const [quantidadeProduto,setQuantidadeProduto]=useState("");
   const [movimento,setMovimento]=useState<{origem:string;destino:string}|null>(null);
+  const area=useRef<HTMLDivElement>(null);const largo=useAreaLarga(area);
+  const [maximizado,setMaximizado]=useState(false);const [painelAberto,setPainelAberto]=useState(()=>window.innerWidth>=1180);
+  const [abertos,setAbertos]=useState<string[]>(["Endereços"]);
+  const alternarGrupo=(nome:string)=>setAbertos(a=>a.includes(nome)?a.filter(n=>n!==nome):[...a,nome]);
+  useEffect(()=>{if(!maximizado)return;const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]'))setMaximizado(false);};window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[maximizado]);
   const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
   const longarinasCena=useMemo(()=>previasLongarinas.reduce(comAjusteLongarina,previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas),[longarinas,previaLongarina,previasLongarinas]);
   useEffect(()=>{if(!dialogo)setPreviasLongarinas([]);},[dialogo]);
@@ -153,64 +158,69 @@ export default function LocalizacoesEstoque() {
       else toast.success("Exclusão concluída.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir se a exclusão foi concluída antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
-  return <div className="min-w-0 space-y-3 sm:space-y-4">
-    <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-2.5 shadow-sm sm:flex-row sm:items-center sm:p-3">
+  const editor=()=>{setForm(setor?{...inicial,...setor}:inicial);setEditando(!!setor);setDialogo(true);};
+  const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
+  const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
+  return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
+    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} onMover={(origem,destino)=>setMovimento({origem,destino})}/>}
+    <div className={CAMADA}>
+      <div className={BARRA}>
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
       <Select value={setorId||undefined} onValueChange={setSetorId}>
-        <SelectTrigger className="h-10 w-full min-w-0 rounded-lg sm:w-72" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
+        <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-full sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
         <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
       </Select>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:flex">
-        <Button className="h-10 rounded-lg" size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button>
-        {setor&&<><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm({...inicial,...setor});setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
+        <Button className="h-9 rounded-lg" size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>
+        {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={editor}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
+        <Button size="sm" variant="outline" className="h-9 rounded-lg" title="Arraste um endereço com produtos até o destino, na lista ou no mapa, ou escolha tudo por escrito aqui." disabled={salvando||!vinculos.length} onClick={()=>setMovimento({origem:selecionado,destino:""})}><ArrowRightLeft className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Mover produtos</span></Button>
+        <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
+        <div className="ml-auto flex items-center gap-1.5">{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
       </div>
-    </div>
-    {falha&&<div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
-    {!estabelecimentoId&&<p className="text-sm text-muted-foreground">Aguardando identificação da empresa e do usuário interno.</p>}
-    {carregando&&<div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin"/></div>}
-    {!carregando&&!setor&&!falha&&<div className="flex flex-col items-center gap-3 py-16 text-center"><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2></div>}
-    {setor&&!carregando&&!falha&&<>
-      <section className="rounded-xl border bg-card p-3 shadow-sm" aria-label="Resumo do setor">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Layout do estoque</span>
-          <span className="min-w-0 rounded-md bg-primary/10 px-2.5 py-1 text-right text-xs font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome}<span className="block text-[10px]">{setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</span></span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[[locais.filter(l=>!ehChaoTemporario(l)).length,"Posições"],[vinculados.size,"Com produtos"],[locais.filter(l=>statusPosicao(l,vinculados.has(l.id))==="disponivel").length,"Disponíveis"],[locais.filter(ehChaoTemporario).length,"Chão temporário"]].map(([valor,titulo])=><div key={titulo} className="min-w-0 rounded-lg bg-muted/45 px-2 py-2 text-center sm:text-left"><strong className="block text-lg leading-tight text-foreground">{valor}</strong><span className="block truncate text-[10px] text-muted-foreground sm:text-xs">{titulo}</span></div>)}
-        </div>
-      </section>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Button variant="outline" disabled={salvando||!vinculos.length} onClick={()=>setMovimento({origem:selecionado,destino:""})}><ArrowRightLeft className="mr-2 h-4 w-4"/>Mover produtos</Button>
-      </div>
-      <p className="-mt-2 text-xs text-muted-foreground">Arraste um endereço com produtos até o destino na lista ou no mapa. Você também pode escolher tudo por escrito em Mover produtos.</p>
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input className="h-10 rounded-lg pl-9" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/></div>
-        <div className="flex shrink-0 rounded-lg border bg-muted/30 p-1">
-          <Button size="icon" variant={modo==="3d"?"secondary":"ghost"} className="h-8 w-8" aria-label="Mapa 3D" title="Mapa 3D" onClick={()=>setModo("3d")}><Box className="h-4 w-4"/></Button>
-          <Button size="icon" variant={modo==="lista"?"secondary":"ghost"} className="h-8 w-8" aria-label="Lista de endereços" title="Lista de endereços" onClick={()=>setModo("lista")}><List className="h-4 w-4"/></Button>
-        </div>
-      </div>
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-3">
-          {modo==="3d"&&<LocalizacoesCanvas3D config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} onMover={(origem,destino)=>setMovimento({origem,destino})} detalhesSelecionado={local?<ResumoEnderecoWMS local={local} vinculos={vinculos}/>:undefined}/>}
-          {(modo==="lista"||busca)&&<div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
-            {!filtrados.length&&<p className="p-4 text-sm text-muted-foreground">Nenhum endereço encontrado.</p>}
-            {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={vinculados.has(l.id)} title={vinculados.has(l.id)?"Arraste para outro endereço para mover":"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-none px-3 py-3 text-left ${selecionado===l.id?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(origem&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs sm:text-sm">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-xs text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
-            {filtrados.length>30&&<div className="flex items-center justify-between p-2"><Button size="sm" variant="ghost" disabled={pagina===0} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-xs">{pagina+1} / {Math.ceil(filtrados.length/30)}</span><Button size="sm" variant="ghost" disabled={(pagina+1)*30>=filtrados.length} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div>}
-          </div>}
-        </div>
-        <aside className="min-w-0 space-y-4 rounded-xl border bg-card p-3.5 shadow-sm sm:p-4 xl:ml-0">
-          <h3 className="flex items-center gap-2 font-semibold"><MapPin className="h-4 w-4 text-primary"/>Endereço do produto</h3>
-          {local?<><EnderecoDigitalTwinPanel local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/><p className="text-xs text-muted-foreground">Porta-paletes, longarinas e vagas no chão são alterados em Editar armazenamento (lápis).</p><div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
+      {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
+      {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
+      {carregando&&<div className={aviso}><Loader2 className="h-6 w-6 animate-spin"/></div>}
+      {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2><p className="text-xs text-muted-foreground">Use Criar rapidamente para desenhar o primeiro setor.</p></div>}
+      {setor&&!carregando&&!falha&&<div className={laterais(largo)}>
+        {painelAberto&&<aside className={`${painel(largo,"w-72")} animate-slide-in`} aria-label="Endereços">
+          <div className="p-3 pb-2">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-foreground text-background"><MapPin className="h-3.5 w-3.5"/></span><h3 className="text-base font-bold tracking-tight">Endereços</h3></div>
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar endereços" onClick={()=>setPainelAberto(false)}><X className="h-4 w-4"/></Button>
+            </div>
+            <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
+          </div>
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+            <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
+              <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>
+              <div className="grid grid-cols-2 gap-1.5 py-1 pr-1">
+                {[[locais.filter(l=>!ehChaoTemporario(l)).length,"Posições"],[vinculados.size,"Com produtos"],[locais.filter(l=>statusPosicao(l,vinculados.has(l.id))==="disponivel").length,"Disponíveis"],[locais.filter(ehChaoTemporario).length,"Chão temporário"]].map(([valor,titulo])=><div key={titulo} className="min-w-0 rounded-lg bg-muted/60 px-2 py-1.5"><strong className="block text-lg leading-tight text-foreground">{valor}</strong><span className="block truncate text-[10px] text-muted-foreground">{titulo}</span></div>)}
+              </div>
+            </Grupo>
+            <Grupo nome="Endereços" icone={MapPin} total={filtrados.length} aberto={!!busca||abertos.includes("Endereços")} onAlternar={()=>alternarGrupo("Endereços")}>
+              {!filtrados.length&&<p className="p-2 text-xs text-muted-foreground">Nenhum endereço encontrado.</p>}
+              {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={vinculados.has(l.id)} title={vinculados.has(l.id)?"Arraste para outro endereço para mover":"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-xl px-2 py-2 text-left ${selecionado===l.id?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(origem&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-[10px] text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
+              {filtrados.length>30&&<div className="flex items-center justify-between px-1 pt-1"><Button size="sm" variant="ghost" disabled={pagina===0} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-xs">{pagina+1} / {Math.ceil(filtrados.length/30)}</span><Button size="sm" variant="ghost" disabled={(pagina+1)*30>=filtrados.length} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div>}
+            </Grupo>
+            <Grupo nome="Legenda" icone={Palette} aberto={abertos.includes("Legenda")} onAlternar={()=>alternarGrupo("Legenda")}>
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 py-1 text-[10px]"><LegendaGalpao locais={locais}/></div>
+            </Grupo>
+          </div>
+        </aside>}
+        {local&&<aside className={`${painel(largo,"ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades do endereço">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
+            <div className="flex min-w-0 items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15"><MapPin className="h-4 w-4 text-primary"/></span><div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Propriedades</p><p className="truncate text-sm font-semibold">{codigoLocalizacao(local)}</p></div></div>
+            <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Fechar propriedades" onClick={()=>setSelecionado("")}><X className="h-4 w-4"/></Button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+            <EnderecoDigitalTwinPanel local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/><p className="text-xs text-muted-foreground">Porta-paletes, longarinas e vagas no chão são alterados no botão Editar, no topo da tela.</p><div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
             <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">Produtos neste endereço</h4>{vinculos.filter(v=>v.localizacao_id===local.id).map(v=><div key={v.id} className="flex items-center gap-2"><FotoProdutoRelacao produto={v.produtos}/><div className="min-w-0 flex-1 text-sm"><p className="break-words">{v.produtos?.nome||"Produto indisponível"}</p><p className="text-xs text-muted-foreground">{v.produtos?.codigo}</p></div><Button size="icon" variant="ghost" aria-label={`Remover ${v.produtos?.nome||"produto"}`} title="Remover vínculo" onClick={()=>setExcluir({tipo:"vinculo",id:v.id,nome:v.produtos?.nome||"Produto"})}><Trash2 className="h-4 w-4"/></Button></div>)}{!vinculados.has(local.id)&&<p className="text-sm text-muted-foreground">Sem produtos vinculados.</p>}</div>
             <div className="space-y-2 border-t pt-3"><Label htmlFor="buscar-produto-loc">Vincular produto</Label><Input id="buscar-produto-loc" value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome ou código do produto"/><Select value={produtoId} onValueChange={setProdutoId}><SelectTrigger aria-label="Produto para vincular" className="min-w-0"><SelectValue placeholder="Selecionar produto"/></SelectTrigger><SelectContent className="max-w-[calc(100vw-2rem)]">{produtos.filter(p=>!vinculos.some(v=>v.localizacao_id===local.id&&v.produto_id===p.id)).map(p=><SelectItem key={p.id} value={p.id}><span className="block max-w-64 truncate">{p.nome} {p.codigo?`· ${p.codigo}`:""}</span></SelectItem>)}</SelectContent></Select><div className="space-y-1"><Label htmlFor="quantidade-produto-loc">Quantidade obrigatória</Label><Input id="quantidade-produto-loc" type="number" min={0} step="any" required value={quantidadeProduto} onChange={e=>setQuantidadeProduto(e.target.value)} placeholder="Maior que zero"/></div><Button className="w-full" size="sm" disabled={!produtoId||salvando||quantidadeLancamentoValida(quantidadeProduto)===null} onClick={vincularProduto}><Plus className="mr-2 h-4 w-4"/>Vincular</Button></div>
-          </>:<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-muted/25 px-4 py-7 text-center"><span className="rounded-full bg-primary/10 p-2.5 text-primary"><MapPin className="h-5 w-5"/></span><p className="text-sm font-medium">Selecione uma posição</p><p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Toque em um endereço no mapa ou na lista para ver e vincular produtos.</p></div>}
-        </aside>
-      </div>
+          </div>
+        </aside>}
+      </div>}
+    </div>
     </>}
-    <Dialog open={dialogo} onOpenChange={aberto=>{if(!salvando){setDialogo(aberto);if(!aberto)setPreviaLongarina(null);}}}><DialogContent className="max-h-[94dvh] w-[calc(100%-1rem)] max-w-6xl gap-4 overflow-y-auto overflow-x-hidden rounded-lg p-3 sm:w-[calc(100%-2rem)] sm:p-5"><DialogHeader className="pr-8"><DialogTitle>{editando?"Editar armazenamento · 3D":"Criar armazenamento · 3D"}</DialogTitle></DialogHeader>
-      <fieldset disabled={salvando} className="min-w-0"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina}/></fieldset>
-      <DialogFooter className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-background pt-3 sm:flex"><Button variant="outline" disabled={salvando} onClick={()=>{setDialogo(false);setPreviaLongarina(null);}}>Cancelar</Button><Button disabled={salvando||!!validarSetor(form)} onClick={salvarSetor}>{salvando&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando?"Salvar alterações":"Criar endereços"}</Button></DialogFooter>
-    </DialogContent></Dialog>
     <MovimentacaoLocalizacaoDialog aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={aberto=>{if(!aberto&&!salvando)setExcluir(null);}} onConfirm={confirmarExclusao} itemName={excluir?.nome} isLoading={salvando} description={excluir?.tipo==="setor"?`Excluir o setor “${excluir.nome}”, seus endereços e vínculos de produtos? Os produtos e seus saldos não serão excluídos.`:undefined}/>
   </div>;

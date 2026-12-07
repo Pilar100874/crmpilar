@@ -174,6 +174,13 @@ export default function EstoqueHub() {
           </TooltipProvider>
         </div>
 
+        {currentTabItem.id === "localizacoes" ? (
+          <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-2">
+            <Suspense fallback={<div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+              <LocalizacoesEstoque />
+            </Suspense>
+          </div>
+        ) : (
         <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
           <Card className={cn("min-w-0", currentTabItem.id === "localizacoes" && "border-0 shadow-none bg-transparent")}>
             <CardHeader className="px-3 sm:px-6 py-3 sm:pb-4">
@@ -198,6 +205,7 @@ export default function EstoqueHub() {
             </CardContent>
           </Card>
         </div>
+        )}
       </div>
     </div>
   );

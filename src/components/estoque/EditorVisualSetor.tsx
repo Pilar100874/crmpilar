@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, Square, SquareDashed, Trash2, Warehouse, X, type LucideIcon } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
+import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void }
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; extras?: React.ReactNode; largo: boolean }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -25,23 +25,12 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border border-border bg-muted/60 p-3"><h4 className="flex items-center gap-2 text-sm font-medium"><span className="h-4 w-1 rounded-full bg-primary"/>{titulo}</h4>{children}</section>;
 }
 
-const PAINEL = "flex min-w-0 flex-col overflow-hidden rounded-2xl border-2 border-border/60 bg-gradient-to-b from-background to-border shadow-lg xl:max-h-[640px]";
-function Grupo({ nome, icone: Icone, total, aberto, onAlternar, children }: { nome: string; icone: LucideIcon; total?: number; aberto: boolean; onAlternar: () => void; children: React.ReactNode }) {
-  return <Collapsible open={aberto} onOpenChange={onAlternar}>
-    <CollapsibleTrigger className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition-colors ${aberto ? "bg-foreground text-background" : "text-foreground hover:bg-muted/60"}`}>
-      <span className="flex min-w-0 items-center gap-3"><Icone className={`h-4 w-4 shrink-0 ${aberto ? "" : "text-muted-foreground"}`}/><span className="truncate text-xs font-medium">{nome}</span></span>
-      <span className="flex shrink-0 items-center gap-2">{total !== undefined && <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-semibold ${aberto ? "bg-background/20" : "bg-foreground text-background"}`}>{total}</span>}<span className={`text-xs ${aberto ? "opacity-70" : "text-muted-foreground"}`}>{aberto ? "−" : "+"}</span></span>
-    </CollapsibleTrigger>
-    <CollapsibleContent><div className="relative ml-4 space-y-0.5 py-1 pl-2"><span className="absolute bottom-0 left-0 top-0 w-px bg-foreground/40"/>{children}</div></CollapsibleContent>
-  </Collapsible>;
-}
-
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio }: Props) {
+export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, extras, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [selecao, setSelecao] = useState<SelecaoPlanta>(null);
   const [nivel, setNivel] = useState(1);
-  const [bibliotecaAberta, setBibliotecaAberta] = useState(true);
+  const [bibliotecaAberta, setBibliotecaAberta] = useState(largo);
   const [busca, setBusca] = useState("");
   const [abertos, setAbertos] = useState<string[]>(["Estruturas", "Vagas no chão"]);
   const [arrastandoItem, setArrastandoItem] = useState<ItemBiblioteca | null>(null);
@@ -128,19 +117,33 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     ...vagas.map(posicao => geometriaChaoTemporario(form, { posicao })),
   ]), [form, vagas]);
 
-  return <div className="min-w-0 space-y-3">
-    <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
-      <div className="min-w-0 space-y-1"><Label htmlFor="nome-setor" className="text-xs text-muted-foreground">Nome do setor</Label><Input id="nome-setor" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
-      <div className="flex gap-1 rounded-md bg-background p-1" role="group" aria-label="Tipo de armazenamento">
+  return <div className="absolute inset-0 isolate bg-background">
+    <div className={vista === "planta" ? `absolute inset-x-0 bottom-0 top-14 ${largo && bibliotecaAberta ? "left-[17rem]" : ""} ${largo && selecao && atual ? "right-[21rem]" : ""}` : "absolute inset-0"} aria-label="Área de desenho">
+          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={selecionar} conversor={conversor}/>
+            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto sobreposto recuo={!largo ? undefined : { esquerda: bibliotecaAberta ? 264 : 0, direita: selecao && atual ? 328 : 0 }}/>
+            : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
+    </div>
+    <div className={CAMADA}>
+      <div className={BARRA}>
+        <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><Warehouse className="h-4 w-4"/></span><span className="hidden lg:inline">{editando ? "Editar armazenamento" : "Criar armazenamento"}</span></span>
+      <div className="min-w-0 max-sm:w-full sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do setor</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
+      <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
         {([["porta_paletes", "Porta-paletes", Warehouse], ["chao", "Chão", Grid2X2]] as const).map(([tipo, nome, Icon]) => <Button key={tipo} size="sm" disabled={editando} variant={(form.tipo_armazenagem ?? "porta_paletes") === tipo ? "secondary" : "ghost"} aria-pressed={(form.tipo_armazenagem ?? "porta_paletes") === tipo} onClick={() => atualizar({ tipo_armazenagem: tipo, niveis: tipo === "chao" ? 1 : Math.max(form.niveis, 1) })}><Icon className="mr-1.5 h-4 w-4"/>{nome}</Button>)}
       </div>
-      <div className="flex items-center gap-2 text-sm"><Boxes className="h-4 w-4 text-primary"/><strong>{Number.isFinite(total) ? total.toLocaleString("pt-BR") : "—"}</strong><span className="text-muted-foreground">endereços{vagas.length ? ` · ${vagas.length} vagas no chão` : ""}</span></div>
-    </div>
-    {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
-    {foraGalpao > 0 && <p role="status" className="text-xs text-warning">{foraGalpao} {foraGalpao === 1 ? "item está" : "itens estão"} fora do galpão. Aumente a medida ou mova para dentro do contorno.</p>}
-
-    <div className={`grid min-w-0 gap-3 ${bibliotecaAberta ? (selecao && atual ? "xl:grid-cols-[250px_minmax(0,1fr)_300px]" : "xl:grid-cols-[250px_minmax(0,1fr)]") : selecao && atual ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
-      {bibliotecaAberta && <aside className={`${PAINEL} order-2 animate-slide-in xl:order-1`} aria-label="Biblioteca">
+      <div className="flex items-center gap-1.5 text-xs"><Boxes className="h-4 w-4 text-primary"/><strong>{Number.isFinite(total) ? total.toLocaleString("pt-BR") : "—"}</strong><span className="text-muted-foreground">endereços{vagas.length ? ` · ${vagas.length} vagas no chão` : ""}</span></div>
+          <div className="flex items-center gap-2">{!bibliotecaAberta && <Button type="button" size="icon" className="h-8 w-8 rounded-full shadow-md" aria-label="Abrir biblioteca" title="Abrir biblioteca" onClick={() => setBibliotecaAberta(true)}><Plus className="h-4 w-4"/></Button>}<div className="flex gap-1 rounded-md bg-background p-0.5">
+            <Button size="sm" variant={vista === "planta" ? "secondary" : "ghost"} aria-pressed={vista === "planta"} onClick={() => setVista("planta")}><MapIcon className="mr-1.5 h-4 w-4"/>Planta</Button>
+            <Button size="sm" variant={vista === "3d" ? "secondary" : "ghost"} aria-pressed={vista === "3d"} onClick={() => setVista("3d")}><Box className="mr-1.5 h-4 w-4"/>3D</Button>
+          </div></div>
+          {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
+        <div className="ml-auto flex items-center gap-1.5">{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
+      </div>
+      {(erro || foraGalpao > 0) && <div className="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-3 py-1.5 shadow">
+        {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
+        {foraGalpao > 0 && <p role="status" className="text-xs text-warning">{foraGalpao} {foraGalpao === 1 ? "item está" : "itens estão"} fora do galpão. Aumente a medida ou mova para dentro do contorno.</p>}
+      </div>}
+      <div className={laterais(largo)}>
+      {bibliotecaAberta && <aside className={`${painel(largo, "w-64")} animate-slide-in`} aria-label="Biblioteca">
         <div className="p-3 pb-2">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-foreground text-background"><Library className="h-3.5 w-3.5"/></span><h3 className="text-base font-bold tracking-tight">Biblioteca</h3></div>
@@ -193,23 +196,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           {!grupos.length && <p className="py-8 text-center text-xs text-muted-foreground">Nada encontrado na biblioteca.</p>}
         </div>
       </aside>}
-
-      <section className="order-1 flex min-w-0 flex-col overflow-hidden rounded-2xl border xl:order-2" aria-label="Área de desenho">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-2 py-1.5">
-          <div className="flex items-center gap-2">{!bibliotecaAberta && <Button type="button" size="icon" className="h-8 w-8 rounded-full shadow-md" aria-label="Abrir biblioteca" title="Abrir biblioteca" onClick={() => setBibliotecaAberta(true)}><Plus className="h-4 w-4"/></Button>}<div className="flex gap-1 rounded-md bg-background p-0.5">
-            <Button size="sm" variant={vista === "planta" ? "secondary" : "ghost"} aria-pressed={vista === "planta"} onClick={() => setVista("planta")}><MapIcon className="mr-1.5 h-4 w-4"/>Planta</Button>
-            <Button size="sm" variant={vista === "3d" ? "secondary" : "ghost"} aria-pressed={vista === "3d"} onClick={() => setVista("3d")}><Box className="mr-1.5 h-4 w-4"/>3D</Button>
-          </div></div>
-          {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
-        </div>
-        <div className={vista === "planta" ? "relative h-[400px] min-w-0 sm:h-[560px]" : "relative min-w-0 flex-1"}>
-          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={selecionar} conversor={conversor}/>
-            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
-            : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
-        </div>
-      </section>
-
-      {selecao && atual && <aside className={`${PAINEL} order-3 animate-slide-in-right`} aria-label="Propriedades do objeto">
+      {selecao && atual && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades do objeto">
         <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15">{selecao.tipo === "vaga" ? (selecao.posicao < POSICAO_CHAO_FIXA_INICIAL ? <SquareDashed className="h-4 w-4 text-warning"/> : <Square className="h-4 w-4"/>) : chao ? <Grid2X2 className="h-4 w-4 text-primary"/> : <Warehouse className="h-4 w-4 text-primary"/>}</span>
@@ -253,6 +240,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           </fieldset>
         </div>
       </aside>}
+      </div>
     </div>
   </div>;
 }
