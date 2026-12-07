@@ -28,8 +28,20 @@ describe("movimentação entre localizações", () => {
   it("exige produto quando a movimentação não é total", () => {
     expect(prepararMovimentacao({ ...dados, produtoId: "" }, vinculos).erro).toBe("Selecione qual produto deseja mover.");
   });
-  it("não move tudo enquanto houver quantidade antiga desconhecida", () => {
+  it("move tudo mesmo quando o produto antigo não tem quantidade registrada", () => {
     const antigos = [{ ...vinculos[0], quantidade: null }];
-    expect(prepararMovimentacao({ ...dados, escopo: "tudo" }, antigos).erro).toContain("Preencha uma quantidade");
+    expect(prepararMovimentacao({ ...dados, escopo: "tudo" }, antigos)).toEqual({
+      parametros: { p_origem: "a", p_destino: "b", p_produto: null, p_quantidade: null },
+    });
+  });
+  it("move inteiro o produto sem quantidade registrada", () => {
+    const antigos = [{ ...vinculos[0], quantidade: null }];
+    expect(prepararMovimentacao({ ...dados, quantidade: "" }, antigos)).toEqual({
+      parametros: { p_origem: "a", p_destino: "b", p_produto: "p1", p_quantidade: null },
+    });
+  });
+  it("não junta produto sem quantidade com o mesmo produto no destino", () => {
+    const antigos = [{ ...vinculos[0], quantidade: null }, { ...vinculos[0], id: "v3", localizacao_id: "b" }];
+    expect(prepararMovimentacao({ ...dados, escopo: "tudo" }, antigos).erro).toContain("Informe a quantidade antes de juntar");
   });
 });

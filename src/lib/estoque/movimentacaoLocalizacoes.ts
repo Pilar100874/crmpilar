@@ -25,17 +25,25 @@ export function prepararMovimentacao(
   const itens = vinculos.filter(v => v.localizacao_id === dados.origem);
   if (!itens.length) return { erro: "A origem não possui produtos para mover." };
 
+  // Links saved before quantities became mandatory move whole, but cannot be merged into a link of the same product.
+  const semQuantidade = (v: VinculoWMS) => v.quantidade == null || v.quantidade <= 0;
+  const noDestino = vinculos.filter(v => v.localizacao_id === dados.destino);
+  const conflito = (movidos: VinculoWMS[]) => movidos.some(v => {
+    const igual = noDestino.find(d => d.produto_id === v.produto_id);
+    return !!igual && (semQuantidade(v) || semQuantidade(igual));
+  });
+  const erroConflito = "O destino já tem este produto e falta a quantidade em um dos endereços. Informe a quantidade antes de juntar.";
+
   if (dados.escopo === "tudo") {
-    if (itens.some(v => v.quantidade == null || v.quantidade <= 0)) {
-      return { erro: "Preencha uma quantidade maior que zero para todos os produtos da origem antes de mover tudo." };
-    }
+    if (conflito(itens)) return { erro: erroConflito };
     return { parametros: { p_origem: dados.origem, p_destino: dados.destino, p_produto: null, p_quantidade: null } };
   }
 
   const item = itens.find(v => v.produto_id === dados.produtoId);
   if (!item) return { erro: "Selecione qual produto deseja mover." };
-  if (item.quantidade == null || item.quantidade <= 0) {
-    return { erro: "Informe a quantidade atual do produto na origem antes de movê-lo." };
+  if (conflito([item])) return { erro: erroConflito };
+  if (semQuantidade(item)) {
+    return { parametros: { p_origem: dados.origem, p_destino: dados.destino, p_produto: item.produto_id, p_quantidade: null } };
   }
   const quantidade = quantidadeLancamentoValida(dados.quantidade);
   if (quantidade === null) return { erro: "Informe uma quantidade maior que zero." };
