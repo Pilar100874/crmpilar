@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Editor visual de criação/edição com prévia de módulo/setor, medidas, distribuição e longarinas. 39 testes passaram; prévia conferida em três tamanhos com acesso simulado, pois o grupo da sessão não liberou a tela; gravação/edição reais não verificadas nesta mudança de apresentação.
 - [x] Criar setores permanentes no chão, sem porta-paletes, com medidas e endereços próprios.
 - [x] Permitir ajustar largura/profundidade dos módulos e áreas de chão, preservando vínculos; validado no tablet.
 - [x] Mostrar bobinas no chão conforme dimensões, empilhando quantidades em unidades (não kg); 60 testes passaram e criação/edição foi validada no celular, sem rolagem horizontal. Dados temporários removidos.
