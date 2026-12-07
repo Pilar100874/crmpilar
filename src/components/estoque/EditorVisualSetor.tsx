@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Copy, ClipboardPaste, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { limitesGalpao } from "@/lib/estoque/digitalTwin";
 import { type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
-import { alinharGrupo, chaveObjeto, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
+import { alinharGrupo, chaveObjeto, colarGrupo, copiarGrupo, type ObjetoCopiado, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
@@ -33,6 +33,8 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const [marcados, setSelecionados] = useState<ObjetoPlanta[]>([]);
   const [variosAtivo, setVariosAtivo] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
+  const [copiados, setCopiados] = useState<ObjetoCopiado[]>([]);
+  const colagens = useRef(0);
   const setSelecao = (s: SelecaoPlanta) => setSelecionados(s ? [s] : []);
   const [nivel, setNivel] = useState(1);
   const [bibliotecaAberta, setBibliotecaAberta] = useState(largo);
@@ -102,6 +104,17 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     const fim = (ev: PointerEvent) => { limpar(); if (Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) <= 6) { soltar(item); return; } const p = conversor.current?.converter(ev.clientX, ev.clientY); if (p) soltar(item, p.x, p.z); };
     window.addEventListener("pointerup", fim); window.addEventListener("pointercancel", limpar);
   };
+  const copiar = () => { if (!selecionados.length) return; setCopiados(copiarGrupo(form, selecionados)); colagens.current = 0; toast.success(selecionados.length === 1 ? "Objeto copiado." : `${selecionados.length} objetos copiados.`); };
+  // Each paste lands half a metre further, so repeated copies never hide one another.
+  const colar = () => {
+    if (!copiados.length) return;
+    const passo = 0.5 * (colagens.current + 1);
+    const r = colarGrupo(form, copiados, { vagasSalvas: salvas, congelar: editando, dx: passo, dz: passo });
+    if (!r.novos.length) { toast.error("Limite do setor atingido: não há espaço para colar."); return; }
+    colagens.current++; onChange(r.config); setSelecionados(r.novos); setNivel(1);
+    const avisos = [r.semEspaco ? `${r.semEspaco} não ${r.semEspaco === 1 ? "coube" : "couberam"} no limite do setor` : "", r.modulosExtras ? `${r.modulosExtras} ${r.modulosExtras === 1 ? "módulo a mais foi criado" : "módulos a mais foram criados"} para completar as ruas` : ""].filter(Boolean);
+    toast[avisos.length ? "info" : "success"](`${r.novos.length} ${r.novos.length === 1 ? "objeto colado" : "objetos colados"}${avisos.length ? ` · ${avisos.join(" · ")}` : ""}.`);
+  };
   const bloqueadosGrupo = selecionados.filter(o => ocupados.has(chaveObjeto(o))).length;
   const removiveisGrupo = selecionados.filter(o => o.tipo === "vaga" && !salvas.includes(o.posicao) && !ocupados.has(chaveObjeto(o))).length;
   const pedirExclusao = () => { if (!removiveisGrupo) { toast.info("Só vagas novas, ainda não salvas, podem ser excluídas. Porta-paletes e vagas salvas continuam no setor."); return; } setConfirmarExclusao(true); };
@@ -132,7 +145,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
 
   return <div className="absolute inset-0 isolate bg-background">
     <div className={vista === "planta" ? `absolute inset-x-0 bottom-0 top-14 ${largo && bibliotecaAberta ? "left-[17rem]" : ""} ${largo && ((selecao && atual) || varios) ? "right-[21rem]" : ""}` : "absolute inset-0"} aria-label="Área de desenho">
-          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecionados={selecionados} aditivo={variosAtivo} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={l => { setSelecionados(l); setNivel(1); }} onExcluir={pedirExclusao} conversor={conversor}/>
+          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecionados={selecionados} aditivo={variosAtivo} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={l => { setSelecionados(l); setNivel(1); }} onExcluir={pedirExclusao} onCopiar={copiar} onColar={colar} conversor={conversor}/>
             : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto sobreposto recuo={!largo ? undefined : { esquerda: bibliotecaAberta ? 264 : 0, direita: (selecao && atual) || varios ? 328 : 0 }}/>
             : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
     </div>
@@ -149,6 +162,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
             <Button size="sm" variant={vista === "3d" ? "secondary" : "ghost"} aria-pressed={vista === "3d"} onClick={() => setVista("3d")}><Box className="mr-1.5 h-4 w-4"/>3D</Button>
           </div></div>
           {vista === "planta" && <Button type="button" size="sm" variant={variosAtivo ? "secondary" : "ghost"} aria-pressed={variosAtivo} title="Tocar nos objetos soma à seleção" onClick={() => setVariosAtivo(v => !v)}><MousePointerClick className="mr-1.5 h-4 w-4"/>Selecionar vários</Button>}
+          {vista === "planta" && <div className="flex items-center gap-1"><Button type="button" size="sm" variant="ghost" disabled={!selecionados.length} title="Copiar o que está selecionado (Ctrl+C)" onClick={copiar}><Copy className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Copiar</span></Button><Button type="button" size="sm" variant="ghost" disabled={!copiados.length} title="Colar o que foi copiado (Ctrl+V)" onClick={colar}><ClipboardPaste className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Colar{copiados.length > 1 ? ` (${copiados.length})` : ""}</span></Button></div>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
         <div className="ml-auto flex items-center gap-1.5">{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo setor" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
       </div>

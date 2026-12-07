@@ -1,4 +1,4 @@
-import { chaveVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
+import { chaveVagaChao, congelarPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
 
 /** An object drawn in the storage plan: a rack/floor area (rua + módulo) or a floor slot. */
 export type ObjetoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number };
@@ -83,4 +83,50 @@ export function excluirGrupo(c: ConfigSetor, lista: ObjetoPlanta[], vagasSalvas:
   const planta = { ...c.planta_modulos };
   for (const o of removiveis) delete planta[chaveVagaChao(o.posicao)];
   return { config: { ...c, planta_modulos: planta }, removidos: removiveis.length, mantidos: lista.length - removiveis.length };
+}
+
+/** Snapshot of a copied object: what it is, where it was and its size, so pasting works even after the original moves. */
+export type ObjetoCopiado = { tipo: "modulo"; x: number; z: number; angulo: number } | { tipo: "vaga"; temporaria: boolean; x: number; z: number; angulo: number; largura_cm: number; profundidade_cm: number };
+export function copiarGrupo(c: ConfigSetor, lista: ObjetoPlanta[]): ObjetoCopiado[] {
+  return lista.map(o => {
+    const g = geometriaObjeto(c, o);
+    if (o.tipo === "modulo") return { tipo: "modulo", x: g.x, z: g.z, angulo: g.angulo };
+    const m = medidasVagaChao(c, o.posicao);
+    return { tipo: "vaga", temporaria: o.posicao < POSICAO_CHAO_FIXA_INICIAL, x: g.x, z: g.z, angulo: g.angulo, largura_cm: Math.round(m.largura * 100), profundidade_cm: Math.round(m.profundidade * 100) };
+  });
+}
+/**
+ * Pastes the copies shifted by (dx, dz). Floor slots take the next free number of their kind.
+ * Racks belong to the sector grid, so a pasted rack adds a new module column (one module per rua);
+ * the copies fill the new column and any module left over stays at its default place.
+ */
+export function colarGrupo(c: ConfigSetor, copiados: ObjetoCopiado[], opcoes: { vagasSalvas: readonly number[]; congelar: boolean; dx: number; dz: number; limiteModulos?: number; limiteEnderecos?: number }) {
+  const { vagasSalvas, congelar, dx, dz, limiteModulos = 30, limiteEnderecos = 2000 } = opcoes;
+  const novos: ObjetoPlanta[] = [];
+  let acc = c, semEspaco = 0, modulosExtras = 0;
+  const racks = copiados.filter(o => o.tipo === "modulo");
+  if (racks.length) {
+    let colunas = Math.ceil(racks.length / c.ruas);
+    while (colunas > 0 && (c.modulos + colunas > limiteModulos || c.ruas * (c.modulos + colunas) * c.niveis * c.posicoes > limiteEnderecos)) colunas--;
+    const cabem = Math.min(racks.length, colunas * c.ruas);
+    semEspaco += racks.length - cabem;
+    if (colunas) {
+      // Existing modules keep their place when the grid grows.
+      acc = { ...(congelar ? congelarPlanta(c) : c), modulos: c.modulos + colunas };
+      racks.slice(0, cabem).forEach((o, i) => {
+        const rua = c.ruas - (i % c.ruas), modulo = c.modulos + 1 + Math.floor(i / c.ruas);
+        acc = moverModuloPlanta(acc, rua, modulo, o.x + dx, o.z + dz, o.angulo);
+        novos.push({ tipo: "modulo", rua, modulo });
+      });
+      modulosExtras = colunas * c.ruas - cabem;
+    }
+  }
+  for (const o of copiados) {
+    if (o.tipo !== "vaga") continue;
+    const posicao = proximaVagaChao(acc, [...vagasSalvas], o.temporaria);
+    if (!posicao) { semEspaco++; continue; }
+    acc = moverVagaPlanta(acc, posicao, o.x + dx, o.z + dz, o.angulo, { largura_cm: o.largura_cm, profundidade_cm: o.profundidade_cm });
+    novos.push({ tipo: "vaga", posicao });
+  }
+  return { config: acc, novos, semEspaco, modulosExtras };
 }

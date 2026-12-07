@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { geometriaModulo, moverModuloPlanta, moverVagaPlanta, vagasChaoPlanta, type ConfigSetor } from "./localizacoes";
-import { alinharGrupo, alternarSelecao, caixaObjeto, deslocarGrupo, distribuirGrupo, excluirGrupo, geometriaObjeto, objetosNoRetangulo, type ObjetoPlanta } from "./selecaoMultipla";
+import { geometriaModulo, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, vagasChaoPlanta, type ConfigSetor } from "./localizacoes";
+import { alinharGrupo, alternarSelecao, caixaObjeto, deslocarGrupo, distribuirGrupo, excluirGrupo, colarGrupo, copiarGrupo, geometriaObjeto, objetosNoRetangulo, type ObjetoPlanta } from "./selecaoMultipla";
 
 const base: ConfigSetor = { nome: "S", layout: "tradicional", ruas: 1, modulos: 3, niveis: 2, posicoes: 2 };
 const m = (modulo: number): ObjetoPlanta => ({ tipo: "modulo", rua: 1, modulo });
@@ -53,5 +53,32 @@ describe("seleção de vários objetos na planta", () => {
     expect(r).toMatchObject({ removidos: 1, mantidos: 2 });
     expect(vagasChaoPlanta(r.config)).toEqual([2001]);
     expect(geometriaModulo(r.config, 1, 1)).toEqual(geometriaModulo(c, 1, 1));
+  });
+});
+
+describe("copiar e colar objetos da planta", () => {
+  const opcoes = { vagasSalvas: [1001], congelar: true, dx: 0.5, dz: 0.5 };
+  it("cola vagas com as mesmas medidas e giro, em novos números do mesmo tipo", () => {
+    const origem = moverVagaPlanta(c, 1001, 2, 8, 1, { largura_cm: 180, profundidade_cm: 300 });
+    const r = colarGrupo(origem, copiarGrupo(origem, [v(1001), v(2001)]), opcoes);
+    expect(r.novos).toEqual([v(1002), v(2002)]);
+    expect(geometriaObjeto(r.config, v(1002))).toMatchObject({ x: 2.5, z: 8.5, angulo: 1 });
+    expect(medidasVagaChao(r.config, 1002)).toEqual({ largura: 1.8, profundidade: 3 });
+    expect(geometriaObjeto(r.config, v(1001))).toMatchObject({ x: 2, z: 8 });
+  });
+  it("cola porta-paletes como novos módulos sem tirar os existentes do lugar", () => {
+    const r = colarGrupo(c, copiarGrupo(c, [m(1), m(2)]), opcoes);
+    expect(r.config.modulos).toBe(5);
+    expect(r.novos).toEqual([m(4), m(5)]);
+    expect(geometriaModulo(r.config, 1, 4)).toMatchObject({ x: 0.5, z: 0.5 });
+    expect(geometriaModulo(r.config, 1, 5)).toMatchObject({ x: 4.5, z: 1.5 });
+    expect(geometriaModulo(r.config, 1, 3)).toMatchObject({ x: 10, z: 5 });
+    expect(r.semEspaco).toBe(0);
+  });
+  it("não cola além do limite de módulos e avisa quantos ficaram de fora", () => {
+    const r = colarGrupo(c, copiarGrupo(c, [m(1), m(2)]), { ...opcoes, limiteModulos: 4 });
+    expect(r.config.modulos).toBe(4);
+    expect(r.novos).toEqual([m(4)]);
+    expect(r.semEspaco).toBe(1);
   });
 });

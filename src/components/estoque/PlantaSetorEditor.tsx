@@ -10,10 +10,10 @@ export function moverSelecao(c: ConfigSetor, s: Exclude<SelecaoPlanta, null>, x:
   return s.tipo === "vaga" ? moverVagaPlanta(c, s.posicao, x, z, angulo ?? geometriaSelecao(c, s).angulo) : moverModuloPlanta(c, s.rua, s.modulo, x, z, angulo);
 }
 
-interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
+interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
 
 /** Top-view plan: click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
-export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, destacarSoltura, onChange, onSelecionar, onExcluir, conversor, ocupados = new Set<string>() }: Props) {
+export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   // The gesture keeps the layout it started from, so the offset never accumulates rounding.
   const arraste = useRef<{ grupo: ObjetoPlanta[]; base: ConfigSetor; x: number; z: number } | null>(null);
@@ -60,7 +60,10 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   };
   const todos = (): ObjetoPlanta[] => [...modulos.map(m => ({ tipo: "modulo" as const, ...m })), ...vagas.map(posicao => ({ tipo: "vaga" as const, posicao }))];
   const atalhos = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); onSelecionar(todos()); }
+    const comando = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : "";
+    if (comando === "a") { e.preventDefault(); onSelecionar(todos()); }
+    else if (comando === "c" && selecionados.length) { e.preventDefault(); onCopiar?.(); }
+    else if (comando === "v") { e.preventDefault(); onColar?.(); }
     else if (e.key === "Escape") onSelecionar([]);
     else if ((e.key === "Delete" || e.key === "Backspace") && selecionados.length) { e.preventDefault(); onExcluir?.(); }
   };
