@@ -43,7 +43,25 @@ export function obterAjusteLongarina(ajustes: AjusteLongarina[], local: Referenc
 }
 
 export function alturaBasePosicao(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
-  return posicaoNoChao(config, local) ? 0 : obterAjusteLongarina(ajustes, local).altura_cm / 100;
+  if (posicaoNoChao(config, local)) return 0;
+  const atual = obterAjusteLongarina(ajustes, local);
+  if (!atual.removida) return atual.altura_cm / 100;
+  // A removed deck cannot support merchandise; use the surviving support below.
+  const alturas = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }))
+    .filter(a => !a.removida && a.altura_cm <= atual.altura_cm).map(a => a.altura_cm / 100);
+  return Math.max(0, ...alturas);
+}
+
+export const ALTURA_PALETE_3D = 0.12;
+export const TOPO_APOIO_3D = 0.1;
+export function apoioProduto3D(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
+  if (posicaoNoChao(config, local)) return { base: 0.035, alturaDisponivel: Math.max(0, (config.altura_util_cm ?? 300) / 100 - 0.035) };
+  const apoio = alturaBasePosicao(config, local, ajustes);
+  const base = apoio + TOPO_APOIO_3D + ALTURA_PALETE_3D;
+  const acima = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }))
+    .filter(a => !a.removida && a.altura_cm / 100 > apoio).map(a => a.altura_cm / 100);
+  const teto = Math.min(config.niveis * 1.25, ...acima);
+  return { base, alturaDisponivel: Math.max(0, teto - base - 0.03) };
 }
 
 export function comAjusteLongarina(ajustes: AjusteLongarina[], novo: AjusteLongarina) {
