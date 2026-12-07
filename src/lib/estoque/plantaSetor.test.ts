@@ -24,3 +24,18 @@ describe("planta arrastável", () => {
     expect(moverModuloPlanta(config, 1, 1, NaN, 4)).toBe(config);
   });
 });
+import { codigoLocalizacao as codigoVaga, geometriaPosicao as geoVaga, moverVagaPlanta, proximaVagaChao, vagasChaoPlanta } from "./localizacoes";
+describe("vagas no chão desenhadas", () => {
+  const base = { nome: "S", layout: "tradicional" as const, ruas: 1, modulos: 2, niveis: 3, posicoes: 2 };
+  it("cria fixas e temporárias em faixas separadas com códigos próprios", () => {
+    expect(proximaVagaChao(base, [], false)).toBe(2001);
+    expect(proximaVagaChao(base, [1001], true)).toBe(1002);
+    expect(codigoVaga({ rua: 1, modulo: 1, nivel: 1, posicao: 2001, temporaria: false })).toBe("CHÃO · F01");
+    expect(codigoVaga({ rua: 1, modulo: 1, nivel: 1, posicao: 1002, temporaria: true })).toBe("CHÃO · T02");
+  });
+  it("posiciona a vaga onde foi desenhada, no chão", () => {
+    const c = moverVagaPlanta(base, 2001, 3.1, -2);
+    expect(vagasChaoPlanta(c)).toEqual([2001]);
+    expect(geoVaga(c, { rua: 1, modulo: 1, nivel: 1, posicao: 2001, temporaria: false })).toMatchObject({ x: 3, z: -2, y: .13 });
+  });
+});

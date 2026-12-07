@@ -22,7 +22,7 @@ import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "
 import { LongarinasModuloPanel } from "@/components/estoque/LongarinasModuloPanel";
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
 import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
-import { ehChaoTemporario } from "@/lib/estoque/localizacoes";
+import { ehChaoTemporario, vagasChaoPlanta } from "@/lib/estoque/localizacoes";
 interface Produto {id:string;nome:string;codigo:string|null}
 const inicial:ConfigSetor={nome:"",layout:"tradicional",ruas:4,modulos:6,niveis:3,posicoes:2,tipo_armazenagem:"porta_paletes",largura_modulo_cm:250,profundidade_modulo_cm:120,altura_util_cm:300};
 function FotoProdutoRelacao({produto}:{produto:ProdutoWMS|null}) {
@@ -81,14 +81,18 @@ export default function LocalizacoesEstoque() {
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${l.posicao} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
   },[busca,locais,vinculos]);
   const preview=useMemo(()=>validarSetor(form)?[]:gerarEnderecos(form).map((l,i)=>({...l,id:`prev-${i}`,setor_id:"preview"})),[form]);
+  async function criarVagasDesenhadas(id:string){
+    const posicoes=vagasChaoPlanta(form);if(!posicoes.length)return;
+    const {error}=await supabase.rpc("estoque_criar_vagas_chao",{p_setor:id,p_posicoes:posicoes});if(error)throw error;
+  }
   async function salvarSetor() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
-        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;return setorId;}
-        const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;return data;
-      },id=>carregarSetores(id));
+        if(editando){const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);return setorId;}
+        const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;await criarVagasDesenhadas(data);return data;
+      },async id=>{await carregarSetores(id);if(editando)await carregarLocais();});
       setDialogo(false);
       if(retorno.erroAtualizacao){setFalha("O setor foi salvo, mas não foi possível atualizar a lista. Clique em Tentar novamente; não é necessário criar os endereços de novo.");toast.warning("Setor salvo. A lista ainda não foi atualizada.");}
       else {setFalha("");toast.success(editando?"Setor atualizado. Endereços e produtos preservados.":`${preview.length} endereços criados.`);}
@@ -106,15 +110,7 @@ export default function LocalizacoesEstoque() {
       if(retorno.erroAtualizacao)toast.warning("Longarinas salvas. Atualize a lista para conferir.");else toast.success("Longarinas do módulo atualizadas.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira o ajuste antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
-  async function criarChaoTemporario(){
-    if(!setor||salvando)return;setSalvando(true);
-    try{
-      let novaId="";
-      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {data,error}=await supabase.rpc("estoque_criar_chao_temporario",{p_setor:setor.id});if(error)throw error;novaId=data;},()=>carregarLocais());
-      if(novaId)setSelecionado(novaId);
-      if(retorno.erroAtualizacao)toast.warning("Vaga criada. Atualize a lista para conferir.");else toast.success("Vaga temporária no chão criada.");
-    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira a lista antes de criar outra vaga.":erroTexto(e));}finally{setSalvando(false);}
-  }
+
   async function moverProdutos(parametros:ParametrosMovimentacao){
     setSalvando(true);
     try{
@@ -171,7 +167,6 @@ export default function LocalizacoesEstoque() {
         </div>
       </section>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Button variant="outline" disabled={salvando} onClick={criarChaoTemporario}><Plus className="mr-2 h-4 w-4"/>Criar vaga no chão</Button>
         <Button variant="outline" disabled={salvando||!vinculos.length} onClick={()=>setMovimento({origem:selecionado,destino:""})}><ArrowRightLeft className="mr-2 h-4 w-4"/>Mover produtos</Button>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">Arraste um endereço com produtos até o destino na lista ou no mapa. Você também pode escolher tudo por escrito em Mover produtos.</p>

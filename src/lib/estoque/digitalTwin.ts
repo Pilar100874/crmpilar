@@ -1,4 +1,4 @@
-import { geometriaModulo, geometriaPosicao, medidasModulo, ehChaoTemporario, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
+import { geometriaModulo, geometriaPosicao, medidasModulo, ehVagaChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
 
 export const STATUS_ARMAZENAGEM = [
   { id: "disponivel", nome: "Disponível", token: "--wms-disponivel" },
@@ -29,7 +29,7 @@ export function limitesGalpao(config: ConfigSetor, locais: LocalizacaoEstoque[] 
     ...geometriaModulo(config, Math.floor(i/config.modulos)+1, i%config.modulos+1),
     rua:Math.floor(i/config.modulos)+1, modulo:i%config.modulos+1,
   }));
-  const chao = locais.filter(ehChaoTemporario).map(l => geometriaPosicao(config,l));
+  const chao = locais.filter(ehVagaChao).map(l => geometriaPosicao(config,l));
   const medidas = medidasModulo(config);
   const margem = Math.hypot(medidas.largura, medidas.profundidade) / 2;
   const minX = Math.min(...modulos.map(m=>m.x-margem),...chao.map(p=>p.x-1.5))-5;

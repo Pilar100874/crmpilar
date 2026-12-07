@@ -34661,6 +34661,10 @@ export type Database = {
         }
         Returns: string
       }
+      estoque_criar_vagas_chao: {
+        Args: { p_posicoes: number[]; p_setor: string }
+        Returns: number
+      }
       estoque_mover_produtos: {
         Args: {
           p_destino: string
