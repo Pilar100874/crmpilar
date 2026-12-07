@@ -51,7 +51,7 @@ export default function LocalizacoesEstoque() {
   const [quantidadeProduto,setQuantidadeProduto]=useState("");
   const [movimento,setMovimento]=useState<{origem:string;destino:string}|null>(null);
   // Moving products is explicit: it only starts from the Mover produto button of the selected address.
-  const [movendoDe,setMovendoDe]=useState("");const [confirmarNovo,setConfirmarNovo]=useState(false);
+  const [movendoDe,setMovendoDe]=useState("");const [confirmarNovo,setConfirmarNovo]=useState(false);const [confirmar,setConfirmar]=useState<"editar"|"salvar"|null>(null);
   const area=useRef<HTMLDivElement>(null);const largo=useAreaLarga(area);
   const [maximizado,setMaximizado]=useState(false);const [painelAberto,setPainelAberto]=useState(()=>window.innerWidth>=1180);
   const [abertos,setAbertos]=useState<string[]>(["Endereços"]);
@@ -175,7 +175,7 @@ export default function LocalizacoesEstoque() {
   const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
-    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
+    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
     {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
@@ -184,7 +184,7 @@ export default function LocalizacoesEstoque() {
         <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-full sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
         <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
       </Select>
-        {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={editor}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
+        {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>setConfirmar("editar")}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
         <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
         <div className="ml-auto flex items-center gap-1.5">{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
       </div>
@@ -248,6 +248,7 @@ export default function LocalizacoesEstoque() {
     </>}
     <MovimentacaoLocalizacaoDialog aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>
     <AlertDialog open={confirmarNovo} onOpenChange={setConfirmarNovo}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Criar um novo setor?</AlertDialogTitle><AlertDialogDescription>As alterações deste setor que ainda não foram salvas serão descartadas.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Continuar editando</AlertDialogCancel><AlertDialogAction onClick={novoSetor}>Descartar e criar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    <AlertDialog open={!!confirmar} onOpenChange={aberto=>{if(!aberto)setConfirmar(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirmar==="salvar"?"Salvar as alterações?":"Editar o armazenamento?"}</AlertDialogTitle><AlertDialogDescription>{confirmar==="salvar"?`As alterações do setor “${form.nome.trim()}” serão gravadas e passam a valer para todos.`:`Você vai abrir o setor “${setor?.nome??""}” para alterar porta-paletes, longarinas e vagas no chão. Nada muda até você salvar.`}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={()=>{const acao=confirmar;setConfirmar(null);if(acao==="salvar")void salvarSetor();else editor();}}>{confirmar==="salvar"?"Salvar alterações":"Editar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={aberto=>{if(!aberto&&!salvando)setExcluir(null);}} onConfirm={confirmarExclusao} itemName={excluir?.nome} isLoading={salvando} description={excluir?.tipo==="setor"?`Excluir o setor “${excluir.nome}”, seus endereços e vínculos de produtos? Os produtos e seus saldos não serão excluídos.`:undefined}/>
   </div>;
 }
