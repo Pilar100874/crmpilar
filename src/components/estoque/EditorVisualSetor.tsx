@@ -140,9 +140,9 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
       <div className={BARRA}>
         <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><Warehouse className="h-4 w-4"/></span><span className="hidden lg:inline">{editando ? "Editar armazenamento" : "Criar armazenamento"}</span></span>
       <div className="min-w-0 max-sm:w-full sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do setor</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
-      <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
+      {!editando && <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
         {([["porta_paletes", "Porta-paletes", Warehouse], ["chao", "Chão", Grid2X2]] as const).map(([tipo, nome, Icon]) => <Button key={tipo} size="sm" disabled={editando} variant={(form.tipo_armazenagem ?? "porta_paletes") === tipo ? "secondary" : "ghost"} aria-pressed={(form.tipo_armazenagem ?? "porta_paletes") === tipo} onClick={() => atualizar({ tipo_armazenagem: tipo, niveis: tipo === "chao" ? 1 : Math.max(form.niveis, 1) })}><Icon className="mr-1.5 h-4 w-4"/>{nome}</Button>)}
-      </div>
+      </div>}
       <div className="flex items-center gap-1.5 text-xs"><Boxes className="h-4 w-4 text-primary"/><strong>{Number.isFinite(total) ? total.toLocaleString("pt-BR") : "—"}</strong><span className="text-muted-foreground">endereços{vagas.length ? ` · ${vagas.length} vagas no chão` : ""}</span></div>
           <div className="flex items-center gap-2">{!bibliotecaAberta && <Button type="button" size="icon" className="h-8 w-8 rounded-full shadow-md" aria-label="Abrir biblioteca" title="Abrir biblioteca" onClick={() => setBibliotecaAberta(true)}><Plus className="h-4 w-4"/></Button>}<div className="flex gap-1 rounded-md bg-background p-0.5">
             <Button size="sm" variant={vista === "planta" ? "secondary" : "ghost"} aria-pressed={vista === "planta"} onClick={() => setVista("planta")}><MapIcon className="mr-1.5 h-4 w-4"/>Planta</Button>
