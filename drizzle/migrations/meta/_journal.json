@@ -596,6 +596,13 @@
       "when": 1796661274893,
       "tag": "0084_restrict_marketplaces_catalog_read_to_authenticated",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796661622186,
+      "tag": "0085_permitir_expansao_setor_ocupado",
+      "breakpoints": true
     }
   ]
 }
