@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { alinharGrupo, chaveObjeto, distribuirGrupo, excluirGrupo, girarGrupo, t
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; largo: boolean }
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; largo: boolean }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -27,7 +27,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border border-border bg-muted/60 p-3"><h4 className="flex items-center gap-2 text-sm font-medium"><span className="h-4 w-1 rounded-full bg-primary"/>{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, largo }: Props) {
+export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, etiquetas, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [marcados, setSelecionados] = useState<ObjetoPlanta[]>([]);
@@ -207,6 +207,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
             </>}
             </div>}
           </Grupo>)}
+          {etiquetas && !termo && <Grupo nome="Etiquetas com QR code" icone={QrCode} aberto={abertos.includes("Etiquetas com QR code")} onAlternar={() => setAbertos(a => a.includes("Etiquetas com QR code") ? a.filter(n => n !== "Etiquetas com QR code") : [...a, "Etiquetas com QR code"])}>{etiquetas}</Grupo>}
           {!grupos.length && <p className="py-8 text-center text-xs text-muted-foreground">Nada encontrado na biblioteca.</p>}
         </div>
       </aside>}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,7 +22,12 @@ import { imagensProdutoWMS, type ProdutoWMS } from "@/lib/estoque/referenciasPro
 import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
-import { LocalizarProdutoPainel, type ProdutoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
+import { useSearchParams } from "react-router-dom";
+import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
+import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
+import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoPainel";
+import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
+import { ESCOPOS_LEITURA, ampliarAlvo, codificarLeitura, decodificarLeitura, enderecosDoAlvo, escopoDoAlvo, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
 import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import { ehChaoTemporario, vagasChaoPlanta } from "@/lib/estoque/localizacoes";
 interface Produto {id:string;nome:string;codigo:string|null}
@@ -56,7 +61,14 @@ export default function LocalizacoesEstoque() {
   const area=useRef<HTMLDivElement>(null);const largo=useAreaLarga(area);
   const [maximizado,setMaximizado]=useState(false);const [painelAberto,setPainelAberto]=useState(()=>window.innerWidth>=1180);
   const [abertos,setAbertos]=useState<string[]>(["Localizar produto","Endereços"]);
-  const [destacados,setDestacados]=useState<Set<string>>(()=>new Set());const selecaoPendente=useRef("");const [produtoLocalizado,setProdutoLocalizado]=useState<ProdutoLocalizado|null>(null);
+  const [destacados,setDestacados]=useState<Set<string>>(()=>new Set());const selecaoPendente=useRef("");const [produtosLocalizados,setProdutosLocalizados]=useState<ProdutoProcurado[]>([]);const [pedidoLocalizado,setPedidoLocalizado]=useState<PedidoLocalizado|null>(null);
+  // The label that was read lives in the address bar, so a phone camera opening the label link lands on its content.
+  const [parametros,setParametros]=useSearchParams();const [camera,setCamera]=useState(false);
+  const textoLido=parametros.get("ler")||"";const alvoLido=useMemo(()=>decodificarLeitura(textoLido),[textoLido]);
+  const escopoLido=ESCOPOS_LEITURA.find(e=>e.id===parametros.get("escopo"))?.id??null;
+  const lerEtiqueta=useCallback((texto:string)=>{const alvo=decodificarLeitura(texto);if(!alvo)return false;setParametros(p=>{const n=new URLSearchParams(p);n.set("ler",codificarLeitura(alvo));n.delete("escopo");return n;},{replace:true});return true;},[setParametros]);
+  const encerrarLeitura=useCallback(()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete("ler");n.delete("escopo");return n;},{replace:true}),[setParametros]);
+  const mudarEscopo=useCallback((escopo:EscopoLeitura)=>setParametros(p=>{const n=new URLSearchParams(p);n.set("escopo",escopo);return n;},{replace:true}),[setParametros]);
   const destacar=useCallback((ids:string[])=>setDestacados(atual=>atual.size===ids.length&&ids.every(id=>atual.has(id))?atual:new Set(ids)),[]);
   const abrirLocalizado=useCallback((setorDestino:string,id:string)=>{if(setorDestino===setorId)setSelecionado(id);else{selecaoPendente.current=id;setSetorId(setorDestino);}},[setorId]);
   const alternarGrupo=(nome:string)=>setAbertos(a=>a.includes(nome)?a.filter(n=>n!==nome):[...a,nome]);
@@ -91,6 +103,10 @@ export default function LocalizacoesEstoque() {
     },250);return()=>{ativo=false;clearTimeout(timer);};
   },[produtoBusca,estabelecimentoId,selecionado]);
   const vinculados=useMemo(()=>new Set(vinculos.map(v=>v.localizacao_id)),[vinculos]);
+  const setorLido=!!alvoLido&&setores.some(s=>s.id===alvoLido.setorId);
+  useEffect(()=>{if(!alvoLido)return;setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);if(setorLido)setSetorId(alvoLido.setorId);},[textoLido,setorLido]);
+  const leituraPronta=!!alvoLido&&setorLido&&setorId===alvoLido.setorId&&!carregando;
+  const pintados=useMemo(()=>alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido)),locais).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados]);
   const filtrados=useMemo(()=>{
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${l.posicao} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
   },[busca,locais,vinculos]);
@@ -179,8 +195,8 @@ export default function LocalizacoesEstoque() {
   const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
-    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={destacados}/>}
+    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -190,7 +206,7 @@ export default function LocalizacoesEstoque() {
       </Select>
         {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>setConfirmar("editar")}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
         <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
-        <div className="ml-auto flex items-center gap-1.5">{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
+        <div className="ml-auto flex items-center gap-1.5">{setor&&<Button type="button" size="sm" variant="outline" className="h-9 rounded-lg" title="Ler etiqueta de endereço" aria-label="Ler QR code" onClick={()=>{setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);setCamera(true);}}><QrCode className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Ler QR code</span></Button>}{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
       </div>
       {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
       {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
@@ -207,8 +223,12 @@ export default function LocalizacoesEstoque() {
             <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
+            <Grupo nome="Leitura por QR code" icone={QrCode} total={alvoLido&&leituraPronta?pintados.size:undefined} aberto={abertos.includes("Leitura por QR code")} onAlternar={()=>alternarGrupo("Leitura por QR code")}>
+              <LeituraEnderecoPainel alvo={alvoLido} escopo={escopoLido} setorCarregado={leituraPronta} nomeSetor={setor.nome} locais={locais} vinculos={vinculos} camera={camera} onCamera={setCamera} onLer={lerEtiqueta} onEscopo={mudarEscopo} onLimpar={encerrarLeitura} onAbrir={setSelecionado}/>
+              {alvoLido&&!setorLido&&<p role="alert" className="px-1 text-[11px] text-destructive">Esta etiqueta é de um setor que não existe mais.</p>}
+            </Grupo>
             <Grupo nome="Localizar produto" icone={PackageSearch} total={destacados.size||undefined} aberto={abertos.includes("Localizar produto")} onAlternar={()=>alternarGrupo("Localizar produto")}>
-              {estabelecimentoId&&<LocalizarProdutoPainel estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produto={produtoLocalizado} onProduto={setProdutoLocalizado} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
+              {estabelecimentoId&&<LocalizarProdutoPainel estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produtos={produtosLocalizados} pedido={pedidoLocalizado} onProdutos={(lista,pedido)=>{setProdutosLocalizados(lista);setPedidoLocalizado(pedido);}} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
             </Grupo>
             <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
               <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>
