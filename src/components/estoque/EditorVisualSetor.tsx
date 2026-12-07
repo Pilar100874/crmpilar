@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import { limitesGalpao } from "@/lib/estoque/digitalTwin";
 import { type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
+import { alinharGrupo, chaveObjeto, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
 interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; extras?: React.ReactNode; largo: boolean }
@@ -28,7 +30,10 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
 export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, extras, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
-  const [selecao, setSelecao] = useState<SelecaoPlanta>(null);
+  const [marcados, setSelecionados] = useState<ObjetoPlanta[]>([]);
+  const [variosAtivo, setVariosAtivo] = useState(false);
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
+  const setSelecao = (s: SelecaoPlanta) => setSelecionados(s ? [s] : []);
   const [nivel, setNivel] = useState(1);
   const [bibliotecaAberta, setBibliotecaAberta] = useState(largo);
   const [busca, setBusca] = useState("");
@@ -48,6 +53,10 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   }, [config, editando, locaisSalvos, erro]);
   const salvas = useMemo(() => locaisSalvos.filter(ehVagaChao).map(l => l.posicao), [locaisSalvos]);
   const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
+  // Objects that left the drawing (removed slot, smaller grid) drop out of the selection.
+  const selecionados = useMemo(() => marcados.filter(o => o.tipo === "vaga" ? vagas.includes(o.posicao) : o.rua <= form.ruas && o.modulo <= form.modulos), [marcados, vagas, form.ruas, form.modulos]);
+  const selecao: SelecaoPlanta = selecionados.length === 1 ? selecionados[0] : null;
+  const varios = selecionados.length > 1;
   const ocupados = useMemo(() => elementosOcupados(locaisSalvos, vinculados), [locaisSalvos, vinculados]);
   const medidasBloqueadas = [...ocupados].some(k => !k.startsWith("chao:"));
   const objetoBloqueado = !!selecao && ocupados.has(selecao.tipo === "vaga" ? `chao:${selecao.posicao}` : `${selecao.rua}:${selecao.modulo}`);
@@ -93,6 +102,10 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     const fim = (ev: PointerEvent) => { limpar(); if (Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) <= 6) { soltar(item); return; } const p = conversor.current?.converter(ev.clientX, ev.clientY); if (p) soltar(item, p.x, p.z); };
     window.addEventListener("pointerup", fim); window.addEventListener("pointercancel", limpar);
   };
+  const bloqueadosGrupo = selecionados.filter(o => ocupados.has(chaveObjeto(o))).length;
+  const removiveisGrupo = selecionados.filter(o => o.tipo === "vaga" && !salvas.includes(o.posicao) && !ocupados.has(chaveObjeto(o))).length;
+  const pedirExclusao = () => { if (!removiveisGrupo) { toast.info("Só vagas novas, ainda não salvas, podem ser excluídas. Porta-paletes e vagas salvas continuam no setor."); return; } setConfirmarExclusao(true); };
+  const excluirSelecionados = () => { const r = excluirGrupo(form, selecionados.filter(o => !ocupados.has(chaveObjeto(o))), salvas); onChange(r.config); setSelecionados([]); setConfirmarExclusao(false); toast.success(`${r.removidos} ${r.removidos === 1 ? "vaga excluída" : "vagas excluídas"} do desenho.`); };
   const selecionarPor3d = (id: string) => { const l = locais.find(x => x.id === id); if (!l) return; if (ehVagaChao(l)) setSelecao({ tipo: "vaga", posicao: l.posicao }); else { setSelecao({ tipo: "modulo", rua: l.rua, modulo: l.modulo }); setNivel(l.nivel); } };
   const removerVaga = (posicao: number) => { const planta = { ...form.planta_modulos }; delete planta[chaveVagaChao(posicao)]; onChange({ ...form, planta_modulos: planta }); setSelecao(null); };
   const restaurarModulo = (rua: number, modulo: number) => { const planta = { ...form.planta_modulos }; delete planta[`${rua}:${modulo}`]; onChange({ ...form, planta_modulos: planta }); };
@@ -118,9 +131,9 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   ]), [form, vagas]);
 
   return <div className="absolute inset-0 isolate bg-background">
-    <div className={vista === "planta" ? `absolute inset-x-0 bottom-0 top-14 ${largo && bibliotecaAberta ? "left-[17rem]" : ""} ${largo && selecao && atual ? "right-[21rem]" : ""}` : "absolute inset-0"} aria-label="Área de desenho">
-          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={selecionar} conversor={conversor}/>
-            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto sobreposto recuo={!largo ? undefined : { esquerda: bibliotecaAberta ? 264 : 0, direita: selecao && atual ? 328 : 0 }}/>
+    <div className={vista === "planta" ? `absolute inset-x-0 bottom-0 top-14 ${largo && bibliotecaAberta ? "left-[17rem]" : ""} ${largo && ((selecao && atual) || varios) ? "right-[21rem]" : ""}` : "absolute inset-0"} aria-label="Área de desenho">
+          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecionados={selecionados} aditivo={variosAtivo} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={l => { setSelecionados(l); setNivel(1); }} onExcluir={pedirExclusao} conversor={conversor}/>
+            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto sobreposto recuo={!largo ? undefined : { esquerda: bibliotecaAberta ? 264 : 0, direita: (selecao && atual) || varios ? 328 : 0 }}/>
             : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
     </div>
     <div className={CAMADA}>
@@ -135,6 +148,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
             <Button size="sm" variant={vista === "planta" ? "secondary" : "ghost"} aria-pressed={vista === "planta"} onClick={() => setVista("planta")}><MapIcon className="mr-1.5 h-4 w-4"/>Planta</Button>
             <Button size="sm" variant={vista === "3d" ? "secondary" : "ghost"} aria-pressed={vista === "3d"} onClick={() => setVista("3d")}><Box className="mr-1.5 h-4 w-4"/>3D</Button>
           </div></div>
+          {vista === "planta" && <Button type="button" size="sm" variant={variosAtivo ? "secondary" : "ghost"} aria-pressed={variosAtivo} title="Tocar nos objetos soma à seleção" onClick={() => setVariosAtivo(v => !v)}><MousePointerClick className="mr-1.5 h-4 w-4"/>Selecionar vários</Button>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
         <div className="ml-auto flex items-center gap-1.5">{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
       </div>
@@ -196,6 +210,35 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           {!grupos.length && <p className="py-8 text-center text-xs text-muted-foreground">Nada encontrado na biblioteca.</p>}
         </div>
       </aside>}
+      {varios && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades da seleção">
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
+          <div className="flex min-w-0 items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15"><MousePointerClick className="h-4 w-4 text-primary"/></span>
+            <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Seleção</p><p className="truncate text-sm font-semibold">{selecionados.length} objetos selecionados</p><p className="text-xs text-muted-foreground">Arraste qualquer um para mover todos</p></div></div>
+          <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Limpar seleção" onClick={() => setSelecionados([])}><X className="h-4 w-4"/></Button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          {bloqueadosGrupo > 0 && <p role="status" className="text-xs text-warning">{bloqueadosGrupo} {bloqueadosGrupo === 1 ? "objeto tem" : "objetos têm"} produto alocado e não {bloqueadosGrupo === 1 ? "será alterado" : "serão alterados"}.</p>}
+          <Bloco titulo="Alinhar">
+            <div className="grid grid-cols-6 gap-1">{([["esquerda", "Alinhar à esquerda", AlignStartVertical], ["centro-h", "Centralizar na horizontal", AlignCenterVertical], ["direita", "Alinhar à direita", AlignEndVertical], ["topo", "Alinhar em cima", AlignStartHorizontal], ["centro-v", "Centralizar na vertical", AlignCenterHorizontal], ["base", "Alinhar embaixo", AlignEndHorizontal]] as [Alinhamento, string, typeof Square][]).map(([modo, nome, Icon]) =>
+              <Button key={modo} type="button" size="icon" variant="outline" className="h-9 w-full" aria-label={nome} title={nome} onClick={() => mudarForm(alinharGrupo(form, selecionados, modo, ocupados))}><Icon className="h-4 w-4"/></Button>)}</div>
+          </Bloco>
+          <Bloco titulo="Distribuir com espaços iguais">
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={selecionados.length < 3} onClick={() => mudarForm(distribuirGrupo(form, selecionados, "horizontal", ocupados))}><AlignHorizontalSpaceAround className="mr-1.5 h-4 w-4"/>Horizontal</Button>
+              <Button type="button" size="sm" variant="outline" disabled={selecionados.length < 3} onClick={() => mudarForm(distribuirGrupo(form, selecionados, "vertical", ocupados))}><AlignVerticalSpaceAround className="mr-1.5 h-4 w-4"/>Vertical</Button>
+            </div>
+            {selecionados.length < 3 && <p className="text-xs text-muted-foreground">Selecione três ou mais objetos para distribuir.</p>}
+          </Bloco>
+          <Bloco titulo="Girar">
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" size="sm" variant="outline" aria-label="Girar seleção 45 graus à esquerda" onClick={() => mudarForm(girarGrupo(form, selecionados, Math.PI / 4, ocupados))}><RotateCcw className="mr-1.5 h-4 w-4"/>45°</Button>
+              <Button type="button" size="sm" variant="outline" aria-label="Girar seleção 45 graus à direita" onClick={() => mudarForm(girarGrupo(form, selecionados, -Math.PI / 4, ocupados))}><RotateCw className="mr-1.5 h-4 w-4"/>45°</Button>
+            </div>
+          </Bloco>
+          <Button type="button" variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Excluir selecionados</Button>
+          <p className="text-xs text-muted-foreground">A exclusão vale para vagas novas, ainda não salvas. Porta-paletes e vagas salvas permanecem no setor.</p>
+        </div>
+      </aside>}
       {selecao && atual && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades do objeto">
         <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -242,5 +285,6 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
       </aside>}
       </div>
     </div>
+    <DeleteConfirmDialog open={confirmarExclusao} onOpenChange={setConfirmarExclusao} title="Excluir selecionados?" description={`${removiveisGrupo} ${removiveisGrupo === 1 ? "vaga nova será excluída" : "vagas novas serão excluídas"} do desenho.${selecionados.length - removiveisGrupo > 0 ? ` Os outros ${selecionados.length - removiveisGrupo} selecionados (porta-paletes, vagas salvas ou com produto) permanecem.` : ""}`} onConfirm={excluirSelecionados}/>
   </div>;
 }
