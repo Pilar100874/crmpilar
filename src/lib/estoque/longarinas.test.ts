@@ -9,6 +9,7 @@ import {
   alturaBasePosicao,
   adicionarLongarina,
   longarinasDoModulo,
+  numeroLongarina,
   type AjusteLongarina,
 } from "./longarinas";
 
@@ -17,6 +18,19 @@ const endereco = { ...local, id: "endereco", posicao: 1 };
 const config = { nome: "Estoque", layout: "tradicional" as const, ruas: 2, modulos: 3, niveis: 3, posicoes: 2 };
 
 describe("configuração das longarinas", () => {
+  it("numera longarinas criadas sequencialmente sem mudar as chaves dos endereços", () => {
+    const quarta = adicionarLongarina(config, local, [], 190);
+    const quinta = adicionarLongarina(config, local, quarta ? [quarta] : [], 210);
+    const todas = longarinasDoModulo(config, local, [...(quarta ? [quarta] : []), ...(quinta ? [quinta] : [])]);
+    expect(todas.map(a => numeroLongarina(todas, a.nivel))).toEqual([1, 2, 3, 4, 5]);
+    expect(todas.map(a => a.nivel)).toEqual([1, 2, 3, 4, 5]);
+  });
+  it("mantém a sequência visível sem lacunas após excluir uma longarina", () => {
+    const todas = longarinasDoModulo(config, local, [{ ...local, altura_cm: 125, removida: true }]);
+    expect(todas.filter(a => !a.removida).map(a => numeroLongarina(todas, a.nivel))).toEqual([1, 2]);
+    expect(numeroLongarina(todas, 3)).toBe(2);
+    expect(numeroLongarina(todas, 2)).toBeNull();
+  });
   it("cria uma longarina adicional sem alterar os três níveis de endereços", () => {
     const nova = adicionarLongarina(config, local, [], 190);
     expect(nova).toMatchObject({ nivel: 4, altura_cm: 190, removida: false, rua: 2, modulo: 3 });

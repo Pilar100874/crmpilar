@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { falhaConexaoLocalizacoes, salvarEAtualizarLocalizacoes } from "@/lib/estoque/salvarLocalizacoes";
 
+import { elementosOcupados, alteracaoAtingeOcupados, AVISO_ELEMENTO_OCUPADO } from "@/lib/estoque/protecaoArmazenamento";
 type Vinculo = VinculoWMS;
 import { EnderecoDigitalTwinPanel, ResumoEnderecoWMS, type VinculoWMS } from "@/components/estoque/EnderecoDigitalTwinPanel";
 import { quantidadeLancamentoValida, statusPosicao, STATUS_ARMAZENAGEM, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
@@ -87,6 +88,7 @@ export default function LocalizacoesEstoque() {
   }
   async function salvarSetor() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
+    if(editando&&setor&&alteracaoAtingeOcupados(setor,form,elementosOcupados(locais,vinculados))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
@@ -103,7 +105,9 @@ export default function LocalizacoesEstoque() {
     try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
   }
   async function salvarLongarina(ajuste:AjusteLongarina){
-    if(!estabelecimentoId||!setor)return false;setSalvando(true);
+    if(!estabelecimentoId||!setor)return false;
+    if(elementosOcupados(locais,vinculados).has(`${ajuste.rua}:${ajuste.modulo}`)){toast.error(AVISO_ELEMENTO_OCUPADO);return false;}
+    setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_longarinas_config").upsert({estabelecimento_id:estabelecimentoId,setor_id:setor.id,rua:ajuste.rua,modulo:ajuste.modulo,nivel:ajuste.nivel,altura_cm:ajuste.altura_cm,removida:ajuste.removida,updated_at:new Date().toISOString()},{onConflict:"setor_id,rua,modulo,nivel"});if(error)throw error;},()=>carregarLocais());
       setPreviaLongarina(null);
@@ -134,7 +138,9 @@ export default function LocalizacoesEstoque() {
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir o vínculo antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
   async function confirmarExclusao(){
-    if(!excluir)return;setSalvando(true);
+    if(!excluir)return;
+    if(excluir.tipo==="setor"&&vinculos.length){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
+    setSalvando(true);
     const alvo=excluir;
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=alvo.tipo==="setor"?await supabase.from("estoque_setores").delete().eq("id",alvo.id):await supabase.from("estoque_produto_localizacoes").delete().eq("id",alvo.id);if(error)throw error;},async()=>{if(alvo.tipo==="setor")await carregarSetores();else await carregarLocais();});
@@ -151,7 +157,7 @@ export default function LocalizacoesEstoque() {
       </Select>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 sm:flex">
         <Button className="h-10 rounded-lg" size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button>
-        {setor&&<><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm({...inicial,...setor});setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Excluir setor" aria-label="Excluir setor" onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
+        {setor&&<><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>{setEditando(true);setForm({...inicial,...setor});setDialogo(true);}}><Pencil className="h-4 w-4"/></Button><Button size="icon" variant="outline" className="h-10 w-10 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
       </div>
     </div>
     {falha&&<div role="alert" className="rounded-md border border-destructive p-3 text-sm text-destructive">{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
@@ -198,7 +204,7 @@ export default function LocalizacoesEstoque() {
       </div>
     </>}
     <Dialog open={dialogo} onOpenChange={aberto=>{if(!salvando){setDialogo(aberto);if(!aberto)setPreviaLongarina(null);}}}><DialogContent className="max-h-[94dvh] w-[calc(100%-1rem)] max-w-6xl gap-4 overflow-y-auto overflow-x-hidden rounded-lg p-3 sm:w-[calc(100%-2rem)] sm:p-5"><DialogHeader className="pr-8"><DialogTitle>{editando?"Editar armazenamento · 3D":"Criar armazenamento · 3D"}</DialogTitle></DialogHeader>
-      <fieldset disabled={salvando} className="min-w-0"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina}/></fieldset>
+      <fieldset disabled={salvando} className="min-w-0"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina}/></fieldset>
       <DialogFooter className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-background pt-3 sm:flex"><Button variant="outline" disabled={salvando} onClick={()=>{setDialogo(false);setPreviaLongarina(null);}}>Cancelar</Button><Button disabled={salvando||!!validarSetor(form)} onClick={salvarSetor}>{salvando&&<Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando?"Salvar alterações":"Criar endereços"}</Button></DialogFooter>
     </DialogContent></Dialog>
     <MovimentacaoLocalizacaoDialog aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>

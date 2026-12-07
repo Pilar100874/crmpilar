@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { chaveVagaChao, ehVagaChao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados } from "@/lib/estoque/protecaoArmazenamento";
 import { type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void }
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -23,7 +24,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border bg-card p-3"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina }: Props) {
+export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [selecao, setSelecao] = useState<SelecaoPlanta>(null);
@@ -37,8 +38,12 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const locais = useMemo(() => editando ? locaisSalvos : erro ? [] : gerarEnderecos(config).map((l, i) => ({ ...l, id: `visual-${i}`, setor_id: "preview" })), [config, editando, locaisSalvos, erro]);
   const salvas = useMemo(() => locaisSalvos.filter(ehVagaChao).map(l => l.posicao), [locaisSalvos]);
   const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
+  const ocupados = useMemo(() => elementosOcupados(locaisSalvos, vinculados), [locaisSalvos, vinculados]);
+  const medidasBloqueadas = [...ocupados].some(k => !k.startsWith("chao:"));
+  const objetoBloqueado = !!selecao && ocupados.has(selecao.tipo === "vaga" ? `chao:${selecao.posicao}` : `${selecao.rua}:${selecao.modulo}`);
+  const mudarForm = (novo: ConfigSetor) => { if (alteracaoAtingeOcupados(form, novo, ocupados)) { toast.error(AVISO_ELEMENTO_OCUPADO); return; } onChange(novo); };
   const total = form.ruas * form.modulos * form.niveis * form.posicoes;
-  const atualizar = (patch: Partial<ConfigSetor>) => onChange({ ...form, ...patch });
+  const atualizar = (patch: Partial<ConfigSetor>) => mudarForm({ ...form, ...patch });
   const atual = selecao ? geometriaSelecao(form, selecao) : null;
   const selecionado3d = selecao?.tipo === "modulo" ? locais.find(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo && l.nivel === Math.min(nivel, form.niveis))?.id : selecao?.tipo === "vaga" ? locais.find(l => ehVagaChao(l) && l.posicao === selecao.posicao)?.id : undefined;
 
@@ -92,7 +97,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           </div>)}
         </Bloco>
         <Bloco titulo="Distribuição">
-          <div className="grid grid-cols-3 gap-1">{LAYOUTS_ESTOQUE.map(l => <Button key={l.id} size="sm" variant={form.layout === l.id ? "secondary" : "outline"} aria-pressed={form.layout === l.id} className="h-auto whitespace-normal px-1 py-1.5 text-[11px] leading-tight" onClick={() => atualizar({ layout: l.id })}>{l.nome}</Button>)}</div>
+          <div className="grid grid-cols-3 gap-1">{LAYOUTS_ESTOQUE.map(l => <Button key={l.id} size="sm" variant={form.layout === l.id ? "secondary" : "outline"} aria-pressed={form.layout === l.id} className="h-auto whitespace-normal px-1 py-1.5 text-[11px] leading-tight" disabled={medidasBloqueadas} onClick={() => atualizar({ layout: l.id })}>{l.nome}</Button>)}</div>
           {([["ruas", "Ruas", 20], ["modulos", chao ? "Áreas por rua" : "Módulos por rua", 30], ["niveis", "Níveis", 10], ["posicoes", "Posições", 10]] as const).filter(([c]) => !(chao && c === "niveis")).map(([campo, nome, max]) => <div key={campo} className="flex items-center justify-between gap-2">
             <Label htmlFor={`visual-${campo}`} className="text-xs">{nome}</Label>
             <div className="flex shrink-0 items-center gap-1"><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] <= 1} aria-label={`Diminuir ${nome.toLowerCase()}`} onClick={() => atualizar({ [campo]: form[campo] - 1 })}><Minus className="h-3 w-3"/></Button><Input id={`visual-${campo}`} type="number" className="h-7 w-11 px-1 text-center text-xs" min={1} max={max} disabled={editando} value={form[campo]} onChange={e => atualizar({ [campo]: Number(e.target.value) })}/><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] >= max} aria-label={`Aumentar ${nome.toLowerCase()}`} onClick={() => atualizar({ [campo]: form[campo] + 1 })}><Plus className="h-3 w-3"/></Button></div>
@@ -110,8 +115,8 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
         </div>
         <div className="relative h-[360px] min-w-0 sm:h-[480px]">
-          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} onChange={onChange} onSelecionar={selecionar} conversor={conversor}/>
-            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={vazio} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
+          {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecao={selecao} zoom={zoom} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={selecionar} conversor={conversor}/>
+            : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto/>
             : <div className="flex h-full items-center justify-center p-6 text-center text-sm text-muted-foreground">{erro}</div>}
           <p className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/90 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">Clique para selecionar · arraste para mover · grade de 25 cm</p>
         </div>
@@ -120,12 +125,13 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
       <aside className="order-3 min-w-0 space-y-3" aria-label="Propriedades do objeto">
         {!selecao || !atual ? <>
           <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground"><MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-primary"/>Clique em um porta-paletes, área ou vaga para modificar.</div>
-          <Bloco titulo={chao ? "Medidas das áreas" : "Medidas dos porta-paletes"}>
+          <fieldset disabled={medidasBloqueadas} className="min-w-0"><Bloco titulo={chao ? "Medidas das áreas" : "Medidas dos porta-paletes"}>
             {([["largura_modulo_cm", "Largura", 250], ["profundidade_modulo_cm", "Profundidade", 120], ...(chao ? [["altura_util_cm", "Altura máx. da pilha", 300] as const] : [])] as const).map(([campo, nome, padrao]) => <div key={campo} className="space-y-2">
               <Campo id={`visual-${campo}`} nome={nome} unidade="cm" valor={form[campo] ?? padrao} onChange={v => atualizar({ [campo]: v })}/>
               <Slider aria-label={`Ajustar ${nome.toLowerCase()}`} min={1} max={2000} step={1} value={[form[campo] ?? padrao]} onValueChange={([v]) => { if (v !== undefined) atualizar({ [campo]: v }); }}/>
             </div>)}
-          </Bloco>
+          </Bloco></fieldset>
+          {medidasBloqueadas && <p className="text-xs text-warning">Medidas gerais bloqueadas enquanto houver produtos nos módulos.</p>}
         </> : <>
           <div className="flex items-center justify-between gap-2 rounded-lg border bg-primary/5 p-3">
             <div className="flex min-w-0 items-center gap-2">
@@ -134,6 +140,8 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
             </div>
             <Button size="sm" variant="ghost" onClick={() => setSelecao(null)}>Fechar</Button>
           </div>
+          {objetoBloqueado && <p role="status" className="text-xs text-warning">{AVISO_ELEMENTO_OCUPADO}</p>}
+          <fieldset disabled={objetoBloqueado} className="min-w-0 space-y-3">
           <Bloco titulo="Posição">
             <div className="grid grid-cols-2 gap-2">
               <Campo id="planta-x" nome="Horizontal" unidade="m" step={.25} min={-999} max={999} valor={atual.x} onChange={v => onChange(moverSelecao(form, selecao, v, atual.z))}/>
@@ -151,19 +159,20 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
               <Campo id="vaga-largura" nome="Largura" unidade="cm" valor={Math.round(mv.largura * 100)} onChange={v => salvar(v, mv.profundidade * 100)}/>
               <Campo id="vaga-profundidade" nome="Profundidade" unidade="cm" valor={Math.round(mv.profundidade * 100)} onChange={v => salvar(mv.largura * 100, v)}/>
             </div></Bloco>
-            {salvas.includes(selecao.posicao) ? <p className="text-xs text-muted-foreground">Vaga salva: pode ser movida e redimensionada; produtos vinculados são preservados.</p>
+            {salvas.includes(selecao.posicao) ? <p className="text-xs text-muted-foreground">Vaga salva: pode ser movida e redimensionada; alterações disponíveis somente quando estiver vazia.</p>
               : <Button variant="outline" className="w-full text-destructive" onClick={() => removerVaga(selecao.posicao)}><Trash2 className="mr-2 h-4 w-4"/>Remover vaga</Button>}
           </>; })() : <>
             <Bloco titulo={chao ? "Medidas (todas as áreas)" : "Medidas (todos os porta-paletes)"}><div className="grid grid-cols-2 gap-2">
-              <Campo id="modulo-largura" nome="Largura" unidade="cm" valor={form.largura_modulo_cm ?? 250} onChange={v => atualizar({ largura_modulo_cm: v })}/>
-              <Campo id="modulo-profundidade" nome="Profundidade" unidade="cm" valor={form.profundidade_modulo_cm ?? 120} onChange={v => atualizar({ profundidade_modulo_cm: v })}/>
-              {chao && <Campo id="modulo-altura" nome="Altura pilha" unidade="cm" valor={form.altura_util_cm ?? 300} onChange={v => atualizar({ altura_util_cm: v })}/>}
+              <Campo id="modulo-largura" disabled={medidasBloqueadas} nome="Largura" unidade="cm" valor={form.largura_modulo_cm ?? 250} onChange={v => atualizar({ largura_modulo_cm: v })}/>
+              <Campo id="modulo-profundidade" disabled={medidasBloqueadas} nome="Profundidade" unidade="cm" valor={form.profundidade_modulo_cm ?? 120} onChange={v => atualizar({ profundidade_modulo_cm: v })}/>
+              {chao && <Campo id="modulo-altura" disabled={medidasBloqueadas} nome="Altura pilha" unidade="cm" valor={form.altura_util_cm ?? 300} onChange={v => atualizar({ altura_util_cm: v })}/>}
             </div></Bloco>
             {!chao && <Bloco titulo="Desenho do porta-paletes">
               {!editando ? <p className="text-xs text-muted-foreground">Salve o setor para mover, excluir ou adicionar travessas deste módulo.</p>
-                : onPreviaLongarina && onSalvarLongarina && <ElevacaoPortaPaletes config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinas} salvando={salvando} onPrevia={onPreviaLongarina} onSalvar={onSalvarLongarina}/>}
+                : onPreviaLongarina && onSalvarLongarina && <ElevacaoPortaPaletes ocupado={objetoBloqueado} config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinas} salvando={salvando} onPrevia={onPreviaLongarina} onSalvar={onSalvarLongarina}/>}
             </Bloco>}
           </>}
+          </fieldset>
         </>}
       </aside>
     </div>

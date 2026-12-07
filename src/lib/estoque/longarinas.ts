@@ -58,6 +58,12 @@ export function adicionarLongarina(config: Pick<ConfigSetor, "niveis">, local: R
   return { ...(reutilizar ?? { setor_id: local.setor_id, rua: local.rua, modulo: local.modulo, nivel: Math.max(config.niveis, ...todas.map(a => a.nivel)) + 1 }), altura_cm, removida: false };
 }
 
+/** Visible sequence is independent from immutable address/structural level keys. */
+export function numeroLongarina(longarinas: AjusteLongarina[], nivel: number) {
+  const indice = longarinas.filter(a => !a.removida).sort((a, b) => a.nivel - b.nivel).findIndex(a => a.nivel === nivel);
+  return indice < 0 ? null : indice + 1;
+}
+
 export function alturaBasePosicao(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
   if (posicaoNoChao(config, local)) return 0;
   const atual = obterAjusteLongarina(ajustes, local);

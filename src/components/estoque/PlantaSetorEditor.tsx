@@ -9,12 +9,13 @@ export function moverSelecao(c: ConfigSetor, s: Exclude<SelecaoPlanta, null>, x:
   return s.tipo === "vaga" ? moverVagaPlanta(c, s.posicao, x, z, angulo ?? geometriaSelecao(c, s).angulo) : moverModuloPlanta(c, s.rua, s.modulo, x, z, angulo);
 }
 
-interface Props { config: ConfigSetor; vagas: number[]; selecao: SelecaoPlanta; zoom: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (s: SelecaoPlanta) => void; conversor: MutableRefObject<ConversorPlanta | null> }
+interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecao: SelecaoPlanta; zoom: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (s: SelecaoPlanta) => void; conversor: MutableRefObject<ConversorPlanta | null> }
 
 /** Top-view plan: click selects an object, dragging moves it on a 25 cm grid. */
-export function PlantaSetorEditor({ config, vagas, selecao, zoom, destacarSoltura, onChange, onSelecionar, conversor }: Props) {
+export function PlantaSetorEditor({ config, vagas, selecao, zoom, destacarSoltura, onChange, onSelecionar, conversor, ocupados = new Set<string>() }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const arraste = useRef<{ s: Exclude<SelecaoPlanta, null>; dx: number; dz: number } | null>(null);
+  const bloqueada = (s: Exclude<SelecaoPlanta, null>) => ocupados.has(s.tipo === "vaga" ? `chao:${s.posicao}` : `${s.rua}:${s.modulo}`);
   const medidas = medidasModulo(config);
   const chao = setorNoChao(config);
   const modulos = useMemo(() => Array.from({ length: Math.max(1, Math.min(600, config.ruas * config.modulos)) }, (_, i) => ({ rua: Math.floor(i / config.modulos) + 1, modulo: i % config.modulos + 1 })), [config.ruas, config.modulos]);
@@ -36,18 +37,18 @@ export function PlantaSetorEditor({ config, vagas, selecao, zoom, destacarSoltur
   };
   conversor.current = { converter: ponto, centro: { x: bounds.x, z: bounds.z } };
   const iniciar = (s: Exclude<SelecaoPlanta, null>, px: number, pz: number) => (e: React.PointerEvent<SVGGElement>) => {
-    e.preventDefault(); e.stopPropagation(); const a = ponto(e.clientX, e.clientY); onSelecionar(s); if (!a) return;
+    e.preventDefault(); e.stopPropagation(); const a = ponto(e.clientX, e.clientY); onSelecionar(s); if (!a || bloqueada(s)) return;
     arraste.current = { s, dx: a.x - px, dz: a.z - pz }; e.currentTarget.setPointerCapture(e.pointerId);
   };
   const teclas = (s: Exclude<SelecaoPlanta, null>, px: number, pz: number) => (e: React.KeyboardEvent) => {
     const d = ({ ArrowLeft: [-.25, 0], ArrowRight: [.25, 0], ArrowUp: [0, -.25], ArrowDown: [0, .25] } as Record<string, number[]>)[e.key];
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelecionar(s); }
-    if (d) { e.preventDefault(); onSelecionar(s); onChange(moverSelecao(config, s, px + d[0], pz + d[1])); }
+    if (d) { e.preventDefault(); onSelecionar(s); if (bloqueada(s)) return; onChange(moverSelecao(config, s, px + d[0], pz + d[1])); }
   };
   return <svg ref={svg} role="img" aria-label="Planta do armazenamento" viewBox={`${bounds.x-tamanho/2} ${bounds.z-tamanho/2} ${tamanho} ${tamanho}`}
     className={`h-full min-h-[320px] w-full touch-none select-none bg-background ${destacarSoltura ? "outline outline-2 -outline-offset-2 outline-primary" : ""}`}
     onPointerDown={() => onSelecionar(null)}
-    onPointerMove={e => { const a = arraste.current, p = ponto(e.clientX, e.clientY); if (a && p) onChange(moverSelecao(config, a.s, p.x - a.dx, p.z - a.dz)); }}
+    onPointerMove={e => { const a = arraste.current, p = ponto(e.clientX, e.clientY); if (a && p && !bloqueada(a.s)) onChange(moverSelecao(config, a.s, p.x - a.dx, p.z - a.dz)); }}
     onPointerUp={() => { arraste.current = null; }} onPointerCancel={() => { arraste.current = null; }}>
     <defs>
       <pattern id="grade-planta-fina" width=".25" height=".25" patternUnits="userSpaceOnUse"><path d="M.25 0H0V.25" className="stroke-border" fill="none" strokeWidth=".008"/></pattern>

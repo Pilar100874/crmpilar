@@ -568,6 +568,13 @@
       "when": 1796645887030,
       "tag": "0080_estoque_vagas_chao_desenhadas",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796648357559,
+      "tag": "0081_proteger_armazenamento_ocupado",
+      "breakpoints": true
     }
   ]
 }
