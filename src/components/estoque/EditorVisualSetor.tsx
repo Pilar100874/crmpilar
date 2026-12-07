@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Grid2X2, GripVertical, Map as MapIcon, Minus, MousePointerClick, Plus, RotateCcw, RotateCw, Square, SquareDashed, Trash2, Warehouse } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, GripVertical, Map as MapIcon, Minus, MousePointerClick, Plus, RotateCcw, RotateCw, Square, SquareDashed, Trash2, Warehouse } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { chaveVagaChao, congelarPlanta, crescerDimensao, ehVagaChao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { chaveVagaChao, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados } from "@/lib/estoque/protecaoArmazenamento";
+import { limitesGalpao } from "@/lib/estoque/digitalTwin";
 import { type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
@@ -35,7 +36,13 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const chao = setorNoChao(form);
   const config = useMemo(() => ({ ...form, nome: form.nome.trim() || "Prévia" }), [form]);
   const erro = validarSetor(config);
-  const locais = useMemo(() => editando ? locaisSalvos : erro ? [] : gerarEnderecos(config).map((l, i) => ({ ...l, id: `visual-${i}`, setor_id: "preview" })), [config, editando, locaisSalvos, erro]);
+  const locais = useMemo(() => {
+    const base: LocalizacaoEstoque[] = editando ? locaisSalvos : erro ? [] : gerarEnderecos(config).map((l, i) => ({ ...l, id: `visual-${i}`, setor_id: "preview" }));
+    // Vagas desenhadas e ainda não salvas também aparecem na prévia 3D.
+    const existentes = new Set(base.filter(ehVagaChao).map(l => l.posicao));
+    const desenhadas = vagasChaoPlanta(config).filter(p => !existentes.has(p)).map(p => ({ id: `vaga-${p}`, setor_id: "preview", rua: 1, modulo: 1, nivel: 1, posicao: p, temporaria: p < POSICAO_CHAO_FIXA_INICIAL }));
+    return [...base, ...desenhadas];
+  }, [config, editando, locaisSalvos, erro]);
   const salvas = useMemo(() => locaisSalvos.filter(ehVagaChao).map(l => l.posicao), [locaisSalvos]);
   const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
   const ocupados = useMemo(() => elementosOcupados(locaisSalvos, vinculados), [locaisSalvos, vinculados]);
@@ -87,7 +94,17 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const removerVaga = (posicao: number) => { const planta = { ...form.planta_modulos }; delete planta[chaveVagaChao(posicao)]; onChange({ ...form, planta_modulos: planta }); setSelecao(null); };
   const restaurarModulo = (rua: number, modulo: number) => { const planta = { ...form.planta_modulos }; delete planta[`${rua}:${modulo}`]; onChange({ ...form, planta_modulos: planta }); };
 
-  const biblioteca = ([["modulo", chao ? "Área no chão" : "Porta-paletes", chao ? Grid2X2 : Warehouse, "text-primary"], ["fixa", "Vaga fixa", Square, "text-foreground"], ["temporaria", "Vaga temporária", SquareDashed, "text-warning"]] as const);
+  const biblioteca = [
+    { item: "modulo" as const, nome: chao ? "Área no chão" : "Porta-paletes", descricao: chao ? "Área demarcada com posições" : "Estrutura com níveis e longarinas", quantidade: form.ruas * form.modulos },
+    { item: "fixa" as const, nome: "Vaga fixa", descricao: "Endereço permanente no chão", quantidade: vagas.filter(p => p >= POSICAO_CHAO_FIXA_INICIAL).length },
+    { item: "temporaria" as const, nome: "Vaga temporária", descricao: "Espera provisória para realocar", quantidade: vagas.filter(p => p < POSICAO_CHAO_FIXA_INICIAL).length },
+  ];
+  const galpao = medidasGalpao(form);
+  const criarGalpao = () => { const b = limitesGalpao(form, locais); onChange(definirGalpao(form, Math.ceil(b.largura), Math.ceil(b.comprimento), { x: b.centro[0], z: b.centro[2] })); };
+  const foraGalpao = useMemo(() => foraDoGalpao(form, [
+    ...Array.from({ length: form.ruas * form.modulos }, (_, i) => geometriaModulo(form, Math.floor(i / form.modulos) + 1, i % form.modulos + 1)),
+    ...vagas.map(posicao => geometriaChaoTemporario(form, { posicao })),
+  ]), [form, vagas]);
 
   return <div className="min-w-0 space-y-3">
     <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
@@ -99,16 +116,28 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     </div>
     {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
 
-    <div className="grid min-w-0 gap-3 lg:grid-cols-[210px_minmax(0,1fr)_290px]">
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[250px_minmax(0,1fr)_290px]">
       <aside className="order-2 min-w-0 space-y-3 lg:order-1">
         <Bloco titulo="Biblioteca">
-          <p className="text-xs text-muted-foreground">Arraste para a planta ou toque para adicionar.</p>
-          {biblioteca.map(([item, nome, Icon, cor]) => <div key={item} className={`space-y-2 rounded-md border bg-background p-2 transition ${arrastandoItem === item ? "ring-2 ring-primary" : "hover:border-primary/60"}`}>
-            <button type="button" aria-label={`Adicionar ${nome}`} onPointerDown={e => iniciarItem(item, e)} className="flex w-full touch-none cursor-grab items-center gap-2 text-left text-sm font-medium active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-50">
-              <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground"/><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon className={`h-4 w-4 ${cor}`}/></span><span className="min-w-0 truncate">{nome}</span>
+          <p className="text-xs text-muted-foreground">Escolha o que colocar na planta: arraste até o lugar desejado ou use Adicionar.</p>
+          {biblioteca.map(({ item, nome, descricao, quantidade }) => <div key={item} className={`overflow-hidden rounded-lg border bg-background transition ${arrastandoItem === item ? "ring-2 ring-primary" : "hover:border-primary/60"}`}>
+            <button type="button" aria-label={`Arrastar ${nome} para a planta`} onPointerDown={e => iniciarItem(item, e)} className="flex w-full touch-none cursor-grab items-center gap-2.5 p-2 text-left active:cursor-grabbing">
+              <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
+                {item === "modulo" ? <><rect x="11" y="3" width="18" height="34" rx="2" className={chao ? "fill-muted stroke-muted-foreground" : "fill-primary/15 stroke-primary"} strokeWidth="1.5"/>{!chao && [14.5, 25.5].map(x => <path key={x} d={`M${x} 6V34`} className="stroke-warning" strokeWidth="2"/>)}</>
+                  : <><rect x="7" y="7" width="26" height="26" rx="2" className={item === "fixa" ? "fill-accent stroke-foreground" : "fill-warning/15 stroke-warning"} strokeWidth="2" strokeDasharray={item === "temporaria" ? "5 3" : undefined}/><text x="20" y="21" textAnchor="middle" dominantBaseline="central" className="fill-foreground font-bold" fontSize="13">{item === "fixa" ? "F" : "T"}</text></>}
+              </svg>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{nome}</span><span className="block text-[11px] leading-tight text-muted-foreground">{descricao}</span></span>
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums" title="Quantidade na planta">{quantidade}</span>
             </button>
-            {item === "modulo" ? <p className="text-[11px] text-muted-foreground">{form.largura_modulo_cm ?? 250} × {form.profundidade_modulo_cm ?? 120} cm</p>
-              : <div className="grid grid-cols-2 gap-1">{(["largura_cm", "profundidade_cm"] as const).map(campo => <Input key={campo} aria-label={`${campo === "largura_cm" ? "Largura" : "Profundidade"} da ${nome.toLowerCase()} (cm)`} title={campo === "largura_cm" ? "Largura (cm)" : "Profundidade (cm)"} className="h-8 px-2 text-xs" type="number" min={1} max={2000} value={medidasNovas[item][campo]} onChange={e => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], [campo]: Number(e.target.value) } }))}/>)}</div>}
+            {item === "modulo" ? <p className="border-t bg-muted/30 px-2 py-1.5 text-[11px] text-muted-foreground">Medida: {form.largura_modulo_cm ?? 250} × {form.profundidade_modulo_cm ?? 120} cm</p>
+              : <div className="grid grid-cols-2 gap-2 border-t bg-muted/30 p-2">
+                <Campo id={`nova-${item}-largura`} nome="Largura" unidade="cm" valor={medidasNovas[item].largura_cm} onChange={v => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], largura_cm: v } }))}/>
+                <Campo id={`nova-${item}-profundidade`} nome="Profundidade" unidade="cm" valor={medidasNovas[item].profundidade_cm} onChange={v => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], profundidade_cm: v } }))}/>
+              </div>}
+            <div className="flex items-center justify-between gap-2 border-t px-2 py-1.5">
+              <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"><GripVertical className="h-3.5 w-3.5 shrink-0"/>Arraste</span>
+              <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-xs" aria-label={`Adicionar ${nome}`} onClick={() => { if (vista !== "planta") setVista("planta"); soltar(item); }}><Plus className="mr-1 h-3.5 w-3.5"/>Adicionar</Button>
+            </div>
           </div>)}
         </Bloco>
         <Bloco titulo="Distribuição">
@@ -141,6 +170,20 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
       <aside className="order-3 min-w-0 space-y-3" aria-label="Propriedades do objeto">
         {!selecao || !atual ? <>
           <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm text-muted-foreground"><MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-primary"/>Clique em um porta-paletes, área ou vaga para modificar.</div>
+          <Bloco titulo="Medida do galpão">
+            {galpao ? <>
+              <div className="grid grid-cols-2 gap-2">
+                <Campo id="galpao-largura" nome="Largura" unidade="m" min={1} max={500} step={.5} valor={galpao.largura} onChange={v => onChange(definirGalpao(form, v, galpao.comprimento))}/>
+                <Campo id="galpao-comprimento" nome="Comprimento" unidade="m" min={1} max={500} step={.5} valor={galpao.comprimento} onChange={v => onChange(definirGalpao(form, galpao.largura, v))}/>
+              </div>
+              <p className="text-[11px] text-muted-foreground">O contorno aparece na planta e define o piso no 3D.</p>
+              {foraGalpao > 0 && <p role="status" className="text-xs text-warning">{foraGalpao} {foraGalpao === 1 ? "item está" : "itens estão"} fora do galpão. Aumente a medida ou mova para dentro do contorno.</p>}
+              <Button size="sm" variant="ghost" className="w-full" onClick={() => onChange(removerGalpao(form))}>Remover medida do galpão</Button>
+            </> : <>
+              <p className="text-xs text-muted-foreground">Informe o tamanho do galpão para ver o contorno na planta e o piso real no 3D.</p>
+              <Button size="sm" variant="outline" className="w-full" onClick={criarGalpao}><Building2 className="mr-2 h-4 w-4"/>Definir medida do galpão</Button>
+            </>}
+          </Bloco>
           <fieldset disabled={medidasBloqueadas} className="min-w-0"><Bloco titulo={chao ? "Medidas das áreas" : "Medidas dos porta-paletes"}>
             {([["largura_modulo_cm", "Largura", 250], ["profundidade_modulo_cm", "Profundidade", 120], ...(chao ? [["altura_util_cm", "Altura máx. da pilha", 300] as const] : [])] as const).map(([campo, nome, padrao]) => <div key={campo} className="space-y-2">
               <Campo id={`visual-${campo}`} nome={nome} unidade="cm" valor={form[campo] ?? padrao} onChange={v => atualizar({ [campo]: v })}/>

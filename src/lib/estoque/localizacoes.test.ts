@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, medidasModulo, medidasPosicao, posicaoNoChao, crescerDimensao, expansaoSetor, congelarPlanta, type ConfigSetor } from "./localizacoes";
+import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, medidasModulo, medidasPosicao, posicaoNoChao, crescerDimensao, expansaoSetor, congelarPlanta, medidasGalpao, definirGalpao, removerGalpao, foraDoGalpao, vagasChaoPlanta, type ConfigSetor } from "./localizacoes";
 const config: ConfigSetor = {nome:"A",layout:"tradicional",ruas:2,modulos:3,niveis:2,posicoes:2};
 describe("endereçamento do estoque", () => {
   it("gera Setor/Rua/Módulo/Nível/Posição sem duplicações",()=>{
@@ -86,5 +86,19 @@ describe("crescer um setor salvo", () => {
     expect(Math.abs(a.x - b.x)).toBeLessThan(0.01);
     expect(Math.abs(a.z - b.z)).toBeLessThan(0.01);
     expect(a.angulo).toBe(b.angulo);
+  });
+});
+describe("medida do galpão", () => {
+  const base = { nome: "S", layout: "tradicional" as const, ruas: 1, modulos: 2, niveis: 1, posicoes: 1 };
+  it("fica indefinida até o usuário informar", () => { expect(medidasGalpao(base)).toBeNull(); });
+  it("grava largura e comprimento em metros e mantém o centro ao redimensionar", () => {
+    const c = definirGalpao(definirGalpao(base, 20, 40, { x: 2, z: 5 }), 30, 40);
+    expect(medidasGalpao(c)).toEqual({ x: 2, z: 5, largura: 30, comprimento: 40 });
+    expect(vagasChaoPlanta(c)).toEqual([]);
+  });
+  it("conta itens fora do contorno e some ao remover", () => {
+    const c = definirGalpao(base, 10, 10, { x: 0, z: 0 });
+    expect(foraDoGalpao(c, [{ x: 0, z: 0 }, { x: 6, z: 0 }, { x: 0, z: -5.5 }])).toBe(2);
+    expect(medidasGalpao(removerGalpao(c))).toBeNull();
   });
 });

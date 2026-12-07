@@ -1,4 +1,4 @@
-import { geometriaModulo, geometriaPosicao, medidasModulo, ehVagaChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
+import { geometriaModulo, geometriaPosicao, medidasGalpao, medidasModulo, ehVagaChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
 
 export const STATUS_ARMAZENAGEM = [
   { id: "disponivel", nome: "Disponível", token: "--wms-disponivel" },
@@ -32,10 +32,12 @@ export function limitesGalpao(config: ConfigSetor, locais: LocalizacaoEstoque[] 
   const chao = locais.filter(ehVagaChao).map(l => geometriaPosicao(config,l));
   const medidas = medidasModulo(config);
   const margem = Math.hypot(medidas.largura, medidas.profundidade) / 2;
-  const minX = Math.min(...modulos.map(m=>m.x-margem),...chao.map(p=>p.x-1.5))-5;
-  const maxX = Math.max(...modulos.map(m=>m.x+margem),...chao.map(p=>p.x+1.5))+5;
-  const minZ = Math.min(...modulos.map(m=>m.z-margem),...chao.map(p=>p.z-1.5))-6;
-  const maxZ = Math.max(...modulos.map(m=>m.z+margem+7),...chao.map(p=>p.z+2));
+  // With an informed warehouse size the floor is exactly that rectangle.
+  const galpao = medidasGalpao(config);
+  const minX = galpao ? galpao.x-galpao.largura/2 : Math.min(...modulos.map(m=>m.x-margem),...chao.map(p=>p.x-1.5))-5;
+  const maxX = galpao ? galpao.x+galpao.largura/2 : Math.max(...modulos.map(m=>m.x+margem),...chao.map(p=>p.x+1.5))+5;
+  const minZ = galpao ? galpao.z-galpao.comprimento/2 : Math.min(...modulos.map(m=>m.z-margem),...chao.map(p=>p.z-1.5))-6;
+  const maxZ = galpao ? galpao.z+galpao.comprimento/2 : Math.max(...modulos.map(m=>m.z+margem+7),...chao.map(p=>p.z+2));
   const altura = Math.max(7, config.niveis*1.25+2, medidas.altura+2);
   return {modulos,minX,maxX,minZ,maxZ,altura,largura:maxX-minX,comprimento:maxZ-minZ,
     centro:[(minX+maxX)/2,config.niveis*.5,(minZ+maxZ)/2] as [number,number,number],

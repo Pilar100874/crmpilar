@@ -40,6 +40,30 @@ export function moverVagaPlanta(c: ConfigSetor, posicao: number, x: number, z: n
   const largura_cm = medidaValida(medidas?.largura_cm ?? atual?.largura_cm, 120), profundidade_cm = medidaValida(medidas?.profundidade_cm ?? atual?.profundidade_cm, 240);
   return { ...c, planta_modulos: { ...c.planta_modulos, [chaveVagaChao(posicao)]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo, largura_cm, profundidade_cm } } };
 }
+export const CHAVE_GALPAO = "galpao";
+const LIMITE_GALPAO_M = 500;
+/** Warehouse outline in metres, stored with the plan; null while the user has not informed it. */
+export function medidasGalpao(c: ConfigSetor) {
+  const g = c.planta_modulos?.[CHAVE_GALPAO];
+  const largura = Number(g?.largura_cm) / 100, comprimento = Number(g?.profundidade_cm) / 100;
+  if (!g || ![g.x, g.z, largura, comprimento].every(Number.isFinite) || largura <= 0 || comprimento <= 0) return null;
+  return { x: g.x, z: g.z, largura, comprimento };
+}
+const metrosGalpao = (v: number) => Math.min(LIMITE_GALPAO_M, Math.max(1, Math.round((Number.isFinite(v) ? v : 1) * 100) / 100));
+export function definirGalpao(c: ConfigSetor, larguraM: number, comprimentoM: number, centro?: { x: number; z: number }): ConfigSetor {
+  const atual = medidasGalpao(c), x = centro?.x ?? atual?.x ?? 0, z = centro?.z ?? atual?.z ?? 0;
+  if (![x, z].every(Number.isFinite)) return c;
+  return { ...c, planta_modulos: { ...c.planta_modulos, [CHAVE_GALPAO]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo: 0, largura_cm: metrosGalpao(larguraM) * 100, profundidade_cm: metrosGalpao(comprimentoM) * 100 } } };
+}
+export function removerGalpao(c: ConfigSetor): ConfigSetor {
+  const planta = { ...c.planta_modulos }; delete planta[CHAVE_GALPAO];
+  return { ...c, planta_modulos: planta };
+}
+/** How many of the given object centres fall outside the informed warehouse. */
+export function foraDoGalpao(c: ConfigSetor, pontos: { x: number; z: number }[]) {
+  const g = medidasGalpao(c);
+  return g ? pontos.filter(p => Math.abs(p.x - g.x) > g.largura / 2 || Math.abs(p.z - g.z) > g.comprimento / 2).length : 0;
+}
 export function setorNoChao(c: ConfigSetor) { return c.tipo_armazenagem === "chao"; }
 export function posicaoNoChao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return setorNoChao(c) || ehVagaChao(l); }
 export function medidasModulo(c: ConfigSetor) {

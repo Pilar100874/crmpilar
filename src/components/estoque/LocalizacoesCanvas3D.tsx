@@ -5,18 +5,19 @@ import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@rea
 import { Color, InstancedMesh, Object3D } from "three";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, EyeOff, MapPin, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { codigoLocalizacao, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { alturaBasePosicao, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { AvisoRecuperacaoCanvas3D, LimiteErroCanvas3D, MonitorContextoCanvas3D, useRecuperacaoCanvas3D } from "@/components/cubagem/RecuperacaoCanvas3D";
 import { usePerfilGraficoCanvas3D } from "@/components/cubagem/usePerfilGraficoCanvas3D";
 import { GalpaoLogistico3D } from "./GalpaoLogistico3D";
+import { VagasChao3D } from "./VagasChao3D";
 import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--galpao-selecionado"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),piso:cor("--galpao-piso"),selecionado:cor("--galpao-selecionado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, cores, sombras }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; cores: CoresCena; sombras: boolean }) {
@@ -117,7 +118,8 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <Environment resolution={64}><Lightformer position={[0,20,0]} rotation={[-Math.PI/2,0,0]} scale={[40,40,1]} intensity={2}/></Environment>
      <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} cobertura={cobertura} sombras={perfil.shadows} corPiso={cores.piso} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locais} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} cores={cores} sombras={false}/>
-     {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
+     <VagasChao3D config={config} locais={locais} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
+      {limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
      {local&&ponto&&<Html position={[ponto.x,alturaBasePosicao(config,local,longarinas)+(vinculos.some(v=>v.localizacao_id===local.id)?1.85:.65),ponto.z]} center zIndexRange={[2,1]} style={{pointerEvents:"none"}}><div role="status" aria-label="Endereço selecionado no mapa" className="flex items-center gap-1 whitespace-nowrap rounded-md border border-galpao-selecionado bg-background/95 px-2 py-1.5 text-[11px] font-semibold shadow-sm"><MapPin className="h-3 w-3 text-galpao-selecionado"/>{codigoLocalizacao(local)}</div></Html>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={2} maxDistance={limites.escala*5} maxPolarAngle={Math.PI/2.02}/>
      <CameraGalpao3D vista={vista} limites={limites} reset={reset} movimento={movimento}/>
@@ -128,7 +130,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
    {vista==="pessoa"&&<div className="absolute bottom-3 left-3 grid grid-cols-3 gap-1 rounded-md border bg-background/95 p-1" aria-label="Movimentação pelo galpão">{[{icon:ArrowUp,nome:"Avançar",f:1,l:0,classe:"col-start-2"},{icon:ArrowLeft,nome:"Mover à esquerda",f:0,l:-1,classe:"col-start-1"},{icon:ArrowDown,nome:"Recuar",f:-1,l:0,classe:""},{icon:ArrowRight,nome:"Mover à direita",f:0,l:1,classe:""}].map(d=><Button key={d.nome} aria-label={d.nome} title={d.nome} size="icon" variant="secondary" className={`h-12 w-12 touch-none ${d.classe}`} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);movimento.current={frente:d.f,lado:d.l};window.dispatchEvent(new Event('galpao:mover'));}} onPointerUp={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}} onPointerCancel={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}}><d.icon className="h-5 w-5"/></Button>)}</div>}
    {maximizado&&local&&<div className="absolute right-2 top-2 max-h-[50%] w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border bg-background/95 p-3 text-xs">{detalhesSelecionado??codigoLocalizacao(local)}</div>}
   </div>
-  <div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]">{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span></div>
+  <div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]">{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</div>
  </div>;
  return maximizado?createPortal(conteudo,document.body):conteudo;
 }

@@ -2,3 +2,5 @@
 - Persist module transforms in the sector's planta_modulos keyed by street/module and resolve them in geometriaModulo; the pointer-based top-view editor and 3D scene share those transforms, preserving address identities and product links.
 - Additional beams reuse the module beam catalog with structural-only level keys; the elevation, 3D scene and product clearance share longarinasDoModulo so adding a beam never renumbers addresses or creates inventory positions.
 - Growing a saved sector only adds address rows through estoque_expandir_setor, and the editor freezes current module positions into planta_modulos first, so occupied racks never move; shrinking is rejected everywhere.
+- The warehouse outline is the reserved `galpao` entry of planta_modulos (centre plus size), read only through medidasGalpao; when present it frames the plan and is the exact 3D floor, so no extra column or migration is needed.
+- Floor addresses are drawn in 3D by VagasChao3D (painted outline plus code label), and the editor preview adds drawn-but-unsaved slots to its location list, so floor slots are visible before and after saving.
