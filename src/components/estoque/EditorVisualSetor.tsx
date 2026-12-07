@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { chaveVagaChao, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
@@ -184,13 +183,6 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
               <Button size="sm" variant="outline" className="w-full" onClick={criarGalpao}><Building2 className="mr-2 h-4 w-4"/>Definir medida do galpão</Button>
             </>}
           </Bloco>
-          <fieldset disabled={medidasBloqueadas} className="min-w-0"><Bloco titulo={chao ? "Medidas das áreas" : "Medidas dos porta-paletes"}>
-            {([["largura_modulo_cm", "Largura", 250], ["profundidade_modulo_cm", "Profundidade", 120], ...(chao ? [["altura_util_cm", "Altura máx. da pilha", 300] as const] : [])] as const).map(([campo, nome, padrao]) => <div key={campo} className="space-y-2">
-              <Campo id={`visual-${campo}`} nome={nome} unidade="cm" valor={form[campo] ?? padrao} onChange={v => atualizar({ [campo]: v })}/>
-              <Slider aria-label={`Ajustar ${nome.toLowerCase()}`} min={1} max={2000} step={1} value={[form[campo] ?? padrao]} onValueChange={([v]) => { if (v !== undefined) atualizar({ [campo]: v }); }}/>
-            </div>)}
-          </Bloco></fieldset>
-          {medidasBloqueadas && <p className="text-xs text-warning">Medidas gerais bloqueadas enquanto houver produtos nos módulos.</p>}
         </> : <>
           <div className="flex items-center justify-between gap-2 rounded-lg border bg-primary/5 p-3">
             <div className="flex min-w-0 items-center gap-2">
