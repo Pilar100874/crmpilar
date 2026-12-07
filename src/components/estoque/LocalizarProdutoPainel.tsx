@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, Loader2, Package, Search, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -19,12 +19,13 @@ interface Props {
   onProdutos: (produtos: ProdutoProcurado[], pedido: PedidoLocalizado | null) => void;
   onDestacar: (ids: string[]) => void;
   onAbrir: (setorId: string, localizacaoId: string) => void;
+  onIniciar: () => void;
 }
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const numeroPedido = (id: string) => `#${id.slice(0, 8)}`;
 
 /** Pick several products, or an order, and see each one's quantity per address, its total and the addresses painted on the map. */
-export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, selecionado, produtos, pedido, onProdutos, onDestacar, onAbrir }: Props) {
+export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, selecionado, produtos, pedido, onProdutos, onDestacar, onAbrir, onIniciar }: Props) {
   const [modo, setModo] = useState<"produto" | "pedido">(pedido ? "pedido" : "produto");
   const [texto, setTexto] = useState("");
   const [opcoes, setOpcoes] = useState<ProdutoProcurado[]>([]);
@@ -34,6 +35,8 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
   const [carregando, setCarregando] = useState(produtos.length > 0);
   const [erro, setErro] = useState("");
   const ids = produtos.map(p => p.id).join(",");
+  const consultaPedido=useRef(0);
+  useEffect(()=>()=>{consultaPedido.current+=1;},[]);
 
   useEffect(() => {
     const termo = texto.replace(/[%_,()]/g, " ").trim();
@@ -91,8 +94,11 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
   const adicionar = (p: ProdutoProcurado) => { onProdutos(pedido ? [p] : produtos.some(x => x.id === p.id) ? produtos : [...produtos, p], null); setTexto(""); };
   const remover = (id: string) => onProdutos(produtos.filter(p => p.id !== id), produtos.length > 1 ? pedido : null);
   async function escolherPedido(p: PedidoOpcao) {
+    onIniciar();
+    const consulta=++consultaPedido.current;
     setBuscando(true);
     const { data, error } = await supabase.from("orcamento_itens").select("quantidade,produtos(id,nome,codigo,unidade)").eq("orcamento_id", p.id).limit(1000);
+    if(consulta!==consultaPedido.current)return;
     setBuscando(false);
     if (error) { setErro("Não foi possível ler os itens do pedido."); return; }
     const itens = produtosDoPedido(((data as any[]) || []).map(i => ({ produto: i.produtos, quantidade: i.quantidade })));
@@ -102,12 +108,12 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
 
   return <div className="space-y-2 py-1 pr-1">
     <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-0.5" role="group" aria-label="Localizar por">
-      {([["produto", "Produtos", Package], ["pedido", "Pedido", ClipboardList]] as const).map(([id, nome, Icone]) => <Button key={id} type="button" size="sm" className="h-7 text-xs" variant={modo === id ? "secondary" : "ghost"} aria-pressed={modo === id} onClick={() => { setModo(id); setTexto(""); setErro(""); }}><Icone className="mr-1.5 h-3.5 w-3.5" />{nome}</Button>)}
+      {([["produto", "Produtos", Package], ["pedido", "Pedido", ClipboardList]] as const).map(([id, nome, Icone]) => <Button key={id} type="button" size="sm" className="h-7 text-xs" variant={modo === id ? "secondary" : "ghost"} aria-pressed={modo === id} onClick={() => { onIniciar(); if(modo!==id){consultaPedido.current+=1;onProdutos([],null);setLinhas([]);setBuscando(false);} setModo(id); setTexto(""); setErro(""); }}><Icone className="mr-1.5 h-3.5 w-3.5" />{nome}</Button>)}
     </div>
     <div className="relative">
       <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input className="h-8 border-0 bg-muted/60 pl-7 text-xs shadow-sm" aria-label={modo === "produto" ? "Nome ou código do produto" : "Número do pedido ou cliente"} placeholder={modo === "produto" ? "Nome ou código do produto..." : "Número do pedido ou cliente..."}
-        value={texto} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key !== "Enter") return; if (modo === "produto" && opcoes[0]) adicionar(opcoes[0]); else if (modo === "pedido" && pedidosVisiveis.length === 1) void escolherPedido(pedidosVisiveis[0]); }} />
+        value={texto} onFocus={onIniciar} onChange={e => {onIniciar();setTexto(e.target.value);}} onKeyDown={e => { if (e.key !== "Enter") return; if (modo === "produto" && opcoes[0]) adicionar(opcoes[0]); else if (modo === "pedido" && pedidosVisiveis.length === 1) void escolherPedido(pedidosVisiveis[0]); }} />
     </div>
     {erro && <p role="alert" className="px-1 text-[11px] text-destructive">{erro}</p>}
     {buscando && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Buscando...</p>}

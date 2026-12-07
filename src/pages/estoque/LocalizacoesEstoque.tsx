@@ -27,6 +27,7 @@ import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/esto
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
 import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
 import { juntarContagem } from "@/lib/estoque/contagemArea";
+import { pesquisasParaLimpar, type TipoPesquisaLocalizacoes } from "@/lib/estoque/pesquisasLocalizacoes";
 import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoPainel";
 import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
 import { ESCOPOS_LEITURA, ampliarAlvo, codificarLeitura, decodificarLeitura, enderecosDoAlvo, escopoDoAlvo, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
@@ -66,9 +67,20 @@ export default function LocalizacoesEstoque() {
   const [destacados,setDestacados]=useState<Set<string>>(()=>new Set());const selecaoPendente=useRef("");const [produtosLocalizados,setProdutosLocalizados]=useState<ProdutoProcurado[]>([]);const [pedidoLocalizado,setPedidoLocalizado]=useState<PedidoLocalizado|null>(null);
   // The label that was read lives in the address bar, so a phone camera opening the label link lands on its content.
   const [parametros,setParametros]=useSearchParams();const [camera,setCamera]=useState(false);
+  const [contagemAtiva,setContagemAtiva]=useState(false);const [somarContagem,setSomarContagem]=useState(false);const [contados,setContados]=useState<string[]|null>(null);
+  const [versaoPesquisa,setVersaoPesquisa]=useState(0);
+  const [versaoLeitura,setVersaoLeitura]=useState(0);
+  const limparPesquisas=useCallback((proxima:TipoPesquisaLocalizacoes|null=null)=>{
+    const limpar=pesquisasParaLimpar(proxima);
+    if(limpar.includes("endereco")){setBusca("");setPagina(0);}
+    if(limpar.includes("produto")){setProdutosLocalizados([]);setPedidoLocalizado(null);setDestacados(new Set());setVersaoPesquisa(v=>v+1);}
+    if(limpar.includes("contagem")){setContados(null);setContagemAtiva(false);setSomarContagem(false);}
+    if(limpar.includes("leitura")){setCamera(false);setVersaoLeitura(v=>v+1);setParametros(p=>{if(!p.has("ler")&&!p.has("escopo"))return p;const n=new URLSearchParams(p);n.delete("ler");n.delete("escopo");return n;},{replace:true});}
+    setSelecionado("");selecaoPendente.current="";
+  },[setParametros]);
   const textoLido=parametros.get("ler")||"";const alvoLido=useMemo(()=>decodificarLeitura(textoLido),[textoLido]);
   const escopoLido=ESCOPOS_LEITURA.find(e=>e.id===parametros.get("escopo"))?.id??null;
-  const lerEtiqueta=useCallback((texto:string)=>{const alvo=decodificarLeitura(texto);if(!alvo)return false;setParametros(p=>{const n=new URLSearchParams(p);n.set("ler",codificarLeitura(alvo));n.delete("escopo");return n;},{replace:true});return true;},[setParametros]);
+  const lerEtiqueta=useCallback((texto:string)=>{const alvo=decodificarLeitura(texto);if(!alvo)return false;limparPesquisas("leitura");setParametros(p=>{const n=new URLSearchParams(p);n.set("ler",codificarLeitura(alvo));n.delete("escopo");return n;},{replace:true});return true;},[setParametros,limparPesquisas]);
   const encerrarLeitura=useCallback(()=>setParametros(p=>{const n=new URLSearchParams(p);n.delete("ler");n.delete("escopo");return n;},{replace:true}),[setParametros]);
   const mudarEscopo=useCallback((escopo:EscopoLeitura)=>setParametros(p=>{const n=new URLSearchParams(p);n.set("escopo",escopo);return n;},{replace:true}),[setParametros]);
   const destacar=useCallback((ids:string[])=>setDestacados(atual=>atual.size===ids.length&&ids.every(id=>atual.has(id))?atual:new Set(ids)),[]);
@@ -106,10 +118,9 @@ export default function LocalizacoesEstoque() {
   },[produtoBusca,estabelecimentoId,selecionado]);
   const vinculados=useMemo(()=>new Set(vinculos.map(v=>v.localizacao_id)),[vinculos]);
   const setorLido=!!alvoLido&&setores.some(s=>s.id===alvoLido.setorId);
-  useEffect(()=>{if(!alvoLido)return;setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);if(setorLido)setSetorId(alvoLido.setorId);},[textoLido,setorLido]);
+  useEffect(()=>{if(!alvoLido)return;limparPesquisas("leitura");setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);if(setorLido)setSetorId(alvoLido.setorId);},[textoLido,setorLido,limparPesquisas]);
   const leituraPronta=!!alvoLido&&setorLido&&setorId===alvoLido.setorId&&!carregando;
   // Stock count by area: addresses inside the rectangles dragged over the map of the open sector.
-  const [contagemAtiva,setContagemAtiva]=useState(false);const [somarContagem,setSomarContagem]=useState(false);const [contados,setContados]=useState<string[]|null>(null);
   useEffect(()=>{setContados(null);setContagemAtiva(false);},[setorId]);
   const contarArea=useCallback((ids:string[],comShift:boolean)=>setContados(atual=>juntarContagem(atual??[],ids,somarContagem||comShift)),[somarContagem]);
   const produtosFoco=useMemo(()=>contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[contados,alvoLido,leituraPronta,produtosLocalizados]);
@@ -213,7 +224,7 @@ export default function LocalizacoesEstoque() {
       </Select>
         {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>setConfirmar("editar")}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
         <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
-        <div className="ml-auto flex items-center gap-1.5">{setor&&<Button type="button" size="sm" variant="outline" className="h-9 rounded-lg" title="Ler etiqueta de endereço" aria-label="Ler QR code" onClick={()=>{setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);setCamera(true);}}><QrCode className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Ler QR code</span></Button>}{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">{setor&&<Button type="button" size="sm" variant="outline" className="h-9 rounded-lg" title="Limpar pesquisas" aria-label="Limpar pesquisas" onClick={()=>limparPesquisas()}><X className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Limpar pesquisas</span></Button>}{setor&&<Button type="button" size="sm" variant="outline" className="h-9 rounded-lg" title="Ler etiqueta de endereço" aria-label="Ler QR code" onClick={()=>{limparPesquisas("leitura");setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);setCamera(true);}}><QrCode className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Ler QR code</span></Button>}{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
       </div>
       {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
       {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
@@ -227,18 +238,18 @@ export default function LocalizacoesEstoque() {
               <div className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg bg-foreground text-background"><MapPin className="h-3.5 w-3.5"/></span><h3 className="text-base font-bold tracking-tight">Endereços</h3></div>
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar endereços" onClick={()=>setPainelAberto(false)}><X className="h-4 w-4"/></Button>
             </div>
-            <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
+            <Input className="h-8 border-0 bg-muted/60 text-xs shadow-sm" value={busca} onChange={e=>{limparPesquisas("endereco");setBusca(e.target.value);setPagina(0);}} aria-label="Buscar endereço ou produto" placeholder="Buscar endereço ou produto..."/>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
             <Grupo nome="Leitura por QR code" icone={QrCode} total={alvoLido&&leituraPronta?pintados.size:undefined} aberto={abertos.includes("Leitura por QR code")} onAlternar={()=>alternarGrupo("Leitura por QR code")}>
-              <LeituraEnderecoPainel alvo={alvoLido} escopo={escopoLido} setorCarregado={leituraPronta} nomeSetor={setor.nome} locais={locais} vinculos={vinculos} camera={camera} onCamera={setCamera} onLer={lerEtiqueta} onEscopo={mudarEscopo} onLimpar={encerrarLeitura} onAbrir={setSelecionado}/>
+              <LeituraEnderecoPainel key={versaoLeitura} onIniciar={()=>limparPesquisas("leitura")} alvo={alvoLido} escopo={escopoLido} setorCarregado={leituraPronta} nomeSetor={setor.nome} locais={locais} vinculos={vinculos} camera={camera} onCamera={ativa=>{if(ativa)limparPesquisas("leitura");setCamera(ativa);}} onLer={lerEtiqueta} onEscopo={mudarEscopo} onLimpar={encerrarLeitura} onAbrir={setSelecionado}/>
               {alvoLido&&!setorLido&&<p role="alert" className="px-1 text-[11px] text-destructive">Esta etiqueta é de um setor que não existe mais.</p>}
             </Grupo>
             <Grupo nome="Contagem por área" icone={SquareDashedMousePointer} total={contados?.length||undefined} aberto={abertos.includes("Contagem por área")} onAlternar={()=>alternarGrupo("Contagem por área")}>
-              <ContagemAreaPainel ativa={contagemAtiva} somar={somarContagem} contados={contados} locais={locais} vinculos={vinculos} onAtiva={setContagemAtiva} onSomar={setSomarContagem} onLimpar={()=>setContados(null)} onAbrir={setSelecionado}/>
+              <ContagemAreaPainel ativa={contagemAtiva} somar={somarContagem} contados={contados} locais={locais} vinculos={vinculos} onAtiva={ativa=>{if(ativa)limparPesquisas("contagem");setContagemAtiva(ativa);}} onSomar={setSomarContagem} onLimpar={()=>setContados(null)} onAbrir={setSelecionado}/>
             </Grupo>
             <Grupo nome="Localizar produto" icone={PackageSearch} total={destacados.size||undefined} aberto={abertos.includes("Localizar produto")} onAlternar={()=>alternarGrupo("Localizar produto")}>
-              {estabelecimentoId&&<LocalizarProdutoPainel estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produtos={produtosLocalizados} pedido={pedidoLocalizado} onProdutos={(lista,pedido)=>{setProdutosLocalizados(lista);setPedidoLocalizado(pedido);}} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
+              {estabelecimentoId&&<LocalizarProdutoPainel key={versaoPesquisa} onIniciar={()=>limparPesquisas("produto")} estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produtos={produtosLocalizados} pedido={pedidoLocalizado} onProdutos={(lista,pedido)=>{setProdutosLocalizados(lista);setPedidoLocalizado(pedido);}} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
             </Grupo>
             <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
               <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>

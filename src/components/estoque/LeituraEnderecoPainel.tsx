@@ -22,11 +22,12 @@ interface Props {
   onEscopo: (escopo: EscopoLeitura) => void;
   onLimpar: () => void;
   onAbrir: (id: string) => void;
+  onIniciar: () => void;
 }
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 /** Reads an address label and lists what the position, column, street or sector holds. */
-export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor, locais, vinculos, camera, onCamera, onLer, onEscopo, onLimpar, onAbrir }: Props) {
+export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor, locais, vinculos, camera, onCamera, onLer, onEscopo, onLimpar, onAbrir, onIniciar }: Props) {
   const [digitado, setDigitado] = useState("");
   const [erro, setErro] = useState("");
   const ativo = alvo ? ampliarAlvo(alvo, escopo ?? escopoDoAlvo(alvo)) : null;
@@ -38,7 +39,7 @@ export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor,
     {camera && <QRScanner onScan={ler} onClose={() => onCamera(false)} />}
     <Button type="button" size="sm" className="h-8 w-full text-xs" onClick={() => onCamera(true)}><QrCode className="mr-1.5 h-4 w-4" />Ler etiqueta com a câmera</Button>
     <form className="flex gap-1" onSubmit={e => { e.preventDefault(); if (digitado.trim()) ler(digitado); }}>
-      <Input className="h-8 min-w-0 border-0 bg-muted/60 text-xs shadow-sm" aria-label="Código da etiqueta" placeholder="ou use um leitor / cole o código" value={digitado} onChange={e => setDigitado(e.target.value)} />
+      <Input className="h-8 min-w-0 border-0 bg-muted/60 text-xs shadow-sm" aria-label="Código da etiqueta" placeholder="ou use um leitor / cole o código" value={digitado} onFocus={onIniciar} onChange={e => {onIniciar();setDigitado(e.target.value);}} />
       <Button type="submit" size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={!digitado.trim()}>Ler</Button>
     </form>
     {erro && <p role="alert" className="px-1 text-[11px] text-destructive">{erro}</p>}
