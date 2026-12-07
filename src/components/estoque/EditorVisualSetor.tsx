@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { alinharGrupo, chaveObjeto, distribuirGrupo, excluirGrupo, girarGrupo, t
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; extras?: React.ReactNode; largo: boolean }
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; largo: boolean }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -27,7 +27,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border border-border bg-muted/60 p-3"><h4 className="flex items-center gap-2 text-sm font-medium"><span className="h-4 w-1 rounded-full bg-primary"/>{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, extras, largo }: Props) {
+export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [marcados, setSelecionados] = useState<ObjetoPlanta[]>([]);
@@ -150,7 +150,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           </div></div>
           {vista === "planta" && <Button type="button" size="sm" variant={variosAtivo ? "secondary" : "ghost"} aria-pressed={variosAtivo} title="Tocar nos objetos soma à seleção" onClick={() => setVariosAtivo(v => !v)}><MousePointerClick className="mr-1.5 h-4 w-4"/>Selecionar vários</Button>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= .5} onClick={() => setZoom(v => Math.max(.5, v / 1.25))}><Minus className="h-4 w-4"/></Button><span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= 4} onClick={() => setZoom(v => Math.min(4, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
-        <div className="ml-auto flex items-center gap-1.5">{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
+        <div className="ml-auto flex items-center gap-1.5">{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo setor" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
       </div>
       {(erro || foraGalpao > 0) && <div className="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-3 py-1.5 shadow">
         {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}

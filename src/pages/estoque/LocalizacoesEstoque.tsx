@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { EnderecoDigitalTwinPanel, ResumoEnderecoWMS, type VinculoWMS } from "@/
 import { quantidadeLancamentoValida, statusPosicao, STATUS_ARMAZENAGEM, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { imagensProdutoWMS, type ProdutoWMS } from "@/lib/estoque/referenciasProdutos";
 import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
 import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import { ehChaoTemporario, vagasChaoPlanta } from "@/lib/estoque/localizacoes";
@@ -49,6 +50,8 @@ export default function LocalizacoesEstoque() {
   const [produtoBusca,setProdutoBusca]=useState("");const [produtos,setProdutos]=useState<Produto[]>([]);const [produtoId,setProdutoId]=useState("");
   const [quantidadeProduto,setQuantidadeProduto]=useState("");
   const [movimento,setMovimento]=useState<{origem:string;destino:string}|null>(null);
+  // Moving products is explicit: it only starts from the Mover produto button of the selected address.
+  const [movendoDe,setMovendoDe]=useState("");const [confirmarNovo,setConfirmarNovo]=useState(false);
   const area=useRef<HTMLDivElement>(null);const largo=useAreaLarga(area);
   const [maximizado,setMaximizado]=useState(false);const [painelAberto,setPainelAberto]=useState(()=>window.innerWidth>=1180);
   const [abertos,setAbertos]=useState<string[]>(["Endereços"]);
@@ -73,6 +76,7 @@ export default function LocalizacoesEstoque() {
   useEffect(()=>{if(!estabelecimentoId)return;setCarregando(true);carregarSetores().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[estabelecimentoId]);
   useEffect(()=>{setSelecionado("");setBusca("");setPagina(0);setFalha("");setPreviaLongarina(null);setCarregando(true);carregarLocais().catch(e=>setFalha(erroTexto(e))).finally(()=>setCarregando(false));},[setorId,estabelecimentoId]);
   useEffect(()=>setPreviaLongarina(null),[selecionado]);
+  useEffect(()=>{if(!selecionado||dialogo)setMovendoDe("");},[selecionado,dialogo]);
   useEffect(()=>{
     setProdutoId("");setQuantidadeProduto("");if(!estabelecimentoId||!local){setProdutos([]);return;}
     let ativo=true;const timer=setTimeout(async()=>{
@@ -130,7 +134,7 @@ export default function LocalizacoesEstoque() {
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.rpc("estoque_mover_produtos",parametros);if(error)throw error;},()=>carregarLocais());
-      setMovimento(null);setSelecionado(parametros.p_destino);
+      setMovimento(null);setMovendoDe("");setSelecionado(parametros.p_destino);
       if(retorno.erroAtualizacao)toast.warning("Movimentação concluída. Atualize a lista para conferir.");else toast.success("Produtos movidos sem alterar o estoque total.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista antes de tentar mover novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
@@ -158,12 +162,18 @@ export default function LocalizacoesEstoque() {
       else toast.success("Exclusão concluída.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir se a exclusão foi concluída antes de tentar novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
+  const origemMovimento=locais.find(l=>l.id===movendoDe);
+  // While moving, picking another address chooses the destination instead of changing the selection.
+  const escolherEndereco=useCallback((id:string)=>{if(movendoDe&&id!==movendoDe)setMovimento({origem:movendoDe,destino:id});else setSelecionado(id);},[movendoDe]);
+  const soltarNoMapa=useMemo(()=>movendoDe?(origem:string,destino:string)=>{if(origem===movendoDe)setMovimento({origem,destino});}:undefined,[movendoDe]);
+  const novoSetor=()=>{setConfirmarNovo(false);setEditando(false);setForm(inicial);setDialogo(true);};
+  const pedirNovoSetor=()=>{if(editando&&setor&&JSON.stringify(form)!==JSON.stringify({...inicial,...setor}))setConfirmarNovo(true);else novoSetor();};
   const editor=()=>{setForm(setor?{...inicial,...setor}:inicial);setEditando(!!setor);setDialogo(true);};
   const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
-    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={setSelecionado} onMover={(origem,destino)=>setMovimento({origem,destino})}/>}
+    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={salvarSetor} extras={botaoMaximizar} largo={largo}/></fieldset>:<>
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -171,16 +181,15 @@ export default function LocalizacoesEstoque() {
         <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-full sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
         <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
       </Select>
-        <Button className="h-9 rounded-lg" size="sm" disabled={!usuarioId} onClick={()=>{setEditando(false);setForm(inicial);setDialogo(true);}}><Wand2 className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>
         {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={editor}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
-        <Button size="sm" variant="outline" className="h-9 rounded-lg" title="Arraste um endereço com produtos até o destino, na lista ou no mapa, ou escolha tudo por escrito aqui." disabled={salvando||!vinculos.length} onClick={()=>setMovimento({origem:selecionado,destino:""})}><ArrowRightLeft className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Mover produtos</span></Button>
         <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
         <div className="ml-auto flex items-center gap-1.5">{setor&&!painelAberto&&<Button type="button" size="icon" className="h-9 w-9 rounded-full shadow-md" aria-label="Abrir endereços" title="Abrir endereços" onClick={()=>setPainelAberto(true)}><Plus className="h-4 w-4"/></Button>}{botaoMaximizar}</div>
       </div>
       {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
       {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
       {carregando&&<div className={aviso}><Loader2 className="h-6 w-6 animate-spin"/></div>}
-      {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2><p className="text-xs text-muted-foreground">Use Criar rapidamente para desenhar o primeiro setor.</p></div>}
+      {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2><p className="text-xs text-muted-foreground">Desenhe o primeiro setor em poucos passos.</p><Button size="sm" disabled={!usuarioId} onClick={novoSetor}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button></div>}
+      {origemMovimento&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/><span className="min-w-0">Movendo de <strong>{codigoLocalizacao(origemMovimento)}</strong>: clique ou arraste até o novo endereço, ou digite.</span><Button size="sm" variant="outline" onClick={()=>setMovimento({origem:movendoDe,destino:""})}>Digitar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoDe("")}>Cancelar</Button></div>}
       {setor&&!carregando&&!falha&&<div className={laterais(largo)}>
         {painelAberto&&<aside className={`${painel(largo,"w-72")} animate-slide-in`} aria-label="Endereços">
           <div className="p-3 pb-2">
@@ -199,7 +208,7 @@ export default function LocalizacoesEstoque() {
             </Grupo>
             <Grupo nome="Endereços" icone={MapPin} total={filtrados.length} aberto={!!busca||abertos.includes("Endereços")} onAlternar={()=>alternarGrupo("Endereços")}>
               {!filtrados.length&&<p className="p-2 text-xs text-muted-foreground">Nenhum endereço encontrado.</p>}
-              {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={vinculados.has(l.id)} title={vinculados.has(l.id)?"Arraste para outro endereço para mover":"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-xl px-2 py-2 text-left ${selecionado===l.id?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(origem&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={()=>setSelecionado(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-[10px] text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
+              {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={movendoDe===l.id} title={movendoDe?(movendoDe===l.id?"Arraste até o novo endereço":"Clique para escolher como destino"):"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-xl px-2 py-2 text-left ${selecionado===l.id?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(movendoDe&&origem===movendoDe&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={()=>escolherEndereco(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs">{codigoLocalizacao(l)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-[10px] text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
               {filtrados.length>30&&<div className="flex items-center justify-between px-1 pt-1"><Button size="sm" variant="ghost" disabled={pagina===0} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-xs">{pagina+1} / {Math.ceil(filtrados.length/30)}</span><Button size="sm" variant="ghost" disabled={(pagina+1)*30>=filtrados.length} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div>}
             </Grupo>
             <Grupo nome="Legenda" icone={Palette} aberto={abertos.includes("Legenda")} onAlternar={()=>alternarGrupo("Legenda")}>
@@ -214,7 +223,7 @@ export default function LocalizacoesEstoque() {
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
             <EnderecoDigitalTwinPanel local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/><p className="text-xs text-muted-foreground">Porta-paletes, longarinas e vagas no chão são alterados no botão Editar, no topo da tela.</p><div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
-            <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">Produtos neste endereço</h4>{vinculos.filter(v=>v.localizacao_id===local.id).map(v=><div key={v.id} className="flex items-center gap-2"><FotoProdutoRelacao produto={v.produtos}/><div className="min-w-0 flex-1 text-sm"><p className="break-words">{v.produtos?.nome||"Produto indisponível"}</p><p className="text-xs text-muted-foreground">{v.produtos?.codigo}</p></div><Button size="icon" variant="ghost" aria-label={`Remover ${v.produtos?.nome||"produto"}`} title="Remover vínculo" onClick={()=>setExcluir({tipo:"vinculo",id:v.id,nome:v.produtos?.nome||"Produto"})}><Trash2 className="h-4 w-4"/></Button></div>)}{!vinculados.has(local.id)&&<p className="text-sm text-muted-foreground">Sem produtos vinculados.</p>}</div>
+            <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">Produtos neste endereço</h4>{vinculos.filter(v=>v.localizacao_id===local.id).map(v=><div key={v.id} className="flex items-center gap-2"><FotoProdutoRelacao produto={v.produtos}/><div className="min-w-0 flex-1 text-sm"><p className="break-words">{v.produtos?.nome||"Produto indisponível"}</p><p className="text-xs text-muted-foreground">{v.produtos?.codigo}</p></div><Button size="icon" variant="ghost" aria-label={`Remover ${v.produtos?.nome||"produto"}`} title="Remover vínculo" onClick={()=>setExcluir({tipo:"vinculo",id:v.id,nome:v.produtos?.nome||"Produto"})}><Trash2 className="h-4 w-4"/></Button></div>)}{!vinculados.has(local.id)&&<p className="text-sm text-muted-foreground">Sem produtos vinculados.</p>}{vinculados.has(local.id)&&<Button className="w-full" size="sm" variant={movendoDe===local.id?"secondary":"outline"} aria-pressed={movendoDe===local.id} disabled={salvando} onClick={()=>setMovendoDe(movendoDe===local.id?"":local.id)}><ArrowRightLeft className="mr-2 h-4 w-4"/>Mover produto</Button>}</div>
             <div className="space-y-2 border-t pt-3"><Label htmlFor="buscar-produto-loc">Vincular produto</Label><Input id="buscar-produto-loc" value={produtoBusca} onChange={e=>setProdutoBusca(e.target.value)} placeholder="Nome ou código do produto"/><Select value={produtoId} onValueChange={setProdutoId}><SelectTrigger aria-label="Produto para vincular" className="min-w-0"><SelectValue placeholder="Selecionar produto"/></SelectTrigger><SelectContent className="max-w-[calc(100vw-2rem)]">{produtos.filter(p=>!vinculos.some(v=>v.localizacao_id===local.id&&v.produto_id===p.id)).map(p=><SelectItem key={p.id} value={p.id}><span className="block max-w-64 truncate">{p.nome} {p.codigo?`· ${p.codigo}`:""}</span></SelectItem>)}</SelectContent></Select><div className="space-y-1"><Label htmlFor="quantidade-produto-loc">Quantidade obrigatória</Label><Input id="quantidade-produto-loc" type="number" min={0} step="any" required value={quantidadeProduto} onChange={e=>setQuantidadeProduto(e.target.value)} placeholder="Maior que zero"/></div><Button className="w-full" size="sm" disabled={!produtoId||salvando||quantidadeLancamentoValida(quantidadeProduto)===null} onClick={vincularProduto}><Plus className="mr-2 h-4 w-4"/>Vincular</Button></div>
           </div>
         </aside>}
@@ -222,6 +231,7 @@ export default function LocalizacoesEstoque() {
     </div>
     </>}
     <MovimentacaoLocalizacaoDialog aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>
+    <AlertDialog open={confirmarNovo} onOpenChange={setConfirmarNovo}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Criar um novo setor?</AlertDialogTitle><AlertDialogDescription>As alterações deste setor que ainda não foram salvas serão descartadas.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Continuar editando</AlertDialogCancel><AlertDialogAction onClick={novoSetor}>Descartar e criar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={aberto=>{if(!aberto&&!salvando)setExcluir(null);}} onConfirm={confirmarExclusao} itemName={excluir?.nome} isLoading={salvando} description={excluir?.tipo==="setor"?`Excluir o setor “${excluir.nome}”, seus endereços e vínculos de produtos? Os produtos e seus saldos não serão excluídos.`:undefined}/>
   </div>;
 }
