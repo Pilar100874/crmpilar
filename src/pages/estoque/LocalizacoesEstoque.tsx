@@ -218,7 +218,7 @@ export default function LocalizacoesEstoque() {
       </div>
       {local&&!carregando&&!falha&&<div className={`z-20 flex shrink-0 justify-center ${largo?"-mb-2 h-0":""}`}><div role="status" aria-label="Endereço selecionado" aria-live="polite" aria-atomic="true" className="flex h-fit max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-card/95 px-2.5 py-1 shadow-md backdrop-blur-md">
         <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true"/>
-        <p className="truncate text-xs font-semibold leading-tight text-foreground">{codigoLocalizacao(local)}</p>
+        <p className="truncate text-sm font-semibold leading-tight text-foreground">{codigoLocalizacao(local)}</p>
       </div></div>}
       {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
       {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
