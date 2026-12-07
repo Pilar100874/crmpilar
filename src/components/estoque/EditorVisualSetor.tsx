@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Copy, ClipboardPaste, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Copy, ClipboardPaste, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode, Undo2 } from "lucide-react";
 import { BARRA, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,14 +8,16 @@ import { Label } from "@/components/ui/label";
 import { chaveVagaChao, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
-import { type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
 import { alinharGrupo, chaveObjeto, colarGrupo, copiarGrupo, type ObjetoCopiado, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, ZOOM_PLANTA, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
-interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onSalvarLongarina?: (ajuste: AjusteLongarina) => Promise<boolean | void> | void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; largo: boolean }
+import { criarHistoricoArmazenamento, registrarArmazenamento, desfazerArmazenamento, restauracaoAtingeOcupados, type EstadoArmazenamento } from "@/lib/estoque/historicoArmazenamento";
+
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onRestaurarLongarinas?: (ajustes: AjusteLongarina[]) => void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; largo: boolean }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -27,7 +29,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border border-border bg-muted/60 p-3"><h4 className="flex items-center gap-2 text-sm font-medium"><span className="h-4 w-1 rounded-full bg-primary"/>{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onSalvarLongarina, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, etiquetas, largo }: Props) {
+export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onRestaurarLongarinas, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, etiquetas, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [enquadrar, setEnquadrar] = useState(0);
@@ -42,7 +44,40 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const [busca, setBusca] = useState("");
   const [abertos, setAbertos] = useState<string[]>(["Estruturas", "Vagas no chão"]);
   const [arrastandoItem, setArrastandoItem] = useState<ItemBiblioteca | null>(null);
-  const [medidasNovas, setMedidasNovas] = useState({ fixa: { largura_cm: 120, profundidade_cm: 240 }, temporaria: { largura_cm: 120, profundidade_cm: 240 } });
+  const [historico, setHistorico] = useState(() => criarHistoricoArmazenamento({ form, longarinas: [], medidasNovas: { fixa: { largura_cm: 120, profundidade_cm: 240 }, temporaria: { largura_cm: 120, profundidade_cm: 240 } } }));
+  const historicoRef = useRef(historico);
+  const gesto = useRef({ ativo: false, registrado: false });
+  useEffect(() => {
+    const fim = () => { gesto.current.ativo = false; };
+    window.addEventListener("pointerup", fim); window.addEventListener("pointercancel", fim);
+    return () => { window.removeEventListener("pointerup", fim); window.removeEventListener("pointercancel", fim); };
+  }, []);
+  const medidasNovas = historico.atual.medidasNovas;
+  const registrar = (patch: Partial<EstadoArmazenamento>) => {
+    const anterior = historicoRef.current;
+    const novo = registrarArmazenamento(anterior, { ...anterior.atual, ...patch }, gesto.current.ativo && gesto.current.registrado);
+    if (novo === anterior) return;
+    gesto.current.registrado = gesto.current.ativo;
+    historicoRef.current = novo; setHistorico(novo);
+  };
+  const onChange = (novo: ConfigSetor) => {
+    if (salvando || alteracaoAtingeOcupados(historicoRef.current.atual.form, novo, ocupados)) { if (!salvando) toast.error(AVISO_ELEMENTO_OCUPADO); return; }
+    registrar({ form: novo }); aplicarForm(novo);
+  };
+  const setMedidasNovas = (mudar: (m: EstadoArmazenamento["medidasNovas"]) => EstadoArmazenamento["medidasNovas"]) => registrar({ medidasNovas: mudar(historicoRef.current.atual.medidasNovas) });
+  const previaLongarina = (ajuste: AjusteLongarina) => {
+    if (salvando || ocupados.has(`${ajuste.rua}:${ajuste.modulo}`)) return;
+    registrar({ longarinas: comAjusteLongarina(historicoRef.current.atual.longarinas, ajuste) });
+    onPreviaLongarina?.(ajuste);
+  };
+  const desfazer = () => {
+    if (salvando || gesto.current.ativo) return;
+    const anterior = historicoRef.current, novo = desfazerArmazenamento(anterior);
+    if (novo === anterior) return;
+    if (restauracaoAtingeOcupados(anterior.atual, novo.atual, ocupados)) { toast.error(AVISO_ELEMENTO_OCUPADO); return; }
+    historicoRef.current = novo; setHistorico(novo);
+    aplicarForm(novo.atual.form); onRestaurarLongarinas?.(novo.atual.longarinas);
+  };
   const conversor = useRef<ConversorPlanta | null>(null);
   const chao = setorNoChao(form);
   const config = useMemo(() => ({ ...form, nome: form.nome.trim() || "Prévia" }), [form]);
@@ -121,7 +156,6 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
   const pedirExclusao = () => { if (!removiveisGrupo) { toast.info("Só vagas novas, ainda não salvas, podem ser excluídas. Porta-paletes e vagas salvas continuam no setor."); return; } setConfirmarExclusao(true); };
   const excluirSelecionados = () => { const r = excluirGrupo(form, selecionados.filter(o => !ocupados.has(chaveObjeto(o))), salvas); onChange(r.config); setSelecionados([]); setConfirmarExclusao(false); toast.success(`${r.removidos} ${r.removidos === 1 ? "vaga excluída" : "vagas excluídas"} do desenho.`); };
   const selecionarPor3d = (id: string) => { const l = locais.find(x => x.id === id); if (!l) return; if (ehVagaChao(l)) setSelecao({ tipo: "vaga", posicao: l.posicao }); else { setSelecao({ tipo: "modulo", rua: l.rua, modulo: l.modulo }); setNivel(l.nivel); } };
-  const removerVaga = (posicao: number) => { const planta = { ...form.planta_modulos }; delete planta[chaveVagaChao(posicao)]; onChange({ ...form, planta_modulos: planta }); setSelecao(null); };
   const restaurarModulo = (rua: number, modulo: number) => { const planta = { ...form.planta_modulos }; delete planta[`${rua}:${modulo}`]; onChange({ ...form, planta_modulos: planta }); };
 
   const biblioteca = [
@@ -144,7 +178,13 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
     ...vagas.map(posicao => geometriaChaoTemporario(form, { posicao })),
   ]), [form, vagas]);
 
-  return <div className="absolute inset-0 isolate bg-background">
+  return <div className="absolute inset-0 isolate bg-background"
+    onPointerDownCapture={() => { gesto.current = { ativo: true, registrado: false }; }}
+    onPointerUp={() => { gesto.current.ativo = false; }} onPointerCancel={() => { gesto.current.ativo = false; }}
+    onKeyDown={e => {
+      const alvo = e.target as HTMLElement;
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !alvo.closest('input,textarea,[contenteditable="true"],[role="dialog"],[role="alertdialog"]')) { e.preventDefault(); e.stopPropagation(); desfazer(); }
+    }}>
     <div className={vista === "planta" ? `absolute inset-x-0 bottom-0 top-14 ${largo && bibliotecaAberta ? "left-[17rem]" : ""} ${largo && ((selecao && atual) || varios) ? "right-[21rem]" : ""}` : "absolute inset-0"} aria-label="Área de desenho">
           {vista === "planta" ? <PlantaSetorEditor config={form} vagas={vagas} selecionados={selecionados} aditivo={variosAtivo} zoom={zoom} onZoom={setZoom} enquadrar={enquadrar} destacarSoltura={!!arrastandoItem} ocupados={ocupados} onChange={mudarForm} onSelecionar={l => { setSelecionados(l); setNivel(1); }} onExcluir={pedirExclusao} onCopiar={copiar} onColar={colar} conversor={conversor}/>
             : locais.length ? <LocalizacoesCanvas3D config={config} locais={locais} vinculados={new Set(vinculados)} longarinas={editando ? longarinasCena ?? longarinas : []} selecionado={selecionado3d} onSelecionar={selecionarPor3d} compacto sobreposto recuo={!largo ? undefined : { esquerda: bibliotecaAberta ? 264 : 0, direita: (selecao && atual) || varios ? 328 : 0 }}/>
@@ -165,7 +205,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
           {vista === "planta" && <Button type="button" size="sm" variant={variosAtivo ? "secondary" : "ghost"} aria-pressed={variosAtivo} title="Tocar nos objetos soma à seleção" onClick={() => setVariosAtivo(v => !v)}><MousePointerClick className="mr-1.5 h-4 w-4"/>Selecionar vários</Button>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button type="button" size="sm" variant="ghost" disabled={!selecionados.length} title="Copiar o que está selecionado (Ctrl+C)" onClick={copiar}><Copy className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Copiar</span></Button><Button type="button" size="sm" variant="ghost" disabled={!copiados.length} title="Colar o que foi copiado (Ctrl+V)" onClick={colar}><ClipboardPaste className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Colar{copiados.length > 1 ? ` (${copiados.length})` : ""}</span></Button></div>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Diminuir zoom da planta" disabled={zoom <= ZOOM_PLANTA.min} onClick={() => setZoom(v => Math.max(ZOOM_PLANTA.min, v / 1.25))}><Minus className="h-4 w-4"/></Button><Button type="button" size="sm" variant="ghost" className="h-8 w-12 px-0 text-xs tabular-nums" title="Enquadrar a planta inteira" aria-label="Enquadrar a planta inteira" onClick={() => { setZoom(1); setEnquadrar(n => n + 1); }}>{Math.round(zoom * 100)}%</Button><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Aumentar zoom da planta" disabled={zoom >= ZOOM_PLANTA.max} onClick={() => setZoom(v => Math.min(ZOOM_PLANTA.max, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
-        <div className="ml-auto flex items-center gap-1.5">{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo setor" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
+        <div className="ml-auto flex items-center gap-1.5"><Button type="button" size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Desfazer alteração" title="Desfazer alteração (Ctrl+Z / ⌘Z)" disabled={salvando || !historico.anteriores.length} onClick={desfazer}><Undo2 className="h-4 w-4"/></Button>{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo setor" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}{editando ? "Salvar alterações" : "Criar endereços"}</Button></div>
       </div>
       {(erro || foraGalpao > 0) && <div className="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-3 py-1.5 shadow">
         {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
@@ -284,7 +324,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
               <Campo id="vaga-profundidade" nome="Profundidade" unidade="cm" valor={Math.round(mv.profundidade * 100)} onChange={v => salvar(mv.largura * 100, v)}/>
             </div></Bloco>
             {salvas.includes(selecao.posicao) ? <p className="text-xs text-muted-foreground">Vaga salva: pode ser movida e redimensionada; alterações disponíveis somente quando estiver vazia.</p>
-              : <Button variant="outline" className="w-full text-destructive" onClick={() => removerVaga(selecao.posicao)}><Trash2 className="mr-2 h-4 w-4"/>Remover vaga</Button>}
+              : <Button variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Remover vaga</Button>}
           </>; })() : <>
             <Bloco titulo={chao ? "Medidas (todas as áreas)" : "Medidas (todos os porta-paletes)"}><div className="grid grid-cols-2 gap-2">
               <Campo id="modulo-largura" disabled={medidasBloqueadas} nome="Largura" unidade="cm" valor={form.largura_modulo_cm ?? 250} onChange={v => atualizar({ largura_modulo_cm: v })}/>
@@ -293,7 +333,7 @@ export function EditorVisualSetor({ form, editando, onChange, locaisSalvos = [],
             </div></Bloco>
             {!chao && <Bloco titulo="Desenho do porta-paletes">
               {!editando ? <p className="text-xs text-muted-foreground">Salve o setor para mover, excluir ou adicionar travessas deste módulo.</p>
-                : onPreviaLongarina && onSalvarLongarina && <ElevacaoPortaPaletes ocupado={objetoBloqueado} config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinas} salvando={salvando} onPrevia={onPreviaLongarina} onSalvar={onSalvarLongarina}/>}
+                : onPreviaLongarina && onRestaurarLongarinas && <ElevacaoPortaPaletes ocupado={objetoBloqueado} config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinasCena ?? longarinas} salvando={salvando} onPrevia={previaLongarina}/>}
             </Bloco>}
           </>}
           </fieldset>

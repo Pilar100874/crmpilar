@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Adicionar Desfazer (botão e Ctrl+Z/⌘Z) para as alterações do editor, incluindo longarinas, objetos únicos/grupos, medidas e vagas; 94 testes passaram e compilação OK. Longarinas persistem com Salvar alterações. Conferência visual autenticada bloqueada pelo grupo de acesso; nenhum dado real alterado.
 - [x] Gerar PDF de separação para pedido ou produtos pesquisados, com endereços, totais e campos de conferência; sete testes passaram e PDF conferido por texto e imagem. Conferência do botão na tela bloqueada pelo grupo de acesso da sessão disponível.
 - [x] Adicionar limpeza geral das pesquisas e substituir a anterior ao usar busca de endereço, produtos/pedido, QR code ou contagem por área; 18 testes passaram e a troca dos termos/saída da contagem foi conferida na tela autenticada, sem gravações. Os termos usados não retornaram produtos nesta sessão, portanto a remoção de resultados preenchidos não foi conferida visualmente.
 - [x] Ampliar área 3D, isolar/enquadrar o módulo selecionado, adicionar zoom/vista frontal e retirar a frase sobre seleção/grade; 32 testes passaram e visualização autenticada conferida em desktop/tablet/celular sem rolagem horizontal ou erros, sem salvar alterações. Desempenho e gestos em aparelhos físicos não verificados.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -8,18 +8,16 @@ import { Label } from "@/components/ui/label";
 import { adicionarLongarina, alturaMaximaLongarinaCm, alturaPadraoLongarinaCm, longarinasDoModulo, normalizarAlturaLongarinaCm, numeroLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { ConfigSetor, LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 
-interface Props { ocupado?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; salvando: boolean; onPrevia: (a: AjusteLongarina) => void; onSalvar: (a: AjusteLongarina) => Promise<boolean | void> | void }
+interface Props { ocupado?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; salvando: boolean; onPrevia: (a: AjusteLongarina) => void }
 
-export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onPrevia, onSalvar, ocupado = false }: Props) {
+export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onPrevia, ocupado = false }: Props) {
   const local = locais[0];
   const chave = local ? `${local.setor_id}:${local.rua}:${local.modulo}` : "";
-  const [rascunho, setRascunho] = useState<AjusteLongarina[]>([]);
+  const rascunho = local ? longarinasDoModulo(config, local, longarinas) : [];
   const [ativo, setAtivo] = useState<number | null>(null);
   const [excluir, setExcluir] = useState<number | null>(null);
   const [alturaNova, setAlturaNova] = useState(60);
-  const [gravando, setGravando] = useState(false);
   useEffect(() => {
-    setRascunho(local ? longarinasDoModulo(config, local, longarinas) : []);
     setAtivo(null); setExcluir(null);
   }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
   const svg = useRef<SVGSVGElement>(null);
@@ -28,24 +26,17 @@ export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onP
   const largura = Number(config.largura_modulo_cm ?? 250);
   const W = largura + 80, H = maximo + 50, base = H - 20;
   const atual = rascunho.find(a => a.nivel === ativo);
-  const bloqueado = salvando || gravando || ocupado;
-  const salvas = local ? longarinasDoModulo(config, local, longarinas) : [];
-  const alterados = rascunho.filter(a => {
-    const s = salvas.find(b => b.nivel === a.nivel);
-    return s ? s.altura_cm !== a.altura_cm || s.removida !== a.removida : !a.removida;
-  });
+  const bloqueado = salvando || ocupado;
   const mudar = (nivel: number, patch: Partial<AjusteLongarina>) => {
     const original = rascunho.find(a => a.nivel === nivel);
     if (!original || bloqueado) return;
     const novo = { ...original, ...patch, altura_cm: normalizarAlturaLongarinaCm(patch.altura_cm ?? original.altura_cm, maximo) };
-    setRascunho(r => r.map(a => a.nivel === nivel ? novo : a));
     onPrevia(novo);
   };
   const adicionar = (altura = alturaNova) => {
     if (!local || bloqueado) return;
     const novo = adicionarLongarina(config, local, rascunho, altura);
     if (!novo) { toast.error("Já existe uma longarina nessa altura. Escolha outra medida."); return; }
-    setRascunho(r => [...r.filter(a => a.nivel !== novo.nivel), novo]);
     setAtivo(novo.nivel); onPrevia(novo);
   };
   const alturaDoPonteiro = (x: number, y: number) => {
@@ -53,12 +44,6 @@ export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onP
     if (!m || !desenho) return null;
     const p = desenho.createSVGPoint(); p.x = x; p.y = y;
     return Math.round((base - p.matrixTransform(m.inverse()).y) / 5) * 5;
-  };
-  const salvarTudo = async () => {
-    setGravando(true);
-    try { for (const a of alterados) { if (await onSalvar(a) === false) return; } }
-    catch { toast.error("Não foi possível salvar todas as longarinas. As alterações foram mantidas."); }
-    finally { setGravando(false); }
   };
   if (!local) return <p className="text-xs text-muted-foreground">Salve o setor para editar as longarinas deste módulo.</p>;
 
@@ -91,7 +76,6 @@ export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onP
       </div>
       {atual.nivel <= config.niveis && <Button type="button" size="sm" variant="ghost" className="w-full" disabled={bloqueado} onClick={() => mudar(atual.nivel, { altura_cm: alturaPadraoLongarinaCm(atual.nivel) })}><RotateCcw className="mr-1 h-4 w-4"/>Restaurar altura padrão</Button>}
     </div>}
-    <Button type="button" className="w-full" size="sm" disabled={bloqueado || !alterados.length} onClick={() => void salvarTudo()}><Save className="mr-1.5 h-4 w-4"/>Salvar longarinas{alterados.length ? ` (${alterados.length})` : ""}</Button>
     <DeleteConfirmDialog open={excluir !== null} onOpenChange={aberto => { if (!aberto) setExcluir(null); }} title="Excluir longarina?" description="A longarina e o piso deste nível serão removidos do desenho ao salvar. Os endereços, produtos e quantidades serão preservados." isLoading={bloqueado} onConfirm={() => { if (excluir !== null) mudar(excluir, { removida: true }); setExcluir(null); }}/>
   </div>;
 }

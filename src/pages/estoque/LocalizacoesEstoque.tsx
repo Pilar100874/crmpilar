@@ -136,6 +136,7 @@ export default function LocalizacoesEstoque() {
   async function salvarSetor() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
     if(editando&&setor&&alteracaoAtingeOcupados(setor,form,elementosOcupados(locais,vinculados))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
+    if(editando&&previasLongarinas.some(a=>elementosOcupados(locais,vinculados).has(`${a.rua}:${a.modulo}`))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
     const expansao=editando&&setor?expansaoSetor(setor,form):null;
     const novos=expansao?expansao.ruas*expansao.modulos*expansao.niveis*expansao.posicoes-(setor?.ruas??0)*(setor?.modulos??0)*(setor?.niveis??0)*(setor?.posicoes??0):0;
     setSalvando(true);
@@ -143,7 +144,9 @@ export default function LocalizacoesEstoque() {
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
         if(editando){
           if(expansao){const {error:e1}=await supabase.rpc("estoque_expandir_setor",{p_setor:setorId,p_ruas:expansao.ruas,p_modulos:expansao.modulos,p_niveis:expansao.niveis,p_posicoes:expansao.posicoes});if(e1)throw e1;}
-          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);return setorId;}
+          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);
+          if(previasLongarinas.length){const {error:erroLongarinas}=await supabase.from("estoque_longarinas_config").upsert(previasLongarinas.map(a=>({estabelecimento_id:estabelecimentoId,setor_id:setorId,rua:a.rua,modulo:a.modulo,nivel:a.nivel,altura_cm:a.altura_cm,removida:a.removida,updated_at:new Date().toISOString()})),{onConflict:"setor_id,rua,modulo,nivel"});if(erroLongarinas)throw erroLongarinas;}
+          return setorId;}
         const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;await criarVagasDesenhadas(data);return data;
       },async id=>{await carregarSetores(id);if(editando)await carregarLocais();});
       setDialogo(false);
@@ -155,19 +158,6 @@ export default function LocalizacoesEstoque() {
     setCarregando(true);
     try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
   }
-  async function salvarLongarina(ajuste:AjusteLongarina){
-    if(!estabelecimentoId||!setor)return false;
-    if(elementosOcupados(locais,vinculados).has(`${ajuste.rua}:${ajuste.modulo}`)){toast.error(AVISO_ELEMENTO_OCUPADO);return false;}
-    setSalvando(true);
-    try{
-      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_longarinas_config").upsert({estabelecimento_id:estabelecimentoId,setor_id:setor.id,rua:ajuste.rua,modulo:ajuste.modulo,nivel:ajuste.nivel,altura_cm:ajuste.altura_cm,removida:ajuste.removida,updated_at:new Date().toISOString()},{onConflict:"setor_id,rua,modulo,nivel"});if(error)throw error;},()=>carregarLocais());
-      setPreviaLongarina(null);
-      setPreviasLongarinas(atuais=>atuais.filter(a=>!(a.setor_id===ajuste.setor_id&&a.rua===ajuste.rua&&a.modulo===ajuste.modulo&&a.nivel===ajuste.nivel)));
-      if(retorno.erroAtualizacao)toast.warning("Longarinas salvas. Atualize a lista para conferir.");else toast.success("Longarinas do módulo atualizadas.");
-      return true;
-    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Confira o ajuste antes de tentar novamente.":erroTexto(e));return false;}finally{setSalvando(false);}
-  }
-
   async function moverProdutos(parametros:ParametrosMovimentacao){
     setSalvando(true);
     try{
@@ -207,13 +197,13 @@ export default function LocalizacoesEstoque() {
   // While moving, picking another address chooses the destination instead of changing the selection.
   const escolherEndereco=useCallback((id:string)=>{if(movendoDe&&id!==movendoDe)setMovimento({origem:movendoDe,destino:id});else setSelecionado(id);},[movendoDe]);
   const soltarNoMapa=useMemo(()=>movendoDe?(origem:string,destino:string)=>{if(origem===movendoDe)setMovimento({origem,destino});}:undefined,[movendoDe]);
-  const novoSetor=()=>{setConfirmarNovo(false);setEditando(false);setForm(inicial);setDialogo(true);};
-  const pedirNovoSetor=()=>{if(editando&&setor&&JSON.stringify(form)!==JSON.stringify({...inicial,...setor}))setConfirmarNovo(true);else novoSetor();};
-  const editor=()=>{setForm(setor?{...inicial,...setor}:inicial);setEditando(!!setor);setDialogo(true);};
+  const novoSetor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setConfirmarNovo(false);setEditando(false);setForm(inicial);setDialogo(true);};
+  const pedirNovoSetor=()=>{if(editando&&setor&&(previasLongarinas.length>0||JSON.stringify(form)!==JSON.stringify({...inicial,...setor})))setConfirmarNovo(true);else novoSetor();};
+  const editor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setForm(setor?{...inicial,...setor}:inicial);setEditando(!!setor);setDialogo(true);};
   const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
-    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onSalvarLongarina={salvarLongarina} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
+    {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onRestaurarLongarinas={setPreviasLongarinas} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
     {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe} onArea={contarArea}/>}
     <div className={CAMADA}>
       <div className={BARRA}>
