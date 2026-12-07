@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dimensoesProduto3D, distribuirReferencias, imagensProdutoWMS, referenciasPorLocalizacao, type VinculoWMS } from "./referenciasProdutos";
+import { dimensoesProduto3D, distribuirReferencias, imagensProdutoWMS, quantidadePilha3D, referenciasPorLocalizacao, type VinculoWMS } from "./referenciasProdutos";
 
 const produto = { nome: "Interfolha", codigo: "INT-01", foto_url: "legada.jpg", foto_url_2: "legada-2.jpg", foto_url_3: null };
 
@@ -83,5 +83,21 @@ describe("referências visuais dos produtos", () => {
     expect(quatro.deslocamentos).toHaveLength(4);
     expect(quatro.largura).toBeLessThan(dois.largura);
     expect(new Set(quatro.deslocamentos).size).toBe(4);
+  });
+  it("preserva o diâmetro real das bobinas em uma área de chão ampla",()=>{
+    const pequena=dimensoesProduto3D({nome:"Bobina",codigo:"B",formato_geometrico:"cilindrico",diametro:60,altura:100},4,3,4,0.01);
+    const grande=dimensoesProduto3D({nome:"Bobina",codigo:"B",formato_geometrico:"cilindrico",diametro:120,altura:100},4,3,4,0.01);
+    expect(pequena.w).toBeCloseTo(0.6);
+    expect(grande.w).toBeCloseTo(1.2);
+    expect(grande.h).toBeCloseTo(1);
+  });
+  it("empilha bobinas em unidades respeitando quantidade e altura disponível",()=>{
+    const referencia=referenciasPorLocalizacao([{id:"v",localizacao_id:"a",produto_id:"p",quantidade:5,produtos:{nome:"Bobina",codigo:"B",formato_geometrico:"cilindrico",unidade:"un"}}]).a[0];
+    expect(quantidadePilha3D(referencia,1,3)).toBe(3);
+    expect(quantidadePilha3D({...referencia,quantidade:2},1,3)).toBe(2);
+  });
+  it("não interpreta quilos de papel como quantidade de bobinas",()=>{
+    const referencia=referenciasPorLocalizacao([{id:"v",localizacao_id:"a",produto_id:"p",quantidade:1000,produtos:{nome:"Bobina",codigo:"B",formato_geometrico:"cilindrico",unidade:"kg"}}]).a[0];
+    expect(quantidadePilha3D(referencia,1,3)).toBe(1);
   });
 });

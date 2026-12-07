@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, type ConfigSetor } from "./localizacoes";
+import { gerarEnderecos, geometriaModulo, geometriaPosicao, codigoLocalizacao, validarSetor, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor } from "./localizacoes";
 const config: ConfigSetor = {nome:"A",layout:"tradicional",ruas:2,modulos:3,niveis:2,posicoes:2};
 describe("endereçamento do estoque", () => {
   it("gera Setor/Rua/Módulo/Nível/Posição sem duplicações",()=>{
@@ -43,5 +43,25 @@ describe("endereçamento do estoque", () => {
   it("limita geração a 2000 endereços e rejeita fracionários",()=>{
     expect(validarSetor({...config,ruas:20,modulos:30,niveis:10,posicoes:10})).not.toBeNull();
     expect(validarSetor({...config,ruas:1.5})).not.toBeNull();
+  });
+  it("cria posições permanentes no chão sem confundi-las com vagas temporárias",()=>{
+    const chao={...config,tipo_armazenagem:"chao" as const,niveis:1};
+    const enderecos=gerarEnderecos(chao);
+    expect(enderecos).toHaveLength(12);
+    expect(enderecos.every(l=>l.nivel===1&&!l.temporaria)).toBe(true);
+    expect(posicaoNoChao(chao,enderecos[0])).toBe(true);
+    expect(geometriaPosicao(chao,enderecos[0]).y).toBe(0.02);
+  });
+  it("não permite níveis suspensos em uma área sem porta-paletes",()=>{
+    expect(validarSetor({...config,tipo_armazenagem:"chao",niveis:2})).not.toBeNull();
+  });
+  it.each(["porta_paletes","chao"] as const)("aplica largura e profundidade cadastradas ao armazenamento %s",tipo_armazenagem=>{
+    const c={...config,tipo_armazenagem,largura_modulo_cm:400,profundidade_modulo_cm:200};
+    expect(medidasModulo(c).largura).toBe(4);
+    expect(medidasPosicao(c,{posicao:1})).toEqual({largura:2,profundidade:2});
+    expect(geometriaModulo(c,1,2).z-geometriaModulo(c,1,1).z).toBeCloseTo(4.1);
+  });
+  it.each([0,-1,NaN,Infinity])("bloqueia medidas inválidas: %s",largura_modulo_cm=>{
+    expect(validarSetor({...config,largura_modulo_cm})).not.toBeNull();
   });
 });

@@ -13,6 +13,9 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Criar setores permanentes no chão, sem porta-paletes, com medidas e endereços próprios.
+- [x] Permitir ajustar largura/profundidade dos módulos e áreas de chão, preservando vínculos; validado no tablet.
+- [x] Mostrar bobinas no chão conforme dimensões, empilhando quantidades em unidades (não kg); 60 testes passaram e criação/edição foi validada no celular, sem rolagem horizontal. Dados temporários removidos.
 - [x] Preservar formato e medidas cadastrados até o modelo do mapa, corrigindo produtos cilíndricos exibidos como caixas; testar também embalagens agrupadas.
 - [x] Permitir reposicionar ou remover longarinas por módulo e nível, com prévia e gravação preservando endereços e produtos.
 - [x] Usar modelos dimensionais 3D dos produtos lado a lado em cada posição e manter as fotos somente na relação do endereço.

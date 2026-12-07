@@ -1,4 +1,4 @@
-import type { ConfigSetor, LocalizacaoEstoque } from "./localizacoes";
+import { posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
 
 export const ALTURA_NIVEL_CM = 125;
 
@@ -40,6 +40,10 @@ export function obterAjusteLongarina(ajustes: AjusteLongarina[], local: Referenc
     altura_cm: alturaPadraoLongarinaCm(local.nivel),
     removida: false,
   };
+}
+
+export function alturaBasePosicao(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
+  return posicaoNoChao(config, local) ? 0 : obterAjusteLongarina(ajustes, local).altura_cm / 100;
 }
 
 export function comAjusteLongarina(ajustes: AjusteLongarina[], novo: AjusteLongarina) {

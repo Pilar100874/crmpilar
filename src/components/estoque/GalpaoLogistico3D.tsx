@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Color } from "three";
-import { geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
@@ -12,23 +12,25 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
  const invalidate=useThree(s=>s.invalidate);
  const b=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const pecas=useMemo(()=>{
+  const medidas=medidasModulo(config);
   const pilares:InstanciaPeca[]=[],vigas:InstanciaPeca[]=[],decks:InstanciaPeca[]=[],paletes:InstanciaPeca[]=[];
-  for(const m of b.modulos){
+  for(const m of setorNoChao(config)?[]:b.modulos){
    const primeiro=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo);
-   for(const z of [-1.25,1.25])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,1.2],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
+   for(const z of [-medidas.largura/2,medidas.largura/2])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,medidas.profundidade],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
    for(let nivel=0;nivel<config.niveis;nivel++){
     const enderecoNivel=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===nivel+1);
     const ajuste=enderecoNivel?obterAjusteLongarina(longarinas,enderecoNivel):null;
     if(ajuste?.removida)continue;
     const altura=ajuste?ajuste.altura_cm/100:nivel*1.25;
-    for(const x of [-.57,.57])vigas.push({posicao:[m.x+Math.cos(m.angulo)*x,altura+.05,m.z-Math.sin(m.angulo)*x],dimensoes:[2.5,.1,.08],angulo:m.angulo+Math.PI/2,enderecoId:enderecoNivel?.id});
-    decks.push({posicao:[m.x,altura+.03,m.z],dimensoes:[2.5,.05,1.1],angulo:m.angulo+Math.PI/2});
+    for(const x of [-medidas.profundidade*.475,medidas.profundidade*.475])vigas.push({posicao:[m.x+Math.cos(m.angulo)*x,altura+.05,m.z-Math.sin(m.angulo)*x],dimensoes:[medidas.largura,.1,.08],angulo:m.angulo+Math.PI/2,enderecoId:enderecoNivel?.id});
+    decks.push({posicao:[m.x,altura+.03,m.z],dimensoes:[medidas.largura,.05,medidas.profundidade*.92],angulo:m.angulo+Math.PI/2});
    }
   }
   // A pallet is an address marker, not a representation of the saved product quantity.
   for(const l of locais){
+   if(posicaoNoChao(config,l))continue;
    if(statusPosicao(l as PosicaoWMS,vinculados.has(l.id))!=="ocupada"||paletes.length>=64)continue;
-   const p=geometriaPosicao(config,l);const altura=obterAjusteLongarina(longarinas,l).altura_cm/100;paletes.push({posicao:[p.x,altura+.1,p.z],dimensoes:[.88,.85,2.1/config.posicoes],angulo:p.angulo,enderecoId:l.id,variante:paletes.length%3});
+   const p=geometriaPosicao(config,l);const altura=obterAjusteLongarina(longarinas,l).altura_cm/100;const medida=medidasPosicao(config,l);paletes.push({posicao:[p.x,altura+.1,p.z],dimensoes:[medida.largura*.73,.85,medida.profundidade*.84],angulo:p.angulo,enderecoId:l.id,variante:paletes.length%3});
   }
   return {pilares,vigas,decks,paletes};
  },[b,config,locais,vinculados,longarinas]);

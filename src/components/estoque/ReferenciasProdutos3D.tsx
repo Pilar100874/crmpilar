@@ -1,27 +1,30 @@
 import { useMemo } from "react";
 import { Color } from "three";
 import type { ThreeEvent } from "@react-three/fiber";
-import { dimensoesProduto3D, distribuirReferencias, referenciasPorLocalizacao, type ReferenciaProdutoWMS, type VinculoWMS } from "@/lib/estoque/referenciasProdutos";
-import { geometriaPosicao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
-import { obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { dimensoesProduto3D, distribuirReferencias, quantidadePilha3D, referenciasPorLocalizacao, type ReferenciaProdutoWMS, type VinculoWMS } from "@/lib/estoque/referenciasProdutos";
+import { geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { alturaBasePosicao, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 function corDoTema(token: string) {
   const valor = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
   return new Color(`hsl(${valor.split(/\s+/).join(",")})`);
 }
 
-function ModeloProduto({ produto, largura, profundidadeMaxima, selecionado, corSelecionado, corProduto, corDetalhe, onSelecionar }: {
+function ModeloProduto({ produto, largura, profundidadeMaxima, alturaMaxima = 0.95, noChao = false, selecionado, corSelecionado, corProduto, corDetalhe, onSelecionar }: {
   produto: ReferenciaProdutoWMS;
   largura: number;
   profundidadeMaxima: number;
+  alturaMaxima?: number;
+  noChao?: boolean;
   selecionado: boolean;
   corSelecionado: Color;
   corProduto: Color;
   corDetalhe: Color;
   onSelecionar: (id: string) => void;
 }) {
-  const dimensoes = dimensoesProduto3D(produto, largura * 0.9, 0.95, profundidadeMaxima);
+  const dimensoes = dimensoesProduto3D(produto, largura * 0.9, alturaMaxima, profundidadeMaxima, noChao ? 0.01 : Infinity);
   const { w, h, d, cilindro } = dimensoes;
+  const pilha = noChao ? quantidadePilha3D(produto, h, alturaMaxima) : 1;
   const cor = selecionado ? corSelecionado : corProduto;
   const detalhe = selecionado ? corSelecionado : corDetalhe;
   const selecionar = (evento: ThreeEvent<MouseEvent>) => {
@@ -30,7 +33,7 @@ function ModeloProduto({ produto, largura, profundidadeMaxima, selecionado, corS
   };
 
   return <group onClick={selecionar}>
-    {cilindro ? <>
+    {cilindro ? Array.from({length:pilha}, (_,indice) => <group key={indice} position={[0,indice*h,0]}>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[w / 2, w / 2, h, 20]} />
         <meshStandardMaterial color={cor} roughness={0.48} metalness={0.28} />
@@ -39,7 +42,7 @@ function ModeloProduto({ produto, largura, profundidadeMaxima, selecionado, corS
         <torusGeometry args={[w / 2 * 1.012, Math.max(0.006, w * 0.018), 6, 20]} />
         <meshStandardMaterial color={detalhe} roughness={0.42} metalness={0.55} />
       </mesh>)}
-    </> : <>
+    </group>) : <>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[w, h, d]} />
         <meshStandardMaterial color={cor} roughness={0.82} metalness={0.02} />
@@ -66,12 +69,14 @@ export function ReferenciasProdutos3D({ config, locais, vinculos, vinculados, lo
     const produtos = referencias[local.id] ?? [];
     if (!produtos.length) return null;
     const ponto = geometriaPosicao(config, local);
-    const base = obterAjusteLongarina(longarinas, local).altura_cm / 100 + 0.14;
-    const distribuicao = distribuirReferencias(produtos.length);
-    const profundidadeMaxima = Math.min(0.82, 1.9 / config.posicoes);
+    const noChao = posicaoNoChao(config, local);
+    const medidas = medidasPosicao(config, local);
+    const base = alturaBasePosicao(config, local, longarinas) + (noChao ? 0.035 : 0.14);
+    const distribuicao = noChao ? distribuirReferencias(produtos.length, medidas.largura, medidas.largura * 0.95) : distribuirReferencias(produtos.length, Math.min(0.72,medidas.largura*0.85),medidas.largura*0.95);
+    const profundidadeMaxima = noChao ? medidas.profundidade*0.95 : Math.min(0.82, medidas.profundidade*0.8);
     return <group key={local.id} position={[ponto.x, base, ponto.z]} rotation={[0, ponto.angulo, 0]}>
       {produtos.map((produto, indice) => <group key={produto.id} position={[distribuicao.deslocamentos[indice], 0, 0]}>
-        <ModeloProduto produto={produto} largura={distribuicao.largura} profundidadeMaxima={profundidadeMaxima} selecionado={local.id === selecionado} corSelecionado={corSelecionado} corProduto={corProduto} corDetalhe={corDetalhe} onSelecionar={onSelecionar} />
+        <ModeloProduto produto={produto} largura={distribuicao.largura} profundidadeMaxima={profundidadeMaxima} alturaMaxima={noChao ? medidasModulo(config).altura : 0.95} noChao={noChao} selecionado={local.id === selecionado} corSelecionado={corSelecionado} corProduto={corProduto} corDetalhe={corDetalhe} onSelecionar={onSelecionar} />
       </group>)}
     </group>;
   })}</>;

@@ -547,6 +547,13 @@
       "when": 1796590545079,
       "tag": "0077_movimentar_produtos_e_criar_chao_temporario",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796610813913,
+      "tag": "0078_estoque_areas_chao_dimensoes",
+      "breakpoints": true
     }
   ]
 }

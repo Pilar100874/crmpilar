@@ -10569,41 +10569,53 @@ export type Database = {
       }
       estoque_setores: {
         Row: {
+          altura_util_cm: number
           created_at: string
           criado_por: string
           estabelecimento_id: string
           id: string
+          largura_modulo_cm: number
           layout: string
           modulos: number
           niveis: number
           nome: string
           posicoes: number
+          profundidade_modulo_cm: number
           ruas: number
+          tipo_armazenagem: string
         }
         ComputedFields: never
         Insert: {
+          altura_util_cm?: number
           created_at?: string
           criado_por: string
           estabelecimento_id: string
           id?: string
+          largura_modulo_cm?: number
           layout?: string
           modulos: number
           niveis: number
           nome: string
           posicoes: number
+          profundidade_modulo_cm?: number
           ruas: number
+          tipo_armazenagem?: string
         }
         Update: {
+          altura_util_cm?: number
           created_at?: string
           criado_por?: string
           estabelecimento_id?: string
           id?: string
+          largura_modulo_cm?: number
           layout?: string
           modulos?: number
           niveis?: number
           nome?: string
           posicoes?: number
+          profundidade_modulo_cm?: number
           ruas?: number
+          tipo_armazenagem?: string
         }
         Relationships: [
           {
@@ -34612,6 +34624,21 @@ export type Database = {
           p_nome: string
           p_posicoes: number
           p_ruas: number
+        }
+        Returns: string
+      }
+      estoque_criar_setor_dimensional: {
+        Args: {
+          p_altura: number
+          p_largura: number
+          p_layout: string
+          p_modulos: number
+          p_niveis: number
+          p_nome: string
+          p_posicoes: number
+          p_profundidade: number
+          p_ruas: number
+          p_tipo: string
         }
         Returns: string
       }

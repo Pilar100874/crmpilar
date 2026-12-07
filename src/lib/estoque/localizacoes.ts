@@ -4,16 +4,31 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number }
+export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
 export const POSICAO_CHAO_INICIAL = 1001;
 export function ehChaoTemporario(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) {
   return Boolean(l.temporaria) && l.posicao >= POSICAO_CHAO_INICIAL;
 }
+export function setorNoChao(c: ConfigSetor) { return c.tipo_armazenagem === "chao"; }
+export function posicaoNoChao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return setorNoChao(c) || ehChaoTemporario(l); }
+export function medidasModulo(c: ConfigSetor) {
+  return { largura: Number(c.largura_modulo_cm ?? 250) / 100, profundidade: Number(c.profundidade_modulo_cm ?? 120) / 100, altura: Number(c.altura_util_cm ?? 300) / 100 };
+}
+export function medidasPosicao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) {
+  if (ehChaoTemporario(l)) return { largura: 1.2, profundidade: 2.4 };
+  const m = medidasModulo(c);
+  return { largura: m.profundidade, profundidade: m.largura / c.posicoes };
+}
 export function validarSetor(c: ConfigSetor): string | null {
   if (!c.nome.trim() || c.nome.trim().length > 80) return "Informe um setor com até 80 caracteres.";
   if (!LAYOUTS_ESTOQUE.some(l => l.id === c.layout)) return "Escolha um layout válido.";
+  if (c.tipo_armazenagem && !["porta_paletes", "chao"].includes(c.tipo_armazenagem)) return "Escolha o tipo de armazenamento.";
+  if (setorNoChao(c) && c.niveis !== 1) return "Áreas no chão possuem um nível de endereços.";
+  for (const medida of [c.largura_modulo_cm ?? 250, c.profundidade_modulo_cm ?? 120, c.altura_util_cm ?? 300]) {
+    if (!Number.isFinite(Number(medida)) || Number(medida) <= 0 || Number(medida) > 2000) return "Informe medidas maiores que zero e até 2.000 cm.";
+  }
   for (const [campo, max] of [["ruas",20],["modulos",30],["niveis",10],["posicoes",10]] as const) {
     if (!Number.isInteger(c[campo]) || c[campo] < 1 || c[campo] > max) return `Informe ${campo} entre 1 e ${max}.`;
   }
@@ -35,13 +50,15 @@ export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"niv
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
+  const medidas = medidasModulo(c);
+  const passo = medidas.largura + 0.1;
   const diagonal = c.layout === "escama" || (c.layout === "hibrido" && rua > Math.ceil(c.ruas/2));
   const lado = rua <= Math.ceil(c.ruas / 2) ? -1 : 1;
   const angulo = diagonal ? lado * Math.PI/4 : 0;
-  const distancia = (modulo-0.5)*2.6;
+  const distancia = (modulo-0.5)*passo;
   // Allocate streets from left to right; diagonal shelves keep their own lane.
-  const alcanceDiagonal = c.layout === "tradicional" ? 0 : c.modulos * 2.6 * Math.sin(Math.PI/4);
-  const eixoRua = (rua - (c.ruas + 1) / 2) * (4 + alcanceDiagonal);
+  const alcanceDiagonal = c.layout === "tradicional" ? 0 : c.modulos * passo * Math.sin(Math.PI/4);
+  const eixoRua = (rua - (c.ruas + 1) / 2) * (medidas.profundidade + 2.8 + alcanceDiagonal);
   return { x: eixoRua + (diagonal ? lado * distancia * Math.sin(Math.PI/4) : 0),
     z: diagonal ? distancia*Math.cos(Math.PI/4) : distancia,
     angulo };
@@ -49,8 +66,8 @@ export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
 export function geometriaPosicao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">) {
   if (ehChaoTemporario(l)) return geometriaChaoTemporario(c,l);
   const m = geometriaModulo(c,l.rua,l.modulo);
-  const offset = ((l.posicao-0.5)/c.posicoes-0.5)*2.4;
-  return { x:m.x+Math.sin(m.angulo)*offset, z:m.z+Math.cos(m.angulo)*offset, y:(l.nivel-1)*1.25+0.6, angulo:m.angulo };
+  const offset = ((l.posicao-0.5)/c.posicoes-0.5)*(medidasModulo(c).largura-0.1);
+  return { x:m.x+Math.sin(m.angulo)*offset, z:m.z+Math.cos(m.angulo)*offset, y:setorNoChao(c) ? 0.02 : (l.nivel-1)*1.25+0.6, angulo:m.angulo };
 }
 export function geometriaChaoTemporario(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"posicao">) {
   const modulos = Array.from({length:c.ruas*c.modulos},(_,i)=>geometriaModulo(c,Math.floor(i/c.modulos)+1,i%c.modulos+1));
