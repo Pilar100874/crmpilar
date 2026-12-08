@@ -2808,9 +2808,9 @@ export default function POSView({
       </div>
 
       {/* Barra de Total Inferior - Simplificada */}
-      <div className="bg-gradient-to-r from-card via-muted/80 to-card border-t border-border/50 px-4 py-3 flex items-center justify-between gap-4 shadow-lg">
+      <div className="bg-gradient-to-r from-card via-muted/80 to-card border-t border-border/50 px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 shadow-lg">
         {/* Total */}
-        <div className="flex flex-col min-w-0">
+        <div className="flex flex-col flex-1 basis-0 min-w-[10rem]">
           {selectedEmpresa && (
             <span className="text-[10px] leading-tight text-muted-foreground/80 truncate max-w-full" data-testid="orcamento-empresa-fixa">
               {empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia}
@@ -2856,7 +2856,7 @@ export default function POSView({
           </div>
         )}
         {bloqueioCif && etapaCif !== "calcular" && (
-          <p className="hidden md:block flex-1 min-w-0 text-xs text-destructive break-words" role="status">{bloqueioCif}</p>
+          <p className="hidden md:block order-last basis-full min-w-0 text-xs text-destructive text-right break-words" role="status">{bloqueioCif}</p>
         )}
         {etapaCif !== "calcular" && (
         <Button 
