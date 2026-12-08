@@ -26,9 +26,43 @@ export function useTexturasTexto(textos: string[], cor: Color, fundo?: Color) {
   return mapa;
 }
 
+const arredondado = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+const finalizar = (canvas: HTMLCanvasElement) => { const textura = new CanvasTexture(canvas); textura.colorSpace = SRGBColorSpace; textura.minFilter = LinearFilter; textura.anisotropy = 4; return { textura, proporcao: canvas.width / canvas.height }; };
+/** Line plate fixed on the end frame of a rack: dark header "LINHA", light body with the line code and a coloured base strip. */
+export function texturaPlacaLinha(codigo: string, escuro: string, claro: string, faixa: string) {
+  const canvas = document.createElement("canvas"); canvas.width = 512; canvas.height = 400;
+  const ctx = canvas.getContext("2d")!;
+  arredondado(ctx, 0, 0, 512, 400, 28); ctx.clip();
+  ctx.fillStyle = claro; ctx.fillRect(0, 0, 512, 400);
+  ctx.fillStyle = escuro; ctx.fillRect(0, 0, 512, 140);
+  ctx.fillStyle = faixa; ctx.beginPath(); ctx.moveTo(0, 400); ctx.lineTo(0, 362); ctx.quadraticCurveTo(360, 372, 512, 318); ctx.lineTo(512, 400); ctx.closePath(); ctx.fill();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = claro; ctx.font = "800 84px system-ui, sans-serif"; ctx.fillText("LINHA", 256, 76);
+  ctx.fillStyle = escuro; ctx.font = "800 168px system-ui, sans-serif"; ctx.fillText(codigo, 256, 240);
+  return finalizar(canvas);
+}
+/** Hanging street sign: dark board with a coloured border, the street name between two arrows pointing into the aisle. */
+export function texturaPlacaRua(nome: string, escuro: string, claro: string, faixa: string) {
+  const canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = 208;
+  const ctx = canvas.getContext("2d")!;
+  arredondado(ctx, 6, 6, 1012, 196, 30); ctx.fillStyle = escuro; ctx.fill(); ctx.lineWidth = 10; ctx.strokeStyle = faixa; ctx.stroke();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = claro;
+  ctx.font = "800 112px system-ui, sans-serif"; ctx.fillText(nome, 512, 110);
+  ctx.strokeStyle = claro; ctx.lineWidth = 12; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const x of [110, 914]) { ctx.beginPath(); ctx.moveTo(x, 150); ctx.lineTo(x, 60); ctx.moveTo(x - 30, 92); ctx.lineTo(x, 60); ctx.lineTo(x + 30, 92); ctx.stroke(); }
+  ctx.strokeStyle = faixa; ctx.lineWidth = 4;
+  for (const x of [210, 814]) { ctx.beginPath(); ctx.moveTo(x, 62); ctx.lineTo(x, 148); ctx.stroke(); }
+  return finalizar(canvas);
+}
+function usePlacas(textos: string[], desenhar: (texto: string) => ReturnType<typeof finalizar>, dependencias: unknown[]) {
+  const mapa = useMemo(() => new Map([...new Set(textos)].map(t => [t, desenhar(t)])), [textos.join("|"), ...dependencias]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => mapa.forEach(t => t.textura.dispose()), [mapa]);
+  return mapa;
+}
+
 type ModuloCena = { rua: number; modulo: number; x: number; z: number; angulo: number };
-/** Each rack line carries a plate with its line number above its entrance rack; the street name is painted on the floor of the aisle shared by each pair of lines (floor sectors only get the paint). */
-export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; corPlaca: Color; corTexto: Color }) {
+/** Each rack line carries its plate on the end frame of its entrance rack, and each street a board hanging over the mouth of its aisle, between the lines that share it; floor sectors, without racks to hang from, keep the street painted on the floor. */
+export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; /** Accent: floor paint, plate base strip and board border. */ corFaixa: Color; /** Dark board colour. */ corPlaca: Color; /** Light text and plate body. */ corTexto: Color }) {
   // Lines and positions as people read them: the user may have formed a line from racks of several creation lines.
   const cena = useMemo(() => modulos.map(m => { const e = enderecoExibido(config, m.rua, m.modulo); return { ...m, linha: e.linha, coluna: e.modulo }; }), [modulos, config]);
   const primeiros = useMemo(() => cena.filter(m => !cena.some(o => o.linha === m.linha && o.coluna > m.coluna)), [cena]);
@@ -36,24 +70,27 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
   const ruaDe = (m: { linha: number }) => chao ? m.linha : numeroRua(config, m.linha);
   // With racks a street is the aisle shared by two facing lines (1-2, 3-4, ...); floor sectors keep one street per row.
   const nomes = primeiros.map(m => `RUA ${String(ruaDe(m)).padStart(2, "0")}`);
-  const linhas = primeiros.map(m => `LINHA ${String(m.linha).padStart(2, "0")}`);
-  const texturas = useTexturasTexto(nomes, corPlaca);
-  const placas = useTexturasTexto(chao ? [] : linhas, corTexto, corPlaca);
+  const linhas = primeiros.map(m => `L${String(m.linha).padStart(2, "0")}`);
+  const cores = [hex(corPlaca), hex(corTexto), hex(corFaixa)] as const;
+  const texturas = useTexturasTexto(chao ? nomes : [], corFaixa);
+  const placas = usePlacas(chao ? [] : linhas, t => texturaPlacaLinha(t, ...cores), cores as unknown as unknown[]);
+  const suspensas = usePlacas(chao ? [] : nomes, t => texturaPlacaRua(t, ...cores), cores as unknown as unknown[]);
   const medidas = medidasModulo(config);
   return <>{primeiros.map((m, i) => {
-    const t = texturas.get(nomes[i]); if (!t) return null;
+    const t = texturas.get(nomes[i]);
     const dx = Math.sin(m.angulo), dz = Math.cos(m.angulo);
     const vizinho = cena.find(o => o.linha === m.linha && o.coluna === m.coluna - 1);
     // The plate faces away from the rest of the street.
     const lado = !vizinho || (m.x - vizinho.x) * dx + (m.z - vizinho.z) * dz > 0 ? 1 : -1;
-    const largura = Math.min(medidas.profundidade, 1.2), altura = largura / (chao ? t : placas.get(linhas[i]) ?? t).proporcao;
+    const largura = Math.min(medidas.profundidade * 0.92, 1.2), altura = largura / (chao ? t : placas.get(linhas[i]))!.proporcao;
     if (chao) {
+      if (!t) return null;
       const d = lado * (medidas.largura / 2 + altura / 2 + 0.15);
       return <group key={m.linha} position={[m.x + dx * d, 0.014, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>
       </group>;
     }
-    const placa = placas.get(linhas[i]); if (!placa) return null;
+    const placa = placas.get(linhas[i]), suspensa = suspensas.get(nomes[i]); if (!placa || !suspensa) return null;
     // The lowest line of each street owns the paint: its aisle is the one towards the nearest line of the same street (away from the nearest other line when it is alone).
     const px = Math.cos(m.angulo), pz = -Math.sin(m.angulo);
     const afastamento = (o: ModuloCena) => (o.x - m.x) * px + (o.z - m.z) * pz;
@@ -62,19 +99,24 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
     const parceira = maisPerto(daRua), outra = maisPerto(primeiros.filter(o => o !== m));
     const vao = parceira ? afastamento(parceira) : outra ? -afastamento(outra) : medidas.profundidade + 2.8;
     const meio = Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
-    const larguraPintura = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.9, 0.6), 1.4), alturaPintura = larguraPintura / t.proporcao;
-    // Painted at the aisle mouth, right on the line where the racks end.
-    const ao_longo = lado * (medidas.largura / 2 + alturaPintura / 2 + 0.05);
-    const d = lado * (medidas.largura / 2 + 0.03);
-    // Raised above the rack top so the plate reads from both ends of the street.
-    const y = config.niveis * 1.25 + altura / 2 + 0.1;
+    const topo = config.niveis * 1.25;
+    // The board spans the aisle between the two lines, hung at the mouth of the street just below the rack tops.
+    const larguraRua = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.3, 1.2), 3.4), alturaRua = larguraRua / suspensa.proporcao;
+    const d = lado * (medidas.largura / 2 + 0.03), yRua = Math.max(topo - alturaRua / 2 - 0.25, 2.3), cabo = 1.4;
+    // On the end frame, at the top of the rack, like the plate of a real rack.
+    const y = Math.max(topo - altura / 2 - 0.12, altura / 2 + 0.3);
+    const giro = m.angulo + (lado > 0 ? 0 : Math.PI);
     return <group key={m.linha}>
-     {!daRua.some(o => o.linha < m.linha) && <mesh position={[m.x + dx * ao_longo + px * meio, 0.014, m.z + dz * ao_longo + pz * meio]} rotation={[-Math.PI / 2, 0, m.angulo + (lado > 0 ? 0 : Math.PI)]} raycast={() => null}><planeGeometry args={[larguraPintura, alturaPintura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>}
-     <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
-      <mesh raycast={() => null}><boxGeometry args={[largura + 0.04, altura + 0.04, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
-      <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} toneMapped={false}/></mesh>
-      <mesh position={[0, 0, -0.012]} rotation={[0, Math.PI, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} toneMapped={false}/></mesh>
-      <mesh position={[0, -altura / 2 - 0.2, 0]} raycast={() => null}><boxGeometry args={[0.04, 0.4, 0.03]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
+     {!daRua.some(o => o.linha < m.linha) && <group position={[m.x + dx * d + px * meio, yRua, m.z + dz * d + pz * meio]} rotation={[0, giro, 0]}>
+      <mesh raycast={() => null}><boxGeometry args={[larguraRua, alturaRua, 0.03]}/><meshStandardMaterial color={corPlaca} roughness={0.6}/></mesh>
+      <mesh position={[0, 0, 0.017]} raycast={() => null}><planeGeometry args={[larguraRua, alturaRua]}/><meshBasicMaterial map={suspensa.textura} transparent toneMapped={false}/></mesh>
+      <mesh position={[0, 0, -0.017]} rotation={[0, Math.PI, 0]} raycast={() => null}><planeGeometry args={[larguraRua, alturaRua]}/><meshBasicMaterial map={suspensa.textura} transparent toneMapped={false}/></mesh>
+      {[-1, 1].map(s => <mesh key={s} position={[s * larguraRua * 0.32, alturaRua / 2 + cabo / 2, 0]} raycast={() => null}><boxGeometry args={[0.015, cabo, 0.015]}/><meshStandardMaterial color={corTexto} roughness={0.5}/></mesh>)}
+     </group>}
+     <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, giro, 0]}>
+      <mesh raycast={() => null}><boxGeometry args={[largura, altura, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
+      <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} transparent toneMapped={false}/></mesh>
+      <mesh position={[0, 0, -0.012]} rotation={[0, Math.PI, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} transparent toneMapped={false}/></mesh>
      </group>
     </group>;
   })}</>;

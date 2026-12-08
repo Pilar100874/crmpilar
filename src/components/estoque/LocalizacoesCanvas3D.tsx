@@ -19,7 +19,7 @@ import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
  const cor=(token:string)=>new Color(`hsl(${css.getPropertyValue(token).trim().split(/\s+/).join(",")})`);
- return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),localizado:cor("--galpao-localizado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
+ return {fundo:cor("--galpao-fundo"),palete:cor("--galpao-palete"),estrutura:cor("--galpao-estrutura"),parede:cor("--galpao-parede"),rodape:cor("--galpao-rodape"),janela:cor("--galpao-janela"),faixa:cor("--galpao-faixa"),placa:cor("--galpao-placa"),placaTexto:cor("--galpao-placa-texto"),luz:cor("--galpao-luz"),selecionado:cor("--galpao-selecionado"),localizado:cor("--galpao-localizado"),vagaFixa:cor("--galpao-vaga-fixa"),vagaTemporaria:cor("--warning"),status:Object.fromEntries(STATUS_ARMAZENAGEM.map(s=>[s.id,cor(s.token)])) as Record<typeof STATUS_ARMAZENAGEM[number]["id"],Color>};
 }
 type CoresCena=ReturnType<typeof coresTema>;
 /** Gives the area tool the screen point of every address, read from the camera at the moment of the drag. */
@@ -280,7 +280,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} somenteDestacados={!!produtosFoco} cores={cores} sombras={false}/>
      <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
-      {!focoAtivo&&<PlacasRua3D config={config} modulos={limites.modulos} corPlaca={cores.faixa} corTexto={cores.fundo}/>}
+      {!focoAtivo&&<PlacasRua3D config={config} modulos={limites.modulos} corFaixa={cores.faixa} corPlaca={cores.placa} corTexto={cores.placaTexto}/>}
       <EtiquetasLongarinas3D config={config} modulos={limites.modulos} locais={locaisVisiveis} longarinas={longarinas} corPlaca={cores.faixa} corTexto={cores.fundo}/>
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={.5} maxDistance={limites.escala*8} maxPolarAngle={Math.PI/2.02} zoomToCursor={!toque} rotateSpeed={toque?.6:1} screenSpacePanning={!toque} touches={{ONE:TOUCH.PAN,TWO:TOUCH.DOLLY_ROTATE}}/>
      <CameraGalpao3D vista={vista} limites={vista==="pessoa"?limites:limitesCamera} reset={reset} movimento={movimento} zoom={zoom} angulo={focoAtivo&&ponto&&local&&!posicaoNoChao(config,local)?ponto.angulo+Math.PI/2:focoAtivo&&ponto?ponto.angulo:0}/>
