@@ -1,0 +1,2 @@
+ALTER TABLE public.orcamentos ADD COLUMN IF NOT EXISTS tipo_frete text;
+ALTER TABLE public.orcamentos ADD CONSTRAINT orcamentos_tipo_frete_check CHECK (tipo_frete IS NULL OR tipo_frete IN ('cif','fob'));

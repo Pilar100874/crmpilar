@@ -687,6 +687,13 @@
       "when": 1796760553389,
       "tag": "0097_veiculos_custos_vinculo_frota",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796761340921,
+      "tag": "0098_orcamentos_tipo_frete",
+      "breakpoints": true
     }
   ]
 }

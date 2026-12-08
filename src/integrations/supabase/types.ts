@@ -18539,6 +18539,7 @@ export type Database = {
           percentual_desconto: number | null
           presenca_comprador: string | null
           status: string
+          tipo_frete: string | null
           tipo_operacao_id: string | null
           token_compartilhamento: string | null
           unidade_id: string | null
@@ -18569,6 +18570,7 @@ export type Database = {
           percentual_desconto?: number | null
           presenca_comprador?: string | null
           status?: string
+          tipo_frete?: string | null
           tipo_operacao_id?: string | null
           token_compartilhamento?: string | null
           unidade_id?: string | null
@@ -18598,6 +18600,7 @@ export type Database = {
           percentual_desconto?: number | null
           presenca_comprador?: string | null
           status?: string
+          tipo_frete?: string | null
           tipo_operacao_id?: string | null
           token_compartilhamento?: string | null
           unidade_id?: string | null

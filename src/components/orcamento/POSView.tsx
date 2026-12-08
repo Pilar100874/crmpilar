@@ -222,6 +222,19 @@ export default function POSView({
   const [showPedagioDetailsDialog, setShowPedagioDetailsDialog] = useState(false);
   const [pedagioDialogDefaultTab, setPedagioDialogDefaultTab] = useState("map");
   const [freteIdaEVolta, setFreteIdaEVolta] = useState(true);
+  // CIF: frete por conta do vendedor; FOB: por conta do cliente. Vazio enquanto não definido.
+  const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
+  const definirTipoFrete = async (tipo: "cif" | "fob") => {
+    const anterior = tipoFrete;
+    const novo = tipo === tipoFrete ? null : tipo;
+    setTipoFrete(novo);
+    if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
+    const { error } = await supabase.from('orcamentos').update({ tipo_frete: novo }).eq('id', orcamentoId);
+    if (error) {
+      setTipoFrete(anterior);
+      toast.error("Não foi possível salvar o tipo de frete");
+    }
+  };
   const [showRegrasInDetails, setShowRegrasInDetails] = useState(false);
   const [showFreteInDetails, setShowFreteInDetails] = useState(false);
   const [freteResult, setFreteResult] = useState<FreteResult | null>(null);
@@ -811,6 +824,7 @@ export default function POSView({
       if (data) {
         const sugestaoSalva = data.veiculo_carga_sugestao as unknown as SugestaoVeiculoPedido | null;
         setVeiculoCargaSugestao(sugestaoSalva);
+        setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
         setSelectedEmpresa(data.empresa_id);
@@ -1156,6 +1170,7 @@ export default function POSView({
           valor_desconto: valorInicial - valorFinal,
           token_compartilhamento: token,
           veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
+          tipo_frete: tipoFrete,
         })
         .select()
         .single();
@@ -2293,6 +2308,26 @@ export default function POSView({
                         <Truck className="w-4 h-4 text-primary" />
                         Configurações
                       </h4>
+                    </div>
+                    <div className="mb-3">
+                      <p className="text-xs font-medium text-foreground mb-1.5">Tipo de frete</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([
+                          { valor: "cif", titulo: "CIF", descricao: "Por conta do vendedor" },
+                          { valor: "fob", titulo: "FOB", descricao: "Por conta do cliente" },
+                        ] as const).map(opcao => (
+                          <button
+                            key={opcao.valor}
+                            type="button"
+                            aria-pressed={tipoFrete === opcao.valor}
+                            onClick={() => definirTipoFrete(opcao.valor)}
+                            className={`rounded-md border px-2 py-1.5 text-left transition-colors ${tipoFrete === opcao.valor ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}
+                          >
+                            <span className="block text-xs font-semibold">{opcao.titulo}</span>
+                            <span className="block text-[10px] leading-tight">{opcao.descricao}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
