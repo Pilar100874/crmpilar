@@ -175,7 +175,6 @@ export default function POSView({
     if (empresaFixa) setSelectedEmpresaLivre(empresaFixa);
   }, [empresaFixa]);
   const [selectedCliente, setSelectedCliente] = useState<string>("");
-  const [openEmpresaCombobox, setOpenEmpresaCombobox] = useState(false);
   const [openClienteCombobox, setOpenClienteCombobox] = useState(false);
   const [cartItems, setCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
   const [loading, setLoading] = useState(false);
@@ -2544,69 +2543,11 @@ export default function POSView({
 
         {/* Empresa e Botões de Ação */}
         <div className="border-t border-border bg-card mt-auto">
-          {/* Empresa: só aparece para escolha livre; quando vem dos contatos ou do orçamento salvo, fica só acima do total */}
-          {!empresaFixa && (
-          <div className="p-2 border-b border-border">
-            <label className="text-[10px] font-medium text-muted-foreground mb-1 block">
-              Empresa
-            </label>
-            <Popover open={openEmpresaCombobox} onOpenChange={setOpenEmpresaCombobox}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={openEmpresaCombobox}
-                  disabled={!!empresaFixa}
-                  title={empresaFixa ? "Empresa definida pela seleção nos contatos" : undefined}
-                  className="w-full justify-between bg-background border-border hover:bg-muted h-8 text-xs disabled:opacity-100"
-                >
-                  {selectedEmpresa
-                    ? empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia
-                    : "Selecionar..."}
-                  {!empresaFixa && <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[300px] p-0 bg-card border-border z-50">
-                <Command className="bg-card">
-                  <CommandInput 
-                    placeholder="Buscar empresa..." 
-                    className="bg-card border-border text-xs h-8"
-                  />
-                  <CommandList>
-                    <CommandEmpty className="text-muted-foreground py-4 text-center text-xs">
-                      Nenhuma empresa encontrada.
-                    </CommandEmpty>
-                    <CommandGroup>
-                      {empresas.map((empresa) => (
-                        <CommandItem
-                          key={empresa.id}
-                          value={`${empresa.nome_fantasia} ${empresa.cnpj || ''}`}
-                          onSelect={() => {
-                            setSelectedEmpresa(empresa.id);
-                            setOpenEmpresaCombobox(false);
-                          }}
-                          className="hover:bg-muted cursor-pointer"
-                        >
-                          <Check
-                            className={cn(
-                              "mr-2 h-4 w-4",
-                              selectedEmpresa === empresa.id ? "opacity-100" : "opacity-0"
-                            )}
-                          />
-                          <div className="flex flex-col">
-                            <span>{empresa.nome_fantasia}</span>
-                            {empresa.cnpj && (
-                              <span className="text-xs text-muted-foreground">{empresa.cnpj}</span>
-                            )}
-                          </div>
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          </div>
+          {/* Empresa: sem campo de seleção; vem sempre do contato selecionado e aparece acima do total */}
+          {!selectedEmpresa && (
+            <p className="p-2 border-b border-border text-[10px] text-muted-foreground" role="status">
+              Selecione um contato ou empresa no Atendimento para criar o orçamento.
+            </p>
           )}
 
           {/* Aviso de empresa sem vínculo obrigatório */}

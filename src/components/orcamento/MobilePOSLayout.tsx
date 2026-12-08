@@ -206,7 +206,6 @@ export default function MobilePOSLayout({
   onAbrirSimulacaoCarga3D,
 }: MobilePOSLayoutProps) {
   const [activeView, setActiveView] = useState<MobileView>('produtos');
-  const [openEmpresaCombobox, setOpenEmpresaCombobox] = useState(false);
   const [openClienteCombobox, setOpenClienteCombobox] = useState(false);
   const [showSuggestionsModal, setShowSuggestionsModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -377,65 +376,16 @@ export default function MobilePOSLayout({
     <div className="flex flex-col h-full bg-background overflow-hidden">
       {/* Header */}
       <div className="bg-card border-b border-border p-3 flex-shrink-0">
-        {/* Empresa Selector + Detalhes na mesma linha */}
+        {/* Empresa (somente leitura) + Detalhes na mesma linha */}
         <div className="flex items-center gap-2">
-          <Popover open={openEmpresaCombobox} onOpenChange={setOpenEmpresaCombobox}>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                role="combobox"
-                aria-expanded={openEmpresaCombobox}
-                className="flex-1 justify-between bg-background h-10"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <Building2 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                  {selectedEmpresa
-                    ? empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia
-                    : "Selecionar cliente/empresa..."}
-                </div>
-                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[calc(100vw-24px)] p-0 bg-card border-border z-[100]" sideOffset={5}>
-              <Command className="bg-card">
-                <CommandInput 
-                  placeholder="Buscar empresa..." 
-                  className="bg-card border-border"
-                />
-                <CommandList className="max-h-[300px]">
-                  <CommandEmpty className="text-muted-foreground py-4 text-center text-sm">
-                    Nenhuma empresa encontrada.
-                  </CommandEmpty>
-                  <CommandGroup>
-                    {empresas.map((empresa) => (
-                      <CommandItem
-                        key={empresa.id}
-                        value={`${empresa.nome_fantasia} ${empresa.cnpj || ''}`}
-                        onSelect={() => {
-                          setSelectedEmpresa(empresa.id);
-                          setOpenEmpresaCombobox(false);
-                        }}
-                        className="hover:bg-muted cursor-pointer"
-                      >
-                        <Check
-                          className={cn(
-                            "mr-2 h-4 w-4",
-                            selectedEmpresa === empresa.id ? "opacity-100" : "opacity-0"
-                          )}
-                        />
-                        <div className="flex flex-col">
-                          <span>{empresa.nome_fantasia}</span>
-                          {empresa.cnpj && (
-                            <span className="text-xs text-muted-foreground">{empresa.cnpj}</span>
-                          )}
-                        </div>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
+          <div className="flex-1 min-w-0 flex items-center gap-2 h-10 text-xs text-muted-foreground">
+            <Building2 className="h-4 w-4 flex-shrink-0" />
+            <span className="truncate">
+              {selectedEmpresa
+                ? empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia
+                : "Selecione um contato no Atendimento"}
+            </span>
+          </div>
 
           {/* Seletor de Contato */}
           {selectedEmpresa && clientes.length > 0 && (
