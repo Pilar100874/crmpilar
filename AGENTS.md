@@ -52,3 +52,4 @@
 - Product editor layout uses a scoped width container for its grids and wrapping selectors, so embedded desktop panels and mobile tabs remain legible without horizontal clipping.
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
+- New quotes take their company from the Atendimento contact selection through `empresaFixaDoOrcamento` (POSView `empresaDosContatosId`); saved quotes keep their stored company, so the quote never diverges from the contact being served.

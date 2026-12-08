@@ -11,6 +11,7 @@ import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { PainelFreteOrcamento } from "./PainelFreteOrcamento";
 import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
+import { empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
@@ -120,6 +121,8 @@ interface POSViewProps {
   showPanelToggle?: boolean;
   onTogglePanel?: () => void;
   initialEmpresaId?: string | null;
+  /** Empresa selecionada nos contatos do Atendimento: o orçamento novo usa sempre ela. */
+  empresaDosContatosId?: string | null;
   /** Confere o cadastro antes de criar orçamento novo; pode abrir o formulário para completar. */
   validarCadastro?: (contatoId: string, empresaId: string) => Promise<boolean>;
   permitirTelaCheia?: boolean;
@@ -136,6 +139,7 @@ export default function POSView({
   showPanelToggle = false,
   onTogglePanel,
   initialEmpresaId,
+  empresaDosContatosId,
   validarCadastro,
   permitirTelaCheia = false,
 }: POSViewProps) {
@@ -153,7 +157,20 @@ export default function POSView({
   const cadastroVerificadoRef = useRef("");
   const [cadastroRevisao, setCadastroRevisao] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedEmpresa, setSelectedEmpresa] = useState<string>(initialEmpresaId || "");
+  const empresaFixa = empresaFixaDoOrcamento(empresaDosContatosId, orcamentoId);
+  const [selectedEmpresa, setSelectedEmpresaLivre] = useState<string>(empresaFixa || initialEmpresaId || "");
+  // Com empresa selecionada nos contatos, o orçamento novo não aceita outra
+  const setSelectedEmpresa = (id: string) => {
+    if (empresaFixa) {
+      if (id && id !== empresaFixa) toast.info("A empresa do orçamento é a selecionada nos contatos.");
+      setSelectedEmpresaLivre(empresaFixa);
+      return;
+    }
+    setSelectedEmpresaLivre(id);
+  };
+  useEffect(() => {
+    if (empresaFixa) setSelectedEmpresaLivre(empresaFixa);
+  }, [empresaFixa]);
   const [selectedCliente, setSelectedCliente] = useState<string>("");
   const [openEmpresaCombobox, setOpenEmpresaCombobox] = useState(false);
   const [openClienteCombobox, setOpenClienteCombobox] = useState(false);
@@ -2536,12 +2553,14 @@ export default function POSView({
                   variant="outline"
                   role="combobox"
                   aria-expanded={openEmpresaCombobox}
-                  className="w-full justify-between bg-background border-border hover:bg-muted h-8 text-xs"
+                  disabled={!!empresaFixa}
+                  title={empresaFixa ? "Empresa definida pela seleção nos contatos" : undefined}
+                  className="w-full justify-between bg-background border-border hover:bg-muted h-8 text-xs disabled:opacity-100"
                 >
                   {selectedEmpresa
                     ? empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia
                     : "Selecionar..."}
-                  <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
+                  {!empresaFixa && <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-[300px] p-0 bg-card border-border z-50">

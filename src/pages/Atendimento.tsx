@@ -623,6 +623,17 @@ export default function Atendimento() {
       toast.info(`${(c as any).nome} não está na sua fila de hoje — ficha aberta para consulta`);
     })();
   };
+  // Empresa selecionada nos contatos: o orçamento novo usa sempre ela (contato → empresa principal vinculada)
+  const [empresaDosContatos, setEmpresaDosContatos] = useState<string | null>(null);
+  useEffect(() => {
+    if (!globalFilter) { setEmpresaDosContatos(null); return; }
+    if (globalFilter.type === "empresa") { setEmpresaDosContatos(globalFilter.id); return; }
+    let ativo = true;
+    carregarCadastroOrcamento(globalFilter.id, null)
+      .then(cadastro => { if (ativo) setEmpresaDosContatos(cadastro.empresa?.id || null); })
+      .catch(() => { if (ativo) setEmpresaDosContatos(null); });
+    return () => { ativo = false; };
+  }, [globalFilter]);
   const [escopoEmpresaFiltro, setEscopoEmpresaFiltro] = useState<EscopoEmpresa | null>(null);
   useEffect(() => {
     if (globalFilter?.type !== "empresa") { setEscopoEmpresaFiltro(null); return; }
@@ -6830,6 +6841,7 @@ ${recentMessages}
                 estabelecimentoId={estabelecimentoId}
                 setOrcamentoSheetOpen={setOrcamentoSheetOpen}
                 initialEmpresaForOrcamento={initialEmpresaForOrcamento}
+                empresaDosContatos={empresaDosContatos}
                 validarCadastro={(contatoId, empresaId) => exigirCadastroOrcamento(contatoId, empresaId)}
                 onOrcamentoClose={() => {
                   setOrcamentoSheetOpen(false);
@@ -8505,6 +8517,7 @@ ${recentMessages}
             showPanelToggle={!showConversationsList}
             onTogglePanel={() => setShowConversationsList(true)}
             initialEmpresaId={!selectedOrcamentoId ? initialEmpresaForOrcamento : null}
+            empresaDosContatosId={empresaDosContatos}
             validarCadastro={(contatoId, empresaId) => exigirCadastroOrcamento(contatoId, empresaId)}
           />
         </div>
@@ -9445,6 +9458,7 @@ interface MobileMainContentProps {
   estabelecimentoId: string;
   setOrcamentoSheetOpen: (open: boolean) => void;
   initialEmpresaForOrcamento?: string | null;
+  empresaDosContatos?: string | null;
   validarCadastro?: (contatoId: string, empresaId: string) => Promise<boolean>;
   onOrcamentoClose?: () => void;
   onOrcamentoDelete?: () => void;
@@ -9503,6 +9517,7 @@ function MobileMainContent({
   estabelecimentoId,
   setOrcamentoSheetOpen,
   initialEmpresaForOrcamento,
+  empresaDosContatos,
   validarCadastro,
   onOrcamentoClose,
   onOrcamentoDelete,
@@ -9726,6 +9741,7 @@ function MobileMainContent({
           showPanelToggle={false}
           onTogglePanel={() => {}}
           initialEmpresaId={!selectedOrcamentoId ? initialEmpresaForOrcamento : null}
+          empresaDosContatosId={empresaDosContatos}
             validarCadastro={validarCadastro}
         />
       </div>
