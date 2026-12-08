@@ -35,6 +35,11 @@ describe("proteção de elementos ocupados", () => {
   it("libera aumentar ruas e módulos quando os porta-paletes existentes ficam no lugar", () => {
     expect(alteracaoAtingeOcupados(config, { ...congelarPlanta(config), ruas: 3, modulos: 4 }, new Set(["1:1"]))).toBe(false);
   });
+  it("libera aumentar ruas com produto em vaga no chão ainda sem posição desenhada", () => {
+    const ocupados = new Set(["1:1", "chao:1004"]);
+    expect(alteracaoAtingeOcupados(config, { ...congelarPlanta(config), ruas: config.ruas + 1 }, ocupados)).toBe(true);
+    expect(alteracaoAtingeOcupados(config, { ...congelarPlanta(config, [1004]), ruas: config.ruas + 1 }, ocupados)).toBe(false);
+  });
   it("bloqueia crescer sem congelar a posição dos porta-paletes ocupados", () => {
     expect(alteracaoAtingeOcupados(config, { ...config, ruas: 3 }, new Set(["1:1"]))).toBe(true);
   });

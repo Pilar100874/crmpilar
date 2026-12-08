@@ -112,7 +112,7 @@ export function colarGrupo(c: ConfigSetor, copiados: ObjetoCopiado[], opcoes: { 
     semEspaco += racks.length - cabem;
     if (colunas) {
       // Existing modules keep their place when the grid grows.
-      acc = { ...(congelar ? congelarPlanta(c) : c), modulos: c.modulos + colunas };
+      acc = { ...(congelar ? congelarPlanta(c, vagasSalvas) : c), modulos: c.modulos + colunas };
       racks.slice(0, cabem).forEach((o, i) => {
         const rua = c.ruas - (i % c.ruas), modulo = c.modulos + 1 + Math.floor(i / c.ruas);
         acc = moverModuloPlanta(acc, rua, modulo, o.x + dx, o.z + dz, o.angulo);

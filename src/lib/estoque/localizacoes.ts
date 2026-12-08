@@ -135,8 +135,15 @@ export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {
     angulo };
 }
 /** Grava a posição atual de todos os módulos na planta para que nada se mova quando o setor crescer. */
-export function congelarPlanta(c: ConfigSetor): ConfigSetor {
+export function congelarPlanta(c: ConfigSetor, vagasSalvas: readonly number[] = []): ConfigSetor {
   const planta = { ...c.planta_modulos };
+  // Vagas no chão sem posição desenhada ficam ao lado dos porta-paletes; sem fixá-las, crescer o setor as deslocaria.
+  for (const posicao of vagasSalvas) {
+    const chave = chaveVagaChao(posicao);
+    if (planta[chave]) continue;
+    const g = geometriaChaoTemporario(c, { posicao });
+    planta[chave] = { x: Math.round(g.x * 1e4) / 1e4, z: Math.round(g.z * 1e4) / 1e4, angulo: g.angulo };
+  }
   for (let rua = 1; rua <= c.ruas; rua++) for (let modulo = 1; modulo <= c.modulos; modulo++) {
     const chave = `${rua}:${modulo}`;
     if (planta[chave]) continue;

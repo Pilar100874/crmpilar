@@ -106,7 +106,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     if (!editando) { atualizar({ [campo]: valor } as Partial<ConfigSetor>); return; }
     const cresceu = crescerDimensao(form, campo, valor);
     if (cresceu === form) return;
-    onChange((campo === "ruas" || campo === "modulos") ? { ...congelarPlanta(form), [campo]: cresceu[campo] } : cresceu);
+    onChange((campo === "ruas" || campo === "modulos") ? { ...congelarPlanta(form, salvas), [campo]: cresceu[campo] } : cresceu);
   };
   const salvoTotais = useMemo(() => {
     const racks = locaisSalvos.filter(l => !ehVagaChao(l));
@@ -129,7 +129,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     if (form.modulos >= 30 || form.ruas * (form.modulos + 1) * form.niveis * form.posicoes > 2000) { toast.error("Limite de módulos do setor atingido."); return; }
     const modulo = form.modulos + 1;
     // Ao crescer um setor salvo, os módulos existentes ficam onde estão.
-    const base = { ...(editando ? congelarPlanta(form) : form), modulos: modulo };
+    const base = { ...(editando ? congelarPlanta(form, salvas) : form), modulos: modulo };
     onChange(moverModuloPlanta(base, form.ruas, modulo, x, z, 0)); selecionar({ tipo: "modulo", rua: form.ruas, modulo });
   };
   const soltar = (item: ItemBiblioteca, x?: number, z?: number) => item === "modulo" ? novoModulo(x, z) : novaVaga(item === "temporaria", x, z);
