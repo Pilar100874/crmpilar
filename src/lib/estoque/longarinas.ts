@@ -98,10 +98,15 @@ export function comAjusteLongarina(ajustes: AjusteLongarina[], novo: AjusteLonga
  * Level numbers shown for a rack: levels that still have a support count 1..n from the bottom (by height),
  * and levels whose beam was removed come after them, so codes never repeat. Null when it is the stored order.
  */
-export function niveisExibidosDoModulo(config: Pick<ConfigSetor, "niveis">, local: Omit<ReferenciaLongarina, "nivel">, ajustes: AjusteLongarina[]) {
-  const lista = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }));
+/** Shown level number of every beam of a rack, added beams included: an added beam takes its place in the bottom-to-top count, so the levels above it move up. */
+export function numerosNiveisDoModulo(config: Pick<ConfigSetor, "niveis">, local: Omit<ReferenciaLongarina, "nivel">, ajustes: AjusteLongarina[]) {
+  const lista = longarinasDoModulo(config, { ...local, nivel: 1 }, ajustes).filter(a => a.nivel <= config.niveis || !a.removida);
   const ordem = [...lista].sort((a, b) => Number(a.removida) - Number(b.removida) || (a.removida ? 0 : a.altura_cm - b.altura_cm) || a.nivel - b.nivel);
-  const exibidos = lista.map(a => ordem.indexOf(a) + 1);
+  return new Map(lista.map(a => [a.nivel, ordem.indexOf(a) + 1]));
+}
+export function niveisExibidosDoModulo(config: Pick<ConfigSetor, "niveis">, local: Omit<ReferenciaLongarina, "nivel">, ajustes: AjusteLongarina[]) {
+  const numeros = numerosNiveisDoModulo(config, local, ajustes);
+  const exibidos = Array.from({ length: config.niveis }, (_, i) => numeros.get(i + 1) ?? i + 1);
   return exibidos.every((v, i) => v === i + 1) ? null : exibidos;
 }
 /** Sector with the shown level numbers worked out again from its beams; run on every beam change and before saving. Returns the same object when nothing changes. */

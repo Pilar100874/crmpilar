@@ -12,7 +12,7 @@ export interface InstanciaPeca {
   variante?: number;
 }
 // Each imported mesh retains its original PBR material. Repetition uses one draw per mesh.
-export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lancaSombra=true,corDestaque,polido=false}:{polido?:boolean;nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;lancaSombra?:boolean;corDestaque?:Color}) {
+export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lancaSombra=true,corDestaque,polido=false,semMateriais}:{polido?:boolean;/** Kit materials left out of the piece, such as its decorative stickers. */semMateriais?:string[];nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;lancaSombra?:boolean;corDestaque?:Color}) {
   const {scenes}=useGLTF(modelo.url, false, true);
   const meshes=useMemo(()=>{
     const origem=scenes.map(scene=>scene.getObjectByName(nome)).find(Boolean);
@@ -25,12 +25,13 @@ export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lanca
     const saida:{mesh:Mesh;matriz:Matrix4}[]=[];
     copia.traverse(obj=>{
       if(!(obj instanceof Mesh))return;
+      if(semMateriais?.some(n=>[obj.material].flat().some(m=>m.name===n)))return;
       if(obj instanceof InstancedMesh){
         for(let i=0;i<obj.count;i++){const matriz=new Matrix4();obj.getMatrixAt(i,matriz);saida.push({mesh:obj,matriz:normalizacao.clone().multiply(obj.matrixWorld).multiply(matriz)});}
       }else saida.push({mesh:obj,matriz:normalizacao.clone().multiply(obj.matrixWorld)});
     });
     return saida;
-  },[scenes,nome]);
+  },[scenes,nome,semMateriais?.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} lancaSombra={lancaSombra} corDestaque={corDestaque} polido={polido}/>)}</>;
 }
 function MalhaPeca({item,instancias,onSelecionar,sombras,lancaSombra,corDestaque,polido}:{polido:boolean;item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;lancaSombra:boolean;corDestaque?:Color}) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comNiveisExibidos, niveisExibidosDoModulo, type AjusteLongarina } from "./longarinas";
+import { comNiveisExibidos, niveisExibidosDoModulo, numerosNiveisDoModulo, type AjusteLongarina } from "./longarinas";
 import { codigoLocalizacao, type ConfigSetor } from "./localizacoes";
 
 const setor = { nome: "T", layout: "tradicional", ruas: 2, modulos: 2, niveis: 4, posicoes: 2, tipo_armazenagem: "porta_paletes", planta_modulos: {} } as unknown as ConfigSetor;
@@ -28,5 +28,11 @@ describe("numeração dos níveis após mexer nas longarinas", () => {
     const c = comNiveisExibidos(base, [ajuste(1, 0, true, 2)]);
     expect(c.planta_modulos?.sequencia?.ruaLinha).toEqual({ 1: 3 });
     expect(c.planta_modulos?.sequencia?.niveis).toEqual({ "1:2": [4, 1, 2, 3] });
+  });
+  it("numera a longarina adicionada pela altura e sobe os níveis acima dela", () => {
+    const extra = ajuste(5, 190);
+    expect([...numerosNiveisDoModulo(setor, local, [extra])]).toEqual([[1, 1], [2, 2], [3, 4], [4, 5], [5, 3]]);
+    expect(niveisExibidosDoModulo(setor, local, [extra])).toEqual([1, 2, 4, 5]);
+    expect(niveisExibidosDoModulo(setor, local, [ajuste(5, 190, true)])).toBeNull();
   });
 });

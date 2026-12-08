@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
 import { enderecoExibido, nivelExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
-import { longarinasDoModulo, temLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { longarinasDoModulo, numerosNiveisDoModulo, temLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
 /** Text drawn into a texture: signs and floor paint belong to the scene, so they must not float over it like HTML labels. */
@@ -178,12 +178,14 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
       if (!mostrar.has(`${m.rua}:${m.modulo}`)) continue;
       const primeiro = locais.find(l => l.rua === m.rua && l.modulo === m.modulo);
       if (!primeiro || posicaoNoChao(config, primeiro)) continue;
+      // A beam added to an existing rack has no stored level: its number comes from the bottom-to-top count of the rack.
+      const adicionadas = numerosNiveisDoModulo(config, primeiro, longarinas);
       for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
-        if (ajuste.removida || ajuste.nivel > config.niveis) continue;
+        if (ajuste.removida) continue;
         const noPiso = !temLongarina(ajuste);
         // Full address on each position: street and line first, like the code shown everywhere else.
         const e = enderecoExibido(config, m.rua, m.modulo);
-        const base = `R${doisDigitos(numeroRua(config, e.linha))}-L${doisDigitos(e.linha)}-M${doisDigitos(e.modulo)}-N${doisDigitos(nivelExibido(config, m.rua, m.modulo, ajuste.nivel))}`;
+        const base = `R${doisDigitos(numeroRua(config, e.linha))}-L${doisDigitos(e.linha)}-M${doisDigitos(e.modulo)}-N${doisDigitos(ajuste.nivel > config.niveis ? adicionadas.get(ajuste.nivel) ?? ajuste.nivel : nivelExibido(config, m.rua, m.modulo, ajuste.nivel))}`;
         for (let posicao = 1; posicao <= config.posicoes; posicao++) {
           // The label sits on the physical place of the address and shows the number people read for it.
           const texto = `${base}-P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}`;
