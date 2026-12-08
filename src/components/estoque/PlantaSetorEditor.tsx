@@ -10,13 +10,13 @@ export function moverSelecao(c: ConfigSetor, s: Exclude<SelecaoPlanta, null>, x:
   return s.tipo === "vaga" ? moverVagaPlanta(c, s.posicao, x, z, angulo ?? geometriaSelecao(c, s).angulo) : moverModuloPlanta(c, s.rua, s.modulo, x, z, angulo);
 }
 
-interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; /** Wheel and pinch ask for a new zoom; the parent owns the value. */ onZoom?: (zoom: number) => void; /** Changing this number brings the drawing back to the centre. */ enquadrar?: number; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
+interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; /** Wheel and pinch ask for a new zoom; the parent owns the value. */ onZoom?: (zoom: number) => void; /** Changing this number brings the drawing back to the centre. */ enquadrar?: number; /** Narrow screens frame the drawn racks and floor slots instead of the whole warehouse outline; zooming out still shows it. */ enquadrarObjetos?: boolean; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
 
-export const ZOOM_PLANTA = { min: 0.5, max: 8 };
+export const ZOOM_PLANTA = { min: 0.1, max: 8 };
 const limitarZoom = (z: number) => Math.min(ZOOM_PLANTA.max, Math.max(ZOOM_PLANTA.min, z));
 
-/** Top-view plan: the wheel or a pinch zooms at the pointer, the middle/right button or two fingers pan, click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
-export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, onZoom, enquadrar, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
+/** Top-view plan: the wheel or a pinch zooms at the pointer, the middle/right button, one finger on empty space or two fingers pan, click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
+export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, onZoom, enquadrar, enquadrarObjetos, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   // The gesture keeps the layout it started from, so the offset never accumulates rounding.
   const arraste = useRef<{ grupo: ObjetoPlanta[]; base: ConfigSetor; x: number; z: number } | null>(null);
@@ -35,9 +35,15 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     const xs = pontos.map(p => p.x), zs = pontos.map(p => p.z);
     const tamanho = Math.max(12, Math.max(...xs) - Math.min(...xs) + medidas.largura * 4, Math.max(...zs) - Math.min(...zs) + medidas.largura * 4);
     // An informed warehouse frames the drawing, so its whole outline stays visible.
+    if (enquadrarObjetos) {
+      // Posições reais na abertura: módulos movidos e vagas no chão entram no enquadramento.
+      const itens = [...modulos.map(m => geometriaModulo(config, m.rua, m.modulo)), ...vagas.map(posicao => geometriaChaoTemporario(config, { posicao }))];
+      const ax = itens.map(p => p.x), az = itens.map(p => p.z), folga = medidas.largura * 2;
+      return { x: (Math.min(...ax) + Math.max(...ax)) / 2, z: (Math.min(...az) + Math.max(...az)) / 2, tamanho: Math.max(8, Math.max(...ax) - Math.min(...ax) + folga, Math.max(...az) - Math.min(...az) + folga) };
+    }
     if (galpao) return { x: galpao.x, z: galpao.z, tamanho: Math.max(tamanho, Math.max(galpao.largura, galpao.comprimento) * 1.15 + 2) };
     return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2, tamanho };
-  }, [modulos, config.layout, config.largura_modulo_cm, config.profundidade_modulo_cm, galpao?.x, galpao?.z, galpao?.largura, galpao?.comprimento]);
+  }, [modulos, config.layout, config.largura_modulo_cm, config.profundidade_modulo_cm, galpao?.x, galpao?.z, galpao?.largura, galpao?.comprimento, enquadrarObjetos, enquadrar]);
   const tamanho = bounds.tamanho / zoom;
   // Pan offset of the view, in metres from the drawing centre.
   const [desvio, setDesvio] = useState({ x: 0, z: 0 });
@@ -46,7 +52,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   const vistaAtual = useRef({ zoom, cx, cz, base: bounds.tamanho, bx: bounds.x, bz: bounds.z, onZoom });
   vistaAtual.current = { zoom, cx, cz, base: bounds.tamanho, bx: bounds.x, bz: bounds.z, onZoom };
   const dedos = useRef(new Map<number, { x: number; y: number }>());
-  const gesto = useRef<{ tipo: "pinca"; distancia: number; zoom: number; x: number; z: number } | { tipo: "mover"; x: number; y: number; cx: number; cz: number } | null>(null);
+  const gesto = useRef<{ tipo: "pinca"; distancia: number; zoom: number; x: number; z: number } | { tipo: "mover"; x: number; y: number; cx: number; cz: number; toque?: boolean; moveu?: boolean } | null>(null);
   /** Metres per screen pixel and the screen centre of the drawing, for a given zoom. */
   const escala = (z: number) => { const r = svg.current!.getBoundingClientRect(); return { m: vistaAtual.current.base / z / Math.max(1, Math.min(r.width, r.height)), mx: r.left + r.width / 2, my: r.top + r.height / 2 }; };
   /** Applies a zoom keeping the world point (x, z) under the screen point (sx, sy). */
@@ -84,6 +90,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   };
   const moverGesto = (e: React.PointerEvent) => {
     const g = gesto.current; if (!g) return false;
+    if (g.tipo === "mover" && g.toque && !g.moveu) { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return true; g.moveu = true; }
     if (g.tipo === "mover") { const v = vistaAtual.current, m = escala(v.zoom).m; setDesvio({ x: g.cx - (e.clientX - g.x) * m - v.bx, z: g.cz - (e.clientY - g.y) * m - v.bz }); return true; }
     if (!dedos.current.has(e.pointerId)) return true;
     dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -91,7 +98,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     ancorar(limitarZoom(g.zoom * Math.hypot(a.x - b.x, a.y - b.y) / g.distancia), g.x, g.z, (a.x + b.x) / 2, (a.y + b.y) / 2);
     return true;
   };
-  const fimGesto = (e: React.PointerEvent) => { dedos.current.delete(e.pointerId); const g = gesto.current; if (!g) return false; if (g.tipo === "mover" || dedos.current.size === 0) gesto.current = null; return true; };
+  const fimGesto = (e: React.PointerEvent) => { dedos.current.delete(e.pointerId); const g = gesto.current; if (!g) return false; if (g.tipo === "mover" || dedos.current.size === 0) gesto.current = null; if (g.tipo === "mover" && g.toque && !g.moveu) onSelecionar([]); return true; };
   const ponto = (x: number, y: number) => {
     const elemento = svg.current, matriz = elemento?.getScreenCTM();
     if (!elemento || !matriz) return null;
@@ -126,7 +133,10 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   return <svg ref={svg} role="img" aria-label="Planta do armazenamento" viewBox={`${cx-tamanho/2} ${cz-tamanho/2} ${tamanho} ${tamanho}`}
     className={`h-full min-h-[320px] w-full touch-none select-none bg-background ${destacarSoltura ? "outline outline-2 -outline-offset-2 outline-primary" : "outline-none"}`}
     tabIndex={-1} onKeyDown={atalhos} onPointerDownCapture={iniciarGesto} onContextMenu={e => e.preventDefault()}
-    onPointerDown={e => { if (gesto.current) return; const p = ponto(e.clientX, e.clientY); if (!p) return; laco.current = { ...p, somar: !!aditivo || e.shiftKey || e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); }}
+    onPointerDown={e => { if (gesto.current) return;
+      // Com o dedo, arrastar o espaço vazio desloca a planta; a seleção por área fica no modo Selecionar vários.
+      if (e.pointerType === "touch" && !aditivo) { gesto.current = { tipo: "mover", toque: true, x: e.clientX, y: e.clientY, cx: vistaAtual.current.cx, cz: vistaAtual.current.cz }; e.currentTarget.setPointerCapture(e.pointerId); return; }
+      const p = ponto(e.clientX, e.clientY); if (!p) return; laco.current = { ...p, somar: !!aditivo || e.shiftKey || e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); }}
     onPointerMove={e => {
       if (moverGesto(e)) return;
       const p = ponto(e.clientX, e.clientY); if (!p) return;

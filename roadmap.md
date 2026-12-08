@@ -13,6 +13,7 @@
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
 ## Localizações de estoque
+- [x] Uso no celular e tablet (barras cobrindo a tela, desenho pequeno, mover com o dedo, botões pequenos): barras compactas, planta enquadrada nos objetos, botões maiores, um dedo desloca planta/mapa e dois dedos aproximam. Conferido em tela simulada de celular/tablet (planta com toque); gestos do mapa 3D em aparelho físico não verificados.
 - [x] Adicionar Desfazer (botão e Ctrl+Z/⌘Z) para as alterações do editor, incluindo longarinas, objetos únicos/grupos, medidas e vagas; 94 testes passaram e compilação OK. Longarinas persistem com Salvar alterações. Conferência visual autenticada bloqueada pelo grupo de acesso; nenhum dado real alterado.
 - [x] Gerar PDF de separação para pedido ou produtos pesquisados, com endereços, totais e campos de conferência; sete testes passaram e PDF conferido por texto e imagem. Conferência do botão na tela bloqueada pelo grupo de acesso da sessão disponível.
 - [x] Adicionar limpeza geral das pesquisas e substituir a anterior ao usar busca de endereço, produtos/pedido, QR code ou contagem por área; 18 testes passaram e a troca dos termos/saída da contagem foi conferida na tela autenticada, sem gravações. Os termos usados não retornaram produtos nesta sessão, portanto a remoção de resultados preenchidos não foi conferida visualmente.

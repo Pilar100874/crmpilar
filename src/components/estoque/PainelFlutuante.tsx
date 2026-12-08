@@ -18,6 +18,8 @@ export function useAreaLarga(ref: RefObject<HTMLElement>, minimo = 900) {
   return largo;
 }
 export const BARRA = "pointer-events-auto flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border-2 border-border/60 bg-card/95 px-2.5 py-2 shadow-lg backdrop-blur";
+/** Added to a bar on narrow workspaces: finger-sized buttons and fields. */
+export const BARRA_TOQUE = "[&_button]:min-h-10 [&_button]:min-w-10 [&_input]:h-10";
 export const CAMADA = "pointer-events-none absolute inset-0 z-10 flex flex-col gap-2 p-2";
 
 export function Grupo({ nome, icone: Icone, total, aberto, onAlternar, children }: { nome: string; icone: LucideIcon; total?: number; aberto: boolean; onAlternar: () => void; children: ReactNode }) {

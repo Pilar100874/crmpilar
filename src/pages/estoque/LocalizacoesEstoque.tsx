@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, Maximize2, Minimize2, Palette, X } from "lucide-react";
-import { BARRA, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
+import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
@@ -206,10 +206,10 @@ export default function LocalizacoesEstoque() {
     {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onRestaurarLongarinas={setPreviasLongarinas} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
     {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe} onArea={contarArea}/>}
     <div className={CAMADA}>
-      <div className={BARRA}>
+      <div className={largo?BARRA:`${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
       <Select value={setorId||undefined} onValueChange={setSetorId}>
-        <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-full sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
+        <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-auto max-sm:flex-1 sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
         <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
       </Select>
         {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>setConfirmar("editar")}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
