@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Box,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Layers,
   Lock,
   Minus,
@@ -23,6 +24,8 @@ import { SeletorSentidoVisual, rotuloSentidoObrigatorio } from "@/components/cub
 import { TIPOS_MERCADORIA_3D, type TipoMercadoria3D } from "@/lib/cubagem/simuladorStore";
 import { formatarCubagem, type DadosCubagemProduto } from "@/lib/cubagem/calculosCubagem";
 import { volumeDoProduto, type VolumeCarga } from "@/lib/cubagem/planejamentoCarga";
+import { corPorEntrega } from "@/lib/cubagem/coresModos";
+import { SEPARACOES_CARGA, type SeparacaoCarga } from "@/lib/cubagem/separacaoCarga";
 import { qtd } from "@/lib/estoque/contexto";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +66,11 @@ interface Props {
   onChangeGrupo: (g: GrupoConsolidacao) => void;
   onConfirmarConsolidacao: () => void;
   onIniciarConsolidacao: () => void;
+  /** Como a carga é organizada no veículo (por pedido é o padrão). */
+  separacao: SeparacaoCarga;
+  onChangeSeparacao: (s: SeparacaoCarga) => void;
+  /** Seleção de pedidos exibida na primeira coluna. */
+  painelPedidos: ReactNode;
 }
 
 export function EtapaVolumesWizard({
@@ -86,8 +94,34 @@ export function EtapaVolumesWizard({
   onChangeGrupo,
   onConfirmarConsolidacao,
   onIniciarConsolidacao,
+  separacao,
+  onChangeSeparacao,
+  painelPedidos,
 }: Props) {
   const [sentidoAbertoId, setSentidoAbertoId] = useState<string | null>(null);
+  const [origem, setOrigem] = useState<"pedidos" | "produtos">("pedidos");
+
+  // Lista separada por pedido (padrão) ou por produto, na mesma lógica usada dentro do veículo
+  const gruposVolumes = useMemo(() => {
+    const grupos = new Map<string, { chave: string; titulo: string; ordem: number | null; linhas: VolumeCarga[] }>();
+    for (const l of linhas) {
+      const ordem = Math.max(1, Math.round(l.ordemEntrega ?? 1));
+      const chave = separacao === "produto"
+        ? `produto:${l.produtoIds.length ? [...l.produtoIds].sort().join("+") : l.id}`
+        : l.pedidoId ? `pedido:${l.pedidoId}` : `entrega:${ordem}`;
+      const titulo = separacao === "produto"
+        ? l.nome
+        : l.pedidoId
+          ? `${l.pedidoRotulo || "Pedido"}${l.cliente ? ` · ${l.cliente}` : ""}`
+          : "Volumes sem pedido";
+      const g = grupos.get(chave) ?? { chave, titulo, ordem: separacao === "produto" ? null : ordem, linhas: [] };
+      g.linhas.push(l);
+      grupos.set(chave, g);
+    }
+    const lista = [...grupos.values()];
+    if (separacao === "pedido") lista.sort((a, b) => (a.ordem ?? 1) - (b.ordem ?? 1));
+    return lista;
+  }, [linhas, separacao]);
 
   const atual = linhas.find((l) => l.id === selecionado);
   const totalVolumes = linhas.reduce((n, l) => n + (Number(l.quantidade) || 0), 0);
@@ -133,15 +167,27 @@ export function EtapaVolumesWizard({
       <div className="grid min-w-0 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         {/* Coluna 1: Catálogo de produtos */}
         <section className="flex flex-col gap-2.5 rounded-lg border border-sim-border bg-sim-panel p-3">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
-              <Package className="h-3.5 w-3.5 text-primary" />
-              Adicionar produtos
-            </h2>
-            <Badge variant="secondary" className="border-sim-border bg-sim-bg text-[11px] text-sim-text">
-              {produtosFiltrados.length}
-            </Badge>
+          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
+            <Package className="h-3.5 w-3.5 text-primary" />
+            Adicionar à carga
+          </h2>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-sim-bg p-0.5" role="group" aria-label="Adicionar por">
+            {([["pedidos", "Pedidos", ClipboardList], ["produtos", "Produtos", Package]] as const).map(([id, rotulo, Icone]) => (
+              <Button
+                key={id}
+                type="button"
+                size="sm"
+                variant={origem === id ? "default" : "ghost"}
+                aria-pressed={origem === id}
+                className={cn("h-8 text-xs", origem !== id && "text-sim-muted hover:bg-sim-border hover:text-sim-text")}
+                onClick={() => setOrigem(id)}
+              >
+                <Icone className="mr-1.5 h-3.5 w-3.5" />
+                {rotulo}
+              </Button>
+            ))}
           </div>
+          {origem === "pedidos" ? painelPedidos : (<>
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-sim-muted" />
             <Input
@@ -185,6 +231,7 @@ export function EtapaVolumesWizard({
             <Plus className="mr-1 h-3.5 w-3.5" />
             Volume avulso / embalagem
           </Button>
+          </>)}
         </section>
 
         {/* Coluna 2: Volumes adicionados na carga */}
@@ -206,8 +253,50 @@ export function EtapaVolumesWizard({
             </Button>
           </div>
 
+          {/* Como a carga é separada dentro do veículo */}
+          <div className="rounded-md border border-sim-border/70 bg-sim-bg/60 p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-sim-text">Separar a carga</span>
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-sim-panel p-0.5" role="group" aria-label="Separar a carga">
+                {SEPARACOES_CARGA.map((s) => (
+                  <Button
+                    key={s.valor}
+                    type="button"
+                    size="sm"
+                    variant={separacao === s.valor ? "default" : "ghost"}
+                    aria-pressed={separacao === s.valor}
+                    className={cn("h-8 px-3 text-xs", separacao !== s.valor && "text-sim-muted hover:bg-sim-border hover:text-sim-text")}
+                    onClick={() => onChangeSeparacao(s.valor)}
+                  >
+                    {s.rotulo}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-sim-muted">
+              {SEPARACOES_CARGA.find((s) => s.valor === separacao)?.descricao}
+            </p>
+          </div>
+
+          {gruposVolumes.map((g) => (
+          <div key={g.chave} className="space-y-2">
+            <div className="flex min-w-0 items-center gap-2 border-b border-sim-border/70 pb-1">
+              {g.ordem !== null && (
+                <span
+                  className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded px-1 text-[10px] font-bold text-black"
+                  style={{ backgroundColor: corPorEntrega(g.ordem) }}
+                  title={`${g.ordem}ª entrega`}
+                >
+                  {g.ordem}ª
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-sim-text" title={g.titulo}>{g.titulo}</span>
+              <span className="shrink-0 text-[10px] text-sim-muted">
+                {g.linhas.reduce((n, l) => n + (Number(l.quantidade) || 0), 0)} vol. · {qtd(g.linhas.reduce((n, l) => n + (Number(l.peso) || 0) * (Number(l.quantidade) || 0), 0))} kg
+              </span>
+            </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-            {linhas.map((l) => {
+            {g.linhas.map((l) => {
               const sentidoTravado = Boolean(l.sentidoObrigatorio && l.sentidoObrigatorio !== "livre");
               const sentidoExpandido = sentidoAbertoId === l.id;
               return (
@@ -237,6 +326,7 @@ export function EtapaVolumesWizard({
                       <span className="mt-0.5 block text-[11px] text-sim-muted">
                         {qtd(l.comprimento)}×{qtd(l.largura)}×{qtd(l.altura)} cm · {qtd(l.peso * l.quantidade)} kg
                         {l.destino ? ` · ${l.destino}` : ""}
+                        {separacao === "produto" && l.pedidoRotulo ? ` · ${l.pedidoRotulo}` : ""}
                       </span>
                     </button>
                     <Button
@@ -380,12 +470,14 @@ export function EtapaVolumesWizard({
               );
             })}
           </div>
+          </div>
+          ))}
 
           {!linhas.length && (
             <div className="rounded-lg border border-dashed border-sim-border bg-sim-bg/50 py-10 text-center text-sim-muted">
               <Box className="mx-auto mb-2 h-7 w-7 opacity-60" />
               <p className="text-xs font-medium">Nenhum volume adicionado ainda.</p>
-              <p className="mt-1 text-[11px]">Escolha produtos à esquerda ou crie um volume avulso para continuar.</p>
+              <p className="mt-1 text-[11px]">Selecione pedidos ou produtos à esquerda, ou crie um volume avulso para continuar.</p>
             </div>
           )}
         </section>

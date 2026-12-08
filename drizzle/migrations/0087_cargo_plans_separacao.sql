@@ -1,0 +1,1 @@
+ALTER TABLE public.cv_cargo_plans ADD COLUMN separacao text NOT NULL DEFAULT 'pedido' CHECK (separacao IN ('pedido','produto'));

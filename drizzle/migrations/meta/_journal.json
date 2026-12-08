@@ -610,6 +610,13 @@
       "when": 1796688897839,
       "tag": "0086_permitir_fixar_vaga_chao_ocupada_ao_crescer",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796690720463,
+      "tag": "0087_cargo_plans_separacao",
+      "breakpoints": true
     }
   ]
 }

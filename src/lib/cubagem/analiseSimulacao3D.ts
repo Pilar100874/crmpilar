@@ -305,7 +305,9 @@ export function calcularEntregasEAcessibilidade(
     const itens = mapa.get(ordem)!;
     const destino = itens.find((i) => i.destino?.trim())?.destino?.trim();
     const cliente = itens.find((i) => i.cliente?.trim())?.cliente?.trim();
-    const rotuloDestino = destino || cliente || `Pedido ${String(ordem).padStart(2, "0")}`;
+    const pedidos = [...new Set(itens.map((i) => i.pedidoRotulo?.trim()).filter(Boolean))] as string[];
+    const rotuloPedido = pedidos.length === 1 ? `${pedidos[0]}${cliente ? ` · ${cliente}` : ""}` : pedidos.length > 1 ? `${pedidos.length} pedidos` : "";
+    const rotuloDestino = rotuloPedido || destino || cliente || `Pedido ${String(ordem).padStart(2, "0")}`;
     const volumesABordo = itens.filter((i) => !descarregadosSet.has(i.id)).length;
     return {
       ordemEntrega: ordem,

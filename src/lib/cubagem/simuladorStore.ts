@@ -19,6 +19,7 @@ export type ModoVisualizacao3D =
   | "raiox"
   | "destino"
   | "cliente"
+  | "produto"
   | "peso"
   | "fragilidade"
   | "sequencia"
@@ -59,7 +60,8 @@ export const MODOS_VISUALIZACAO_3D: { valor: ModoVisualizacao3D; rotulo: string;
   { valor: "cliente", rotulo: "Cliente", descricao: "Colore os volumes separando visualmente por cliente" },
   { valor: "peso", rotulo: "Peso", descricao: "Colore a carga por faixa de peso e aponta o peso a cada 1 metro" },
   { valor: "fragilidade", rotulo: "Fragilidade", descricao: "Destaca em vermelho os itens marcados como frágeis" },
-  { valor: "sequencia", rotulo: "Sequência", descricao: "Colore e numera os volumes (#1, #2...) na ordem de carregamento" },
+  { valor: "sequencia", rotulo: "Por pedido", descricao: "Colore cada pedido de uma cor, na ordem de entrega, e numera os volumes (#1, #2...) na ordem de carregamento" },
+  { valor: "produto", rotulo: "Por produto", descricao: "Colore os volumes separando visualmente por produto" },
   { valor: "comparacao", rotulo: "Comparação", descricao: "Coloca um segundo veículo lado a lado para comparar a carga" },
 ];
 

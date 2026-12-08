@@ -7032,6 +7032,7 @@ export type Database = {
           itens: NonNullable<Json>
           nome: string
           resultado: Json | null
+          separacao: string
           unidade_id: string | null
           updated_at: string
           vehicle_id: string
@@ -7045,6 +7046,7 @@ export type Database = {
           itens?: NonNullable<Json>
           nome: string
           resultado?: Json | null
+          separacao?: string
           unidade_id?: string | null
           updated_at?: string
           vehicle_id: string
@@ -7057,6 +7059,7 @@ export type Database = {
           itens?: NonNullable<Json>
           nome?: string
           resultado?: Json | null
+          separacao?: string
           unidade_id?: string | null
           updated_at?: string
           vehicle_id?: string

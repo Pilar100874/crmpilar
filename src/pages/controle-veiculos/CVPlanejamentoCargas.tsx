@@ -37,6 +37,8 @@ import { PainelRaioXECamera } from "@/components/cubagem/PainelRaioXECamera";
 import { BarraAnimacaoCarga } from "@/components/cubagem/BarraAnimacaoCarga";
 import { HudSimulacao3DOverlay } from "@/components/cubagem/HudSimulacao3D";
 import { EtapaVolumesWizard, type GrupoConsolidacao, type ProdutoWizard } from "@/components/cubagem/EtapaVolumesWizard";
+import { SeletorPedidosCarga } from "@/components/cubagem/SeletorPedidosCarga";
+import { lerSeparacaoCarga, moverPedidoNaEntrega, prepararLinhasSeparacao, type SeparacaoCarga } from "@/lib/cubagem/separacaoCarga";
 import { EtapaVeiculoWizard, type EstadoProgressoEtapaVeiculo } from "@/components/cubagem/EtapaVeiculoWizard";
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
 import {
@@ -82,7 +84,7 @@ type Veiculo = DadosCubagemVeiculo & {
   numero_eixos?: number | null;
   tipo_carroceria?: string | null;
 };
-type Plano = { id: string; nome: string; vehicle_id: string; itens: Json; resultado: Json; updated_at: string };
+type Plano = { id: string; nome: string; vehicle_id: string; itens: Json; resultado: Json; separacao: string; updated_at: string };
 type EtapaWizard = "volumes" | "veiculo" | "simulacao";
 
 const ETAPAS_WIZARD: { id: EtapaWizard; titulo: string }[] = [
@@ -140,6 +142,9 @@ export default function CVPlanejamentoCargas() {
   const [nome, setNome] = useState("");
   const [planId, setPlanId] = useState("");
   const [linhas, setLinhas] = useState<VolumeCarga[]>([]);
+  const [separacao, setSeparacao] = useState<SeparacaoCarga>("pedido");
+  // Entrada do motor conforme a separação escolhida (por pedido ou por produto)
+  const linhasMotor = useMemo(() => prepararLinhasSeparacao(linhas, separacao), [linhas, separacao]);
   const [resultado, setResultado] = useState<ResultadoCarga | null>(null);
   const [selecionado, setSelecionado] = useState("");
   const [selecoes, setSelecoes] = useState<string[]>([]);
@@ -177,7 +182,7 @@ export default function CVPlanejamentoCargas() {
   const restaurarDescargaVirtual = useSimulador3DStore((s) => s.restaurarDescargaVirtual);
 
   const confirmarSaida = useConfirmarSaidaEtapas();
-  const serializado = JSON.stringify({ nome, vehicleId, linhas, resultado });
+  const serializado = JSON.stringify({ nome, vehicleId, linhas, resultado, separacao });
   const pendente = (linhas.length > 0 || nome.trim().length > 0) && serializado !== salvo;
   useEtapasPendentes("planejamento-carga", pendente, "Planejamento de cargas", descartarAoSair);
 
@@ -196,8 +201,8 @@ export default function CVPlanejamentoCargas() {
   }, [produtos, busca]);
 
   const assinaturaSugestoes = useMemo(
-    () => JSON.stringify({ linhas, veiculos: veiculos.map((v) => [v.id, v.comprimento_interno_cm, v.largura_interna_cm, v.altura_interna_cm, v.peso_bruto_maximo_kg, v.tara_kg, v.capacidade_peso_kg]) }),
-    [linhas, veiculos],
+    () => JSON.stringify({ linhas: linhasMotor, veiculos: veiculos.map((v) => [v.id, v.comprimento_interno_cm, v.largura_interna_cm, v.altura_interna_cm, v.peso_bruto_maximo_kg, v.tara_kg, v.capacidade_peso_kg]) }),
+    [linhasMotor, veiculos],
   );
 
   useEffect(() => {
@@ -269,7 +274,7 @@ export default function CVPlanejamentoCargas() {
       workerSugestoes.current = null;
     };
 
-    w.postMessage({ tipo: "sugerir_veiculos", veiculos, linhas });
+    w.postMessage({ tipo: "sugerir_veiculos", veiculos, linhas: linhasMotor });
 
     return () => {
       if (workerSugestoes.current === w) {
@@ -297,27 +302,27 @@ export default function CVPlanejamentoCargas() {
     if (sugestaoPronta?.resultado) {
       return { resultado: sugestaoPronta.resultado, tempoMs: tempoSimulacaoMs || 15 };
     }
-    if (validarMontagem(veiculoComp, linhas) !== null) return null;
+    if (validarMontagem(veiculoComp, linhasMotor) !== null) return null;
     try {
       const t0 = performance.now();
-      const res = simularCarga(veiculoComp, linhas);
+      const res = simularCarga(veiculoComp, linhasMotor);
       return { resultado: res, tempoMs: Math.max(1, Math.round(performance.now() - t0)) };
     } catch {
       return null;
     }
-  }, [modoVisualizacao, veiculoComp, linhas, sugestoesVeiculos, tempoSimulacaoMs]);
+  }, [modoVisualizacao, veiculoComp, linhas, linhasMotor, sugestoesVeiculos, tempoSimulacaoMs]);
 
   const comparacaoSimples = useMemo(() => {
     if (modoVisualizacao !== "comparacao" || veiculoComp || !veiculo || !linhas.length) return null;
-    if (validarMontagem(veiculo, linhas) !== null) return null;
+    if (validarMontagem(veiculo, linhasMotor) !== null) return null;
     try {
       const t0 = performance.now();
-      const res = simularCargaSimples(veiculo, linhas);
+      const res = simularCargaSimples(veiculo, linhasMotor);
       return { resultado: res, tempoMs: Math.max(1, Math.round(performance.now() - t0)) };
     } catch {
       return null;
     }
-  }, [modoVisualizacao, veiculoComp, veiculo, linhas]);
+  }, [modoVisualizacao, veiculoComp, veiculo, linhas, linhasMotor]);
 
   const configVeiculoComparacao = useMemo(() => {
     if (!veiculoComp) return null;
@@ -335,7 +340,7 @@ export default function CVPlanejamentoCargas() {
     if (!estabelecimentoId) return;
     const { data, error } = await supabase
       .from("cv_cargo_plans")
-      .select("id,nome,vehicle_id,itens,resultado,updated_at")
+      .select("id,nome,vehicle_id,itens,resultado,separacao,updated_at")
       .eq("estabelecimento_id", estabelecimentoId)
       .order("updated_at", { ascending: false })
       .limit(100);
@@ -444,6 +449,36 @@ export default function CVPlanejamentoCargas() {
     setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...d } : l)));
   };
 
+  const adicionarPedido = (novas: VolumeCarga[]) => {
+    invalidar();
+    setLinhas((ls) => [...ls, ...novas]);
+  };
+
+  const removerPedido = (pedidoId: string) => {
+    invalidar();
+    const ids = new Set(linhas.filter((l) => l.pedidoId === pedidoId).map((l) => l.id));
+    setLinhas((ls) => ls.filter((l) => l.pedidoId !== pedidoId));
+    setSelecoes((s) => s.filter((id) => !ids.has(id)));
+    if (ids.has(selecionado)) setSelecionado("");
+  };
+
+  const moverPedido = (pedidoId: string, direcao: -1 | 1) => {
+    invalidar();
+    setLinhas((ls) => moverPedidoNaEntrega(ls, pedidoId, direcao));
+  };
+
+  const trocarSeparacao = (s: SeparacaoCarga) => {
+    if (s === separacao) return;
+    invalidar();
+    setSeparacao(s);
+  };
+
+  // Por padrão a simulação abre mostrando a carga separada como foi montada: por pedido ou por produto
+  const aplicarVisualPadrao = () => {
+    if (separacao === "produto") setModoVisualizacao("produto");
+    else if (new Set(linhas.map((l) => l.pedidoId ?? `entrega:${l.ordemEntrega ?? 1}`)).size > 1) setModoVisualizacao("sequencia");
+  };
+
   const adicionar = (l: VolumeCarga) => {
     invalidar();
     setLinhas((ls) => [...ls, l]);
@@ -451,7 +486,7 @@ export default function CVPlanejamentoCargas() {
   };
 
   const simularNoWorker = (veicAlvo: Veiculo) => {
-    const erro = validarMontagem(veicAlvo, linhas);
+    const erro = validarMontagem(veicAlvo, linhasMotor);
     if (erro) {
       const faltante = linhas.find((l) => ![l.comprimento, l.largura, l.altura, l.peso].every((n) => Number.isFinite(n) && n > 0));
       if (faltante) {
@@ -486,7 +521,7 @@ export default function CVPlanejamentoCargas() {
       w.terminate();
       worker.current = null;
     };
-    w.postMessage({ veiculo: veicAlvo, linhas });
+    w.postMessage({ veiculo: veicAlvo, linhas: linhasMotor });
   };
 
   const promoverVeiculoComparacaoParaPrincipal = () => {
@@ -540,6 +575,7 @@ export default function CVPlanejamentoCargas() {
       const sugAtual = sugestoesVeiculos.find((s) => s.veiculo.id === veiculo.id);
       const cacheValido = assinaturaSugestoesRef.current === assinaturaSugestoes && Boolean(sugAtual?.resultado);
       setEtapa("simulacao");
+      aplicarVisualPadrao();
       if (cacheValido && sugAtual?.resultado) {
         setResultado(sugAtual.resultado);
         configurarAnimacao(sugAtual.resultado.posicoes.length, true);
@@ -561,7 +597,10 @@ export default function CVPlanejamentoCargas() {
     } else {
       invalidar();
     }
-    if (avancar) setEtapa("simulacao");
+    if (avancar) {
+      setEtapa("simulacao");
+      aplicarVisualPadrao();
+    }
   };
 
   const usarRecomendadoEAvancar = () => {
@@ -586,6 +625,7 @@ export default function CVPlanejamentoCargas() {
         vehicle_id: veiculo.id,
         unidade_id: veiculo.unidade_id,
         itens: JSON.parse(JSON.stringify(linhas)) as Json,
+        separacao,
         resultado: resultado ? (JSON.parse(JSON.stringify(resultado)) as Json) : null,
       };
       const query = planId
@@ -614,13 +654,14 @@ export default function CVPlanejamentoCargas() {
     const itens = p.itens as unknown as VolumeCarga[];
     const res = p.resultado as unknown as ResultadoCarga | null;
     setLinhas(itens);
+    setSeparacao(lerSeparacaoCarga(p.separacao));
     setResultado(res);
     configurarAnimacao(res?.posicoes.length ?? 0, false);
     setSelecionado("");
     setSelecoes([]);
     setAgrupando(false);
     setEtapa(res ? "simulacao" : itens.length > 0 ? "veiculo" : "volumes");
-    setSalvo(JSON.stringify({ nome: p.nome, vehicleId: p.vehicle_id, linhas: p.itens, resultado: p.resultado }));
+    setSalvo(JSON.stringify({ nome: p.nome, vehicleId: p.vehicle_id, linhas: p.itens, resultado: p.resultado, separacao: lerSeparacaoCarga(p.separacao) }));
   };
 
   const novo = () => {
@@ -628,6 +669,7 @@ export default function CVPlanejamentoCargas() {
     setPlanId("");
     setNome("");
     setLinhas([]);
+    setSeparacao("pedido");
     setSelecionado("");
     setSelecoes([]);
     setAgrupando(false);
@@ -670,9 +712,10 @@ export default function CVPlanejamentoCargas() {
   const exportar = () => {
     if (!resultado) return;
     baixarCsv(`${nome || "planejamento-carga"}.csv`, [
-      ["Sequência", "Volume", "Veículo", "X (cm)", "Y (cm)", "Z (cm)", "Comprimento (cm)", "Largura (cm)", "Altura (cm)", "Peso (kg)", "Destino", "Cliente", "Situação"],
+      ["Sequência", "Pedido", "Volume", "Veículo", "X (cm)", "Y (cm)", "Z (cm)", "Comprimento (cm)", "Largura (cm)", "Altura (cm)", "Peso (kg)", "Destino", "Cliente", "Situação"],
       ...resultado.posicoes.map((p, idx) => [
         p.sequencia ?? idx + 1,
+        p.pedidoRotulo ?? "",
         p.nome,
         veiculo?.plate ?? "",
         p.x,
@@ -686,7 +729,7 @@ export default function CVPlanejamentoCargas() {
         p.cliente ?? "",
         "Alocado",
       ]),
-      ...resultado.pendentes.map((p) => ["", `${p.nome} (${p.quantidade})`, veiculo?.plate ?? "", "", "", "", "", "", "", "", "", "", p.motivo]),
+      ...resultado.pendentes.map((p) => ["", "", `${p.nome} (${p.quantidade})`, veiculo?.plate ?? "", "", "", "", "", "", "", "", "", "", p.motivo]),
     ]);
   };
 
@@ -807,7 +850,7 @@ export default function CVPlanejamentoCargas() {
           <p className="text-[11px] text-sim-muted">
             Etapa {idxEtapa + 1} de {ETAPAS_WIZARD.length} ·{" "}
             {etapa === "volumes"
-              ? "Adicione os produtos, quantidades, ordem de entrega e regras de orientação."
+              ? "Selecione os pedidos ou produtos, confira quantidades, ordem de entrega e regras de orientação."
               : etapa === "veiculo"
                 ? "Use o veículo sugerido pelo sistema ou escolha manualmente outro veículo da frota."
                 : "Confira o carregamento em 3D, exporte a sequência ou salve o planejamento."}
@@ -851,6 +894,18 @@ export default function CVPlanejamentoCargas() {
           grupo={grupo}
           onChangeGrupo={setGrupo}
           onConfirmarConsolidacao={consolidar}
+          separacao={separacao}
+          onChangeSeparacao={trocarSeparacao}
+          painelPedidos={
+            <SeletorPedidosCarga
+              estabelecimentoId={estabelecimentoId}
+              produtos={produtos}
+              linhas={linhas}
+              onAdicionarPedido={adicionarPedido}
+              onRemoverPedido={removerPedido}
+              onMoverPedido={moverPedido}
+            />
+          }
           onIniciarConsolidacao={() => {
             setGrupo({
               ...vazioConsolidacao,

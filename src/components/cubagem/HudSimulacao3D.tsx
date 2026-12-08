@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import {
   AlertTriangle,
+  Boxes,
   Eye,
   GitCompareArrows,
   ListOrdered,
@@ -38,7 +39,8 @@ const ORDEM_MENU_MODOS: { valor: ModoVisualizacao3D; rotulo: string; icone: type
   { valor: "realista", rotulo: "Realista", icone: Sparkles },
   { valor: "raiox", rotulo: "Raio-X", icone: Eye },
   { valor: "peso", rotulo: "Distribuição de peso", icone: Scale },
-  { valor: "sequencia", rotulo: "Ordem de entrega", icone: ListOrdered },
+  { valor: "sequencia", rotulo: "Por pedido", icone: ListOrdered },
+  { valor: "produto", rotulo: "Por produto", icone: Boxes },
   { valor: "destino", rotulo: "Destino", icone: MapPin },
   { valor: "cliente", rotulo: "Cliente", icone: Users },
   { valor: "fragilidade", rotulo: "Fragilidade", icone: AlertTriangle },

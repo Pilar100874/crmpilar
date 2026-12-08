@@ -54,6 +54,10 @@ export function resolverCorModo(
       const chave = pos.cliente?.trim() || "Cliente padrão";
       return PALETA_CATEGORICA[hashTexto(chave) % PALETA_CATEGORICA.length] ?? "#818cf8";
     }
+    case "produto": {
+      const chave = pos.grupoId || pos.nome || pos.linhaId;
+      return PALETA_CATEGORICA[hashTexto(chave) % PALETA_CATEGORICA.length] ?? "#a3e635";
+    }
     case "peso":
       return corPorPeso(pos.peso, minPeso, maxPeso);
     case "fragilidade":
