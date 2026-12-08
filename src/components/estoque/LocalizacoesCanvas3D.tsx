@@ -194,7 +194,7 @@ export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
 export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
- const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[pronto,setPronto]=useState(false);
+ const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[prontoEm,setProntoEm]=useState<string|null>(null);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
@@ -227,8 +227,10 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  const raiz=useRef<HTMLDivElement>(null);const [alvo,setAlvo]=useState<HTMLElement|null>(null);
  const projetor=useRef<(()=>PontoTela[])|null>(null);const inicioArea=useRef<{x:number;y:number}|null>(null);const [areaTela,setAreaTela]=useState<RetanguloTela|null>(null);
  const pontoArea=(e:React.PointerEvent<HTMLDivElement>)=>{const r=e.currentTarget.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
- const aoPronto=useCallback(()=>setPronto(true),[]);
- useEffect(()=>setPronto(false),[alvo,recuperacao.chaveCena]);
+ // Ready is tied to the scene that drew its first frame, so re-running effects without remounting the scene can never bring the loading notice back for good.
+ const idCena=`${alvo?"max":"normal"}:${recuperacao.chaveCena}`;
+ const aoPronto=useCallback(()=>setProntoEm(idCena),[idCena]);
+ const pronto=prontoEm===idCena;
  useEffect(()=>{const o=new MutationObserver(()=>setCores(coresTema()));o.observe(document.documentElement,{attributes:true,attributeFilter:["class"]});return()=>o.disconnect();},[]);
  // Inside a dialog a body portal would be inert, so the map uses the browser's own full screen there.
  const restaurar=useCallback(()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);setMaximizado(false);setAlvo(null);},[]);
