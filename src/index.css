@@ -608,6 +608,22 @@ All colors MUST be HSL.
   }
 }
 
+/* Barra de rolagem fina e sempre visível */
+.rolagem-fina {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.55) transparent;
+}
+.rolagem-fina::-webkit-scrollbar {
+  width: 5px;
+}
+.rolagem-fina::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rolagem-fina::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.55);
+  border-radius: 9999px;
+}
+
 /* Hide scrollbar utility */
 .scrollbar-hide {
   -ms-overflow-style: none;

@@ -2185,8 +2185,8 @@ export default function POSView({
             </ScrollArea>
           </TabsContent>
 
-          <TabsContent value="details" className="flex-1 m-0 overflow-hidden">
-            <ScrollArea className="h-[calc(100vh-280px)] p-2">
+          <TabsContent value="details" className="flex-1 min-h-0 m-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <div className="rolagem-fina flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2">
               {/* Navegação rápida quando há conteúdo selecionado */}
               {(showRegrasInDetails || selectedProduto) && (
                 <div className="flex gap-1 mb-2 p-1 bg-muted/30 rounded-lg">
@@ -2388,12 +2388,12 @@ export default function POSView({
                   </div>
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
 
           {/* Aba Frete */}
-          <TabsContent value="frete" className="flex-1 m-0 overflow-hidden">
-            <ScrollArea className="h-[calc(100vh-280px)] p-2">
+          <TabsContent value="frete" className="flex-1 min-h-0 m-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <div className="rolagem-fina flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2">
               {showFreteDetailedInTab && freteResult ? (
                 <div className="space-y-2">
                   <Button
@@ -2540,7 +2540,7 @@ export default function POSView({
                   <p className="text-xs text-center mt-1">para calcular o frete</p>
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </TabsContent>
         </Tabs>
 
