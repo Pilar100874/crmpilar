@@ -20,6 +20,27 @@ export interface ItemIgnorado<T> {
   mensagem: string;
 }
 
+/** Campos de cubagem e peso exigidos em todo produto importado. */
+export const CAMPOS_CUBAGEM_IMPORTACAO: { campo: string; titulo: string }[] = [
+  { campo: "peso_unitario", titulo: "Peso unitário (kg)" },
+  { campo: "altura", titulo: "Altura (cm)" },
+  { campo: "largura", titulo: "Largura (cm)" },
+  { campo: "comprimento", titulo: "Comprimento (cm)" },
+];
+
+export function numeroImportado(valor: unknown): number | null {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return null;
+  const numero = Number(String(valor).trim().replace(",", "."));
+  return Number.isFinite(numero) && numero > 0 ? numero : null;
+}
+
+/** Lista os campos de cubagem/peso ausentes ou inválidos do item importado (vazia = pode importar). */
+export function falhasCubagemImportacao(item: Record<string, unknown>): { field: string; message: string }[] {
+  return CAMPOS_CUBAGEM_IMPORTACAO
+    .filter(({ campo }) => numeroImportado(item[campo]) === null)
+    .map(({ campo, titulo }) => ({ field: campo, message: `${titulo} é obrigatório e deve ser maior que zero` }));
+}
+
 export function normalizarChaveProduto(valor: unknown): string {
   return valor === null || valor === undefined ? "" : String(valor).trim();
 }

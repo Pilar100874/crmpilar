@@ -462,6 +462,7 @@ export function ImportacaoApiTab({ estabelecimentoId }: ImportacaoApiTabProps) {
             filters={filters}
             fieldMapping={fieldMapping}
             onFinalDataChange={setFinalData}
+            importMode={importMode}
           />
         );
       case 7:

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capacidadeEfetivaPesoKg,
+  cubagemProdutoCompleta,
   resumoCubagemProduto,
   validarCubagemProduto,
   validarCubagemVeiculo,
@@ -24,6 +25,7 @@ describe("cubagem de produtos", () => {
       comprimento: 10,
       largura: 10,
       altura: 10,
+      peso_unitario: 1,
       tipo_agrupamento: "caixa",
       quantidade_por_agrupamento: 12,
       embalagem_comprimento: 120,
@@ -38,6 +40,7 @@ describe("cubagem de produtos", () => {
 
   it("permite um único item formando um palete", () => {
     const dados = {
+      peso_unitario: 1,
       tipo_agrupamento: "palete",
       quantidade_por_agrupamento: 1,
       embalagem_comprimento: 120,
@@ -50,6 +53,7 @@ describe("cubagem de produtos", () => {
 
   it("exige todas as medidas da embalagem quando a separação é consolidada", () => {
     expect(validarCubagemProduto({
+      peso_unitario: 1,
       tipo_agrupamento: "caixa",
       quantidade_por_agrupamento: 4,
       embalagem_comprimento: 60,
@@ -60,6 +64,7 @@ describe("cubagem de produtos", () => {
   it("não exige as medidas individuais quando a embalagem prevalece", () => {
     expect(validarCubagemProduto({
       comprimento: 20,
+      peso_unitario: 1,
       tipo_agrupamento: "palete",
       quantidade_por_agrupamento: 8,
       embalagem_comprimento: 120,
@@ -78,6 +83,7 @@ describe("cubagem de produtos", () => {
 
   it("permite empilhar em cima sem limite de peso sem exigir valor em kg", () => {
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: true,
       sem_limite_peso_empilhamento: true,
       peso_maximo_empilhamento_kg: "",
@@ -86,24 +92,28 @@ describe("cubagem de produtos", () => {
 
   it("exige peso máximo maior que zero quando permite empilhar com limite", () => {
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: true,
       sem_limite_peso_empilhamento: false,
       peso_maximo_empilhamento_kg: "",
     })?.campo).toBe("peso_maximo_empilhamento_kg");
 
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: true,
       sem_limite_peso_empilhamento: false,
       peso_maximo_empilhamento_kg: "0",
     })?.campo).toBe("peso_maximo_empilhamento_kg");
 
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: true,
       sem_limite_peso_empilhamento: false,
       peso_maximo_empilhamento_kg: "-10",
     })?.campo).toBe("peso_maximo_empilhamento_kg");
 
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: true,
       sem_limite_peso_empilhamento: false,
       peso_maximo_empilhamento_kg: "120.5",
@@ -112,10 +122,29 @@ describe("cubagem de produtos", () => {
 
   it("não exige peso máximo quando o material não permite empilhamento em cima", () => {
     expect(validarCubagemProduto({
+      comprimento: 10, largura: 10, altura: 10, peso_unitario: 1,
       permite_empilhamento_acima: false,
       sem_limite_peso_empilhamento: false,
       peso_maximo_empilhamento_kg: "",
     })).toBeNull();
+  });
+});
+
+describe("cubagem e peso obrigatórios no produto", () => {
+  it("exige o peso unitário", () => {
+    expect(validarCubagemProduto({ comprimento: 10, largura: 10, altura: 10 })?.campo).toBe("peso_unitario");
+  });
+  it("exige todas as medidas do item retangular e do cilíndrico", () => {
+    expect(validarCubagemProduto({ peso_unitario: 1 })?.campo).toBe("comprimento");
+    expect(validarCubagemProduto({ peso_unitario: 1, comprimento: 10, largura: 10 })?.campo).toBe("altura");
+    expect(validarCubagemProduto({ peso_unitario: 1, formato_geometrico: "cilindrico", altura: 10 })?.campo).toBe("diametro");
+  });
+  it("só considera completa a cubagem com medidas e peso", () => {
+    expect(cubagemProdutoCompleta({ comprimento: 10, largura: 10, altura: 10, peso_unitario: 1 })).toBe(true);
+    expect(cubagemProdutoCompleta({ formato_geometrico: "cilindrico", diametro: 10, altura: 10, peso_unitario: 1 })).toBe(true);
+    expect(cubagemProdutoCompleta({ comprimento: 10, largura: 10, altura: 10 })).toBe(false);
+    expect(cubagemProdutoCompleta({ peso_unitario: 1 })).toBe(false);
+    expect(cubagemProdutoCompleta({ comprimento: 10, largura: 0, altura: 10, peso_unitario: 1 })).toBe(false);
   });
 });
 

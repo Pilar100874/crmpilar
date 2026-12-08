@@ -7,7 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertTriangle, CheckCircle, Download, FileSpreadsheet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
-import { analisarExistenciaImportacao, type ProdutoExistenteChaves } from "@/lib/produtos/importacaoProduto";
+import { analisarExistenciaImportacao, falhasCubagemImportacao, type ProdutoExistenteChaves } from "@/lib/produtos/importacaoProduto";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import * as XLSX from "xlsx";
 
@@ -34,6 +34,7 @@ interface Props {
   filters: Filter[];
   fieldMapping: Record<string, FieldMappingConfig>;
   onFinalDataChange: (data: any[]) => void;
+  importMode?: "full" | "stock_only";
 }
 
 const REQUIRED_FIELDS = [
@@ -49,6 +50,7 @@ export function ApiImportWizardStep6({
   filters,
   fieldMapping,
   onFinalDataChange,
+  importMode = "full",
 }: Props) {
   const [processedData, setProcessedData] = useState<any[]>([]);
   const [validationErrors, setValidationErrors] = useState<Map<number, ValidationError[]>>(new Map());
@@ -124,6 +126,13 @@ export function ApiImportWizardStep6({
           }
         }
       });
+
+      // Cubagem e peso são obrigatórios em todo produto novo
+      if (importMode === "full") {
+        for (const falha of falhasCubagemImportacao(row)) {
+          if (!rowErrors.some(e => e.field === falha.field)) rowErrors.push(falha);
+        }
+      }
 
       // Validar NCM
       if (row.ncm && ncmCodigos.size > 0) {

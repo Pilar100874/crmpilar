@@ -1,3 +1,4 @@
+import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -87,7 +88,8 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
         .order("nome");
 
       if (produtosError) throw produtosError;
-      setProdutos(produtosData || []);
+      // Só entram no orçamento produtos com cubagem e peso cadastrados
+      setProdutos((produtosData || []).filter(cubagemProdutoCompleta));
     } catch (error: any) {
       console.error("Erro ao carregar dados:", error);
       toast.error("Erro ao carregar dados");

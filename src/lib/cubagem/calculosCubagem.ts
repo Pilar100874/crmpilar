@@ -124,6 +124,9 @@ function validarPositivo(dados: DadosCubagemProduto, campo: CampoNumericoProduto
 
 export function validarCubagemProduto(dados: DadosCubagemProduto): FalhaCubagem | null {
   const agrupado = dados.tipo_agrupamento === "caixa" || dados.tipo_agrupamento === "palete";
+  // Medidas e peso são obrigatórios: sem eles o produto não entra no orçamento nem no planejamento de carga
+  const pesoPelaEmbalagem = agrupado && numeroPositivo(dados.embalagem_peso) !== null;
+  if (!preenchido(dados.peso_unitario) && !pesoPelaEmbalagem) return { campo: "peso_unitario", mensagem: "Informe o peso unitário (kg) do produto." };
   const pesoInvalido = validarPositivo(dados, "peso_unitario", "O peso unitário");
   if (pesoInvalido) return pesoInvalido;
 
@@ -156,14 +159,18 @@ export function validarCubagemProduto(dados: DadosCubagemProduto): FalhaCubagem 
   const campos: [CampoNumericoProduto, string][] = dados.formato_geometrico === "cilindrico"
     ? [["diametro", "Diâmetro"], ["altura", "Altura"]]
     : [["comprimento", "Comprimento"], ["largura", "Largura"], ["altura", "Altura"]];
-  const algumaDimensao = campos.some(([campo]) => preenchido(dados[campo]));
-  if (!algumaDimensao) return null;
   for (const [campo, titulo] of campos) {
-    if (!preenchido(dados[campo])) return { campo, mensagem: `Informe ${titulo.toLowerCase()} para concluir a cubagem do item.` };
+    if (!preenchido(dados[campo])) return { campo, mensagem: `Informe ${titulo.toLowerCase()} (cm): a cubagem do produto é obrigatória.` };
     const invalido = validarPositivo(dados, campo, titulo);
     if (invalido) return invalido;
   }
   return null;
+}
+
+/** Produto com medidas e peso suficientes para cubagem: só esses aparecem para venda no orçamento. */
+export function cubagemProdutoCompleta(dados: DadosCubagemProduto): boolean {
+  const resumo = resumoCubagemProduto(dados);
+  return resumo.volumeSeparacaoM3 !== null && resumo.pesoSeparacaoKg !== null;
 }
 
 export function volumeVeiculoM3(dados: DadosCubagemVeiculo): number | null {

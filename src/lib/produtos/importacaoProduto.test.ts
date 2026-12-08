@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisarExistenciaImportacao, encontrarProdutoParaEstoque } from "./importacaoProduto";
+import { analisarExistenciaImportacao, encontrarProdutoParaEstoque, falhasCubagemImportacao } from "./importacaoProduto";
 
 describe("importacaoProduto", () => {
   it("ignora produto que já existe pelo SKU principal", () => {
@@ -78,5 +78,13 @@ describe("importacaoProduto", () => {
     expect(res.paraImportar).toHaveLength(0);
     expect(res.ignorados).toHaveLength(1);
     expect(res.ignorados[0]?.motivo).toBe("codigo_existente");
+  });
+});
+describe("cubagem e peso obrigatórios na importação", () => {
+  it("aceita produto com peso e as três medidas, inclusive com vírgula", () => {
+    expect(falhasCubagemImportacao({ peso_unitario: "1,5", altura: 10, largura: "20", comprimento: 30 })).toEqual([]);
+  });
+  it("aponta cada campo ausente ou zerado", () => {
+    expect(falhasCubagemImportacao({ peso_unitario: 0, altura: 10, largura: "" }).map(f => f.field)).toEqual(["peso_unitario", "largura", "comprimento"]);
   });
 });

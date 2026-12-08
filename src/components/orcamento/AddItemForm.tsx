@@ -1,3 +1,4 @@
+import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,8 +50,10 @@ export default function AddItemForm({ orcamentoId, estabelecimentoId, onItemAdde
       const { data, error } = await query;
 
       if (error) throw error;
-      setProdutos(data || []);
-      setFilteredProdutos(data || []);
+      // Só entram no orçamento produtos com cubagem e peso cadastrados
+      const comCubagem = (data || []).filter(cubagemProdutoCompleta);
+      setProdutos(comCubagem);
+      setFilteredProdutos(comCubagem);
     } catch (error: any) {
       console.error('Error loading produtos:', error);
       toast.error('Erro ao carregar produtos');

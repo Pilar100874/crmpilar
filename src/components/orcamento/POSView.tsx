@@ -8,6 +8,7 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
+import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
@@ -831,7 +832,8 @@ export default function POSView({
         .order('nome');
 
       if (error) throw error;
-      setProdutos((data as any) || []);
+      // Só entram no orçamento produtos com cubagem e peso cadastrados
+      setProdutos(((data as any) || []).filter(cubagemProdutoCompleta));
     } catch (error: any) {
       console.error('Erro ao carregar produtos:', error);
       toast.error('Erro ao carregar produtos');

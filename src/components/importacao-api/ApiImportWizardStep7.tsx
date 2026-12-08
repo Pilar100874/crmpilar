@@ -6,7 +6,7 @@ import { CheckCircle2, Copy, Database, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
-import { analisarExistenciaImportacao, encontrarProdutoParaEstoque, normalizarChaveProduto } from "@/lib/produtos/importacaoProduto";
+import { analisarExistenciaImportacao, encontrarProdutoParaEstoque, falhasCubagemImportacao, normalizarChaveProduto, numeroImportado } from "@/lib/produtos/importacaoProduto";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 
 interface Props {
@@ -84,7 +84,11 @@ export function ApiImportWizardStep7({
       }
 
       // Modo completo: validar existência e ignorar produtos que já existem
-      const { paraImportar, ignorados } = analisarExistenciaImportacao(finalData, listaExistentes);
+      const analise = analisarExistenciaImportacao(finalData, listaExistentes);
+      const ignorados = analise.ignorados;
+      // Cubagem e peso obrigatórios: produto sem essas medidas não é importado
+      const paraImportar = analise.paraImportar.filter(item => falhasCubagemImportacao(item).length === 0);
+      const semCubagem = analise.paraImportar.length - paraImportar.length;
 
       const dataToInsert = paraImportar.map(item => {
         const standardFields: any = {
@@ -134,6 +138,16 @@ export function ApiImportWizardStep7({
               case "modelo":
                 standardFields.modelo = value;
                 break;
+              case "peso_unitario":
+              case "altura":
+              case "largura":
+              case "comprimento":
+              case "embalagem_peso":
+              case "embalagem_altura":
+              case "embalagem_largura":
+              case "embalagem_comprimento":
+                standardFields[key] = numeroImportado(value);
+                break;
               case "peso":
                 standardFields.peso = value ? Number(value) : null;
                 break;
@@ -167,6 +181,9 @@ export function ApiImportWizardStep7({
       onApiCreated(apiUrl);
       setResumoImportacao({ importados: dataToInsert.length, ignorados: ignorados.length });
       setSaved(true);
+      if (semCubagem > 0) {
+        toast.error(`${semCubagem} produto(s) não foram importados por falta de peso ou medidas (altura, largura e comprimento).`);
+      }
       if (dataToInsert.length === 0) {
         toast.info(`Nenhum produto novo importado: ${ignorados.length} produto(s) já existiam e foram ignorados.`);
       } else if (ignorados.length > 0) {
