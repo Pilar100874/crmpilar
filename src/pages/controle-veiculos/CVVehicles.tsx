@@ -266,6 +266,10 @@ export default function CVVehicles() {
       setAbaVeiculo("dados");
       return toast.error("Nome e placa são obrigatórios");
     }
+    if (!form.tipo_carroceria || !form.numero_eixos) {
+      setAbaVeiculo("dados");
+      return toast.error("Informe o tipo de carroceria e o número de eixos");
+    }
     const placaNorm = normalizarPlaca(placaLimpa);
     if (!placaNorm) {
       setAbaVeiculo("dados");
@@ -632,14 +636,13 @@ export default function CVVehicles() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label>Tipo de carroceria</Label>
+                <Label>Tipo de carroceria <span className="text-destructive">*</span></Label>
                 <Select
-                  value={form.tipo_carroceria || "__none__"}
-                  onValueChange={v => setForm({ ...form, tipo_carroceria: v === "__none__" ? "" : v })}
+                  value={form.tipo_carroceria || undefined}
+                  onValueChange={v => setForm({ ...form, tipo_carroceria: v })}
                 >
                   <SelectTrigger><SelectValue placeholder="Selecione a carroceria" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">Não informado</SelectItem>
                     {TIPOS_CARROCERIA_VEICULO.map(t => (
                       <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
                     ))}
@@ -647,14 +650,13 @@ export default function CVVehicles() {
                 </Select>
               </div>
               <div>
-                <Label>Número de eixos</Label>
+                <Label>Número de eixos <span className="text-destructive">*</span></Label>
                 <Select
-                  value={form.numero_eixos || "__none__"}
-                  onValueChange={v => setForm({ ...form, numero_eixos: v === "__none__" ? "" : v })}
+                  value={form.numero_eixos || undefined}
+                  onValueChange={v => setForm({ ...form, numero_eixos: v })}
                 >
                   <SelectTrigger><SelectValue placeholder="Selecione os eixos" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__none__">Não informado</SelectItem>
                     {OPCOES_NUMERO_EIXOS.map(n => (
                       <SelectItem key={n} value={String(n)}>{n} eixos</SelectItem>
                     ))}
