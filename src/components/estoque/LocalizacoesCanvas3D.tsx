@@ -40,6 +40,7 @@ function ProjetorEnderecos({ config, locais, longarinas, projetor }: { config: C
 }
 function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelecionar, onMover, origemMover, destacados, somenteDestacados, cores, sombras }: { somenteDestacados?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; vinculados: Set<string>; longarinas: AjusteLongarina[]; selecionado?: string; onSelecionar?: (id: string) => void; onMover?: (origem: string, destino: string) => void; origemMover?: string; destacados?: Set<string>; cores: CoresCena; sombras: boolean }) {
   const ref = useRef<InstancedMesh>(null);
+  const realce = useRef<InstancedMesh>(null);
   const arraste = useRef<string | null>(null);
   const alvos = useRef<InstancedMesh>(null);
   const [sobre, setSobre] = useState<string | null>(null);
@@ -73,11 +74,18 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
       else objeto.scale.set(medidas.largura*0.82, 0.025, medidas.profundidade*0.9);
       objeto.updateMatrix();
       ref.current?.setMatrixAt(indice, objeto.matrix);
-      ref.current?.setColorAt(indice, local.id === selecionado ? cores.selecionado : destacados?.has(local.id) ? cores.localizado : cores.status[statusPosicao(local as PosicaoWMS, vinculados.has(local.id))]);
+      const status = statusPosicao(local as PosicaoWMS, vinculados.has(local.id));
+      const cor = local.id === selecionado ? cores.selecionado : destacados?.has(local.id) ? cores.localizado : cores.status[status];
+      ref.current?.setColorAt(indice, cor);
+      // Free addresses keep only the faint base strip; every other state gets the stronger layer on top.
+      if (status === "disponivel" && local.id !== selecionado && !destacados?.has(local.id)) { objeto.scale.set(0, 0, 0); objeto.updateMatrix(); }
+      realce.current?.setMatrixAt(indice, objeto.matrix);
+      realce.current?.setColorAt(indice, cor);
     });
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     ref.current.computeBoundingSphere();
+    if (realce.current) { realce.current.instanceMatrix.needsUpdate = true; if (realce.current.instanceColor) realce.current.instanceColor.needsUpdate = true; realce.current.computeBoundingSphere(); }
     invalidate();
   }, [config, locais, longarinas, selecionado, vinculados, destacados, somenteDestacados, cores, invalidate]);
   // In move mode each address gets a full-height invisible target, so the product itself can be grabbed and dropped on.
@@ -120,7 +128,11 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
           if (local) onSelecionar?.(local.id);
         }}>
         <boxGeometry />
-        <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.28} depthWrite={false} />
+        <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.07} depthWrite={false} />
+      </instancedMesh>
+      <instancedMesh ref={realce} args={[undefined, undefined, locais.length]} raycast={() => null}>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.75} metalness={0.08} transparent opacity={0.26} depthWrite={false} />
       </instancedMesh>
       {modoMover && <instancedMesh key={locais.length} ref={alvos} args={[undefined, undefined, locais.length]}
         onPointerDown={(evento) => {
