@@ -645,6 +645,13 @@
       "when": 1796755415438,
       "tag": "0091_pecas_manutencao_maquinas_unidade",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796756488275,
+      "tag": "0092_minimo_peca_manutencao_definido_pelo_usuario",
+      "breakpoints": true
     }
   ]
 }

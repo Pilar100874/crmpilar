@@ -1416,7 +1416,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
               <TabsContent value="fornecedores" className="mt-3"><ProdutoFornecedoresTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeProduto={formData.unidade} prazoPadrao={formData.prazo_reposicao_dias} /></TabsContent>
               <TabsContent value="saldos_unidade" className="mt-3"><ProdutoSaldosUnidadeTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} saldoGeral={(editingProduto as any)?.estoque_saldo ?? (editingProduto as any)?.estoque} /></TabsContent>
-              <TabsContent value="minimo_filial" className="mt-3"><ProdutoEstoqueMinimoFilialTab somenteLeitura={formData.peca_manutencao} produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} onTotalAtualizado={(soma) => { setFormData(prev => ({ ...prev, estoque_minimo: String(soma) })); loadData(); }} /></TabsContent>
+              <TabsContent value="minimo_filial" className="mt-3"><ProdutoEstoqueMinimoFilialTab pecaManutencao={formData.peca_manutencao} produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} onTotalAtualizado={(soma) => { setFormData(prev => ({ ...prev, estoque_minimo: String(soma) })); loadData(); }} /></TabsContent>
 
               <TabsContent value="basico" className="mt-4 sm:mt-6">
                 <div className="mb-4 flex flex-wrap gap-2">
@@ -1577,7 +1577,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   <EstoqueMinimoCampos
                     produtoId={editingProduto?.id}
                     minimo={formData.estoque_minimo}
-                    automatico={formData.peca_manutencao}
+                    pecaManutencao={formData.peca_manutencao}
                     prazo={formData.prazo_reposicao_dias}
                     onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))}
                   />

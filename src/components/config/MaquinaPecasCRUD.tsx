@@ -56,7 +56,7 @@ function SeletorPeca({ pecas, valor, onChange, rotulo }: { pecas: Peca[]; valor:
   </Popover>;
 }
 
-/** Peças de manutenção que a máquina precisa ter em estoque; a soma de todas as máquinas vira o mínimo do produto. */
+/** Ideal de cada peça de manutenção por máquina; é só referência — o estoque mínimo é definido no cadastro do produto. */
 export function MaquinaPecasCRUD({ estabelecimentoId, maquinaId }: { estabelecimentoId: string; maquinaId: string }) {
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [vinculos, setVinculos] = useState<Vinculo[]>([]);
@@ -95,7 +95,7 @@ export function MaquinaPecasCRUD({ estabelecimentoId, maquinaId }: { estabelecim
     setOcupado(false);
     if (r.error) { toast.error(r.error.code === '23505' ? 'Esta peça já está relacionada à máquina' : r.error.message || 'Não foi possível adicionar a peça'); return; }
     setNova({ produto_id: '', quantidade: '' });
-    toast.success('Peça adicionada. O estoque mínimo do produto foi atualizado');
+    toast.success('Peça adicionada');
     void carregar();
   };
   const salvarEdicao = async (v: Vinculo) => {
@@ -108,7 +108,7 @@ export function MaquinaPecasCRUD({ estabelecimentoId, maquinaId }: { estabelecim
     const r = await supabase.from('producao_maquina_pecas').update({ produto_id: editando.produto_id, quantidade: q }).eq('id', v.id);
     setOcupado(false);
     if (r.error) { toast.error(r.error.code === '23505' ? 'Esta peça já está relacionada à máquina' : r.error.message || 'Não foi possível alterar a peça'); return; }
-    toast.success('Peça alterada. O estoque mínimo do produto foi atualizado');
+    toast.success('Peça alterada');
     void carregar();
   };
   const remover = async () => {
@@ -121,11 +121,11 @@ export function MaquinaPecasCRUD({ estabelecimentoId, maquinaId }: { estabelecim
   };
 
   return <div className="space-y-4 min-w-0">
-    <p className="text-sm text-muted-foreground">Informe quanto de cada peça esta máquina precisa ter em estoque. O estoque mínimo da peça é a soma de todas as máquinas.</p>
+    <p className="text-sm text-muted-foreground">Informe a quantidade ideal de cada peça para esta máquina. É apenas uma referência: o estoque mínimo é definido no cadastro do produto, onde o botão Somar máquinas traz a soma para análise.</p>
     {!pecas.length ? <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">Nenhum produto está marcado como Peça para manutenção. Marque essa opção no cadastro do produto para relacioná-lo aqui.</p> : <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-12 sm:items-end">
       <div className="space-y-1 min-w-0 sm:col-span-7"><Label className="text-xs">Peça *</Label>
         <SeletorPeca rotulo="Peça" pecas={disponiveis()} valor={nova.produto_id} onChange={id => setNova({ ...nova, produto_id: id })} /></div>
-      <div className="space-y-1 sm:col-span-2"><Label htmlFor="peca-quantidade" className="text-xs">Quantidade *</Label><Input id="peca-quantidade" type="number" inputMode="decimal" min="0" step="any" value={nova.quantidade} onChange={e => setNova({ ...nova, quantidade: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void adicionar(); } }} /></div>
+      <div className="space-y-1 sm:col-span-2"><Label htmlFor="peca-quantidade" className="text-xs">Ideal *</Label><Input id="peca-quantidade" type="number" inputMode="decimal" min="0" step="any" value={nova.quantidade} onChange={e => setNova({ ...nova, quantidade: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void adicionar(); } }} /></div>
       <Button type="button" className="sm:col-span-3" disabled={ocupado} onClick={adicionar}><Plus className="mr-1 h-4 w-4" />Adicionar</Button>
     </div>}
     {!vinculos.length && pecas.length > 0 && <p className="text-sm text-muted-foreground">Nenhuma peça relacionada a esta máquina.</p>}
@@ -141,13 +141,13 @@ export function MaquinaPecasCRUD({ estabelecimentoId, maquinaId }: { estabelecim
         return <div key={v.id} className="flex flex-wrap items-center gap-3 rounded-md border bg-card p-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Wrench className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1 basis-40 break-words"><p className="text-sm font-medium">{p?.nome || 'Produto não disponível'}</p>
-          <p className="text-xs text-muted-foreground">{[p?.codigo && `Código ${p.codigo}`, `Mínimo somado de todas as máquinas: ${fmt(minimo)}`, `Saldo: ${fmt(saldo)}`].filter(Boolean).join(' · ')}</p>
+          <p className="text-xs text-muted-foreground">{[p?.codigo && `Código ${p.codigo}`, `Estoque mínimo definido: ${fmt(minimo)}`, `Saldo: ${fmt(saldo)}`].filter(Boolean).join(' · ')}</p>
           {minimo > 0 && saldo < minimo && <p className="text-[11px] font-medium text-destructive">Saldo abaixo do mínimo</p>}</div>
-        <div className="flex items-center gap-1"><Badge variant="secondary" className="mr-1 text-sm font-semibold">{fmt(v.quantidade)} {p?.unidade || 'un'}</Badge>
+        <div className="flex items-center gap-1"><Badge variant="secondary" className="mr-1 text-sm font-semibold">Ideal {fmt(v.quantidade)} {p?.unidade || 'un'}</Badge>
           <Button type="button" variant="ghost" size="icon" aria-label={`Editar ${p?.nome || 'peça'}`} onClick={() => setEditando({ id: v.id, produto_id: v.produto_id, quantidade: String(v.quantidade) })}><Pencil className="h-4 w-4" /></Button>
           <Button type="button" variant="ghost" size="icon" aria-label={`Remover ${p?.nome || 'peça'}`} onClick={() => setExcluir(v)}><Trash2 className="h-4 w-4" /></Button></div>
       </div>; })}
     </div>
-    <DeleteConfirmDialog open={!!excluir} onOpenChange={o => { if (!o) setExcluir(null); }} onConfirm={remover} itemName={excluir ? porId.get(excluir.produto_id)?.nome : undefined} description="Remover esta peça da máquina reduz o estoque mínimo do produto. Deseja continuar?" isLoading={ocupado} />
+    <DeleteConfirmDialog open={!!excluir} onOpenChange={o => { if (!o) setExcluir(null); }} onConfirm={remover} itemName={excluir ? porId.get(excluir.produto_id)?.nome : undefined} description="Esta peça deixará de constar no ideal desta máquina. O estoque mínimo do produto não é alterado. Deseja continuar?" isLoading={ocupado} />
   </div>;
 }

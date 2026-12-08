@@ -3,7 +3,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Building2, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Building2, Calculator, Loader2, Save } from "lucide-react";
+import { somarIdealPecas } from "@/lib/producao/idealPecas";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { qtd } from "@/lib/estoque/contexto";
@@ -24,18 +25,33 @@ export function ProdutoEstoqueMinimoFilialTab({
   estabelecimentoId,
   unidadeMedida,
   onTotalAtualizado,
-  somenteLeitura = false,
+  pecaManutencao = false,
 }: {
   produtoId?: string;
   estabelecimentoId: string;
   unidadeMedida?: string | null;
   onTotalAtualizado?: (somaTotal: number) => void;
-  /** Peça para manutenção: os mínimos vêm das máquinas de cada unidade. */
-  somenteLeitura?: boolean;
+  /** Peça para manutenção: oferece somar o ideal das máquinas de cada unidade como sugestão. */
+  pecaManutencao?: boolean;
 }) {
   const [linhas, setLinhas] = useState<LinhaMinimo[]>([]);
   const [loading, setLoading] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [somando, setSomando] = useState(false);
+  const [avisoSoma, setAvisoSoma] = useState<string | null>(null);
+
+  /** Preenche cada filial com a soma do ideal das máquinas dela; nada é gravado até Salvar mínimos. */
+  const somarMaquinas = async () => {
+    if (!produtoId) return;
+    setSomando(true);
+    const r = await sb.from("producao_maquina_pecas").select("quantidade, producao_maquinas(nome, unidade_id)").eq("produto_id", produtoId);
+    setSomando(false);
+    if (r.error) { toast.error("Não foi possível somar as quantidades das máquinas"); return; }
+    const soma = somarIdealPecas((r.data ?? []).map((x: any) => ({ maquina: x.producao_maquinas?.nome || "Máquina", unidadeId: x.producao_maquinas?.unidade_id ?? null, quantidade: Number(x.quantidade) })));
+    if (!soma.total) { setAvisoSoma("Nenhuma máquina usa esta peça ainda."); return; }
+    setLinhas((prev) => prev.map((l) => ({ ...l, minimo: String(soma.porUnidade[l.unidadeId] ?? 0) })));
+    setAvisoSoma(`Filiais preenchidas com o ideal das máquinas de cada uma.${soma.semUnidade ? ` ${qtd(soma.semUnidade)} de máquinas sem unidade não entraram em nenhuma filial.` : ""} Analise, ajuste se quiser e clique em Salvar mínimos.`);
+  };
 
   useEffect(() => {
     if (!produtoId || !estabelecimentoId) return;
@@ -87,13 +103,12 @@ export function ProdutoEstoqueMinimoFilialTab({
         estabelecimento_id: estabelecimentoId,
         produto_id: produtoId,
         unidade_id: l.unidadeId,
-        saldo: l.saldo,
         estoque_minimo: Number(String(l.minimo).replace(",", ".")) || 0,
         updated_at: new Date().toISOString(),
       }));
       const { error } = await sb
         .from("estoque_saldos_unidade")
-        .upsert(payload, { onConflict: "estabelecimento_id,produto_id,unidade_id" });
+        .upsert(payload, { onConflict: "produto_id,unidade_id" });
       if (error) throw error;
 
       const somaTotal = payload.reduce((acc, p) => acc + p.estoque_minimo, 0);
@@ -135,15 +150,19 @@ export function ProdutoEstoqueMinimoFilialTab({
           <AlertTriangle className="h-4 w-4 shrink-0 text-primary" />
           <div className="min-w-0">
             <p className="text-sm font-medium">Estoque mínimo por filial</p>
-            <p className="text-xs text-muted-foreground">{somenteLeitura ? 'Peça para manutenção: o mínimo de cada unidade é a soma das quantidades exigidas pelas máquinas dela.' : 'Defina a quantidade mínima ideal em cada unidade. A soma atualiza o mínimo consolidado do produto.'}</p>
+            <p className="text-xs text-muted-foreground">{avisoSoma || (pecaManutencao ? 'Peça para manutenção: use Somar máquinas para trazer o ideal das máquinas de cada unidade e ajuste como preferir.' : 'Defina a quantidade mínima ideal em cada unidade. A soma atualiza o mínimo consolidado do produto.')}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">Mínimo total: {qtd(somaTotal)} {un}</Badge>
-          {!somenteLeitura && <Button type="button" size="sm" disabled={salvando || !linhas.length} onClick={salvar}>
+          {pecaManutencao && <Button type="button" size="sm" variant="outline" disabled={somando || !linhas.length} onClick={() => void somarMaquinas()}>
+            {somando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Calculator className="mr-1.5 h-4 w-4" />}
+            Somar máquinas
+          </Button>}
+          <Button type="button" size="sm" disabled={salvando || !linhas.length} onClick={salvar}>
             {salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
             Salvar mínimos
-          </Button>}
+          </Button>
         </div>
       </div>
 
@@ -178,7 +197,6 @@ export function ProdutoEstoqueMinimoFilialTab({
                       step="any"
                       aria-label={`Estoque mínimo ${l.nome}`}
                       value={l.minimo}
-                      readOnly={somenteLeitura}
                       onChange={(e) => atualizarValor(l.unidadeId, e.target.value)}
                     />
                   </div>
