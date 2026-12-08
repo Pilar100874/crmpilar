@@ -2842,7 +2842,7 @@ export default function POSView({
               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(getTotal())}
             </span>
           )}
-          {tipoFrete !== "fob" && freteNoPreco.valor > 0 && (
+          {tipoFrete === "cif" && (
             <div className="flex flex-col gap-0.5 border-l border-border pl-3 text-[10px] leading-tight whitespace-nowrap">
               <div className="flex items-baseline justify-between gap-3" title="Soma do percentual de frete definido no grupo de cada produto">
                 <span className="text-muted-foreground uppercase tracking-wide">Frete no preço</span>
