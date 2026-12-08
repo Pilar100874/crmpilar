@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, PackagePlus, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,7 @@ import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/Movimentacao
 import { useSearchParams } from "react-router-dom";
 import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
+import { ProdutosSemEnderecoPainel } from "@/components/estoque/ProdutosSemEnderecoPainel";
 import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
 import { juntarContagem } from "@/lib/estoque/contagemArea";
 import { alternarSelecao, origensParaMover } from "@/lib/estoque/selecaoPosicoes";
@@ -195,6 +196,17 @@ export default function LocalizacoesEstoque() {
     setMultiplos([]);setMovendoVarios(false);setSelecionado(destino);
     toast.success(`Conteúdo de ${movidas} ${movidas===1?"posição movido":"posições movido"} sem alterar o estoque total.`);
   }
+  const [semEndereco,setSemEndereco]=useState<number|undefined>(undefined);
+  /** Allocates several products without address into the selected address in one write, so either all of them get it or none. */
+  async function alocarProdutos(itens:{produto_id:string;quantidade:number}[]){
+    if(!local||!estabelecimentoId||!itens.length)return false;
+    setSalvando(true);
+    try{
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.from("estoque_produto_localizacoes").upsert(itens.map(i=>({estabelecimento_id:estabelecimentoId,localizacao_id:local.id,produto_id:i.produto_id,quantidade:i.quantidade})),{onConflict:"localizacao_id,produto_id"});if(error)throw error;},()=>carregarLocais());
+      if(retorno.erroAtualizacao)toast.warning("Produtos alocados. A lista ainda não foi atualizada.");else toast.success(`${itens.length} ${itens.length===1?"produto alocado":"produtos alocados"} em ${codigoLocalizacao(local,setor)}.`);
+      return true;
+    }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista para conferir antes de tentar novamente.":erroTexto(e));return false;}finally{setSalvando(false);}
+  }
   async function vincularProduto(){
     const quantidade=quantidadeLancamentoValida(quantidadeProduto);
     if(!produtoId||!local||!estabelecimentoId)return;
@@ -283,6 +295,9 @@ export default function LocalizacoesEstoque() {
             <Grupo nome="Leitura por QR code" icone={QrCode} total={alvoLido&&leituraPronta?pintados.size:undefined} aberto={abertos.includes("Leitura por QR code")} onAlternar={()=>alternarGrupo("Leitura por QR code")}>
               <LeituraEnderecoPainel config={leituraPronta?setor:undefined} key={versaoLeitura} onIniciar={()=>limparPesquisas("leitura")} alvo={alvoLido} escopo={escopoLido} setorCarregado={leituraPronta} nomeSetor={setor.nome} locais={locais} vinculos={vinculos} camera={camera} onCamera={ativa=>{if(ativa)limparPesquisas("leitura");setCamera(ativa);}} onLer={lerEtiqueta} onEscopo={mudarEscopo} onLimpar={encerrarLeitura} onAbrir={setSelecionado}/>
               {alvoLido&&!setorLido&&<p role="alert" className="px-1 text-[11px] text-destructive">Esta etiqueta é de um setor que não existe mais.</p>}
+            </Grupo>
+            <Grupo nome="Produtos sem endereço" icone={PackagePlus} total={semEndereco||undefined} aberto={abertos.includes("Produtos sem endereço")} onAlternar={()=>alternarGrupo("Produtos sem endereço")}>
+              {estabelecimentoId&&<ProdutosSemEnderecoPainel estabelecimentoId={estabelecimentoId} versao={vinculos} destino={local?codigoLocalizacao(local,setor):undefined} salvando={salvando} onAlocar={alocarProdutos} onTotal={setSemEndereco}/>}
             </Grupo>
             <Grupo nome="Contagem por área" icone={SquareDashedMousePointer} total={contados?.length||undefined} aberto={abertos.includes("Contagem por área")} onAlternar={()=>alternarGrupo("Contagem por área")}>
               <ContagemAreaPainel config={setor} ativa={contagemAtiva} somar={somarContagem} contados={contados} locais={locais} vinculos={vinculos} onAtiva={ativa=>{if(ativa)limparPesquisas("contagem");setContagemAtiva(ativa);}} onSomar={setSomarContagem} onLimpar={()=>setContados(null)} onAbrir={setSelecionado}/>
