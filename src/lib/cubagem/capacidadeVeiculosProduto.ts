@@ -1,5 +1,6 @@
 import {
   capacidadeEfetivaPesoKg,
+  cubagemVeiculoCompleta,
   numeroPositivo,
   resumoCubagemProduto,
   volumeVeiculoM3,
@@ -93,7 +94,7 @@ export function veiculoTemCubagemEPeso(v: DadosCubagemVeiculo): boolean {
 }
 
 export function veiculoTemMedidasInternas(v: DadosCubagemVeiculo): boolean {
-  return volumeVeiculoM3(v) !== null;
+  return cubagemVeiculoCompleta(v);
 }
 
 export function diagnosticoPesoVeiculo(v: DadosCubagemVeiculo): string | null {

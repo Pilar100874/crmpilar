@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { type DadosCubagemProduto } from "./calculosCubagem";
+import { cubagemVeiculoCompleta, type DadosCubagemProduto } from "./calculosCubagem";
 import { type SentidoObrigatorioCarga, type VolumeCarga } from "./planejamentoCarga";
 import { volumeDoItemPedido } from "./sentidoCargaPedido";
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
@@ -65,7 +65,8 @@ async function avaliarFrotaPedido(
     }
     linhas.push(volume);
   }
-  if (!frota.data?.length) return { motivo: "Não há veículos ativos cadastrados na frota." };
+  const frotaComCubagem = (frota.data ?? []).filter(cubagemVeiculoCompleta);
+  if (!frotaComCubagem.length) return { motivo: "Não há veículos ativos com cubagem cadastrada na frota." };
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     const timeout = setTimeout(() => {
@@ -83,7 +84,7 @@ async function avaliarFrotaPedido(
       }
     };
     worker.onerror = () => { encerrar(); reject(new Error("Não foi possível calcular o veículo sugerido.")); };
-    worker.postMessage({ tipo: "sugerir_veiculos", veiculos: frota.data, linhas });
+    worker.postMessage({ tipo: "sugerir_veiculos", veiculos: frotaComCubagem, linhas });
   });
 }
 

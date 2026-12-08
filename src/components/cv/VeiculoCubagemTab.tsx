@@ -44,9 +44,9 @@ export function VeiculoCubagemTab({ dados, onChange, nome, vehicleType, numeroEi
         <Card>
           <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-sm"><Box className="h-4 w-4 text-primary" />Medidas internas</CardTitle><CardDescription>Dimensões do espaço disponível para a carga.</CardDescription></CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
-            <Campo id="veiculo-comprimento-interno" label="Comprimento (cm)" valor={dados.comprimento_interno_cm} onChange={valor => onChange({ comprimento_interno_cm: valor })} />
-            <Campo id="veiculo-largura-interna" label="Largura (cm)" valor={dados.largura_interna_cm} onChange={valor => onChange({ largura_interna_cm: valor })} />
-            <Campo id="veiculo-altura-interna" label="Altura (cm)" valor={dados.altura_interna_cm} onChange={valor => onChange({ altura_interna_cm: valor })} />
+            <Campo id="veiculo-comprimento-interno" label="Comprimento (cm) *" valor={dados.comprimento_interno_cm} onChange={valor => onChange({ comprimento_interno_cm: valor })} />
+            <Campo id="veiculo-largura-interna" label="Largura (cm) *" valor={dados.largura_interna_cm} onChange={valor => onChange({ largura_interna_cm: valor })} />
+            <Campo id="veiculo-altura-interna" label="Altura (cm) *" valor={dados.altura_interna_cm} onChange={valor => onChange({ altura_interna_cm: valor })} />
           </CardContent>
         </Card>
         <VisualizadorCubagem3D modo="veiculo" comprimento={dados.comprimento_interno_cm} largura={dados.largura_interna_cm} altura={dados.altura_interna_cm} configVeiculo={configVeiculo} titulo="Volume útil do baú" />

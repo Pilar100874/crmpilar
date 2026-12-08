@@ -177,6 +177,11 @@ export function volumeVeiculoM3(dados: DadosCubagemVeiculo): number | null {
   return volumeRetangularM3(dados.comprimento_interno_cm, dados.largura_interna_cm, dados.altura_interna_cm);
 }
 
+/** Veículo com as três medidas internas preenchidas: só esses entram nos cálculos de carga. */
+export function cubagemVeiculoCompleta(dados: DadosCubagemVeiculo): boolean {
+  return volumeVeiculoM3(dados) !== null;
+}
+
 export function capacidadeEfetivaPesoKg(dados: DadosCubagemVeiculo): number | null {
   const capacidade = numeroNaoNegativo(dados.capacidade_peso_kg);
   const tara = numeroNaoNegativo(dados.tara_kg);
@@ -189,11 +194,8 @@ export function capacidadeEfetivaPesoKg(dados: DadosCubagemVeiculo): number | nu
 
 export function validarCubagemVeiculo(dados: DadosCubagemVeiculo): string | null {
   const campos = ["comprimento_interno_cm", "largura_interna_cm", "altura_interna_cm"] as const;
-  const algumaDimensao = campos.some(campo => preenchido(dados[campo]));
-  if (algumaDimensao) {
-    for (const campo of campos) {
-      if (numeroPositivo(dados[campo]) === null) return "Informe comprimento, largura e altura internos com valores maiores que zero.";
-    }
+  for (const campo of campos) {
+    if (numeroPositivo(dados[campo]) === null) return "Informe comprimento, largura e altura internos com valores maiores que zero.";
   }
   for (const campo of ["capacidade_peso_kg", "tara_kg", "peso_bruto_maximo_kg"] as const) {
     if (preenchido(dados[campo]) && numeroNaoNegativo(dados[campo]) === null) return "Os campos de peso devem ter valores válidos iguais ou maiores que zero.";

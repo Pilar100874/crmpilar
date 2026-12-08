@@ -19,6 +19,7 @@ import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanva
 import { volumeDoItemPedido } from "@/lib/cubagem/sentidoCargaPedido";
 import {
   capacidadeEfetivaPesoKg,
+  cubagemVeiculoCompleta,
   numeroPositivo,
   volumeVeiculoM3,
   type DadosCubagemProduto,
@@ -122,7 +123,7 @@ export function SimulacaoCargaOrcamentoDialog({
         if (vRes.error) throw vRes.error;
         if (pRes.error) throw pRes.error;
         if (!ativo) return;
-        setVeiculos((vRes.data ?? []) as VeiculoOrcamento[]);
+        setVeiculos(((vRes.data ?? []) as VeiculoOrcamento[]).filter(cubagemVeiculoCompleta));
         const mapa = new Map<string, ProdutoCubagemRow>();
         for (const p of (pRes.data ?? []) as ProdutoCubagemRow[]) {
           mapa.set(p.id, p);

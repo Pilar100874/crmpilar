@@ -43,6 +43,7 @@ import { EtapaVeiculoWizard, type EstadoProgressoEtapaVeiculo } from "@/componen
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
 import {
   capacidadeEfetivaPesoKg,
+  cubagemVeiculoCompleta,
   formatarCubagem,
   volumeVeiculoM3,
   numeroPositivo,
@@ -378,7 +379,7 @@ export default function CVPlanejamentoCargas() {
         ]);
         if (v.error) throw v.error;
         if (!ativo) return;
-        setVeiculos(v.data ?? []);
+        setVeiculos((v.data ?? []).filter(cubagemVeiculoCompleta));
         setProdutos(p);
         await carregarPlanos();
       } catch {

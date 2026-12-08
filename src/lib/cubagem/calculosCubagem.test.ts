@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   capacidadeEfetivaPesoKg,
   cubagemProdutoCompleta,
+  cubagemVeiculoCompleta,
   resumoCubagemProduto,
   validarCubagemProduto,
   validarCubagemVeiculo,
@@ -160,5 +161,13 @@ describe("cubagem e peso do veículo", () => {
 
   it("não deixa salvar dimensões internas incompletas", () => {
     expect(validarCubagemVeiculo({ comprimento_interno_cm: 600, largura_interna_cm: 240 })).toContain("altura internos");
+  });
+
+  it("exige a cubagem no cadastro do veículo e só considera veículos com as três medidas", () => {
+    expect(validarCubagemVeiculo({})).toContain("altura internos");
+    expect(validarCubagemVeiculo({ comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220 })).toBeNull();
+    expect(cubagemVeiculoCompleta({})).toBe(false);
+    expect(cubagemVeiculoCompleta({ comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 0 })).toBe(false);
+    expect(cubagemVeiculoCompleta({ comprimento_interno_cm: 600, largura_interna_cm: 240, altura_interna_cm: 220 })).toBe(true);
   });
 });
