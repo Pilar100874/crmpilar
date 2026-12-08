@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avaliarFreteCif, calcularFreteNoPreco } from "./freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "./freteNoPreco";
 
 describe("Frete embutido no preço por grupo", () => {
   const grupos = new Map([["a", 10], ["b", 0]]);
@@ -23,5 +23,25 @@ describe("Frete CIF mínimo", () => {
   });
   it("bloqueia e informa quanto falta quando o frete no preço é menor", () => {
     expect(avaliarFreteCif(300, 100, 240)).toEqual({ minimo: 340, falta: 40, cobre: false });
+  });
+});
+
+describe("Botão do orçamento no frete CIF", () => {
+  const base = { tipoFrete: "cif" as const, temItens: true, assinaturaPedido: "a", assinaturaCalculada: null, custoCalculado: false };
+  it("pede o cálculo do custo do frete antes de liberar o salvar", () => {
+    expect(etapaFreteCif(base)).toBe("calcular");
+  });
+  it("libera a avaliação depois de calculado para o pedido atual", () => {
+    expect(etapaFreteCif({ ...base, assinaturaCalculada: "a", custoCalculado: true })).toBe("calculado");
+  });
+  it("qualquer alteração do pedido volta ao botão de calcular", () => {
+    expect(etapaFreteCif({ ...base, assinaturaPedido: "b", assinaturaCalculada: "a", custoCalculado: true })).toBe("calcular");
+  });
+  it("cálculo que falhou não libera", () => {
+    expect(etapaFreteCif({ ...base, assinaturaCalculada: "a", custoCalculado: false })).toBe("calcular");
+  });
+  it("FOB ou sem tipo de frete não exige cálculo", () => {
+    expect(etapaFreteCif({ ...base, tipoFrete: "fob" })).toBe("livre");
+    expect(etapaFreteCif({ ...base, tipoFrete: null })).toBe("livre");
   });
 });

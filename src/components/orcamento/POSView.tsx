@@ -8,7 +8,7 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
-import { avaliarFreteCif, calcularFreteNoPreco } from "@/lib/orcamento/freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -246,6 +246,8 @@ export default function POSView({
   // Análise de carga feita antes do pedágio: menor número de eixos que leva o pedido inteiro
   const [analiseEixos, setAnaliseEixos] = useState<ResultadoAnaliseEixos | null>(null);
   const [analisandoCarga, setAnalisandoCarga] = useState(false);
+  // Pedido para o qual o custo do frete CIF foi calculado; qualquer alteração invalida
+  const [assinaturaFreteCalculado, setAssinaturaFreteCalculado] = useState<string | null>(null);
   const [custoFreteEixos, setCustoFreteEixos] = useState<{ rotulo: string; corresponde: boolean } | null>(null);
   const eixosMinimos = analiseEixos?.analise?.eixos ?? null;
   // Vínculo veículo → custo: tipo, eixos e combustível do veículo escolhido pela análise de carga
@@ -411,15 +413,45 @@ export default function POSView({
       })
     : null;
   const pedagioCalculado = pedagioResult.calculated && !pedagioResult.error;
-  const pedagioPendente = !!autoRouteInfo && !pedagioResult.calculated;
   const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0);
-  const bloqueioCif = tipoFrete !== "cif" || cartItems.size === 0
+  // Qualquer alteração do pedido (itens, quantidades, preços, cliente, ida e volta, ajudantes) exige novo cálculo
+  const assinaturaPedido = [
+    selectedEmpresa,
+    freteIdaEVolta ? "iv" : "i",
+    numAjudantes,
+    ...Array.from(cartItems.values()).map(i => `${i.produto.id}:${i.quantity}:${i.preco}:${i.sentidoCarga ?? ""}`),
+  ].join("|");
+  const etapaCif = etapaFreteCif({
+    tipoFrete,
+    temItens: cartItems.size > 0,
+    assinaturaPedido,
+    assinaturaCalculada: assinaturaFreteCalculado,
+    custoCalculado: pedagioCalculado && !!custoVeiculo,
+  });
+  const bloqueioCif = etapaCif === "livre"
     ? null
-    : pedagioPendente
-      ? "Frete CIF: calcule os pedágios na aba Frete para liberar o orçamento."
+    : etapaCif === "calcular"
+      ? "Frete CIF: calcule o custo do frete para liberar o orçamento."
       : !freteCif.cobre
-        ? `Frete CIF: o frete no preço (${moeda(freteNoPreco.valor)}) precisa ser de pelo menos ${moeda(freteCif.minimo)} (pedágios + custo do veículo). Faltam ${moeda(freteCif.falta)}.`
+        ? `Frete CIF: o custo do frete com pedágio (${moeda(freteCif.minimo)}) precisa ser igual ou menor que o frete no preço dos produtos (${moeda(freteNoPreco.valor)}). Faltam ${moeda(freteCif.falta)}.`
         : null;
+
+  // Botão "Calcular custo do frete": reaproveita o pedágio já consultado quando a carga não mudou
+  const calcularCustoFreteCif = async () => {
+    if (!autoRouteInfo) {
+      toast.error("Selecione um cliente com endereço para calcular a rota e o custo do frete.");
+      setActiveTab("frete");
+      return;
+    }
+    if (!veiculoConfig) {
+      toast.error("Não há custo de veículo cadastrado para calcular o frete.");
+      setActiveTab("frete");
+      return;
+    }
+    const assinatura = assinaturaPedido;
+    if (!pedagioCalculado) await calcularPedagioPelaCarga();
+    setAssinaturaFreteCalculado(assinatura);
+  };
 
   // Primeiro analisa a carga no planejamento 3D e só então consulta o pedágio com os eixos mínimos
   const calcularPedagioPelaCarga = async () => {
@@ -3003,6 +3035,7 @@ export default function POSView({
         {bloqueioCif && (
           <p className="hidden md:block flex-1 min-w-0 text-xs text-destructive break-words" role="status">{bloqueioCif}</p>
         )}
+        {etapaCif !== "calcular" && (
         <Button 
           className="bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary h-11 px-6 text-sm font-semibold shadow-lg shadow-primary/25 rounded-lg"
           onClick={handleFinalize}
@@ -3012,6 +3045,18 @@ export default function POSView({
           {loading ? 'Processando...' : 'Finalizar Orçamento'}
           <span className="ml-2">→</span>
         </Button>
+        )}
+        {etapaCif === "calcular" && (
+          <Button
+            className="h-11 px-6 text-sm font-semibold rounded-lg"
+            onClick={calcularCustoFreteCif}
+            disabled={analisandoCarga || pedagioResult.loading || routeLoading}
+          >
+            {analisandoCarga || pedagioResult.loading ? (
+              <><Loader2 className="w-4 h-4 animate-spin mr-2" />Calculando...</>
+            ) : 'Calcular custo do frete'}
+          </Button>
+        )}
       </div>
 
       {/* Diálogo de Conjuntos de Itens */}

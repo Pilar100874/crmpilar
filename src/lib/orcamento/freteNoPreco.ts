@@ -27,3 +27,18 @@ export function avaliarFreteCif(freteNoPreco: number, pedagios: number, custoVei
   const falta = Math.max(0, Math.round((minimo - (Number(freteNoPreco) || 0)) * 100) / 100);
   return { minimo, falta, cobre: falta === 0 };
 }
+
+/**
+ * Botão do orçamento no frete CIF: enquanto o custo do frete não foi calculado para o pedido
+ * exatamente como está, o botão é "Calcular custo do frete"; qualquer alteração volta a ele.
+ */
+export function etapaFreteCif(dados: {
+  tipoFrete: "cif" | "fob" | null;
+  temItens: boolean;
+  assinaturaPedido: string;
+  assinaturaCalculada: string | null;
+  custoCalculado: boolean;
+}): "livre" | "calcular" | "calculado" {
+  if (dados.tipoFrete !== "cif" || !dados.temItens) return "livre";
+  return dados.custoCalculado && dados.assinaturaCalculada === dados.assinaturaPedido ? "calculado" : "calcular";
+}
