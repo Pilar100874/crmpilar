@@ -8,7 +8,7 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
-import { calcularFreteNoPreco } from "@/lib/orcamento/freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco, custoVeiculoDia } from "@/lib/orcamento/freteNoPreco";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
@@ -395,6 +395,20 @@ export default function POSView({
     Array.from(cartItems.values()).map(i => ({ grupoId: i.produto.grupo_id, quantidade: i.quantity, preco: i.preco })),
     new Map(grupos.map(g => [g.id, Number(g.percentual_frete) || 0])),
   );
+
+  // Frete CIF: o frete embutido no preço precisa cobrir pedágios + custo do veículo no dia (com ajudantes, se houver)
+  const moeda = (valor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+  const custoDia = veiculoConfig ? custoVeiculoDia(veiculoConfig, numAjudantes) : null;
+  const pedagioCalculado = pedagioResult.calculated && !pedagioResult.error;
+  const pedagioPendente = !!autoRouteInfo && !pedagioResult.calculated;
+  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoDia?.total ?? 0);
+  const bloqueioCif = tipoFrete !== "cif" || cartItems.size === 0
+    ? null
+    : pedagioPendente
+      ? "Frete CIF: calcule os pedágios na aba Frete para liberar o orçamento."
+      : !freteCif.cobre
+        ? `Frete CIF: o frete no preço (${moeda(freteNoPreco.valor)}) precisa ser de pelo menos ${moeda(freteCif.minimo)} (pedágios + custo do veículo no dia). Faltam ${moeda(freteCif.falta)}.`
+        : null;
 
   // Primeiro analisa a carga no planejamento 3D e só então consulta o pedágio com os eixos mínimos
   const calcularPedagioPelaCarga = async () => {
@@ -1062,6 +1076,10 @@ export default function POSView({
   }, [selectedCliente, selectedEmpresa, orcamentoId]);
 
   const handleFinalize = async () => {
+    if (bloqueioCif) {
+      toast.error(bloqueioCif);
+      return;
+    }
     if (!selectedEmpresa) {
       await conferirCadastro(selectedCliente, "");
       return;
@@ -2460,6 +2478,57 @@ export default function POSView({
                     )}
                   </div>
 
+                  {/* Resumo do frete: veículo, eixos, pedágios e custo do veículo no dia */}
+                  <div className="rounded-lg p-3 border border-border bg-card">
+                    <h4 className="text-xs font-semibold text-foreground mb-2">Resumo do frete</h4>
+                    <dl className="space-y-1.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <dt className="text-muted-foreground shrink-0">Veículo</dt>
+                        <dd className="text-right font-medium text-foreground break-words min-w-0">
+                          {analiseEixos?.analise ? `${analiseEixos.analise.placa} · ${analiseEixos.analise.nome}` : analiseEixos?.motivo ?? "Calcule os pedágios para definir"}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">Número de eixos</dt>
+                        <dd className="font-medium text-foreground">{analiseEixos?.analise ? analiseEixos.analise.eixos : "—"}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">Pedágios</dt>
+                        <dd className="font-medium text-foreground">{pedagioCalculado ? moeda(pedagioResult.total) : pedagioResult.error ? "Não calculado" : "A calcular"}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">Custo do veículo no dia</dt>
+                        <dd className="font-medium text-foreground">{custoDia ? moeda(custoDia.veiculo) : "Sem custo cadastrado"}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-muted-foreground">{numAjudantes > 0 ? `Ajudantes (${numAjudantes})` : "Ajudante"}</dt>
+                        <dd className="font-medium text-foreground">{numAjudantes > 0 ? (custoDia ? moeda(custoDia.ajudantes) : "—") : "Sem ajudante"}</dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5">
+                        <dt className="font-semibold text-foreground">Pedágios + veículo no dia</dt>
+                        <dd className="font-bold text-foreground">{moeda(freteCif.minimo)}</dd>
+                      </div>
+                      {tipoFrete !== "fob" && (
+                        <div className="flex items-center justify-between gap-2">
+                          <dt className="text-muted-foreground">Frete no preço dos itens</dt>
+                          <dd className={`font-medium ${tipoFrete === "cif" && !freteCif.cobre ? "text-destructive" : "text-foreground"}`}>{moeda(freteNoPreco.valor)}</dd>
+                        </div>
+                      )}
+                    </dl>
+                    {custoFreteEixos && !custoFreteEixos.corresponde && (
+                      <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 break-words">
+                        Custo do dia calculado com o cadastro de {custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para {custoFreteEixos.rotulo.split('|')[0]}.
+                      </p>
+                    )}
+                    {bloqueioCif ? (
+                      <p className="mt-2 text-[11px] text-destructive break-words">{bloqueioCif}</p>
+                    ) : tipoFrete === "cif" && cartItems.size > 0 ? (
+                      <p className="mt-2 text-[11px] text-muted-foreground">Frete CIF coberto: o orçamento pode ser finalizado.</p>
+                    ) : tipoFrete === "fob" ? (
+                      <p className="mt-2 text-[11px] text-muted-foreground">Frete FOB: por conta do cliente, sem exigência de valor mínimo.</p>
+                    ) : null}
+                  </div>
+
                   {/* Custo do Frete */}
                   {freteResult && (
                     <div className="bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 rounded-lg p-3 border border-orange-200/50 dark:border-orange-800/50">
@@ -2909,7 +2978,7 @@ export default function POSView({
               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(getTotal())}
             </span>
           )}
-          {freteNoPreco.valor > 0 && (
+          {tipoFrete !== "fob" && freteNoPreco.valor > 0 && (
             <div className="flex items-baseline gap-2 border-l border-border pl-3" title="Soma do percentual de frete definido no grupo de cada produto">
               <span className="text-muted-foreground text-xs uppercase tracking-wide font-medium">Frete no preço</span>
               <span className="text-foreground font-semibold text-base">
@@ -2919,11 +2988,14 @@ export default function POSView({
             </div>
           )}
         </div>
-        
+        {bloqueioCif && (
+          <p className="hidden md:block flex-1 min-w-0 text-xs text-destructive break-words" role="status">{bloqueioCif}</p>
+        )}
         <Button 
           className="bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary h-11 px-6 text-sm font-semibold shadow-lg shadow-primary/25 rounded-lg"
           onClick={handleFinalize}
-          disabled={loading || cartArray.length === 0 || !selectedEmpresa}
+          disabled={loading || cartArray.length === 0 || !selectedEmpresa || !!bloqueioCif}
+          title={bloqueioCif ?? undefined}
         >
           {loading ? 'Processando...' : 'Finalizar Orçamento'}
           <span className="ml-2">→</span>
