@@ -659,6 +659,13 @@
       "when": 1796756616146,
       "tag": "0093_maquinas_codigo_automatico",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796756719372,
+      "tag": "0094_maquinas_unidade_obrigatoria",
+      "breakpoints": true
     }
   ]
 }

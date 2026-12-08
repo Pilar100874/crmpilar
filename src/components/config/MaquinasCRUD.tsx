@@ -15,8 +15,6 @@ import { MaquinaUsuariosCRUD } from './MaquinaUsuariosCRUD';
 import { MaquinaPecasCRUD } from './MaquinaPecasCRUD';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const SEM_UNIDADE = 'sem-unidade';
-
 type Maquina = Tables<'producao_maquinas'>;
 const vazio = { nome: '', fabricante: '', modelo: '', observacoes: '', ativo: true, em_manutencao: false, unidade_id: '' };
 
@@ -41,9 +39,11 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
   };
   useEffect(() => { void carregar(); }, [estabelecimentoId]);
   const salvar = async (e: React.FormEvent) => {
-    e.preventDefault(); setOcupado(true);
+    e.preventDefault();
+    if (!form.unidade_id) { toast.error('Informe a unidade da empresa da máquina'); return; }
+    setOcupado(true);
     // O código é interno: o banco gera um sequencial ao cadastrar e ele não é digitado nem exibido.
-    const dados = { ...form, nome: form.nome.trim(), unidade_id: form.unidade_id || null, estabelecimento_id: estabelecimentoId };
+    const dados = { ...form, nome: form.nome.trim(), unidade_id: form.unidade_id, estabelecimento_id: estabelecimentoId };
     const r = editando ? await supabase.from('producao_maquinas').update(dados).eq('id', editando).select('id').single() : await supabase.from('producao_maquinas').insert(dados).select('id').single();
     setOcupado(false);
     if (r.error) { toast.error('Não foi possível salvar a máquina'); return; }
@@ -66,7 +66,7 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
       <Tabs defaultValue="dados"><TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-3"><TabsTrigger value="dados">Dados da máquina</TabsTrigger><TabsTrigger value="pecas" disabled={!editando}>Peças de manutenção</TabsTrigger><TabsTrigger value="usuarios" disabled={!editando}>Usuários e conhecimento</TabsTrigger></TabsList>
       <TabsContent value="dados"><form onSubmit={salvar} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">{(['nome', 'fabricante', 'modelo'] as const).map(k => <div key={k} className="space-y-1"><Label htmlFor={`maquina-${k}`}>{({ nome: 'Nome', fabricante: 'Fabricante', modelo: 'Modelo' })[k]}{k === 'nome' && ' *'}</Label><Input id={`maquina-${k}`} required={k === 'nome'} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>)}
-        <div className="space-y-1"><Label htmlFor="maquina-unidade">Unidade da empresa</Label><Select value={form.unidade_id || SEM_UNIDADE} onValueChange={v => setForm({ ...form, unidade_id: v === SEM_UNIDADE ? '' : v })}><SelectTrigger id="maquina-unidade"><SelectValue /></SelectTrigger><SelectContent><SelectItem value={SEM_UNIDADE}>Sem unidade definida</SelectItem>{unidades.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select></div></div>
+        <div className="space-y-1"><Label htmlFor="maquina-unidade">Unidade da empresa *</Label><Select value={form.unidade_id || undefined} onValueChange={v => setForm({ ...form, unidade_id: v })}><SelectTrigger id="maquina-unidade" aria-required="true"><SelectValue placeholder={unidades.length ? 'Selecione a unidade' : 'Cadastre uma unidade da empresa'} /></SelectTrigger><SelectContent>{unidades.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select></div></div>
       <div className="flex flex-wrap gap-4"><Label className="flex items-center gap-2"><Checkbox checked={form.ativo} onCheckedChange={v => setForm({ ...form, ativo: v === true })} />Máquina ativa</Label>
       <Label htmlFor="maquina-manutencao" className="flex items-center gap-2"><Checkbox id="maquina-manutencao" checked={form.em_manutencao} onCheckedChange={v => setForm({ ...form, em_manutencao: v === true })} />Em manutenção</Label></div>
       <div className="space-y-1"><Label htmlFor="maquina-obs">Observações</Label><Textarea id="maquina-obs" value={form.observacoes} onChange={e => setForm({ ...form, observacoes: e.target.value })} /></div>
