@@ -61,6 +61,22 @@ interface PedagioConfig {
 
 const PROVIDERS = [
   {
+    id: "google_routes",
+    name: "Google Routes API",
+    description: "Estimativas de pedágio, distância e tempo de ida e volta",
+    url: "https://developers.google.com/maps/documentation/routes",
+    apiKeyPlaceholder: "Conexão segura do Google Maps",
+    docsUrl: "https://developers.google.com/maps/documentation/routes/calculate_toll_fees",
+    fields: [
+      { key: "emission_type", label: "Combustível do veículo", type: "select", options: [
+        { value: "GASOLINE", label: "Gasolina" },
+        { value: "DIESEL", label: "Diesel" },
+        { value: "ELECTRIC", label: "Elétrico" },
+        { value: "HYBRID", label: "Híbrido" },
+      ] },
+    ],
+  },
+  {
     id: "tollguru",
     name: "TollGuru",
     description: "API internacional com suporte a mais de 60 países, inclui distância e tempo",
@@ -146,7 +162,7 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!selectedProvider || !apiKey.trim()) {
+    if (!selectedProvider || (selectedProvider !== 'google_routes' && !apiKey.trim())) {
       toast.error("Selecione um provedor e informe a API Key");
       return;
     }
@@ -167,7 +183,7 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
       const payload = {
         estabelecimento_id: estabelecimentoId,
         provider: selectedProvider,
-        api_key: apiKey.trim(),
+        api_key: selectedProvider === 'google_routes' ? '' : apiKey.trim(),
         ativo,
         configuracoes,
       };
@@ -292,13 +308,13 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
                   return (
                     <TableRow key={config.id}>
                       <TableCell>
-                        <div className="flex items-center gap-2">
+                        {config.provider === 'google_routes' ? <span className="text-sm text-muted-foreground">Conexão Google Maps</span> : <div className="flex items-center gap-2">
                           <Navigation className="h-4 w-4 text-muted-foreground" />
                           <div>
                             <div className="font-medium">{provider?.name || config.provider}</div>
                             <div className="text-xs text-muted-foreground">{provider?.description}</div>
                           </div>
-                        </div>
+                        </div>}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -379,6 +395,7 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
                 value={selectedProvider} 
                 onValueChange={(value) => {
                   setSelectedProvider(value);
+                  setApiKey('');
                   setConfiguracoes({});
                 }}
                 disabled={!!editingId}
@@ -389,11 +406,8 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
                 <SelectContent>
                   {PROVIDERS.map((provider) => (
                     <SelectItem key={provider.id} value={provider.id}>
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span>{provider.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          - {provider.description}
-                        </span>
                       </div>
                     </SelectItem>
                   ))}
@@ -403,6 +417,11 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
 
             {selectedProviderInfo && (
               <>
+                {selectedProvider === 'google_routes' ? <Alert><AlertCircle className="h-4 w-4" /><AlertDescription className="space-y-2">
+                  <p>Usa a conexão Google Maps, sem guardar uma chave neste cadastro.</p>
+                  <p>Consultas de pedágio têm cobrança adicional. Os preços estimados são para veículos não comerciais e podem diferir para caminhões; não há tarifa por quantidade de eixos nesta opção.</p>
+                  <p>Quando o Google identifica pedágio sem preço disponível, o sistema solicita o valor manual em vez de considerar zero.</p>
+                </AlertDescription></Alert> : <>
                 {/* Informações do Provedor */}
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
@@ -461,6 +480,8 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
                     </Button>
                   </div>
                 </div>
+
+                </>}
 
                 {/* Campos Específicos do Provedor */}
                 {selectedProviderInfo.fields.map((field) => (

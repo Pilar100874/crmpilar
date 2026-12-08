@@ -1,5 +1,9 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Google Routes na API de Pedágio
+- [x] Adicionar opção com conexão segura e estimativas de ida/volta, sem remover TollGuru.
+- [x] Quatro testes passaram; função publicada e opção/combustível/ausência de chave conferidos na tela, sem alterar configuração. Consultas reais Google não são suportadas no ambiente de teste; validar cálculo após publicar em domínio autorizado.
+
 ## Usuário e conhecimento obrigatórios na máquina
 - [x] Exigir usuário e grau de conhecimento pelo menu antes de salvar, preservando pelo menos um vínculo.
 - [x] Cinco testes passaram; cadastro, releitura e recusas de criação incompleta/exclusão do último vínculo conferidos com conta de teste. Dados temporários removidos.

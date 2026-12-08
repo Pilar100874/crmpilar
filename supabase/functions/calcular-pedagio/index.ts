@@ -1,9 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { lerRotaGoogle, montarRotaGoogle } from './googleRoutes.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const cacheGoogle = new Map<string, { expires: number; result: ReturnType<typeof lerRotaGoogle> }>();
 
 interface TollRequest {
   provider: string;
@@ -13,6 +13,7 @@ interface TollRequest {
   destino_cep: string;
   origem_endereco?: string;
   destino_endereco?: string;
+  estabelecimento_id?: string;
 }
 
 interface Coords {
@@ -181,7 +182,6 @@ async function calculateTollGuru(
 ): Promise<TollGuruResult> {
   try {
     console.log('TollGuru: Calculando ida...');
-    console.log('Using API Key:', apiKey ? `${apiKey.substring(0, 10)}...` : 'MISSING');
     
     const requestBody = {
       from: { lat: origemCoords.lat, lng: origemCoords.lng },
@@ -295,10 +295,63 @@ serve(async (req) => {
   }
 
   try {
-    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco }: TollRequest = await req.json();
+    const authorization = req.headers.get('Authorization');
+    if (!authorization) return new Response(JSON.stringify({ error: 'Faça login para calcular o pedágio' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const client = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', { global: { headers: { Authorization: authorization } } });
+    const { data: auth, error: authError } = await client.auth.getUser();
+    if (authError || !auth.user) return new Response(JSON.stringify({ error: 'Sessão inválida; faça login novamente' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id }: TollRequest = await req.json();
+    if (!['tollguru', 'google_routes'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
+      return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (provider === 'google_routes') {
+      const { data: usuario } = await client.from('usuarios').select('id,estabelecimento_id').eq('auth_user_id', auth.user.id).maybeSingle();
+      if (!usuario || (estabelecimento_id && estabelecimento_id !== usuario.estabelecimento_id)) return new Response(JSON.stringify({ error: 'Usuário sem acesso à empresa informada' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const { data: config, error: configError } = await client.from('pedagio_api_config').select('configuracoes').eq('estabelecimento_id', usuario.estabelecimento_id).eq('provider', 'google_routes').eq('ativo', true).maybeSingle();
+      if (configError || !config) return new Response(JSON.stringify({ error: 'Ative Google Routes na API de Pedágio desta empresa' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
+      const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
+      if (!gatewayKey || !mapsKey) return new Response(JSON.stringify({ error: 'Conecte Google Maps nas conexões do projeto' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const settings = config.configuracoes as Record<string, unknown> | null;
+      const emission = typeof settings?.emission_type === 'string' ? settings.emission_type : 'GASOLINE';
+      const origem = `${origem_endereco || ''}, CEP ${origem_cep}, Brasil`;
+      const destino = `${destino_endereco || ''}, CEP ${destino_cep}, Brasil`;
+      const routes = [];
+      // Duas consultas limitadas por cálculo: ida e volta, sem repetir em falhas.
+      for (const [from, to] of [[origem, destino], [destino, origem]]) {
+        const cacheKey = JSON.stringify([usuario.estabelecimento_id, from, to, emission]);
+        const cached = cacheGoogle.get(cacheKey);
+        if (cached && cached.expires > Date.now()) { routes.push(cached.result); continue; }
+        const response = await fetch('https://connector-gateway.lovable.dev/google_maps/routes/directions/v2:computeRoutes', {
+          method: 'POST', headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': mapsKey, 'Content-Type': 'application/json', 'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.travelAdvisory.tollInfo' },
+          body: JSON.stringify(montarRotaGoogle(from, to, emission)), signal: AbortSignal.timeout(25000),
+        });
+        if (!response.ok) {
+          const details = await response.text();
+          console.error(`Google Routes [${response.status}]: ${details}`);
+          let message = 'Google Routes recusou o cálculo';
+          if (response.status === 403) {
+            const reason = (() => { try { return JSON.parse(details)?.error?.details?.find((d: { reason?: string }) => d.reason)?.reason; } catch { return null; } })();
+            message = reason === 'API_KEY_HTTP_REFERRER_BLOCKED' ? 'A chave de servidor do Google está restrita por site; use restrição por IP ou Nenhuma na chave de servidor, mantendo a chave do navegador restrita' : reason === 'API_KEY_SERVICE_BLOCKED' ? 'Habilite Routes API e inclua essa API nas permissões da chave de servidor no Google Cloud' : 'Google recusou o acesso (403); verifique as permissões e restrições da chave de servidor';
+          }
+          return new Response(JSON.stringify({ error: message, status: response.status, details }), { status: response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
+        try {
+          const parsedRoute = lerRotaGoogle(await response.json());
+          if (cacheGoogle.size >= 200) cacheGoogle.clear();
+          cacheGoogle.set(cacheKey, { expires: Date.now() + 300000, result: parsedRoute });
+          routes.push(parsedRoute);
+        } catch (error) {
+          return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Resposta inválida do Google Routes' }), { status: 422, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
+      }
+      const [ida, volta] = routes;
+      if (!ida || !volta) throw new Error('Não foi possível calcular ida e volta');
+      return new Response(JSON.stringify({ ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio, distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm, tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin, origem_coords: null, destino_coords: null, origem_endereco, destino_endereco, provider, estimativa: true, error: null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     console.log('Calculating toll:', { provider, origem_cep, destino_cep, origem_endereco, destino_endereco });
-    console.log('API Key presente:', api_key ? `Sim (${api_key.substring(0, 8)}...)` : 'Não');
 
     if (!api_key) {
       return new Response(

@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 
 interface PedagioResult {
   ida: number;
@@ -179,6 +180,7 @@ export const usePedagioCalculation = (
           provider: pedagioConfig.provider,
           api_key: pedagioConfig.api_key,
           configuracoes: pedagioConfig.configuracoes,
+          estabelecimento_id: estabelecimentoId,
           origem_cep: origemCep,
           destino_cep: destinoCep,
           origem_endereco: origemEndereco,
@@ -187,11 +189,15 @@ export const usePedagioCalculation = (
       });
 
       if (tollError) {
-        console.error('Erro na Edge Function:', tollError);
+        let mensagem = 'Erro ao calcular pedágio';
+        if (tollError instanceof FunctionsHttpError) {
+          const details = await tollError.context.json().catch(() => null);
+          if (details?.error) mensagem = details.error;
+        }
         setResult(prev => ({ 
           ...prev, 
           loading: false, 
-          error: 'Erro ao calcular pedágio',
+          error: mensagem,
           origemCep,
           destinoCep,
           origemEndereco,
