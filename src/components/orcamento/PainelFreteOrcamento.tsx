@@ -24,10 +24,8 @@ interface Props {
   avisoCusto: string | null;
   freteNoPreco: number;
   freteCobrado: number;
-  aoMudarFreteCobrado: (valor: number) => void;
-  aoConfirmarFreteCobrado: (valor: number) => void;
+  aoSalvarFreteCobrado: (valor: number) => void;
   freteSugerido: number | null;
-  aoUsarFreteSugerido: () => void;
   custoTotal: number;
   falta: number;
   cobre: boolean;
@@ -113,7 +111,7 @@ export function PainelFreteOrcamento(p: Props) {
           </div>
 
           <div className="mt-3">
-            <CampoFreteCobrado id="orcamento-frete-cobrado" valor={p.freteCobrado} aoMudar={p.aoMudarFreteCobrado} aoConfirmar={p.aoConfirmarFreteCobrado} sugerido={p.freteSugerido} aoUsarSugerido={p.aoUsarFreteSugerido} />
+            <CampoFreteCobrado id="orcamento-frete-cobrado" valor={p.freteCobrado} sugerido={p.freteSugerido} aoSalvar={p.aoSalvarFreteCobrado} />
           </div>
           <div className="mt-2 grid grid-cols-3 gap-2">
             <div className="rounded-md border border-border bg-background p-2">

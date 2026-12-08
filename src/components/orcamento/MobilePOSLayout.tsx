@@ -134,10 +134,8 @@ interface MobilePOSLayoutProps {
   tipoFrete: "cif" | "fob" | null;
   onTipoFrete: (tipo: "cif" | "fob") => void;
   freteCobrado: number;
-  onFreteCobrado: (valor: number) => void;
-  onConfirmarFreteCobrado: (valor: number) => void;
+  onSalvarFreteCobrado: (valor: number) => void;
   freteSugerido: number | null;
-  onUsarFreteSugerido: () => void;
   etapaCif: "livre" | "calcular" | "calculado";
   bloqueioFrete: string | null;
   onCalcularFreteCif: () => void;
@@ -197,10 +195,8 @@ export default function MobilePOSLayout({
   tipoFrete,
   onTipoFrete,
   freteCobrado,
-  onFreteCobrado,
-  onConfirmarFreteCobrado,
+  onSalvarFreteCobrado,
   freteSugerido,
-  onUsarFreteSugerido,
   etapaCif,
   bloqueioFrete,
   onCalcularFreteCif,
@@ -1424,7 +1420,7 @@ export default function MobilePOSLayout({
             </div>
           </div>
           {tipoFrete === "cif" && (
-            <CampoFreteCobrado id="orcamento-frete-cobrado-celular" valor={freteCobrado} aoMudar={onFreteCobrado} aoConfirmar={onConfirmarFreteCobrado} sugerido={freteSugerido} aoUsarSugerido={onUsarFreteSugerido} compacto />
+            <CampoFreteCobrado id="orcamento-frete-cobrado-celular" valor={freteCobrado} sugerido={freteSugerido} aoSalvar={onSalvarFreteCobrado} />
           )}
           {etapaCif === "calcular" ? (
             <Button className="w-full h-12 text-base" onClick={onCalcularFreteCif} disabled={calculandoFrete}>
