@@ -5,7 +5,7 @@ export interface RegraMaterialMaquina { material_opcao_id: string; permitida: bo
 export interface OpcaoMaquina { id: string; maquina_id: string; capacidade_minuto: number; setup_minutos?: number; setup_troca_material_minutos?: number; operadores_necessarios?: number; max_setups_dia?: number; regras_materiais?: RegraMaterialMaquina[] }
 export interface EtapaProducao { id: string; nome: string; opcoes: OpcaoMaquina[]; material_regra_id?: string }
 export interface ApoioProducao { id: string; quantidade: number; servico: string }
-export interface FichaProducao { quantidade_base: number; unidade_produto: string; materiais: GrupoMaterial[]; etapas: EtapaProducao[]; funcionarios_extras?: ApoioProducao[]; checklist?: ItemChecklistProducao[] }
+export interface FichaProducao { quantidade_base: number; unidade_produto: string; materiais: GrupoMaterial[]; etapas: EtapaProducao[]; funcionarios_extras?: ApoioProducao[]; checklist?: ItemChecklistProducao[]; /** Unidade da empresa onde o produto é produzido; define as máquinas disponíveis. */ unidade_id?: string }
 export interface ItemChecklistProducao { id: string; texto: string }
 export const unidadesConsumo = ['un', 'kg', 'g', 'L', 'mL', 'm', 'm²', 'm³'] as const;
 export const unidadesCadastro = ['un', 'kg', 'g', 't', 'L', 'mL', 'm', 'cm', 'm²', 'm³', 'caixa', 'pote', 'saco', 'balde', 'rolo', 'par', 'cento', 'milheiro'] as const;
@@ -65,6 +65,7 @@ export function lerFicha(valor: unknown): FichaProducao {
   const f = valor as Legada;
   return {
     quantidade_base: f.quantidade_base, unidade_produto: f.unidade_produto,
+    ...(typeof f.unidade_id === 'string' && f.unidade_id ? { unidade_id: f.unidade_id } : {}),
     ...(f.funcionarios_extras ? { funcionarios_extras: f.funcionarios_extras.map(a => ({ id: a.id, quantidade: a.quantidade, servico: a.servico })) } : {}),
     ...(Array.isArray(f.checklist) ? { checklist: f.checklist.map(i => ({ id: i.id, texto: i.texto })) } : {}),
     materiais: f.materiais.map(g => ({ id: g.id, nome: g.nome, ...(g.segue_grupo_id ? { segue_grupo_id: g.segue_grupo_id } : {}), ...(g.opcional ? { opcional: true } : {}), opcoes: g.opcoes.map(o => ({ id: o.id, produto_id: o.produto_id, quantidade: o.quantidade, unidade: o.unidade, meta_producao: o.meta_producao, rendimento: o.rendimento, perda_max_percentual: o.perda_max_percentual })) })),

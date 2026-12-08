@@ -50,6 +50,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ProdutoFornecedoresTab } from './ProdutoFornecedoresTab';
 import { ProdutoSaldosUnidadeTab } from './ProdutoSaldosUnidadeTab';
 import { ProdutoEstoqueMinimoFilialTab } from './ProdutoEstoqueMinimoFilialTab';
+import { maquinasParaFicha, validarUnidadeProducao } from '@/lib/producao/unidadeProducao';
 import { ProdutoCubagemTab } from './ProdutoCubagemTab';
 import { ProdutoCargaVeiculosPanel } from './ProdutoCargaVeiculosPanel';
 import { resumoCubagemProduto, validarCubagemProduto, type DadosCubagemProduto } from '@/lib/cubagem/calculosCubagem';
@@ -102,6 +103,7 @@ interface CustomFieldFilters {
 
 interface FormData {
   materia_prima: boolean;
+  peca_manutencao: boolean;
   produzido: boolean;
   comercializavel: boolean;
   producao_observacoes: string;
@@ -183,6 +185,7 @@ interface FormData {
 
 const initialFormData: FormData = {
   materia_prima: false,
+  peca_manutencao: false,
   produzido: false,
   comercializavel: true,
   producao_observacoes: '',
@@ -279,13 +282,17 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   const [duplicandoDe, setDuplicandoDe] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("basico");
   const [maquinas, setMaquinas] = useState<MaquinaOpcao[]>([]);
+  const [unidadesEmpresa, setUnidadesEmpresa] = useState<{ id: string; nome: string }[]>([]);
   const [maquinasSelecionadas, setMaquinasSelecionadas] = useState<string[]>([]);
   const [ficha, setFicha] = useState<FichaProducao>(fichaVazia);
   const [dadosCopiados, setDadosCopiados] = useState<{ estabelecimentoId: string; form: FormData; ficha: FichaProducao; maquinas: string[]; fotos: ProductImage[] } | null>(null);
   const [copiandoDados, setCopiandoDados] = useState(false);
   useEffect(() => {
-    supabase.from('producao_maquinas').select('id,nome,codigo,ativo,em_manutencao').eq('estabelecimento_id', estabelecimentoId).order('nome').then(r => {
+    supabase.from('producao_maquinas').select('id,nome,codigo,ativo,em_manutencao,unidade_id').eq('estabelecimento_id', estabelecimentoId).order('nome').then(r => {
       if (r.error) toast.error('Não foi possível carregar as máquinas'); else setMaquinas(r.data || []);
+    });
+    supabase.from('unidades').select('id,nome').eq('estabelecimento_id', estabelecimentoId).order('nome').then(r => {
+      if (r.error) toast.error('Não foi possível carregar as unidades da empresa'); else setUnidadesEmpresa(r.data || []);
     });
   }, [estabelecimentoId, showDialog]);
   useEffect(() => {
@@ -755,6 +762,8 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     if (formData.produzido) {
       const erroFicha = validarFicha(ficha, Object.fromEntries(produtos.map(p => [p.id, p.unidade])));
       if (erroFicha) { toast.error(erroFicha); setActiveTab('producao'); return; }
+      const erroUnidade = validarUnidadeProducao(ficha, maquinas, unidadesEmpresa.length > 0);
+      if (erroUnidade) { toast.error(erroUnidade); setActiveTab('producao'); return; }
     }
     // Validações obrigatórias
     if (!formData.nome.trim()) {
@@ -839,6 +848,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       const produtoData = {
         ficha_producao: ficha as unknown as Json,
         materia_prima: formData.materia_prima,
+        peca_manutencao: formData.peca_manutencao,
         produzido: formData.produzido,
         comercializavel: formData.comercializavel,
         producao_observacoes: formData.producao_observacoes || null,
@@ -1068,6 +1078,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     setFormData({
       nome: produto.nome,
       materia_prima: produto.materia_prima ?? false,
+      peca_manutencao: (produto as any).peca_manutencao ?? false,
       produzido: produto.produzido ?? false,
       comercializavel: produto.comercializavel ?? true,
       producao_observacoes: produto.producao_observacoes || '',
@@ -1355,13 +1366,22 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               </TabsList>
 
               {formData.produzido && <>
-                <TabsContent value="producao" className="mt-3 space-y-4"><FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.materia_prima && p.id !== editingProduto?.id)} erroCadastro={validarMateriaisCadastro(ficha, produtos, estabelecimentoId, editingProduto?.id)} maquinas={maquinas} unidadeDoProdutoAtual={formData.unidade} receitas={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.produzido && p.id !== editingProduto?.id)} nomeProduto={formData.nome} produtoAtualId={editingProduto?.id} /><ProdutoProducaoCampos tempo={formData.producao_tempo_minutos} observacoes={formData.producao_observacoes} onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))} /></TabsContent>
-                <TabsContent value="maquinas"><ProdutoMaquinasCampos maquinas={maquinas} selecionadas={maquinasSelecionadas} onChange={setMaquinasSelecionadas} /></TabsContent>
+                <TabsContent value="producao" className="mt-3 space-y-4">
+                  {unidadesEmpresa.length > 0 && <div className="space-y-1 sm:max-w-sm">
+                    <Label htmlFor="producao-unidade" className="text-xs sm:text-sm font-medium">Unidade da empresa *</Label>
+                    <Select value={ficha.unidade_id || ''} onValueChange={v => setFicha(f => ({ ...f, unidade_id: v }))}>
+                      <SelectTrigger id="producao-unidade" className="text-sm"><SelectValue placeholder="Selecione a unidade que produz" /></SelectTrigger>
+                      <SelectContent>{unidadesEmpresa.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <p className="text-[11px] text-muted-foreground">{ficha.unidade_id ? 'As etapas só oferecem as máquinas desta unidade.' : 'Escolha a unidade para liberar as máquinas dela nas etapas.'}</p>
+                  </div>}
+                  <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.materia_prima && p.id !== editingProduto?.id)} erroCadastro={validarMateriaisCadastro(ficha, produtos, estabelecimentoId, editingProduto?.id)} maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} unidadeDoProdutoAtual={formData.unidade} receitas={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.produzido && p.id !== editingProduto?.id)} nomeProduto={formData.nome} produtoAtualId={editingProduto?.id} /><ProdutoProducaoCampos tempo={formData.producao_tempo_minutos} observacoes={formData.producao_observacoes} onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))} /></TabsContent>
+                <TabsContent value="maquinas"><ProdutoMaquinasCampos maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} selecionadas={maquinasSelecionadas} onChange={setMaquinasSelecionadas} /></TabsContent>
               </>}
 
               <TabsContent value="fornecedores" className="mt-3"><ProdutoFornecedoresTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeProduto={formData.unidade} prazoPadrao={formData.prazo_reposicao_dias} /></TabsContent>
               <TabsContent value="saldos_unidade" className="mt-3"><ProdutoSaldosUnidadeTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} saldoGeral={(editingProduto as any)?.estoque_saldo ?? (editingProduto as any)?.estoque} /></TabsContent>
-              <TabsContent value="minimo_filial" className="mt-3"><ProdutoEstoqueMinimoFilialTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} onTotalAtualizado={(soma) => { setFormData(prev => ({ ...prev, estoque_minimo: String(soma) })); loadData(); }} /></TabsContent>
+              <TabsContent value="minimo_filial" className="mt-3"><ProdutoEstoqueMinimoFilialTab somenteLeitura={formData.peca_manutencao} produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeMedida={formData.unidade} onTotalAtualizado={(soma) => { setFormData(prev => ({ ...prev, estoque_minimo: String(soma) })); loadData(); }} /></TabsContent>
 
               <TabsContent value="basico" className="mt-4 sm:mt-6">
                 <div className="mb-4 flex flex-wrap gap-2">
@@ -1522,6 +1542,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   <EstoqueMinimoCampos
                     produtoId={editingProduto?.id}
                     minimo={formData.estoque_minimo}
+                    automatico={formData.peca_manutencao}
                     prazo={formData.prazo_reposicao_dias}
                     onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))}
                   />
@@ -2184,6 +2205,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
           <div className="produto-editor-flags mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-6">
             {([
               { campo: 'materia_prima', nome: 'Matéria-prima' },
+              { campo: 'peca_manutencao', nome: 'Peça para manutenção' },
               { campo: 'comercializavel', nome: 'Comercializável' },
               { campo: 'produzido', nome: 'Produzido' },
               { campo: 'ativo', nome: formData.ativo ? 'Ativo' : 'Inativo' },
@@ -2463,10 +2485,11 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   </div>
                   <Badge variant={produto.ativo ? "default" : "secondary"} className="shrink-0 font-normal">{produto.ativo ? "Ativo" : "Inativo"}</Badge>
                 </div>
-                {(p.produzido || p.materia_prima || p.comercializavel) && (
+                {(p.produzido || p.materia_prima || p.peca_manutencao || p.comercializavel) && (
                   <div className="flex flex-wrap gap-1">
                     {p.produzido && <Badge variant="outline" className="font-normal text-[10px]">Produzido</Badge>}
                     {p.materia_prima && <Badge variant="outline" className="font-normal text-[10px]">Matéria-prima</Badge>}
+                    {p.peca_manutencao && <Badge variant="outline" className="font-normal text-[10px]">Peça para manutenção</Badge>}
                     {p.comercializavel && <Badge variant="outline" className="font-normal text-[10px]">Comercializável</Badge>}
                   </div>
                 )}

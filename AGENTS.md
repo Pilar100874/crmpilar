@@ -52,3 +52,4 @@
 - Product editor layout uses a scoped width container for its grids and wrapping selectors, so embedded desktop panels and mobile tabs remain legible without horizontal clipping.
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
+- Maintenance-part minimum stock is derived in the database (triggers on machine parts, machine unit and product) as the sum over machines, total and per unit; screens show it read-only, so no client path can type or drift it. The production recipe stores its company unit in ficha_producao.unidade_id and unidadeProducao.ts filters/validates machines by that unit; machines without a unit stay usable everywhere for legacy recipes.

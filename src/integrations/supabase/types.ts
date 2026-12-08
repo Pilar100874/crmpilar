@@ -25394,6 +25394,59 @@ export type Database = {
           },
         ]
       }
+      producao_maquina_pecas: {
+        Row: {
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          maquina_id: string
+          produto_id: string
+          quantidade: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          maquina_id: string
+          produto_id: string
+          quantidade: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id?: string
+          produto_id?: string
+          quantidade?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_maquina_pecas_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_maquina_pecas_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_maquina_pecas_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_maquina_usuarios: {
         Row: {
           created_at: string
@@ -25449,6 +25502,7 @@ export type Database = {
           modelo: string | null
           nome: string
           observacoes: string | null
+          unidade_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -25462,6 +25516,7 @@ export type Database = {
           modelo?: string | null
           nome: string
           observacoes?: string | null
+          unidade_id?: string | null
         }
         Update: {
           ativo?: boolean
@@ -25474,6 +25529,7 @@ export type Database = {
           modelo?: string | null
           nome?: string
           observacoes?: string | null
+          unidade_id?: string | null
         }
         Relationships: [
           {
@@ -25481,6 +25537,13 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_maquinas_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
             referencedColumns: ["id"]
           },
         ]
@@ -25841,6 +25904,7 @@ export type Database = {
           numero_folhas: number | null
           observacoes_frete: string | null
           origem: string | null
+          peca_manutencao: boolean
           permite_empilhamento_acima: boolean
           permite_girar_qualquer_angulo: boolean
           peso_frete_tipo: string | null
@@ -25921,6 +25985,7 @@ export type Database = {
           numero_folhas?: number | null
           observacoes_frete?: string | null
           origem?: string | null
+          peca_manutencao?: boolean
           permite_empilhamento_acima?: boolean
           permite_girar_qualquer_angulo?: boolean
           peso_frete_tipo?: string | null
@@ -26000,6 +26065,7 @@ export type Database = {
           numero_folhas?: number | null
           observacoes_frete?: string | null
           origem?: string | null
+          peca_manutencao?: boolean
           permite_empilhamento_acima?: boolean
           permite_girar_qualquer_angulo?: boolean
           peso_frete_tipo?: string | null
@@ -35354,6 +35420,10 @@ export type Database = {
       }
       port_is_gestor: { Args: { _user_id: string }; Returns: boolean }
       port_is_staff: { Args: { _user_id: string }; Returns: boolean }
+      producao_recalcular_minimo_peca: {
+        Args: { p_produto: string }
+        Returns: undefined
+      }
       regra_sistema_config: {
         Args: { _chave: string; _estab: string }
         Returns: Json

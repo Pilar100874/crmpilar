@@ -10,10 +10,12 @@ interface Props {
   produtoId?: string;
   minimo: string;
   prazo: string;
+  /** Peça para manutenção: o mínimo vem da soma das máquinas e não é digitado. */
+  automatico?: boolean;
   onChange: (campo: 'estoque_minimo' | 'prazo_reposicao_dias', valor: string) => void;
 }
 
-export function EstoqueMinimoCampos({ produtoId, minimo, prazo, onChange }: Props) {
+export function EstoqueMinimoCampos({ produtoId, minimo, prazo, automatico = false, onChange }: Props) {
   const [vendas, setVendas] = useState<{ data: string; quantidade: number }[] | null>(null);
   const [prazoFornecedor, setPrazoFornecedor] = useState<number | null>(null);
 
@@ -47,13 +49,14 @@ export function EstoqueMinimoCampos({ produtoId, minimo, prazo, onChange }: Prop
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm font-medium">Estoque mínimo</Label>
-        <Input type="number" min="0" step="any" value={minimo} onChange={e => onChange('estoque_minimo', e.target.value)} className="h-9 sm:h-10 text-sm" />
+        <Input type="number" min="0" step="any" value={minimo} onChange={e => onChange('estoque_minimo', e.target.value)} readOnly={automatico} className={`h-9 sm:h-10 text-sm ${automatico ? 'bg-muted' : ''}`} />
+        {automatico && <p className="text-[11px] text-muted-foreground">Peça para manutenção: o mínimo é a soma das quantidades exigidas em cada máquina e é atualizado ao salvar.</p>}
       </div>
       <div className="space-y-1.5 sm:space-y-2">
         <Label className="text-xs sm:text-sm font-medium">Estoque mínimo sugerido</Label>
         <div className="flex gap-2">
           <Input readOnly value={s ? String(s.sugerido) : '...'} className="h-9 sm:h-10 text-sm bg-muted" />
-          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-10" disabled={!s || s.sugerido <= 0}
+          <Button type="button" variant="outline" size="sm" className="h-9 sm:h-10" disabled={automatico || !s || s.sugerido <= 0}
             onClick={() => s && onChange('estoque_minimo', String(s.sugerido))} title="Usar sugestão">
             <TrendingUp className="h-4 w-4" />
           </Button>
