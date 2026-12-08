@@ -143,7 +143,7 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
 
 const ALTURA_ETIQUETA = 0.085;
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
-function EtiquetasIguais({ textura, largura, matrizes }: { textura: CanvasTexture; largura: number; matrizes: Matrix4[] }) {
+function EtiquetasIguais({ textura, largura, altura, matrizes }: { textura: CanvasTexture; largura: number; altura: number; matrizes: Matrix4[] }) {
   const ref = useRef<InstancedMesh>(null), invalidate = useThree(s => s.invalidate);
   useLayoutEffect(() => {
     const malha = ref.current; if (!malha) return;
@@ -151,7 +151,7 @@ function EtiquetasIguais({ textura, largura, matrizes }: { textura: CanvasTextur
     malha.instanceMatrix.needsUpdate = true; malha.computeBoundingSphere(); invalidate();
   }, [matrizes, invalidate]);
   return <instancedMesh key={matrizes.length} ref={ref} args={[undefined, undefined, matrizes.length]} raycast={() => null}>
-    <planeGeometry args={[largura, ALTURA_ETIQUETA]}/><meshBasicMaterial map={textura} toneMapped={false}/>
+    <planeGeometry args={[largura, altura]}/><meshBasicMaterial map={textura} toneMapped={false}/>
   </instancedMesh>;
 }
 /** Modules whose beam labels are shown: the selected one and those the camera is close to, so the overview only carries street and line signs. */
@@ -181,7 +181,9 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
       for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
         if (ajuste.removida || ajuste.nivel > config.niveis) continue;
         const noPiso = !temLongarina(ajuste);
-        const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)}-N${doisDigitos(ajuste.nivel)}`;
+        // Full address on each position: street and line first, like the code shown everywhere else.
+        const e = enderecoExibido(config, m.rua, m.modulo);
+        const base = `R${doisDigitos(numeroRua(config, e.linha))}-L${doisDigitos(e.linha)}-M${doisDigitos(e.modulo)}-N${doisDigitos(ajuste.nivel)}`;
         for (let posicao = 1; posicao <= config.posicoes; posicao++) {
           // The label sits on the physical place of the address and shows the number people read for it.
           const texto = `${base}-P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}`;
@@ -202,5 +204,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
   const texturas = useTexturasTexto(textos, corTexto, corPlaca);
   const larguraMaxima = medidasModulo(config).largura / config.posicoes - 0.1;
   return <>{textos.map(texto => { const t = texturas.get(texto), matrizes = grupos.get(texto); if (!t || !matrizes) return null;
-    return <EtiquetasIguais key={texto} textura={t.textura} largura={Math.min(ALTURA_ETIQUETA * t.proporcao, larguraMaxima)} matrizes={matrizes}/>; })}</>;
+    // Narrow positions shrink the whole label instead of squeezing its text.
+    const largura = Math.min(ALTURA_ETIQUETA * t.proporcao, larguraMaxima);
+    return <EtiquetasIguais key={`${texto}:${largura}`} textura={t.textura} largura={largura} altura={largura / t.proporcao} matrizes={matrizes}/>; })}</>;
 }
