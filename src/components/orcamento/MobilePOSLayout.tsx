@@ -1460,7 +1460,7 @@ export default function MobilePOSLayout({
               <SeletorTipoFrete valor={tipoFrete} aoEscolher={onTipoFrete} compacto />
             </div>
           </div>
-          {bloqueioFrete && <p className="text-xs text-destructive break-words" role="status">{bloqueioFrete}</p>}
+          {bloqueioFrete && etapaCif !== "calcular" && <p className="text-xs text-destructive break-words" role="status">{bloqueioFrete}</p>}
           {etapaCif === "calcular" ? (
             <Button className="w-full h-12 text-base" onClick={onCalcularFreteCif} disabled={calculandoFrete}>
               {calculandoFrete ? "Calculando..." : "Calcular custo do frete"}
