@@ -11,7 +11,7 @@ import {
   obterAjusteLongarina,
   type AjusteLongarina,
 } from "@/lib/estoque/longarinas";
-import type { ConfigSetor, LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 
 export function LongarinasModuloPanel({ local, config, ajuste, salvando, onPrevia, onSalvar }: {
   local: LocalizacaoEstoque;
@@ -29,7 +29,7 @@ export function LongarinasModuloPanel({ local, config, ajuste, salvando, onPrevi
   return <section className="space-y-3 border-t pt-3" aria-label="Longarinas do módulo">
     <div>
       <h4 className="flex items-center gap-2 text-sm font-medium"><MoveVertical className="h-4 w-4 text-primary" />Longarinas do módulo</h4>
-      <p className="mt-1 text-xs text-muted-foreground">Rua {local.rua} · Módulo {local.modulo} · Nível {local.nivel}. O ajuste vale para todas as posições deste vão.</p>
+      <p className="mt-1 text-xs text-muted-foreground">{(e => `Linha ${e.linha} · Módulo ${e.modulo}`)(enderecoExibido(config, local.rua, local.modulo))} · Nível {local.nivel}. O ajuste vale para todas as posições deste vão.</p>
     </div>
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2"><Label htmlFor="altura-longarina">Altura a partir do piso</Label><span className="text-xs text-muted-foreground">Padrão: {padrao} cm</span></div>
