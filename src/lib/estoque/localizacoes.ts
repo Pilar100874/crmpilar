@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; /** `rua:modulo` → line × 1000 + position in the line, for racks whose line the user defined. */ modulos?: Record<string, number>; /** Shown line → street (aisle) number. */ ruaLinha?: Record<string, number>; vagas?: Record<string, number> };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on `placa:<id>` entries: the street number written on a street sign the user placed. */ numero?: number; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; /** `rua:modulo` → line × 1000 + position in the line, for racks whose line the user defined. */ modulos?: Record<string, number>; /** Shown line → street (aisle) number. */ ruaLinha?: Record<string, number>; vagas?: Record<string, number> };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -47,6 +47,30 @@ export function enderecoExibido(c: ComPlanta | undefined, rua: number, modulo: n
 export const numeroRua = (c: ComPlanta | undefined, linha: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruaLinha?.[linha], Math.ceil(linha / 2));
 export const numeroPadraoVaga = (posicao: number) => posicao - (posicao >= POSICAO_CHAO_FIXA_INICIAL ? POSICAO_CHAO_FIXA_INICIAL : POSICAO_CHAO_INICIAL) + 1;
 export const numeroVaga = (c: ComPlanta | undefined, posicao: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.vagas?.[posicao], numeroPadraoVaga(posicao));
+export const chavePlacaRua = (id: number) => `placa:${id}`;
+export const LIMITE_PLACAS_RUA = 60;
+export interface PlacaRua { id: number; x: number; z: number; angulo: number; numero: number }
+/** Street signs the user placed on the plan: free objects with a number, not tied to any rack. With angle 0 the board spans the plan horizontally. */
+export function placasRua(c: ComPlanta | undefined): PlacaRua[] {
+  return Object.entries(c?.planta_modulos ?? {}).flatMap(([k, v]) => {
+    const id = /^placa:(\d+)$/.exec(k)?.[1];
+    return id && v && [v.x, v.z, v.angulo].every(Number.isFinite) ? [{ id: Number(id), x: v.x, z: v.z, angulo: v.angulo, numero: numeroSalvo(v.numero, 1) }] : [];
+  }).sort((a, b) => a.id - b.id);
+}
+/** Adds a street sign; without a number it takes the one after the highest in use. Null when the sector already holds the limit. */
+export function adicionarPlacaRua(c: ConfigSetor, x: number, z: number, angulo = 0, numero?: number) {
+  const atuais = placasRua(c);
+  if (atuais.length >= LIMITE_PLACAS_RUA || ![x, z, angulo].every(Number.isFinite)) return null;
+  const id = Math.max(0, ...atuais.map(p => p.id)) + 1;
+  const valor = numeroSalvo(numero, Math.min(999, Math.max(0, ...atuais.map(p => p.numero)) + 1));
+  return { id, config: { ...c, planta_modulos: { ...c.planta_modulos, [chavePlacaRua(id)]: { x: Math.round(x * 4) / 4, z: Math.round(z * 4) / 4, angulo, numero: valor } } } as ConfigSetor };
+}
+/** Several signs may carry the same number: a long street can be signed at both ends. */
+export function definirNumeroPlacaRua(c: ConfigSetor, id: number, numero: number): ConfigSetor {
+  const atual = c.planta_modulos?.[chavePlacaRua(id)];
+  if (!atual || !Number.isInteger(numero) || numero < 1 || numero > 999 || atual.numero === numero) return c;
+  return { ...c, planta_modulos: { ...c.planta_modulos, [chavePlacaRua(id)]: { ...atual, numero } } };
+}
 export function proximaVagaChao(c: ConfigSetor, existentes: number[], temporaria: boolean) {
   const inicio = temporaria ? POSICAO_CHAO_INICIAL : POSICAO_CHAO_FIXA_INICIAL, limite = temporaria ? LIMITE_VAGAS_TEMPORARIAS : LIMITE_VAGAS_FIXAS;
   const usadas = new Set([...existentes, ...vagasChaoPlanta(c)]);

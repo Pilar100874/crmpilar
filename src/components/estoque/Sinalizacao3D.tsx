@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
-import { enderecoExibido, medidasModulo, numeroRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
@@ -61,6 +61,17 @@ function usePlacas(textos: string[], desenhar: (texto: string) => ReturnType<typ
 }
 
 type ModuloCena = { rua: number; modulo: number; x: number; z: number; angulo: number };
+/** Board hanging from two cables, readable from both sides. */
+function PlacaSuspensa({ textura, largura, altura, posicao, giro, corPlaca, corTexto }: { textura: CanvasTexture; largura: number; altura: number; posicao: [number, number, number]; giro: number; corPlaca: Color; corTexto: Color }) {
+  const cabo = 1.4;
+  return <group position={posicao} rotation={[0, giro, 0]}>
+    <mesh raycast={() => null}><boxGeometry args={[largura, altura, 0.03]}/><meshStandardMaterial color={corPlaca} roughness={0.6}/></mesh>
+    <mesh position={[0, 0, 0.017]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={textura} transparent toneMapped={false}/></mesh>
+    <mesh position={[0, 0, -0.017]} rotation={[0, Math.PI, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={textura} transparent toneMapped={false}/></mesh>
+    {[-1, 1].map(s => <mesh key={s} position={[s * largura * 0.32, altura / 2 + cabo / 2, 0]} raycast={() => null}><boxGeometry args={[0.015, cabo, 0.015]}/><meshStandardMaterial color={corTexto} roughness={0.5}/></mesh>)}
+  </group>;
+}
+const LARGURA_PLACA_RUA = 2.4;
 /** Each rack line carries its plate on the end frame of its entrance rack, and each street a board hanging over the mouth of its aisle, between the lines that share it; floor sectors, without racks to hang from, keep the street painted on the floor. */
 export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; /** Accent: floor paint, plate base strip and board border. */ corFaixa: Color; /** Dark board colour. */ corPlaca: Color; /** Light text and plate body. */ corTexto: Color }) {
   // Lines and positions as people read them: the user may have formed a line from racks of several creation lines.
@@ -72,11 +83,19 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
   const nomes = primeiros.map(m => `RUA ${String(ruaDe(m)).padStart(2, "0")}`);
   const linhas = primeiros.map(m => `L${String(m.linha).padStart(2, "0")}`);
   const cores = [hex(corPlaca), hex(corTexto), hex(corFaixa)] as const;
-  const texturas = useTexturasTexto(chao ? nomes : [], corFaixa);
+  // Street signs the user placed replace the automatic ones: the streets are then exactly where the user put them.
+  const colocadas = useMemo(() => placasRua(config), [config]);
+  const nomesColocadas = colocadas.map(p => `RUA ${String(p.numero).padStart(2, "0")}`);
+  const automatica = !colocadas.length;
+  const texturas = useTexturasTexto(chao && automatica ? nomes : [], corFaixa);
   const placas = usePlacas(chao ? [] : linhas, t => texturaPlacaLinha(t, ...cores), cores as unknown as unknown[]);
-  const suspensas = usePlacas(chao ? [] : nomes, t => texturaPlacaRua(t, ...cores), cores as unknown as unknown[]);
+  const suspensas = usePlacas([...(chao || !automatica ? [] : nomes), ...nomesColocadas], t => texturaPlacaRua(t, ...cores), cores as unknown as unknown[]);
   const medidas = medidasModulo(config);
-  return <>{primeiros.map((m, i) => {
+  const topoRacks = chao ? 0 : config.niveis * 1.25;
+  return <>{colocadas.map((p, i) => { const t = suspensas.get(nomesColocadas[i]); if (!t) return null;
+    const altura = LARGURA_PLACA_RUA / t.proporcao;
+    return <PlacaSuspensa key={`placa-${p.id}`} textura={t.textura} largura={LARGURA_PLACA_RUA} altura={altura} posicao={[p.x, Math.max(topoRacks - altura / 2 - 0.25, 2.5), p.z]} giro={p.angulo} corPlaca={corPlaca} corTexto={corTexto}/>; })}
+  {primeiros.map((m, i) => {
     const t = texturas.get(nomes[i]);
     const dx = Math.sin(m.angulo), dz = Math.cos(m.angulo);
     const vizinho = cena.find(o => o.linha === m.linha && o.coluna === m.coluna - 1);
@@ -90,7 +109,7 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
         <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>
       </group>;
     }
-    const placa = placas.get(linhas[i]), suspensa = suspensas.get(nomes[i]); if (!placa || !suspensa) return null;
+    const placa = placas.get(linhas[i]), suspensa = automatica ? suspensas.get(nomes[i]) : undefined; if (!placa) return null;
     // The lowest line of each street owns the paint: its aisle is the one towards the nearest line of the same street (away from the nearest other line when it is alone).
     const px = Math.cos(m.angulo), pz = -Math.sin(m.angulo);
     const afastamento = (o: ModuloCena) => (o.x - m.x) * px + (o.z - m.z) * pz;
@@ -101,18 +120,13 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
     const meio = Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
     const topo = config.niveis * 1.25;
     // The board spans the aisle between the two lines, hung at the mouth of the street just below the rack tops.
-    const larguraRua = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.3, 1.2), 3.4), alturaRua = larguraRua / suspensa.proporcao;
-    const d = lado * (medidas.largura / 2 + 0.03), yRua = Math.max(topo - alturaRua / 2 - 0.25, 2.3), cabo = 1.4;
+    const larguraRua = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.3, 1.2), 3.4), alturaRua = larguraRua / (suspensa?.proporcao ?? 5);
+    const d = lado * (medidas.largura / 2 + 0.03), yRua = Math.max(topo - alturaRua / 2 - 0.25, 2.3);
     // On the end frame, at the top of the rack, like the plate of a real rack.
     const y = Math.max(topo - altura / 2 - 0.12, altura / 2 + 0.3);
     const giro = m.angulo + (lado > 0 ? 0 : Math.PI);
     return <group key={m.linha}>
-     {!daRua.some(o => o.linha < m.linha) && <group position={[m.x + dx * d + px * meio, yRua, m.z + dz * d + pz * meio]} rotation={[0, giro, 0]}>
-      <mesh raycast={() => null}><boxGeometry args={[larguraRua, alturaRua, 0.03]}/><meshStandardMaterial color={corPlaca} roughness={0.6}/></mesh>
-      <mesh position={[0, 0, 0.017]} raycast={() => null}><planeGeometry args={[larguraRua, alturaRua]}/><meshBasicMaterial map={suspensa.textura} transparent toneMapped={false}/></mesh>
-      <mesh position={[0, 0, -0.017]} rotation={[0, Math.PI, 0]} raycast={() => null}><planeGeometry args={[larguraRua, alturaRua]}/><meshBasicMaterial map={suspensa.textura} transparent toneMapped={false}/></mesh>
-      {[-1, 1].map(s => <mesh key={s} position={[s * larguraRua * 0.32, alturaRua / 2 + cabo / 2, 0]} raycast={() => null}><boxGeometry args={[0.015, cabo, 0.015]}/><meshStandardMaterial color={corTexto} roughness={0.5}/></mesh>)}
-     </group>}
+     {suspensa && !daRua.some(o => o.linha < m.linha) && <PlacaSuspensa textura={suspensa.textura} largura={larguraRua} altura={alturaRua} posicao={[m.x + dx * d + px * meio, yRua, m.z + dz * d + pz * meio]} giro={giro} corPlaca={corPlaca} corTexto={corTexto}/>}
      <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, giro, 0]}>
       <mesh raycast={() => null}><boxGeometry args={[largura, altura, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
       <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} transparent toneMapped={false}/></mesh>

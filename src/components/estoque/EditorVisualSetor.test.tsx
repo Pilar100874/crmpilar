@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EditorVisualSetor } from "./EditorVisualSetor";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
-import { codigoLocalizacao, gerarEnderecos, numeroRua, vagasChaoPlanta, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { placasRua, codigoLocalizacao, gerarEnderecos, numeroRua, vagasChaoPlanta, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 vi.mock("./LocalizacoesCanvas3D", () => ({ default: () => null }));
 afterEach(cleanup);
@@ -97,5 +97,39 @@ describe("controle Desfazer do editor", () => {
     expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 2001 }, tela.form())).toBe("CHÃO · F02");
     expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 2002 }, tela.form())).toBe("CHÃO · F01");
     expect(screen.getByRole("button", { name: "Vaga fixa CHÃO · F02" })).toBeTruthy();
+  });
+});
+describe("elemento Rua", () => {
+  it("coloca placas de rua, define o número de cada uma, move e exclui com confirmação", () => {
+    const tela = montar();
+    fireEvent.click(screen.getByRole("button", { name: /Sinalização/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Rua" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Rua" }));
+    expect(placasRua(tela.form()).map(p => p.numero)).toEqual([1, 2]);
+    // A segunda placa fica selecionada: o número dela é o que o usuário digitar.
+    fireEvent.change(screen.getByLabelText("Número mostrado na placa"), { target: { value: "7" } });
+    expect(placasRua(tela.form()).map(p => p.numero)).toEqual([1, 7]);
+    expect(screen.getByRole("button", { name: "Placa RUA 07" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Horizontal"), { target: { value: "12" } });
+    expect(placasRua(tela.form())[1].x).toBe(12);
+    // Os porta-paletes e os endereços não mudam com as placas.
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M02 · N01 · P01");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir placa da rua" }));
+    expect(placasRua(tela.form())).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(placasRua(tela.form()).map(p => p.numero)).toEqual([1]);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
+    expect(placasRua(tela.form())).toHaveLength(2);
+    expect(tela.persistir).not.toHaveBeenCalled();
+  });
+  it("com vários porta-paletes selecionados define a linha do grupo", () => {
+    const tela = montar({ ...base, ruas: 2 });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R1 M1" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R2 M2" }), { key: "Enter", shiftKey: true });
+    fireEvent.change(screen.getByLabelText("Número da linha"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Formar linha" }));
+    const codigo = (rua: number, modulo: number) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 9);
+    expect([codigo(1, 1), codigo(2, 2)].sort()).toEqual(["R05 · M01", "R05 · M02"]);
+    expect([codigo(1, 2), codigo(2, 1)]).toEqual(["R01 · M01", "R02 · M01"]);
   });
 });

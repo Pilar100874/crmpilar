@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Copy, ClipboardPaste, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode, Undo2, ListOrdered } from "lucide-react";
+import { Box, Boxes, Building2, Grid2X2, LayoutGrid, Library, Map as MapIcon, Minus, Plus, RotateCcw, RotateCw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalSpaceAround, AlignVerticalSpaceAround, MousePointerClick, Copy, ClipboardPaste, Wand2, Square, SquareDashed, Loader2, Trash2, Warehouse, X, QrCode, Undo2, ListOrdered, SignpostBig } from "lucide-react";
 import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel } from "./PainelFlutuante";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { enderecoExibido, chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { adicionarPlacaRua, definirNumeroPlacaRua, placasRua, LIMITE_PLACAS_RUA, enderecoExibido, chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados, elementosImoveis } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
 import { DefinirLinha, NumeroVaga, SequenciaPainel } from "./SequenciaArmazenamento";
@@ -13,14 +13,14 @@ import { semCodigosRepetidos } from "@/lib/estoque/sequencia";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
-import { alinharGrupo, chaveObjeto, colarGrupo, copiarGrupo, type ObjetoCopiado, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
+import { alinharGrupo, chaveObjeto, deslocarGrupo, colarGrupo, copiarGrupo, type ObjetoCopiado, distribuirGrupo, excluirGrupo, girarGrupo, type Alinhamento, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, ZOOM_PLANTA, type ConversorPlanta, type SelecaoPlanta } from "./PlantaSetorEditor";
 
 import { criarHistoricoArmazenamento, registrarArmazenamento, desfazerArmazenamento, restauracaoAtingeOcupados, type EstadoArmazenamento } from "@/lib/estoque/historicoArmazenamento";
 
 interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onRestaurarLongarinas?: (ajustes: AjusteLongarina[]) => void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; largo: boolean }
-type ItemBiblioteca = "modulo" | "fixa" | "temporaria";
+type ItemBiblioteca = "modulo" | "fixa" | "temporaria" | "rua";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
 
@@ -109,8 +109,11 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
   const salvas = useMemo(() => locaisSalvos.filter(ehVagaChao).map(l => l.posicao), [locaisSalvos]);
   const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].filter(p => !vagaRemovida(form, p)).sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
   // Objects that left the drawing (removed slot, smaller grid) drop out of the selection.
-  const selecionados = useMemo(() => marcados.filter(o => o.tipo === "vaga" ? vagas.includes(o.posicao) : o.rua <= form.ruas && o.modulo <= form.modulos && !moduloRemovido(form, o.rua, o.modulo)), [marcados, vagas, form.ruas, form.modulos, form.planta_modulos]);
-  const selecao: SelecaoPlanta = selecionados.length === 1 ? selecionados[0] : null;
+  const selecionados = useMemo(() => marcados.filter(o => o.tipo === "placa" ? !!form.planta_modulos?.[chaveObjeto(o)] : o.tipo === "vaga" ? vagas.includes(o.posicao) : o.rua <= form.ruas && o.modulo <= form.modulos && !moduloRemovido(form, o.rua, o.modulo)), [marcados, vagas, form.ruas, form.modulos, form.planta_modulos]);
+  const unico = selecionados.length === 1 ? selecionados[0] : null;
+  // A street sign has its own small panel; racks and floor slots keep the object panel.
+  const selecao: SelecaoPlanta = unico && unico.tipo !== "placa" ? unico : null;
+  const placaSelecionada = unico?.tipo === "placa" ? placasRua(form).find(p => p.id === unico.id) : undefined;
   const varios = selecionados.length > 1;
   const ocupados = useMemo(() => elementosOcupados(locaisSalvos, vinculados), [locaisSalvos, vinculados]);
   const imoveis = useMemo(() => elementosImoveis(form, ocupados), [form.tipo_armazenagem, ocupados]);
@@ -153,7 +156,12 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     const base = { ...(editando ? congelarPlanta(form, salvas) : form), modulos: modulo };
     onChange(moverModuloPlanta(base, form.ruas, modulo, x, z, 0)); selecionar({ tipo: "modulo", rua: form.ruas, modulo });
   };
-  const soltar = (item: ItemBiblioteca, x?: number, z?: number) => item === "modulo" ? novoModulo(x, z) : novaVaga(item === "temporaria", x, z);
+  const novaRua = (x = centro().x, z = centro().z) => {
+    const r = adicionarPlacaRua(form, x, z);
+    if (!r) { toast.error(`Limite de ${LIMITE_PLACAS_RUA} placas de rua atingido.`); return; }
+    onChange(r.config); setSelecionados([{ tipo: "placa", id: r.id }]);
+  };
+  const soltar = (item: ItemBiblioteca, x?: number, z?: number) => item === "rua" ? novaRua(x, z) : item === "modulo" ? novoModulo(x, z) : novaVaga(item === "temporaria", x, z);
   // Pointer-based library drag works with mouse and touch; a tap adds the item at the centre.
   const iniciarItem = (item: ItemBiblioteca, e: ReactPointerEvent) => {
     e.preventDefault(); const inicio = { x: e.clientX, y: e.clientY }; setArrastandoItem(item); if (vista !== "planta") setVista("planta");
@@ -184,11 +192,13 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     { item: "modulo" as const, nome: chao ? "Área no chão" : "Porta-paletes", descricao: chao ? "Área demarcada com posições" : "Estrutura com níveis e longarinas", quantidade: form.ruas * form.modulos },
     { item: "fixa" as const, nome: "Vaga fixa", descricao: "Endereço permanente no chão", quantidade: vagas.filter(p => p >= POSICAO_CHAO_FIXA_INICIAL).length },
     { item: "temporaria" as const, nome: "Vaga temporária", descricao: "Espera provisória para realocar", quantidade: vagas.filter(p => p < POSICAO_CHAO_FIXA_INICIAL).length },
+    { item: "rua" as const, nome: "Rua", descricao: "Placa da rua: coloque onde quiser e defina o número", quantidade: placasRua(form).length },
   ];
   const termo = busca.trim().toLowerCase();
   const grupos = ([
     { nome: "Estruturas", icone: Warehouse, itens: biblioteca.slice(0, 1), palavras: "" },
-    { nome: "Vagas no chão", icone: Square, itens: biblioteca.slice(1), palavras: "" },
+    { nome: "Vagas no chão", icone: Square, itens: biblioteca.slice(1, 3), palavras: "" },
+    { nome: "Sinalização", icone: SignpostBig, itens: biblioteca.slice(3), palavras: "rua placa sinalização" },
     { nome: "Distribuição", icone: LayoutGrid, itens: [] as typeof biblioteca, palavras: "distribuição layout ruas módulos áreas níveis posições quantidade" },
     { nome: "Sequência", icone: ListOrdered, itens: [] as typeof biblioteca, palavras: "sequência numeração ordem número linhas ruas vagas posições" },
     { nome: "Galpão", icone: Building2, itens: [] as typeof biblioteca, palavras: "galpão medida largura comprimento piso" },
@@ -249,7 +259,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
               <div className="flex items-center gap-1">
                 <button type="button" title="Arraste até a planta ou toque para adicionar" aria-label={`Arrastar ${nome} para a planta`} onPointerDown={e => iniciarItem(item, e)} className="flex min-w-0 flex-1 touch-none cursor-grab select-none items-center gap-2 px-2 py-1.5 text-left active:cursor-grabbing">
               <svg viewBox="0 0 40 40" className="h-7 w-7 shrink-0" aria-hidden="true">
-                {item === "modulo" ? <><rect x="11" y="3" width="18" height="34" rx="2" className={chao ? "fill-muted stroke-muted-foreground" : "fill-primary/15 stroke-primary"} strokeWidth="1.5"/>{!chao && [14.5, 25.5].map(x => <path key={x} d={`M${x} 6V34`} className="stroke-warning" strokeWidth="2"/>)}</>
+                {item === "rua" ? <><rect x="3" y="13" width="34" height="14" rx="3" className="fill-foreground stroke-warning" strokeWidth="1.5"/><text x="20" y="20.5" textAnchor="middle" dominantBaseline="central" className="fill-background font-bold" fontSize="8">RUA</text></> : item === "modulo" ? <><rect x="11" y="3" width="18" height="34" rx="2" className={chao ? "fill-muted stroke-muted-foreground" : "fill-primary/15 stroke-primary"} strokeWidth="1.5"/>{!chao && [14.5, 25.5].map(x => <path key={x} d={`M${x} 6V34`} className="stroke-warning" strokeWidth="2"/>)}</>
                   : <><rect x="7" y="7" width="26" height="26" rx="2" className={item === "fixa" ? "fill-accent stroke-foreground" : "fill-warning/15 stroke-warning"} strokeWidth="2" strokeDasharray={item === "temporaria" ? "5 3" : undefined}/><text x="20" y="21" textAnchor="middle" dominantBaseline="central" className="fill-foreground font-bold" fontSize="13">{item === "fixa" ? "F" : "T"}</text></>}
               </svg>
                   <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium">{nome}</span><span className="block text-[10px] leading-tight text-muted-foreground">{descricao}</span></span>
@@ -257,7 +267,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
                 </button>
                 <Button type="button" size="icon" variant="ghost" className="mr-1 h-7 w-7 shrink-0" aria-label={`Adicionar ${nome}`} title={`Adicionar ${nome}`} onClick={() => { if (vista !== "planta") setVista("planta"); soltar(item); }}><Plus className="h-3.5 w-3.5"/></Button>
               </div>
-              {item !== "modulo" && <div className="grid grid-cols-2 gap-2 px-2 pb-2">
+              {item !== "modulo" && item !== "rua" && <div className="grid grid-cols-2 gap-2 px-2 pb-2">
                 <Campo id={`nova-${item}-largura`} nome="Largura" unidade="cm" valor={medidasNovas[item].largura_cm} onChange={v => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], largura_cm: v } }))}/>
                 <Campo id={`nova-${item}-profundidade`} nome="Profundidade" unidade="cm" valor={medidasNovas[item].profundidade_cm} onChange={v => setMedidasNovas(m => ({ ...m, [item]: { ...m[item], profundidade_cm: v } }))}/>
               </div>}
@@ -318,6 +328,32 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
           </Bloco>
           <Button type="button" variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Excluir selecionados</Button>
           <p className="text-xs text-muted-foreground">Posições sem material podem ser excluídas, mesmo já salvas. As que têm material permanecem.</p>
+        </div>
+      </aside>}
+      {placaSelecionada && unico && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades da rua">
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
+          <div className="flex min-w-0 items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15"><SignpostBig className="h-4 w-4 text-primary"/></span>
+            <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Propriedades</p><p className="truncate text-sm font-semibold">Rua {String(placaSelecionada.numero).padStart(2, "0")}</p><p className="text-xs text-muted-foreground">Placa suspensa da rua</p></div></div>
+          <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Fechar propriedades" onClick={() => setSelecionados([])}><X className="h-4 w-4"/></Button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <Bloco titulo="Número da rua">
+            <Campo id="placa-numero" nome="Número mostrado na placa" unidade="" min={1} max={999} valor={placaSelecionada.numero} onChange={v => onChange(definirNumeroPlacaRua(form, placaSelecionada.id, Math.trunc(v)))}/>
+            <p className="text-[11px] text-muted-foreground">Duas placas podem ter o mesmo número, por exemplo uma em cada ponta da rua.</p>
+          </Bloco>
+          <Bloco titulo="Posição">
+            <div className="grid grid-cols-2 gap-2">
+              <Campo id="placa-x" nome="Horizontal" unidade="m" step={.25} min={-999} max={999} valor={placaSelecionada.x} onChange={v => onChange(deslocarGrupo(form, [unico], v - placaSelecionada.x, 0))}/>
+              <Campo id="placa-z" nome="Vertical" unidade="m" step={.25} min={-999} max={999} valor={placaSelecionada.z} onChange={v => onChange(deslocarGrupo(form, [unico], 0, v - placaSelecionada.z))}/>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="outline" aria-label="Girar 45 graus à esquerda" onClick={() => onChange(girarGrupo(form, [unico], Math.PI / 4))}><RotateCcw className="h-4 w-4"/></Button>
+              <span className="flex-1 text-center text-sm tabular-nums">{graus(placaSelecionada.angulo)}°</span>
+              <Button size="sm" variant="outline" aria-label="Girar 45 graus à direita" onClick={() => onChange(girarGrupo(form, [unico], -Math.PI / 4))}><RotateCw className="h-4 w-4"/></Button>
+            </div>
+          </Bloco>
+          <Button variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Excluir placa da rua</Button>
+          <p className="text-[11px] text-muted-foreground">Com placas colocadas por você, o mapa 3D mostra só elas como ruas, no lugar das automáticas.</p>
         </div>
       </aside>}
       {selecao && atual && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades do objeto">

@@ -1,18 +1,21 @@
-import { chaveVagaChao, modulosAtivos, congelarPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
+import { adicionarPlacaRua, chavePlacaRua, placasRua, chaveVagaChao, modulosAtivos, congelarPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
 
-/** An object drawn in the storage plan: a rack/floor area (rua + módulo) or a floor slot. */
-export type ObjetoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number };
+/** An object drawn in the storage plan: a rack/floor area (rua + módulo), a floor slot or a street sign the user placed. */
+export type ObjetoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number } | { tipo: "placa"; id: number };
+/** Size of a street sign in the plan, in metres (board width × thickness drawn). */
+export const MEDIDA_PLACA_RUA = { largura: 1.8, profundidade: 0.5 };
+const geometriaPlaca = (c: ConfigSetor, id: number) => { const p = placasRua(c).find(x => x.id === id); return { x: p?.x ?? 0, z: p?.z ?? 0, angulo: p?.angulo ?? 0 }; };
 export type Alinhamento = "esquerda" | "centro-h" | "direita" | "topo" | "centro-v" | "base";
 
 /** Same key the occupancy guard uses, so a blocked object is recognised everywhere. */
-export const chaveObjeto = (o: ObjetoPlanta) => o.tipo === "vaga" ? chaveVagaChao(o.posicao) : `${o.rua}:${o.modulo}`;
+export const chaveObjeto = (o: ObjetoPlanta) => o.tipo === "placa" ? chavePlacaRua(o.id) : o.tipo === "vaga" ? chaveVagaChao(o.posicao) : `${o.rua}:${o.modulo}`;
 export const mesmoObjeto = (a: ObjetoPlanta, b: ObjetoPlanta) => chaveObjeto(a) === chaveObjeto(b);
-export const geometriaObjeto = (c: ConfigSetor, o: ObjetoPlanta) => o.tipo === "vaga" ? geometriaChaoTemporario(c, { posicao: o.posicao }) : geometriaModulo(c, o.rua, o.modulo);
+export const geometriaObjeto = (c: ConfigSetor, o: ObjetoPlanta) => o.tipo === "placa" ? geometriaPlaca(c, o.id) : o.tipo === "vaga" ? geometriaChaoTemporario(c, { posicao: o.posicao }) : geometriaModulo(c, o.rua, o.modulo);
 
 /** Axis-aligned box of an object in the plan, taking its rotation into account. */
 export function caixaObjeto(c: ConfigSetor, o: ObjetoPlanta) {
   const g = geometriaObjeto(c, o);
-  const [w, h] = o.tipo === "vaga" ? (m => [m.largura, m.profundidade])(medidasVagaChao(c, o.posicao)) : (m => [m.profundidade, m.largura])(medidasModulo(c));
+  const [w, h] = o.tipo === "placa" ? [MEDIDA_PLACA_RUA.largura, MEDIDA_PLACA_RUA.profundidade] : o.tipo === "vaga" ? (m => [m.largura, m.profundidade])(medidasVagaChao(c, o.posicao)) : (m => [m.profundidade, m.largura])(medidasModulo(c));
   const cos = Math.abs(Math.cos(g.angulo)), sen = Math.abs(Math.sin(g.angulo));
   const mx = (w * cos + h * sen) / 2, mz = (w * sen + h * cos) / 2;
   return { x: g.x, z: g.z, angulo: g.angulo, minX: g.x - mx, maxX: g.x + mx, minZ: g.z - mz, maxZ: g.z + mz };
@@ -82,7 +85,8 @@ export function excluirGrupo(c: ConfigSetor, lista: ObjetoPlanta[], vagasSalvas:
   let removidos = 0, restantes = modulosAtivos(c).length;
   for (const o of lista) {
     const g = geometriaObjeto(c, o), chave = chaveObjeto(o);
-    if (o.tipo === "vaga") {
+    if (o.tipo === "placa") delete planta[chave];
+    else if (o.tipo === "vaga") {
       if (vagasSalvas.includes(o.posicao)) planta[chave] = { ...planta[chave], x: g.x, z: g.z, angulo: g.angulo, removido: true };
       else delete planta[chave];
     } else {
@@ -96,10 +100,11 @@ export function excluirGrupo(c: ConfigSetor, lista: ObjetoPlanta[], vagasSalvas:
 }
 
 /** Snapshot of a copied object: what it is, where it was and its size, so pasting works even after the original moves. */
-export type ObjetoCopiado = { tipo: "modulo"; x: number; z: number; angulo: number } | { tipo: "vaga"; temporaria: boolean; x: number; z: number; angulo: number; largura_cm: number; profundidade_cm: number };
+export type ObjetoCopiado = { tipo: "placa"; x: number; z: number; angulo: number; numero: number } | { tipo: "modulo"; x: number; z: number; angulo: number } | { tipo: "vaga"; temporaria: boolean; x: number; z: number; angulo: number; largura_cm: number; profundidade_cm: number };
 export function copiarGrupo(c: ConfigSetor, lista: ObjetoPlanta[]): ObjetoCopiado[] {
   return lista.map(o => {
     const g = geometriaObjeto(c, o);
+    if (o.tipo === "placa") return { tipo: "placa", x: g.x, z: g.z, angulo: g.angulo, numero: placasRua(c).find(p => p.id === o.id)?.numero ?? 1 };
     if (o.tipo === "modulo") return { tipo: "modulo", x: g.x, z: g.z, angulo: g.angulo };
     const m = medidasVagaChao(c, o.posicao);
     return { tipo: "vaga", temporaria: o.posicao < POSICAO_CHAO_FIXA_INICIAL, x: g.x, z: g.z, angulo: g.angulo, largura_cm: Math.round(m.largura * 100), profundidade_cm: Math.round(m.profundidade * 100) };
@@ -132,6 +137,7 @@ export function colarGrupo(c: ConfigSetor, copiados: ObjetoCopiado[], opcoes: { 
     }
   }
   for (const o of copiados) {
+    if (o.tipo === "placa") { const r = adicionarPlacaRua(acc, o.x + dx, o.z + dz, o.angulo, o.numero); if (r) { acc = r.config; novos.push({ tipo: "placa", id: r.id }); } else semEspaco++; continue; }
     if (o.tipo !== "vaga") continue;
     const posicao = proximaVagaChao(acc, [...vagasSalvas], o.temporaria);
     if (!posicao) { semEspaco++; continue; }

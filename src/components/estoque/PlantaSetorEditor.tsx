@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import { alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
-import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, enderecoExibido, type ComPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { MEDIDA_PLACA_RUA, alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
+import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, placasRua, enderecoExibido, type ComPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 export type SelecaoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number } | null;
 export type ConversorPlanta = { converter: (x: number, y: number) => { x: number; z: number } | null; centro: { x: number; z: number } };
@@ -28,6 +28,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   const medidas = medidasModulo(config);
   const chao = setorNoChao(config);
   const galpao = medidasGalpao(config);
+  const placas = placasRua(config);
   const modulos = useMemo(() => modulosAtivos(config).slice(0, 600), [config.ruas, config.modulos, config.planta_modulos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fixed bounds during a gesture prevent the drawing from moving under the pointer.
   const bounds = useMemo(() => {
@@ -121,7 +122,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelecionar(e.shiftKey || aditivo ? alternarSelecao(selecionados, s) : [s]); }
     if (d) { e.preventDefault(); const grupo = marcado(s) ? selecionados : [s]; if (!marcado(s)) onSelecionar(grupo); onChange(deslocarGrupo(config, grupo, d[0], d[1], ocupados)); }
   };
-  const todos = (): ObjetoPlanta[] => [...modulos.map(m => ({ tipo: "modulo" as const, ...m })), ...vagas.map(posicao => ({ tipo: "vaga" as const, posicao }))];
+  const todos = (): ObjetoPlanta[] => [...modulos.map(m => ({ tipo: "modulo" as const, ...m })), ...vagas.map(posicao => ({ tipo: "vaga" as const, posicao })), ...placas.map(p => ({ tipo: "placa" as const, id: p.id }))];
   const atalhos = (e: React.KeyboardEvent) => {
     const comando = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : "";
     if (comando === "a") { e.preventDefault(); onSelecionar(todos()); }
@@ -174,6 +175,11 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
       return <g key={`vaga-${posicao}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`Vaga ${temp ? "temporária" : "fixa"} ${nomeVaga(posicao, config)}`} transform={`translate(${p.x} ${p.z}) rotate(${-p.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
         <rect x={-mv.largura/2} y={-mv.profundidade/2} width={mv.largura} height={mv.profundidade} rx=".06" className={ativo ? "fill-primary/25 stroke-primary" : temp ? "fill-warning/15 stroke-warning" : "fill-accent stroke-foreground/60"} strokeWidth={ativo ? .1 : .04} strokeDasharray={temp ? ".18 .1" : undefined}/>
         <text textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-foreground font-semibold" fontSize=".24" transform={`rotate(${p.angulo*180/Math.PI})`}>{nomeVaga(posicao, config).replace("CHÃO · ", "")}</text>
+      </g>; })}
+    {placas.map(p => { const s = { tipo: "placa" as const, id: p.id }, ativo = marcado(s), nome = `RUA ${String(p.numero).padStart(2, "0")}`;
+      return <g key={`placa-${p.id}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`Placa ${nome}`} transform={`translate(${p.x} ${p.z}) rotate(${-p.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
+        <rect x={-MEDIDA_PLACA_RUA.largura/2} y={-MEDIDA_PLACA_RUA.profundidade/2} width={MEDIDA_PLACA_RUA.largura} height={MEDIDA_PLACA_RUA.profundidade} rx=".1" className={ativo ? "fill-foreground stroke-primary" : "fill-foreground stroke-warning"} strokeWidth={ativo ? .1 : .05}/>
+        <text textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-background font-bold" fontSize=".3">{nome}</text>
       </g>; })}
     {area && <rect x={area.x} y={area.z} width={area.w} height={area.h} className="pointer-events-none fill-primary/10 stroke-primary" strokeWidth={tamanho*.003} strokeDasharray={`${tamanho*.01} ${tamanho*.006}`}/>}
   </svg>;
