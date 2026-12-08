@@ -25,7 +25,9 @@ export function calcularFreteNoPreco(
 export function avaliarFreteCif(freteNoPreco: number, pedagios: number, custoVeiculo: number) {
   const minimo = Math.round(((Number(pedagios) || 0) + (Number(custoVeiculo) || 0)) * 100) / 100;
   const falta = Math.max(0, Math.round((minimo - (Number(freteNoPreco) || 0)) * 100) / 100);
-  return { minimo, falta, cobre: falta === 0 };
+  // Frete no preço menos o custo do frete: positivo sobra, negativo falta
+  const saldo = Math.round(((Number(freteNoPreco) || 0) - minimo) * 100) / 100;
+  return { minimo, falta, saldo, cobre: falta === 0 };
 }
 
 /**

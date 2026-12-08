@@ -18,11 +18,12 @@ describe("Frete embutido no preço por grupo", () => {
 
 describe("Frete CIF mínimo", () => {
   it("libera quando o frete no preço é igual ou maior que pedágios + custo do veículo", () => {
-    expect(avaliarFreteCif(340, 100, 240)).toEqual({ minimo: 340, falta: 0, cobre: true });
+    expect(avaliarFreteCif(340, 100, 240)).toEqual({ minimo: 340, falta: 0, saldo: 0, cobre: true });
     expect(avaliarFreteCif(400, 100, 240).cobre).toBe(true);
+    expect(avaliarFreteCif(400, 100, 240).saldo).toBe(60);
   });
   it("bloqueia e informa quanto falta quando o frete no preço é menor", () => {
-    expect(avaliarFreteCif(300, 100, 240)).toEqual({ minimo: 340, falta: 40, cobre: false });
+    expect(avaliarFreteCif(300, 100, 240)).toEqual({ minimo: 340, falta: 40, saldo: -40, cobre: false });
   });
 });
 

@@ -2843,12 +2843,23 @@ export default function POSView({
             </span>
           )}
           {tipoFrete !== "fob" && freteNoPreco.valor > 0 && (
-            <div className="flex items-baseline gap-2 border-l border-border pl-3" title="Soma do percentual de frete definido no grupo de cada produto">
-              <span className="text-muted-foreground text-xs uppercase tracking-wide font-medium">Frete no preço</span>
-              <span className="text-foreground font-semibold text-base">
-                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(freteNoPreco.valor)}
-              </span>
-              <span className="text-muted-foreground text-xs">({freteNoPreco.percentualDoTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>
+            <div className="flex flex-col gap-0.5 border-l border-border pl-3 text-[10px] leading-tight whitespace-nowrap">
+              <div className="flex items-baseline justify-between gap-3" title="Soma do percentual de frete definido no grupo de cada produto">
+                <span className="text-muted-foreground uppercase tracking-wide">Frete no preço</span>
+                <span className="text-foreground font-semibold tabular-nums">
+                  {moeda(freteNoPreco.valor)} <span className="text-muted-foreground font-normal">({freteNoPreco.percentualDoTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3" title="Pedágios + custo do veículo pela fórmula do cadastro">
+                <span className="text-muted-foreground uppercase tracking-wide">Custo do frete</span>
+                <span className="text-foreground font-semibold tabular-nums">{etapaCif === "calculado" ? `− ${moeda(freteCif.minimo)}` : "a calcular"}</span>
+              </div>
+              {etapaCif === "calculado" && (
+                <div className="flex items-baseline justify-between gap-3 border-t border-border pt-0.5" title="Frete no preço menos o custo do frete">
+                  <span className="text-muted-foreground uppercase tracking-wide">Diferença</span>
+                  <span className={`font-bold tabular-nums ${freteCif.saldo < 0 ? 'text-destructive' : 'text-foreground'}`}>{moeda(freteCif.saldo)}</span>
+                </div>
+              )}
             </div>
           )}
         </div>
