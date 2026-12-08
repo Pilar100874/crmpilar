@@ -3,18 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EditorVisualSetor } from "./EditorVisualSetor";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
-import { gerarEnderecos, vagasChaoPlanta, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, gerarEnderecos, numeroRua, vagasChaoPlanta, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 vi.mock("./LocalizacoesCanvas3D", () => ({ default: () => null }));
 afterEach(cleanup);
 const base: ConfigSetor = { nome: "Teste", layout: "tradicional", ruas: 1, modulos: 2, niveis: 3, posicoes: 1 };
 const locais = gerarEnderecos(base).map((l, i) => ({ ...l, id: `l${i}`, setor_id: "s" }));
-function montar() {
-  let salvo: ConfigSetor = base;
+function montar(inicial: ConfigSetor = base) {
+  let salvo: ConfigSetor = inicial;
   let vigas: AjusteLongarina[] = [];
   const persistir = vi.fn();
   function Tela() {
-    const [form, mudar] = useState(base);
+    const [form, mudar] = useState(inicial);
     const [longarinas, mudarVigas] = useState<AjusteLongarina[]>([]);
     return <EditorVisualSetor form={form} editando locaisSalvos={locais} longarinas={[]} longarinasCena={longarinas}
       onChange={novo => { salvo = novo; mudar(novo); }}
@@ -56,5 +56,31 @@ describe("controle Desfazer do editor", () => {
     expect(tela.vigas()).toHaveLength(1);
     expect(tela.vigas()[0].altura_cm).toBe(60);
     expect(tela.persistir).not.toHaveBeenCalled();
+  });
+});describe("sequência definida no editor", () => {
+  it("troca o número de duas linhas, mostra na planta, muda o código e desfaz", () => {
+    const tela = montar({ ...base, ruas: 4 });
+    fireEvent.click(screen.getByRole("button", { name: /Sequência/ }));
+    fireEvent.change(screen.getByLabelText("Número da linha 01"), { target: { value: "3" } });
+    // A linha guardada como 1 passa a ser a 3 na planta e no código; o endereço guardado não muda.
+    expect(screen.getByRole("button", { name: "Porta-paletes R3 M1" }).textContent).toBe("R3·M1");
+    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R03 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 3, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    fireEvent.change(screen.getByLabelText("Número da rua 01"), { target: { value: "2" } });
+    expect([numeroRua(tela.form(), 1), numeroRua(tela.form(), 2)]).toEqual([2, 1]);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
+    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(tela.persistir).not.toHaveBeenCalled();
+  });
+  it("renumera vagas no chão trocando com a vaga que usava o número", () => {
+    const tela = montar();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Vaga fixa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Vaga fixa" }));
+    fireEvent.click(screen.getByRole("button", { name: /Sequência/ }));
+    fireEvent.change(screen.getByLabelText("Número da vaga F01"), { target: { value: "2" } });
+    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 2001 }, tela.form())).toBe("CHÃO · F02");
+    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 2002 }, tela.form())).toBe("CHÃO · F01");
+    expect(screen.getByRole("button", { name: "Vaga fixa CHÃO · F02" })).toBeTruthy();
   });
 });

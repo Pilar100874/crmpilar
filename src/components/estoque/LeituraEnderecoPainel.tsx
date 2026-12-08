@@ -1,3 +1,4 @@
+import type { ComPlanta } from "@/lib/estoque/localizacoes";
 import { useMemo, useState } from "react";
 import { QrCode, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,8 @@ import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { ESCOPOS_LEITURA, ampliarAlvo, enderecosDoAlvo, escopoDoAlvo, escoposDisponiveis, resumoLeitura, rotuloAlvo, type AlvoLeitura, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
 
 interface Props {
+  /** Loaded sector plan, so codes follow the sequence defined in the editor. */
+  config?: ComPlanta;
   /** What the label holds; null when nothing was read. */
   alvo: AlvoLeitura | null;
   escopo: EscopoLeitura | null;
@@ -27,12 +30,12 @@ interface Props {
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 /** Reads an address label and lists what the position, column, street or sector holds. */
-export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor, locais, vinculos, camera, onCamera, onLer, onEscopo, onLimpar, onAbrir, onIniciar }: Props) {
+export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor, locais, vinculos, camera, onCamera, onLer, onEscopo, onLimpar, onAbrir, onIniciar, config }: Props) {
   const [digitado, setDigitado] = useState("");
   const [erro, setErro] = useState("");
   const ativo = alvo ? ampliarAlvo(alvo, escopo ?? escopoDoAlvo(alvo)) : null;
   const enderecos = useMemo(() => ativo && setorCarregado ? enderecosDoAlvo(ativo, locais) : [], [ativo && JSON.stringify(ativo), setorCarregado, locais]);
-  const resumo = useMemo(() => resumoLeitura(enderecos, vinculos), [enderecos, vinculos]);
+  const resumo = useMemo(() => resumoLeitura(enderecos, vinculos, config), [enderecos, vinculos, config]);
   const ler = (texto: string) => { const ok = onLer(texto); setErro(ok ? "" : "Este código não é uma etiqueta de endereço do estoque."); if (ok) setDigitado(""); };
 
   return <div className="space-y-2 py-1 pr-1">
@@ -46,7 +49,7 @@ export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor,
     {alvo && !setorCarregado && <p className="px-1 text-[11px] text-muted-foreground">Abrindo o setor da etiqueta...</p>}
     {alvo && ativo && setorCarregado && <div className="min-w-0 space-y-2 rounded-lg bg-muted/50 p-2" aria-label="Conteúdo lido">
       <div className="flex items-start justify-between gap-1">
-        <div className="min-w-0"><p className="break-words text-xs font-semibold">{rotuloAlvo(ativo, nomeSetor)}</p><p className="text-[10px] text-muted-foreground">{enderecos.length} {enderecos.length === 1 ? "endereço" : "endereços"} · {resumo.enderecos.length} com produtos</p></div>
+        <div className="min-w-0"><p className="break-words text-xs font-semibold">{rotuloAlvo(ativo, nomeSetor, config)}</p><p className="text-[10px] text-muted-foreground">{enderecos.length} {enderecos.length === 1 ? "endereço" : "endereços"} · {resumo.enderecos.length} com produtos</p></div>
         <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" aria-label="Encerrar leitura" onClick={onLimpar}><X className="h-3 w-3" /></Button>
       </div>
       <div className="flex flex-wrap gap-1" role="group" aria-label="Ler por">

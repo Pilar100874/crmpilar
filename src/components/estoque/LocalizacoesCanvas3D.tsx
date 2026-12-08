@@ -6,7 +6,7 @@ import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D, TOUCH, Vector3 }
 import { areaValida, enderecosNaArea, type PontoTela, type RetanguloTela } from "@/lib/estoque/contagemArea";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { codigoLocalizacao, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, numeroLinha, ehChaoFixo, ehChaoTemporario, geometriaModulo, geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, STATUS_ARMAZENAGEM, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { alturaBasePosicao, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
@@ -256,7 +256,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  ];
  const conteudo=<div ref={raiz} className={sobreposto?"absolute inset-0 isolate min-w-0":maximizado?"pointer-events-auto fixed inset-0 z-[200] flex h-full w-full min-w-0 flex-col bg-background p-2":"w-full min-w-0"}>
   <div className={sobreposto?"pointer-events-none absolute bottom-2 z-10 flex justify-center":"flex flex-wrap items-center justify-between gap-1.5 border bg-card px-2 py-1.5"} style={sobreposto?{left:(recuo?.esquerda??0)+8,right:(recuo?.direita??0)+8}:undefined} role="toolbar" aria-label="Controles do 3D">
-   <span className={sobreposto?"hidden":"flex min-w-0 items-center gap-1.5 text-xs font-semibold"}><View className="h-4 w-4 shrink-0 text-primary"/><span className="truncate">{focoAtivo&&local?posicaoNoChao(config,local)?codigoLocalizacao(local):`Rua ${local.rua} · Módulo ${local.modulo}`:compacto?"Prévia do setor":"Galpão logístico"}</span></span>
+   <span className={sobreposto?"hidden":"flex min-w-0 items-center gap-1.5 text-xs font-semibold"}><View className="h-4 w-4 shrink-0 text-primary"/><span className="truncate">{focoAtivo&&local?posicaoNoChao(config,local)?codigoLocalizacao(local,config):`Linha ${numeroLinha(config,local.rua)} · Módulo ${local.modulo}`:compacto?"Prévia do setor":"Galpão logístico"}</span></span>
    <div className={sobreposto?"pointer-events-auto flex flex-wrap justify-center gap-0.5 rounded-2xl border-2 border-border/60 bg-card/95 p-1 shadow-lg backdrop-blur":"flex flex-wrap gap-0.5"}>{ferramentas.map(f=><Button key={f.nome} size="icon" variant={f.ativo?"secondary":"ghost"} className={sobreposto?(recuo?"h-7 w-7 rounded-lg":"h-9 w-9 rounded-xl sm:h-10 sm:w-10"):"h-9 w-9"} aria-label={f.nome} title={f.nome} onClick={f.acao}><f.icon className="h-4 w-4"/></Button>)}
     {!sobreposto&&<Button size="sm" variant={maximizado?"secondary":"default"} className="ml-1 h-9 gap-1.5 px-2.5" onClick={alternarMaximizado}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}{maximizado?"Restaurar":"Maximizar"}</Button>}</div>
   </div>
@@ -296,7 +296,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
    </div>}
    {recuperacao.contextoPerdido&&<AvisoRecuperacaoCanvas3D onRecuperar={recuperacao.recuperar}/>}
    {vista==="pessoa"&&<div className={`absolute z-10 grid grid-cols-3 gap-1 rounded-md border bg-background/95 p-1 ${sobreposto?"bottom-14 left-1/2 -translate-x-1/2":"bottom-3 left-3"}`} aria-label="Movimentação pelo galpão">{[{icon:ArrowUp,nome:"Avançar",f:1,l:0,classe:"col-start-2"},{icon:ArrowLeft,nome:"Mover à esquerda",f:0,l:-1,classe:"col-start-1"},{icon:ArrowDown,nome:"Recuar",f:-1,l:0,classe:""},{icon:ArrowRight,nome:"Mover à direita",f:0,l:1,classe:""}].map(d=><Button key={d.nome} aria-label={d.nome} title={d.nome} size="icon" variant="secondary" className={`h-12 w-12 touch-none ${d.classe}`} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);movimento.current={frente:d.f,lado:d.l};window.dispatchEvent(new Event('galpao:mover'));}} onPointerUp={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}} onPointerCancel={()=>{movimento.current={frente:0,lado:0};window.dispatchEvent(new Event('galpao:mover'));}}><d.icon className="h-5 w-5"/></Button>)}</div>}
-   {maximizado&&local&&<div className="absolute right-2 top-2 max-h-[50%] w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border bg-background/95 p-3 text-xs">{detalhesSelecionado??codigoLocalizacao(local)}</div>}
+   {maximizado&&local&&<div className="absolute right-2 top-2 max-h-[50%] w-56 max-w-[calc(100%-1rem)] overflow-y-auto rounded-md border bg-background/95 p-3 text-xs">{detalhesSelecionado??codigoLocalizacao(local,config)}</div>}
   </div>
   {!sobreposto&&<div className="flex flex-wrap gap-x-3 gap-y-1 border bg-card px-2 py-2 text-[10px]"><LegendaGalpao locais={locais}/></div>}
  </div>;

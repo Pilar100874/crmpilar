@@ -8,7 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { codigoLocalizacao, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, type ComPlanta, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { prepararMovimentacao, type EscopoMovimentacao, type ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 
@@ -20,16 +20,18 @@ interface Props {
   origemInicial?: string;
   destinoInicial?: string;
   salvando: boolean;
+  /** Sector plan, so codes follow the sequence defined in the editor. */
+  config?: ComPlanta;
   onConfirmar: (parametros: ParametrosMovimentacao) => void;
 }
 
-function EnderecoDigitado({ rotulo, valor, locais, placeholder, onChange }: { rotulo: string; valor: string; locais: LocalizacaoEstoque[]; placeholder: string; onChange: (id: string) => void }) {
+function EnderecoDigitado({ rotulo, valor, locais, placeholder, onChange, config }: { config?: ComPlanta; rotulo: string; valor: string; locais: LocalizacaoEstoque[]; placeholder: string; onChange: (id: string) => void }) {
   const [aberto, setAberto] = useState(false);
   const selecionado = locais.find(l => l.id === valor);
-  return <Popover open={aberto} onOpenChange={setAberto}><PopoverTrigger asChild><Button type="button" variant="outline" role="combobox" aria-expanded={aberto} aria-label={rotulo} className="w-full min-w-0 justify-between font-normal"><span className="truncate">{selecionado ? codigoLocalizacao(selecionado) : placeholder}</span><ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50"/></Button></PopoverTrigger><PopoverContent className="w-72 max-w-[calc(100vw-3rem)] p-0" align="start"><Command><CommandInput placeholder="Digite o código do endereço..."/><CommandList><CommandEmpty>Nenhum endereço encontrado.</CommandEmpty><CommandGroup>{locais.map(l => <CommandItem key={l.id} value={codigoLocalizacao(l)} onSelect={() => { onChange(l.id); setAberto(false); }}>{codigoLocalizacao(l)}</CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent></Popover>;
+  return <Popover open={aberto} onOpenChange={setAberto}><PopoverTrigger asChild><Button type="button" variant="outline" role="combobox" aria-expanded={aberto} aria-label={rotulo} className="w-full min-w-0 justify-between font-normal"><span className="truncate">{selecionado ? codigoLocalizacao(selecionado, config) : placeholder}</span><ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50"/></Button></PopoverTrigger><PopoverContent className="w-72 max-w-[calc(100vw-3rem)] p-0" align="start"><Command><CommandInput placeholder="Digite o código do endereço..."/><CommandList><CommandEmpty>Nenhum endereço encontrado.</CommandEmpty><CommandGroup>{locais.map(l => <CommandItem key={l.id} value={codigoLocalizacao(l, config)} onSelect={() => { onChange(l.id); setAberto(false); }}>{codigoLocalizacao(l, config)}</CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent></Popover>;
 }
 
-export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, vinculos, origemInicial = "", destinoInicial = "", salvando, onConfirmar }: Props) {
+export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, vinculos, origemInicial = "", destinoInicial = "", salvando, onConfirmar, config }: Props) {
   const [origem, setOrigem] = useState(origemInicial);
   const [destino, setDestino] = useState(destinoInicial);
   const [escopo, setEscopo] = useState<EscopoMovimentacao>("tudo");
@@ -71,9 +73,9 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
       </DialogHeader>
       <form className="space-y-4" onSubmit={e => { e.preventDefault(); confirmar(); }}>
         <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-          <div className="min-w-0 space-y-1.5"><Label>Origem</Label><EnderecoDigitado rotulo="Endereço de origem" valor={origem} locais={origens} placeholder="Digite ou selecione" onChange={setOrigem}/></div>
+          <div className="min-w-0 space-y-1.5"><Label>Origem</Label><EnderecoDigitado rotulo="Endereço de origem" valor={origem} locais={origens} placeholder="Digite ou selecione" onChange={setOrigem} config={config}/></div>
           <ArrowRight className="mx-auto hidden h-4 w-4 text-muted-foreground sm:block"/>
-          <div className="min-w-0 space-y-1.5"><Label>Destino</Label><EnderecoDigitado rotulo="Endereço de destino" valor={destino} locais={locais.filter(l => l.id !== origem)} placeholder="Digite ou selecione" onChange={setDestino}/></div>
+          <div className="min-w-0 space-y-1.5"><Label>Destino</Label><EnderecoDigitado rotulo="Endereço de destino" valor={destino} locais={locais.filter(l => l.id !== origem)} placeholder="Digite ou selecione" onChange={setDestino} config={config}/></div>
         </div>
         <div className="space-y-2"><Label>O que deseja mover?</Label><RadioGroup value={escopo} onValueChange={v => { setEscopo(v as EscopoMovimentacao); setErro(""); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="tudo"/>Tudo deste endereço</Label>

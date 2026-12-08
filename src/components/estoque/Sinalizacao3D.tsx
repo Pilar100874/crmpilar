@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
-import { medidasModulo, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { medidasModulo, numeroLinha, numeroRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
@@ -32,8 +32,8 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
   const primeiros = useMemo(() => modulos.filter(m => !modulos.some(o => o.rua === m.rua && o.modulo > m.modulo)), [modulos]);
   const chao = setorNoChao(config);
   // With racks a street is the aisle shared by two facing lines (1-2, 3-4, ...); floor sectors keep one street per row.
-  const nomes = primeiros.map(m => `RUA ${String(chao ? m.rua : Math.ceil(m.rua / 2)).padStart(2, "0")}`);
-  const linhas = primeiros.map(m => `LINHA ${String(m.rua).padStart(2, "0")}`);
+  const nomes = primeiros.map(m => `RUA ${String(chao ? numeroLinha(config, m.rua) : numeroRua(config, Math.ceil(m.rua / 2))).padStart(2, "0")}`);
+  const linhas = primeiros.map(m => `LINHA ${String(numeroLinha(config, m.rua)).padStart(2, "0")}`);
   const texturas = useTexturasTexto(nomes, corPlaca);
   const placas = useTexturasTexto(chao ? [] : linhas, corTexto, corPlaca);
   const medidas = medidasModulo(config);

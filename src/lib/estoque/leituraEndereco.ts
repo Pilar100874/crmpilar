@@ -1,4 +1,4 @@
-import { codigoLocalizacao, ehVagaChao, type LocalizacaoEstoque } from "./localizacoes";
+import { codigoLocalizacao, ehVagaChao, numeroLinha, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
 import type { VinculoWMS } from "./referenciasProdutos";
 
 /** How much of the warehouse one QR label (or reading) covers. */
@@ -69,13 +69,15 @@ export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, lo
     return l.rua === a.rua && (!a.modulo || l.modulo === a.modulo) && (!a.nivel || l.nivel === a.nivel) && (!a.posicao || l.posicao === a.posicao);
   });
 }
-export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor") {
-  if (a.chao) return codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: a.chao, temporaria: a.chao < 2001 });
+/** `c` is the plan of the target sector: with it the label follows the sequence defined in the editor. */
+export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
+  const linha = a.rua ? numeroLinha(c, a.rua) : 0;
+  if (a.chao) return codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: a.chao, temporaria: a.chao < 2001 }, c);
   if (!a.rua) return `Setor ${nomeSetor}`;
-  if (!a.modulo) return `Rua ${dois(a.rua)}`;
-  if (!a.nivel) return `R${dois(a.rua)} · M${dois(a.modulo)}`;
-  if (!a.posicao) return `R${dois(a.rua)} · M${dois(a.modulo)} · N${dois(a.nivel)}`;
-  return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false });
+  if (!a.modulo) return `Rua ${dois(linha)}`;
+  if (!a.nivel) return `R${dois(linha)} · M${dois(a.modulo)}`;
+  if (!a.posicao) return `R${dois(linha)} · M${dois(a.modulo)} · N${dois(a.nivel)}`;
+  return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false }, c);
 }
 
 export interface ItemLido { produto_id: string; nome: string; codigo: string; unidade: string; quantidade: number | null }
@@ -86,7 +88,7 @@ export interface ResumoLeitura {
   produtos: (Omit<ItemLido, "quantidade"> & { total: number; semQuantidade: number; enderecos: number })[];
   vazios: number;
 }
-export function resumoLeitura(enderecos: LocalizacaoEstoque[], vinculos: VinculoWMS[]): ResumoLeitura {
+export function resumoLeitura(enderecos: LocalizacaoEstoque[], vinculos: VinculoWMS[], c?: ComPlanta): ResumoLeitura {
   const produtos = new Map<string, ResumoLeitura["produtos"][number]>();
   const ocupados: ResumoLeitura["enderecos"] = [];
   for (const local of enderecos) {
@@ -95,7 +97,7 @@ export function resumoLeitura(enderecos: LocalizacaoEstoque[], vinculos: Vinculo
       unidade: v.produtos?.unidade || "", quantidade: v.quantidade == null || v.quantidade <= 0 ? null : Number(v.quantidade),
     }));
     if (!itens.length) continue;
-    ocupados.push({ id: local.id, codigo: codigoLocalizacao(local), itens });
+    ocupados.push({ id: local.id, codigo: codigoLocalizacao(local, c), itens });
     for (const item of itens) {
       const atual = produtos.get(item.produto_id) ?? { produto_id: item.produto_id, nome: item.nome, codigo: item.codigo, unidade: item.unidade, total: 0, semQuantidade: 0, enderecos: 0 };
       atual.enderecos += 1;
@@ -110,7 +112,7 @@ export function resumoLeitura(enderecos: LocalizacaoEstoque[], vinculos: Vinculo
 /** Labels to print for a sector, one per position, column, street or the sector itself. */
 export type TipoEtiqueta = "posicao" | "coluna" | "rua" | "setor";
 export interface EtiquetaEndereco { titulo: string; detalhe: string; alvo: AlvoLeitura }
-export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: LocalizacaoEstoque[], tipo: TipoEtiqueta, filtro: { rua?: number; modulo?: number } = {}): EtiquetaEndereco[] {
+export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: LocalizacaoEstoque[], tipo: TipoEtiqueta, filtro: { rua?: number; modulo?: number } = {}, c?: ComPlanta): EtiquetaEndereco[] {
   if (tipo === "setor") return [{ titulo: nomeSetor, detalhe: "Setor inteiro", alvo: { setorId } }];
   const vistos = new Map<string, EtiquetaEndereco>();
   for (const l of locais) {
@@ -122,7 +124,7 @@ export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: Loc
       : tipo === "coluna" ? { setorId, rua: l.rua, modulo: l.modulo }
       : { setorId, rua: l.rua, modulo: l.modulo, nivel: l.nivel, posicao: l.posicao };
     const chave = codificarLeitura(alvo);
-    if (!vistos.has(chave)) vistos.set(chave, { titulo: rotuloAlvo(alvo, nomeSetor), detalhe: `${nomeSetor} · ${chao ? "Vaga no chão" : tipo === "rua" ? "Rua inteira" : tipo === "coluna" ? "Coluna inteira" : "Posição"}`, alvo });
+    if (!vistos.has(chave)) vistos.set(chave, { titulo: rotuloAlvo(alvo, nomeSetor, c), detalhe: `${nomeSetor} · ${chao ? "Vaga no chão" : tipo === "rua" ? "Rua inteira" : tipo === "coluna" ? "Coluna inteira" : "Posição"}`, alvo });
   }
   return [...vistos.values()].sort((a, b) => Number(!!a.alvo.chao) - Number(!!b.alvo.chao) || a.titulo.localeCompare(b.titulo, "pt-BR", { numeric: true }));
 }

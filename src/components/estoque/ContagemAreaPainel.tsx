@@ -1,3 +1,4 @@
+import type { ComPlanta } from "@/lib/estoque/localizacoes";
 import { useMemo } from "react";
 import { SquareDashedMousePointer, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { resumoLeitura } from "@/lib/estoque/leituraEndereco";
 
 interface Props {
+  /** Loaded sector plan, so codes follow the sequence defined in the editor. */
+  config?: ComPlanta;
   ativa: boolean;
   somar: boolean;
   /** Addresses inside the dragged areas; null while nothing was counted. */
@@ -20,9 +23,9 @@ interface Props {
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 
 /** Stock count by area: the user drags a rectangle over the 3D map and gets what is inside it, listed and summed. */
-export function ContagemAreaPainel({ ativa, somar, contados, locais, vinculos, onAtiva, onSomar, onLimpar, onAbrir }: Props) {
+export function ContagemAreaPainel({ ativa, somar, contados, locais, vinculos, onAtiva, onSomar, onLimpar, onAbrir, config }: Props) {
   const enderecos = useMemo(() => { const ids = new Set(contados ?? []); return locais.filter(l => ids.has(l.id)); }, [contados, locais]);
-  const resumo = useMemo(() => resumoLeitura(enderecos, vinculos), [enderecos, vinculos]);
+  const resumo = useMemo(() => resumoLeitura(enderecos, vinculos, config), [enderecos, vinculos, config]);
   const unidades = [...new Set(resumo.produtos.map(p => p.unidade))];
   const totalGeral = resumo.produtos.reduce((soma, p) => soma + p.total, 0);
 

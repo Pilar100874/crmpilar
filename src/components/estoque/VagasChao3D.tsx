@@ -5,7 +5,7 @@ import { Color, InstancedMesh, Object3D } from "three";
 import { codigoLocalizacao, ehChaoTemporario, ehVagaChao, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 
 const FAIXA = 0.08, MAX_ROTULOS = 300;
-const rotulo = (l: LocalizacaoEstoque) => codigoLocalizacao(l).replace("CHÃO · ", "");
+const rotulo = (l: LocalizacaoEstoque, c: ConfigSetor) => codigoLocalizacao(l, c).replace("CHÃO · ", "");
 /** Painted floor markings: without them a floor address is a flat tile lost on the grey floor. */
 export function VagasChao3D({ config, locais, selecionado, corFixa, corTemporaria }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; selecionado?: string; corFixa: Color; corTemporaria: Color }) {
   const ref = useRef<InstancedMesh>(null);
@@ -29,14 +29,14 @@ export function VagasChao3D({ config, locais, selecionado, corFixa, corTemporari
     malha.computeBoundingSphere(); invalidate();
   }, [vagas, config, corFixa, corTemporaria, invalidate]);
   const rotuladas = useMemo(() => vagas.filter(l => ehVagaChao(l)).slice(0, MAX_ROTULOS), [vagas]);
-  const fixas = useTexturasTexto(rotuladas.filter(l => !ehChaoTemporario(l)).map(rotulo), corFixa);
-  const temporarias = useTexturasTexto(rotuladas.filter(l => ehChaoTemporario(l)).map(rotulo), corTemporaria);
+  const fixas = useTexturasTexto(rotuladas.filter(l => !ehChaoTemporario(l)).map(l => rotulo(l, config)), corFixa);
+  const temporarias = useTexturasTexto(rotuladas.filter(l => ehChaoTemporario(l)).map(l => rotulo(l, config)), corTemporaria);
   if (!vagas.length) return null;
   return <>
     <instancedMesh key={vagas.length} ref={ref} args={[undefined, undefined, vagas.length * 4]} raycast={() => null}>
       <boxGeometry/><meshBasicMaterial toneMapped={false}/>
     </instancedMesh>
-    {rotuladas.map(l => { const p = geometriaPosicao(config, l), m = medidasPosicao(config, l), t = (ehChaoTemporario(l) ? temporarias : fixas).get(rotulo(l)); if (!t) return null;
+    {rotuladas.map(l => { const p = geometriaPosicao(config, l), m = medidasPosicao(config, l), t = (ehChaoTemporario(l) ? temporarias : fixas).get(rotulo(l, config)); if (!t) return null;
       // Painted on the floor inside the spot, along its front line, so a stored load does not hide it completely.
       const altura = Math.min(0.6, m.profundidade * 0.4, (m.largura - 0.3) / t.proporcao), largura = altura * t.proporcao;
       return <group key={l.id} position={[p.x, 0.013, p.z]} rotation={[0, p.angulo, 0]}>

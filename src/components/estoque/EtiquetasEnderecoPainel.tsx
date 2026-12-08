@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ehVagaChao, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { ehVagaChao, numeroLinha, type ComPlanta, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { etiquetasDoSetor, urlLeitura, type EtiquetaEndereco, type TipoEtiqueta } from "@/lib/estoque/leituraEndereco";
 
 const TIPOS: { id: TipoEtiqueta; nome: string }[] = [
@@ -53,7 +53,7 @@ export function gerarPdf(etiquetas: EtiquetaEndereco[], formato: typeof FORMATOS
 }
 
 /** Prints QR labels for the saved addresses of a sector: per position, column, street or the whole sector. */
-export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais }: { setorId: string; nomeSetor: string; locais: LocalizacaoEstoque[] }) {
+export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais, config }: { setorId: string; nomeSetor: string; locais: LocalizacaoEstoque[]; /** Saved sector plan: labels print the sequence defined in the editor. */ config?: ComPlanta }) {
   const [tipo, setTipo] = useState<TipoEtiqueta>("posicao");
   const [rua, setRua] = useState("todas");
   const [modulo, setModulo] = useState("todos");
@@ -63,7 +63,7 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais }: { setorI
   const ruas = useMemo(() => [...new Set(racks.map(l => l.rua))].sort((a, b) => a - b), [racks]);
   const modulos = useMemo(() => rua === "todas" ? [] : [...new Set(racks.filter(l => l.rua === Number(rua)).map(l => l.modulo))].sort((a, b) => a - b), [racks, rua]);
   const filtraRua = tipo !== "setor", filtraModulo = (tipo === "posicao" || tipo === "coluna") && rua !== "todas";
-  const etiquetas = useMemo(() => etiquetasDoSetor(setorId, nomeSetor, locais, tipo, { rua: filtraRua && rua !== "todas" ? Number(rua) : undefined, modulo: filtraModulo && modulo !== "todos" ? Number(modulo) : undefined }), [setorId, nomeSetor, locais, tipo, rua, modulo, filtraRua, filtraModulo]);
+  const etiquetas = useMemo(() => etiquetasDoSetor(setorId, nomeSetor, locais, tipo, { rua: filtraRua && rua !== "todas" ? Number(rua) : undefined, modulo: filtraModulo && modulo !== "todos" ? Number(modulo) : undefined }, config), [setorId, nomeSetor, locais, tipo, rua, modulo, filtraRua, filtraModulo, config]);
   const campo = "h-8 text-xs";
 
   const gerar = () => {
@@ -84,7 +84,7 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais }: { setorI
       <Select value={tipo} onValueChange={v => setTipo(v as TipoEtiqueta)}><SelectTrigger className={campo} aria-label="O que cada etiqueta lê"><SelectValue /></SelectTrigger><SelectContent>{TIPOS.map(t => <SelectItem key={t.id} value={t.id}>{t.nome}</SelectItem>)}</SelectContent></Select></div>
     {filtraRua && !!ruas.length && <div className="grid grid-cols-2 gap-1.5">
       <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Rua</Label>
-        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Rua das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Rua {String(r).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
+        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Rua das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Rua {String(numeroLinha(config, r)).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
       {filtraModulo && <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Coluna</Label>
         <Select value={modulo} onValueChange={setModulo}><SelectTrigger className={campo} aria-label="Coluna das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todas</SelectItem>{modulos.map(m => <SelectItem key={m} value={String(m)}>Módulo {String(m).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>}
     </div>}

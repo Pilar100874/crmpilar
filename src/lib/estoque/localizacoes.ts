@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; ruas?: Record<string, number>; vagas?: Record<string, number> };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -18,7 +18,7 @@ export const LIMITE_VAGAS_TEMPORARIAS = 50, LIMITE_VAGAS_FIXAS = 200;
 export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return !l.temporaria && l.posicao >= POSICAO_CHAO_FIXA_INICIAL; }
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
-type ComPlanta = Pick<ConfigSetor, "planta_modulos">;
+export type ComPlanta = Pick<ConfigSetor, "planta_modulos">;
 /** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
 export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
 export const vagaRemovida = (c: ComPlanta, posicao: number) => c.planta_modulos?.[chaveVagaChao(posicao)]?.removido === true;
@@ -33,10 +33,20 @@ export const vagasRemovidas = (c: ComPlanta) => Object.entries(c.planta_modulos 
 export function vagasChaoPlanta(c: ConfigSetor) {
   return Object.keys(c.planta_modulos ?? {}).map(k => /^chao:(\d+)$/.exec(k)?.[1]).filter((v): v is string => !!v).map(Number).filter(p => !vagaRemovida(c, p)).sort((a,b)=>a-b);
 }
+export const CHAVE_SEQUENCIA = "sequencia";
+const numeroSalvo = (v: unknown, padrao: number) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 999 ? n : padrao; };
+/** Number shown for a rack line (the stored `rua`); the stored value stays the address identity. */
+export const numeroLinha = (c: ComPlanta | undefined, rua: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.linhas?.[rua], rua);
+/** Number painted for a street: the aisle of a pair of rack lines, or one row of a floor sector. */
+export const numeroRua = (c: ComPlanta | undefined, corredor: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruas?.[corredor], corredor);
+export const numeroPadraoVaga = (posicao: number) => posicao - (posicao >= POSICAO_CHAO_FIXA_INICIAL ? POSICAO_CHAO_FIXA_INICIAL : POSICAO_CHAO_INICIAL) + 1;
+export const numeroVaga = (c: ComPlanta | undefined, posicao: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.vagas?.[posicao], numeroPadraoVaga(posicao));
 export function proximaVagaChao(c: ConfigSetor, existentes: number[], temporaria: boolean) {
   const inicio = temporaria ? POSICAO_CHAO_INICIAL : POSICAO_CHAO_FIXA_INICIAL, limite = temporaria ? LIMITE_VAGAS_TEMPORARIAS : LIMITE_VAGAS_FIXAS;
   const usadas = new Set([...existentes, ...vagasChaoPlanta(c)]);
-  for (let p = inicio; p < inicio + limite; p++) if (!usadas.has(p)) return p;
+  // A new slot never takes a number the user already gave to another slot of the same kind.
+  const numeros = new Set([...usadas].filter(p => p >= inicio && p < inicio + limite).map(p => numeroVaga(c, p)));
+  for (let p = inicio; p < inicio + limite; p++) if (!usadas.has(p) && !numeros.has(numeroVaga(c, p))) return p;
   return null;
 }
 const medidaValida = (v: unknown, padrao: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 2000 ? n : padrao; };
@@ -123,10 +133,11 @@ export function gerarEnderecos(c: ConfigSetor): Omit<LocalizacaoEstoque, "id" | 
   })).filter(l => !moduloRemovido(c, l.rua, l.modulo));
 }
 const numero = (n: number) => String(n).padStart(2,"0");
-export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">) {
-  if (ehChaoTemporario(l)) return `CHÃO · T${numero(l.posicao-POSICAO_CHAO_INICIAL+1)}`;
-  if (ehChaoFixo(l)) return `CHÃO · F${numero(l.posicao-POSICAO_CHAO_FIXA_INICIAL+1)}`;
-  return `R${numero(l.rua)} · M${numero(l.modulo)} · N${numero(l.nivel)} · P${numero(l.posicao)}`;
+/** Address code as shown to people; with the sector it follows the sequence the user defined, without it the stored numbers. */
+export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">, c?: ComPlanta) {
+  if (ehChaoTemporario(l)) return `CHÃO · T${numero(numeroVaga(c, l.posicao))}`;
+  if (ehChaoFixo(l)) return `CHÃO · F${numero(numeroVaga(c, l.posicao))}`;
+  return `R${numero(numeroLinha(c, l.rua))} · M${numero(l.modulo)} · N${numero(l.nivel)} · P${numero(l.posicao)}`;
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {

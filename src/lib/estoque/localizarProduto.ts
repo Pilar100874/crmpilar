@@ -1,4 +1,4 @@
-import { codigoLocalizacao, type LocalizacaoEstoque } from "./localizacoes";
+import { codigoLocalizacao, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
 
 /** One saved link between the searched product and an address, in any sector. */
 export interface LinhaProdutoLocalizacao {
@@ -8,6 +8,8 @@ export interface LinhaProdutoLocalizacao {
   setor_id: string;
   setor: string;
   endereco: Pick<LocalizacaoEstoque, "rua" | "modulo" | "nivel" | "posicao" | "temporaria">;
+  /** The sector plan, so the code follows the sequence defined for that sector. */
+  planta?: ComPlanta["planta_modulos"];
 }
 export interface ResumoProdutoLocalizacoes {
   linhas: (LinhaProdutoLocalizacao & { codigo: string })[];
@@ -19,7 +21,7 @@ export interface ResumoProdutoLocalizacoes {
 /** Quantity per address and its total; links without a quantity never count as zero silently. */
 export function resumoProdutoLocalizacoes(linhas: LinhaProdutoLocalizacao[]): ResumoProdutoLocalizacoes {
   const ordenadas = linhas
-    .map(l => ({ ...l, codigo: codigoLocalizacao(l.endereco) }))
+    .map(l => ({ ...l, codigo: codigoLocalizacao(l.endereco, { planta_modulos: l.planta }) }))
     .sort((a, b) => a.setor.localeCompare(b.setor, "pt-BR") || a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
   const validas = ordenadas.filter(l => l.quantidade != null && l.quantidade > 0);
   return {
