@@ -617,6 +617,13 @@
       "when": 1796690720463,
       "tag": "0087_cargo_plans_separacao",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796733012915,
+      "tag": "0088_permitir_mover_porta_paletes_ocupados_sem_divisorias",
+      "breakpoints": true
     }
   ]
 }

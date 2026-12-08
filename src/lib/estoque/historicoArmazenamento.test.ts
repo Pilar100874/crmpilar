@@ -59,9 +59,9 @@ describe("Desfazer no armazenamento", () => {
     const alterado = registrarArmazenamento(h, { ...base, medidasNovas: { ...base.medidasNovas, fixa: { largura_cm: 400, profundidade_cm: 800 } } });
     expect(desfazerArmazenamento(alterado).atual.medidasNovas.fixa).toEqual({ largura_cm: 120, profundidade_cm: 240 });
   });
-  it("mantém bloqueio de objeto que passou a conter produtos", () => {
+  it("permite desfazer movimento com material, mas mantém longarinas protegidas", () => {
     const antes = { ...base, form: moverModuloPlanta(base.form, 1, 1, 20, 30) };
-    expect(restauracaoAtingeOcupados(antes, base, new Set(["1:1"]))).toBe(true);
+    expect(restauracaoAtingeOcupados(antes, base, new Set(["1:1"]))).toBe(false);
     expect(restauracaoAtingeOcupados(antes, base, new Set())).toBe(false);
     const ajuste = { setor_id: "s", rua: 1, modulo: 1, nivel: 1, altura_cm: 50, removida: false };
     expect(restauracaoAtingeOcupados({ ...base, longarinas: [ajuste] }, base, new Set(["1:1"]))).toBe(true);

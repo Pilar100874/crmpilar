@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import postgres from "postgres";
 
 describe.skipIf(!process.env.DATABASE_URL)("proteção de armazenamento na gravação", () => {
-  it("recusa alterações ocupadas e libera elementos vazios sem modificar dados reais", async () => {
+  it("move porta-paletes com material mas recusa divisórias e alterações estruturais", async () => {
     const url = process.env.DATABASE_URL;
     if (!url) return;
     const sql = postgres(url, { max: 1, onnotice: () => {} });
@@ -30,17 +30,24 @@ describe.skipIf(!process.env.DATABASE_URL)("proteção de armazenamento na grava
           throw new Error("Alteração ocupada foi aceita indevidamente.");
         };
         await recusar(sp => sp`update public.estoque_setores set largura_modulo_cm=300 where id=${setor.id}`);
-        await recusar(sp => sp`update public.estoque_setores set planta_modulos='{"1:1":{"x":3,"z":0,"angulo":0}}'::jsonb where id=${setor.id}`);
+        await tx`update public.estoque_setores set planta_modulos='{"1:1":{"x":3,"z":0,"angulo":0},"chao:1001":{"x":1,"z":8,"angulo":0},"chao:2001":{"x":2,"z":8,"angulo":0}}'::jsonb where id=${setor.id}`;
+        await tx`update public.estoque_setores set planta_modulos=jsonb_set(planta_modulos,'{1:1}','{"x":8,"z":9,"angulo":0.5}') where id=${setor.id}`;
+        const [movido] = await tx`select planta_modulos from public.estoque_setores where id=${setor.id}`;
+        expect(movido.planta_modulos["1:1"]).toEqual({ x: 8, z: 9, angulo: 0.5 });
+        const [material] = await tx`select quantidade from public.estoque_produto_localizacoes where localizacao_id=${rack.id}`;
+        expect(Number(material.quantidade)).toBe(1);
+        await recusar(sp => sp`update public.estoque_setores set niveis=4 where id=${setor.id}`);
+        await recusar(sp => sp`update public.estoque_setores set posicoes=2 where id=${setor.id}`);
         await recusar(sp => sp`update public.estoque_longarinas_config set altura_cm=150 where setor_id=${setor.id}`);
         await recusar(sp => sp`delete from public.estoque_longarinas_config where setor_id=${setor.id}`);
         await recusar(sp => sp`insert into public.estoque_longarinas_config (estabelecimento_id,setor_id,rua,modulo,nivel,altura_cm) values (${base.estabelecimento},${setor.id},1,1,4,190)`);
         for (const posicao of [1001,2001]) {
-          const planta = JSON.stringify({ [`chao:${posicao}`]: { x: 3, z: 0, angulo: 0 } });
-          await recusar(sp => sp`update public.estoque_setores set planta_modulos=${planta}::jsonb where id=${setor.id}`);
+          const chave = `chao:${posicao}`;
+          await recusar(sp => sp`update public.estoque_setores set planta_modulos=jsonb_set(planta_modulos,ARRAY[${chave}],' {"x":3,"z":0,"angulo":0}'::jsonb) where id=${setor.id}`);
         }
         await recusar(sp => sp`delete from public.estoque_localizacoes where id=${rack.id}`);
         await recusar(sp => sp`delete from public.estoque_setores where id=${setor.id}`);
-        await tx`update public.estoque_setores set planta_modulos='{"1:2":{"x":3,"z":0,"angulo":0}}'::jsonb where id=${setor.id}`;
+        await tx`update public.estoque_setores set planta_modulos=jsonb_set(planta_modulos,'{1:2}','{"x":3,"z":0,"angulo":0}'::jsonb) where id=${setor.id}`;
         const [gravado] = await tx`select planta_modulos from public.estoque_setores where id=${setor.id}`;
         expect(gravado.planta_modulos["1:2"].x).toBe(3);
         await tx`delete from public.estoque_produto_localizacoes where localizacao_id in (select id from public.estoque_localizacoes where setor_id=${setor.id})`;
@@ -49,7 +56,7 @@ describe.skipIf(!process.env.DATABASE_URL)("proteção de armazenamento na grava
         expect(livre.altura_cm).toBe(150);
         throw new Error("ROLLBACK_TESTE_CONCLUIDO");
       })).rejects.toThrow("ROLLBACK_TESTE_CONCLUIDO");
-      expect(conferidas).toBe(9);
+      expect(conferidas).toBe(10);
     } finally { await sql.end(); }
   }, 30000);
 });

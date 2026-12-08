@@ -54,3 +54,5 @@
 - [x] Criar catálogo visual com miniaturas 3D e área administrativa para importar novos arquivos GLB (`CatalogoVeiculos3D.tsx`)
 - [x] Integrar biblioteca 3D, seleção de cavalo/semirreboque e catálogo no Planejamento de Cargas 3D e no Visualizador 3D
 - [x] Validar build (`build OK`), testes unitários (61/61) e hospedagem dos 8 GLBs no CDN (visualização final no navegador aguardando acesso da conta ao grupo de Logística)
+## Movimento de porta-paletes ocupados
+- [x] Liberar movimento com material, mantendo divisórias, medidas, longarinas e exclusão bloqueadas; 51 testes passaram, arraste/digitação/salvar/reabrir conferidos com porta-paletes ocupado de teste e três alterações estruturais recusadas no banco.

@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { elementosOcupados, alteracaoAtingeOcupados } from "./protecaoArmazenamento";
-import { congelarPlanta, type ConfigSetor } from "./localizacoes";
+import { elementosOcupados, alteracaoAtingeOcupados, elementosImoveis } from "./protecaoArmazenamento";
+import { congelarPlanta, moverModuloPlanta, type ConfigSetor } from "./localizacoes";
 
 const config: ConfigSetor = { nome: "Estoque", layout: "tradicional", ruas: 1, modulos: 2, niveis: 3, posicoes: 1, largura_modulo_cm: 250, profundidade_modulo_cm: 120 };
 const local = { id: "ocupada", setor_id: "s", rua: 1, modulo: 1, nivel: 2, posicao: 1 };
 describe("proteção de elementos ocupados", () => {
-  it("protege todo o porta-paletes mesmo quando o produto está em outro nível", () => {
+  it("libera deslocar e girar um porta-paletes carregado sem alterar sua estrutura", () => {
+    const movido = moverModuloPlanta(config, 1, 1, 8, 9, Math.PI / 4);
+    expect(alteracaoAtingeOcupados(config, movido, new Set(["1:1"]))).toBe(false);
+    expect(movido.planta_modulos?.["1:1"]).toEqual({ x: 8, z: 9, angulo: Math.PI / 4 });
+  });
+  it("mantém vagas ocupadas imóveis mas libera porta-paletes na seleção múltipla", () => {
+    expect([...elementosImoveis(config, new Set(["1:1", "chao:1001"]))]).toEqual(["chao:1001"]);
+    expect([...elementosImoveis({ ...config, tipo_armazenagem: "chao" }, new Set(["1:1"]))]).toEqual(["1:1"]);
+  });
+  it("permite mover o porta-paletes com material em outro nível", () => {
     expect([...elementosOcupados([local], new Set(["ocupada"]))]).toEqual(["1:1"]);
-    expect(alteracaoAtingeOcupados(config, { ...config, planta_modulos: { "1:1": { x: 3, z: 0, angulo: 0 } } }, new Set(["1:1"]))).toBe(true);
+    expect(alteracaoAtingeOcupados(config, { ...config, planta_modulos: { "1:1": { x: 3, z: 0, angulo: 0 } } }, new Set(["1:1"]))).toBe(false);
   });
   it("não permite modificar medidas gerais dos porta-paletes com produtos", () => {
     expect(alteracaoAtingeOcupados(config, { ...config, largura_modulo_cm: 300 }, new Set(["1:1"]))).toBe(true);
@@ -40,11 +49,11 @@ describe("proteção de elementos ocupados", () => {
     expect(alteracaoAtingeOcupados(config, { ...congelarPlanta(config), ruas: config.ruas + 1 }, ocupados)).toBe(true);
     expect(alteracaoAtingeOcupados(config, { ...congelarPlanta(config, [1004]), ruas: config.ruas + 1 }, ocupados)).toBe(false);
   });
-  it("bloqueia crescer sem congelar a posição dos porta-paletes ocupados", () => {
-    expect(alteracaoAtingeOcupados(config, { ...config, ruas: 3 }, new Set(["1:1"]))).toBe(true);
+  it("permite crescimento que reposicione apenas porta-paletes ocupados", () => {
+    expect(alteracaoAtingeOcupados(config, { ...config, ruas: 3 }, new Set(["1:1"]))).toBe(false);
   });
-  it("libera adicionar níveis com produto alocado", () => {
-    expect(alteracaoAtingeOcupados(config, { ...config, niveis: 5 }, new Set(["1:1"]))).toBe(false);
+  it("bloqueia novos níveis ou divisórias com material alocado", () => {
+    expect(alteracaoAtingeOcupados(config, { ...config, niveis: 5 }, new Set(["1:1"]))).toBe(true);
   });
   it("bloqueia mudar o número de posições com produto alocado", () => {
     expect(alteracaoAtingeOcupados(config, { ...config, posicoes: 2 }, new Set(["1:1"]))).toBe(true);

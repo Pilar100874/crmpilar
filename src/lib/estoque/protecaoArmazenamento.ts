@@ -1,4 +1,4 @@
-import { chaveVagaChao, ehVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
+import { chaveVagaChao, ehVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
 
 export const AVISO_ELEMENTO_OCUPADO = "Elemento bloqueado: mova ou retire os produtos alocados antes de modificar.";
 const TOLERANCIA = 0.01;
@@ -8,7 +8,7 @@ export function chaveElemento(local: LocalizacaoEstoque) {
 export function elementosOcupados(locais: LocalizacaoEstoque[], vinculados: ReadonlySet<string>) {
   return new Set(locais.filter(l => vinculados.has(l.id)).map(chaveElemento));
 }
-/** Posição e tamanho efetivos de um elemento: é isso que não pode mudar enquanto houver produto alocado. */
+/** Effective geometry: occupied racks can move, but their structure stays protected. */
 function geometriaElemento(c: ConfigSetor, chave: string) {
   const vaga = /^chao:(\d+)$/.exec(chave);
   if (vaga) {
@@ -26,9 +26,16 @@ function geometriaElemento(c: ConfigSetor, chave: string) {
 export function alteracaoAtingeOcupados(antes: ConfigSetor, depois: ConfigSetor, ocupados: ReadonlySet<string>) {
   const ocupado = [...ocupados];
   // As posições dentro do rack se reorganizam quando muda o número de posições.
-  if (ocupado.some(k => !k.startsWith("chao:")) && (depois.posicoes !== antes.posicoes || depois.tipo_armazenagem !== antes.tipo_armazenagem)) return true;
+  const temModulo = ocupado.some(k => !k.startsWith("chao:"));
+  if (temModulo && (depois.posicoes !== antes.posicoes || depois.niveis !== antes.niveis || depois.tipo_armazenagem !== antes.tipo_armazenagem || depois.layout !== antes.layout || depois.altura_util_cm !== antes.altura_util_cm || depois.ruas < antes.ruas || depois.modulos < antes.modulos)) return true;
   return ocupado.some(k => {
     const a = geometriaElemento(antes, k), b = geometriaElemento(depois, k);
-    return (["x", "z", "angulo", "largura", "profundidade"] as const).some(campo => Math.abs(a[campo] - b[campo]) > TOLERANCIA);
+    const campos = k.startsWith("chao:") || setorNoChao(antes) ? ["x", "z", "angulo", "largura", "profundidade"] as const : ["largura", "profundidade"] as const;
+    return campos.some(campo => Math.abs(a[campo] - b[campo]) > TOLERANCIA);
   });
+}
+
+/** Only occupied floor slots/areas block transforms; rack movement preserves inventory links. */
+export function elementosImoveis(config: ConfigSetor, ocupados: ReadonlySet<string>) {
+  return new Set([...ocupados].filter(k => k.startsWith("chao:") || setorNoChao(config)));
 }
