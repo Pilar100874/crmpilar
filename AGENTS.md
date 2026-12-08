@@ -52,3 +52,4 @@
 - Product editor layout uses a scoped width container for its grids and wrapping selectors, so embedded desktop panels and mobile tabs remain legible without horizontal clipping.
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
+- Toll calculation geocodes addresses through the Google Maps connection first (Geocoding via gateway), keeping the free public geocoder only as fallback, because that service refuses server calls; the route origin is always the logged user's unit address.

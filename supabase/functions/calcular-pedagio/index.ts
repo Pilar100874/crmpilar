@@ -30,10 +30,13 @@ interface Coords {
   lng: number;
 }
 
+const cacheGeocode = new Map<string, Coords>();
+
 async function fetchWithRetry(url: string, options?: RequestInit, retries = 3): Promise<Response> {
   for (let i = 0; i < retries; i++) {
     try {
       const response = await fetch(url, options);
+      if (!response.ok) console.error(`Consulta recusada [${response.status}]: ${new URL(url).hostname}`);
       return response;
     } catch (error) {
       console.log(`Tentativa ${i + 1} falhou para ${url}:`, error);
@@ -49,6 +52,36 @@ async function getCoordsFromAddress(endereco: string, cep: string): Promise<Coor
     console.log(`Buscando coordenadas para endereço: ${endereco} / CEP: ${cep}`);
     
     const cleanCep = cep.replace(/\D/g, '');
+
+    // Strategy 0: Google Geocoding (conexão Google Maps) — o serviço gratuito abaixo recusa com frequência chamadas de servidor.
+    const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
+    const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
+    if (gatewayKey && mapsKey) {
+      try {
+        const consulta = `${endereco ? `${endereco}, ` : ''}CEP ${cleanCep}, Brasil`;
+        const cacheKey = consulta.toLowerCase();
+        const emCache = cacheGeocode.get(cacheKey);
+        if (emCache) return emCache;
+        const resposta = await fetch(`https://connector-gateway.lovable.dev/google_maps/maps/api/geocode/json?region=br&language=pt-BR&address=${encodeURIComponent(consulta)}`, {
+          headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': mapsKey }, signal: AbortSignal.timeout(15000),
+        });
+        if (resposta.ok) {
+          const dados = await resposta.json();
+          const local = dados?.results?.[0]?.geometry?.location;
+          if (dados?.status === 'OK' && typeof local?.lat === 'number' && typeof local?.lng === 'number') {
+            const coords = { lat: local.lat, lng: local.lng };
+            if (cacheGeocode.size >= 500) cacheGeocode.clear();
+            cacheGeocode.set(cacheKey, coords);
+            return coords;
+          }
+          console.error(`Google Geocoding sem resultado: ${dados?.status} ${dados?.error_message || ''}`);
+        } else {
+          console.error(`Google Geocoding [${resposta.status}]: ${await resposta.text()}`);
+        }
+      } catch (erroGoogle) {
+        console.error('Google Geocoding falhou:', erroGoogle);
+      }
+    }
     
     // Strategy 1: Try with full address first (more precise)
     if (endereco && endereco.length > 5) {
