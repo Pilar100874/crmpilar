@@ -280,6 +280,8 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   <div className={sobreposto?"absolute inset-0 overflow-hidden bg-galpao-fundo":maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-[420px] sm:h-[560px]":"h-[480px] sm:h-[600px] lg:h-[680px]"}`} data-scene-ready={pronto?"true":undefined}
    /* The click itself says whether Ctrl/⌘ is held: key events are missed when the keyboard focus is outside the map. */
    onPointerDownCapture={e=>{const v=e.ctrlKey||e.metaKey;teclaModificadora.current=v;if(v!==modificador)setModificador(v);}}
+   /* Moving the pointer over the map already tells the key state, so the counting rectangle is out of the way before the click. */
+   onPointerMoveCapture={e=>{const v=e.ctrlKey||e.metaKey;if(v!==teclaModificadora.current){teclaModificadora.current=v;setModificador(v);}}}
    /* On a Mac, Ctrl + click opens the context menu and never becomes a click: replay it as one so it selects like ⌘ + click. */
    onContextMenuCapture={e=>{if(!e.ctrlKey)return;e.preventDefault();teclaModificadora.current=true;e.currentTarget.querySelector("canvas")?.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:e.clientX,clientY:e.clientY,ctrlKey:true}));}}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
@@ -309,7 +311,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
    </LimiteErroCanvas3D>
    {(active||!pronto)&&!recuperacao.contextoPerdido&&<div role="status" className={`absolute rounded-md border bg-background/95 p-3 text-xs ${sobreposto?"left-1/2 top-1/2 w-64 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2":"inset-x-4 top-3"}`}>Carregando galpão · {Math.round(progress)}%<progress className="mt-2 block h-1 w-full" max={100} value={progress}/></div>}
    {areaAtiva&&<div role="application" aria-label="Marcar área para contagem" className={`absolute inset-0 z-[5] cursor-crosshair touch-none select-none ${modificador?"pointer-events-none":""}`}
-    onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);const p=pontoArea(e);inicioArea.current=p;setAreaTela({x1:p.x,y1:p.y,x2:p.x,y2:p.y});}}
+    onPointerDown={e=>{if(e.button!==0||e.ctrlKey||e.metaKey)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);const p=pontoArea(e);inicioArea.current=p;setAreaTela({x1:p.x,y1:p.y,x2:p.x,y2:p.y});}}
     onPointerMove={e=>{const i=inicioArea.current;if(!i)return;const p=pontoArea(e);setAreaTela({x1:i.x,y1:i.y,x2:p.x,y2:p.y});}}
     onPointerUp={e=>{const i=inicioArea.current;inicioArea.current=null;setAreaTela(null);if(!i)return;const p=pontoArea(e),r={x1:i.x,y1:i.y,x2:p.x,y2:p.y};if(areaValida(r))onArea?.(enderecosNaArea(projetor.current?.()??[],r),e.shiftKey);}}
     onPointerCancel={()=>{inicioArea.current=null;setAreaTela(null);}}>
