@@ -26,6 +26,7 @@ interface ProdutoGrupo {
   id: string;
   nome: string;
   percentual_comissao?: number;
+  percentual_frete?: number;
   descritivo_catalogo?: string;
   estabelecimento_id: string;
 }
@@ -42,6 +43,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
   const [formData, setFormData] = useState({
     nome: "",
     percentual_comissao: "",
+    percentual_frete: "",
     descritivo_catalogo: "",
   });
 
@@ -76,11 +78,18 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
       return;
     }
 
+    const percentualFrete = formData.percentual_frete ? parseFloat(formData.percentual_frete) : 0;
+    if (!Number.isFinite(percentualFrete) || percentualFrete < 0 || percentualFrete > 100) {
+      toast.error("O percentual de frete deve ficar entre 0 e 100");
+      return;
+    }
+
     try {
       const grupoData = {
         estabelecimento_id: estabelecimentoId,
         nome: formData.nome,
         percentual_comissao: formData.percentual_comissao ? parseFloat(formData.percentual_comissao) : 0,
+        percentual_frete: percentualFrete,
         descritivo_catalogo: formData.descritivo_catalogo || null,
       };
 
@@ -111,7 +120,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
 
       setShowDialog(false);
       setEditingGrupo(null);
-      setFormData({ nome: "", percentual_comissao: "", descritivo_catalogo: "" });
+      setFormData({ nome: "", percentual_comissao: "", percentual_frete: "", descritivo_catalogo: "" });
       loadGrupos();
     } catch (error: any) {
       console.error('Erro ao salvar grupo:', error);
@@ -124,6 +133,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
     setFormData({
       nome: grupo.nome,
       percentual_comissao: grupo.percentual_comissao?.toString() || "0",
+      percentual_frete: grupo.percentual_frete?.toString() || "0",
       descritivo_catalogo: grupo.descritivo_catalogo || "",
     });
     setShowDialog(true);
@@ -157,7 +167,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
         <h3 className="text-lg font-semibold">Grupos de Produtos</h3>
         <Button onClick={() => {
           setEditingGrupo(null);
-          setFormData({ nome: "", percentual_comissao: "", descritivo_catalogo: "" });
+          setFormData({ nome: "", percentual_comissao: "", percentual_frete: "", descritivo_catalogo: "" });
           setShowDialog(true);
         }}>
           <Plus className="w-4 h-4 mr-2" />
@@ -170,6 +180,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
           <TableRow>
             <TableHead>Nome</TableHead>
             <TableHead>% Comissão</TableHead>
+            <TableHead>% Frete no preço</TableHead>
             <TableHead className="hidden md:table-cell">Descritivo Catálogo</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -179,6 +190,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
             <TableRow key={grupo.id}>
               <TableCell className="font-medium">{grupo.nome}</TableCell>
               <TableCell>{grupo.percentual_comissao}%</TableCell>
+              <TableCell>{Number(grupo.percentual_frete) || 0}%</TableCell>
               <TableCell className="hidden md:table-cell max-w-[200px] truncate text-muted-foreground">
                 {grupo.descritivo_catalogo || '-'}
               </TableCell>
@@ -237,6 +249,20 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
                 onChange={(e) => setFormData({ ...formData, percentual_comissao: e.target.value })}
                 placeholder="0.00"
               />
+            </div>
+
+            <div>
+              <Label>Frete no preço do item (%)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                value={formData.percentual_frete}
+                onChange={(e) => setFormData({ ...formData, percentual_frete: e.target.value })}
+                placeholder="0.00"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Quanto do preço de cada item deste grupo corresponde a frete.</p>
             </div>
 
             <div>

@@ -8,6 +8,7 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
+import { calcularFreteNoPreco } from "@/lib/orcamento/freteNoPreco";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
@@ -387,6 +388,12 @@ export default function POSView({
     fretePromoTotal,
     routeAddresses.destinoCep,
     freteResult?.custoTotal || 0
+  );
+
+  // Parte do preço dos itens que já corresponde a frete, pelo percentual do grupo de cada produto
+  const freteNoPreco = calcularFreteNoPreco(
+    Array.from(cartItems.values()).map(i => ({ grupoId: i.produto.grupo_id, quantidade: i.quantity, preco: i.preco })),
+    new Map(grupos.map(g => [g.id, Number(g.percentual_frete) || 0])),
   );
 
   // Primeiro analisa a carga no planejamento 3D e só então consulta o pedágio com os eixos mínimos
@@ -777,7 +784,7 @@ export default function POSView({
     try {
       const { data, error } = await supabase
         .from('produto_grupos')
-        .select('id, nome')
+        .select('id, nome, percentual_frete')
         .eq('estabelecimento_id', estabelecimentoId)
         .order('nome');
 
@@ -2879,7 +2886,7 @@ export default function POSView({
       {/* Barra de Total Inferior - Simplificada */}
       <div className="bg-gradient-to-r from-card via-muted/80 to-card border-t border-border/50 px-4 py-3 flex items-center justify-between gap-4 shadow-lg">
         {/* Total */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           <div className="text-muted-foreground text-xs uppercase tracking-wide font-medium">Total do Pedido</div>
           {regrasAplicadas.length > 0 ? (
             <div className="flex items-center gap-2">
@@ -2901,6 +2908,15 @@ export default function POSView({
             <span className="text-foreground font-bold text-2xl">
               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(getTotal())}
             </span>
+          )}
+          {freteNoPreco.valor > 0 && (
+            <div className="flex items-baseline gap-2 border-l border-border pl-3" title="Soma do percentual de frete definido no grupo de cada produto">
+              <span className="text-muted-foreground text-xs uppercase tracking-wide font-medium">Frete no preço</span>
+              <span className="text-foreground font-semibold text-base">
+                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(freteNoPreco.valor)}
+              </span>
+              <span className="text-muted-foreground text-xs">({freteNoPreco.percentualDoTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>
+            </div>
           )}
         </div>
         

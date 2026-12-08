@@ -25736,6 +25736,7 @@ export type Database = {
           id: string
           nome: string
           percentual_comissao: number | null
+          percentual_frete: number
           updated_at: string | null
         }
         ComputedFields: never
@@ -25747,6 +25748,7 @@ export type Database = {
           id?: string
           nome: string
           percentual_comissao?: number | null
+          percentual_frete?: number
           updated_at?: string | null
         }
         Update: {
@@ -25757,6 +25759,7 @@ export type Database = {
           id?: string
           nome?: string
           percentual_comissao?: number | null
+          percentual_frete?: number
           updated_at?: string | null
         }
         Relationships: [

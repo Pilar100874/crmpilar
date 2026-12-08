@@ -3,6 +3,7 @@ export interface ProdutoGrupo {
   estabelecimento_id: string;
   nome: string;
   percentual_comissao: number;
+  percentual_frete?: number;
   created_at: string;
   updated_at: string;
 }

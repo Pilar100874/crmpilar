@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { calcularFreteNoPreco } from "./freteNoPreco";
+
+describe("Frete embutido no preço por grupo", () => {
+  const grupos = new Map([["a", 10], ["b", 0]]);
+  it("aplica o percentual do grupo ao preço de cada item", () => {
+    const r = calcularFreteNoPreco([
+      { grupoId: "a", quantidade: 2, preco: 100 },
+      { grupoId: "b", quantidade: 1, preco: 300 },
+    ], grupos);
+    expect(r.valor).toBe(20);
+    expect(r.percentualDoTotal).toBe(4);
+  });
+  it("item sem grupo não tem frete no preço", () => {
+    expect(calcularFreteNoPreco([{ grupoId: null, quantidade: 1, preco: 50 }], grupos)).toEqual({ valor: 0, percentualDoTotal: 0 });
+  });
+});

@@ -1,0 +1,2 @@
+ALTER TABLE public.produto_grupos ADD COLUMN IF NOT EXISTS percentual_frete numeric(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE public.produto_grupos ADD CONSTRAINT produto_grupos_percentual_frete_check CHECK (percentual_frete >= 0 AND percentual_frete <= 100);
