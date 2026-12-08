@@ -652,6 +652,13 @@
       "when": 1796756488275,
       "tag": "0092_minimo_peca_manutencao_definido_pelo_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796756616146,
+      "tag": "0093_maquinas_codigo_automatico",
+      "breakpoints": true
     }
   ]
 }

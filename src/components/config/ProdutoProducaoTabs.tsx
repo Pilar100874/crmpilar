@@ -21,7 +21,7 @@ export function ProdutoMaquinasCampos({ maquinas, selecionadas, onChange }: {
     {!maquinas.length && <p className="text-sm text-muted-foreground">Nenhuma máquina cadastrada.</p>}
     {maquinas.map(m => <label key={m.id} className="flex items-center gap-3 border-b py-3 text-sm break-words">
       <Checkbox checked={selecionadas.includes(m.id)} onCheckedChange={v => onChange(v === true ? [...selecionadas, m.id] : selecionadas.filter(id => id !== m.id))} />
-      <span className="min-w-0">{m.nome} · {m.codigo}{!m.ativo && ' (inativa)'}</span>
+      <span className="min-w-0">{m.nome}{!m.ativo && ' (inativa)'}</span>
     </label>)}
   </div>;
 }

@@ -25507,7 +25507,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ativo?: boolean
-          codigo: string
+          codigo?: string
           created_at?: string
           em_manutencao?: boolean
           estabelecimento_id: string
