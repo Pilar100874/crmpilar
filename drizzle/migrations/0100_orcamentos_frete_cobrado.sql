@@ -1,0 +1,2 @@
+ALTER TABLE public.orcamentos ADD COLUMN IF NOT EXISTS frete_cobrado numeric NOT NULL DEFAULT 0 CHECK (frete_cobrado >= 0);
+COMMENT ON COLUMN public.orcamentos.frete_cobrado IS 'Frete CIF cobrado do cliente, digitado pelo vendedor; soma-se ao frete embutido no preço para cobrir o custo do frete';

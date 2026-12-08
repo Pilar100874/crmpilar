@@ -18531,6 +18531,7 @@ export type Database = {
           empresa_id: string | null
           estabelecimento_id: string | null
           etapa: string
+          frete_cobrado: number
           id: string
           motivo_perda: string | null
           observacoes: string | null
@@ -18562,6 +18563,7 @@ export type Database = {
           empresa_id?: string | null
           estabelecimento_id?: string | null
           etapa?: string
+          frete_cobrado?: number
           id?: string
           motivo_perda?: string | null
           observacoes?: string | null
@@ -18592,6 +18594,7 @@ export type Database = {
           empresa_id?: string | null
           estabelecimento_id?: string | null
           etapa?: string
+          frete_cobrado?: number
           id?: string
           motivo_perda?: string | null
           observacoes?: string | null

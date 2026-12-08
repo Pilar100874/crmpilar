@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "./freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif, lerValorFrete } from "./freteNoPreco";
 
 describe("Frete embutido no preço por grupo", () => {
   const grupos = new Map([["a", 10], ["b", 0]]);
@@ -24,6 +24,20 @@ describe("Frete CIF mínimo", () => {
   });
   it("bloqueia e informa quanto falta quando o frete no preço é menor", () => {
     expect(avaliarFreteCif(300, 100, 240)).toEqual({ minimo: 340, falta: 40, saldo: -40, cobre: false });
+  });
+});
+
+describe("Frete CIF cobrado pelo vendedor", () => {
+  it("soma o frete digitado ao frete no preço para cobrir o custo", () => {
+    expect(avaliarFreteCif(3, 100, 0, 97)).toEqual({ minimo: 100, falta: 0, saldo: 0, cobre: true });
+    expect(avaliarFreteCif(3, 100, 0, 50)).toEqual({ minimo: 100, falta: 47, saldo: -47, cobre: false });
+  });
+  it("lê o valor digitado em reais e ignora valores inválidos", () => {
+    expect(lerValorFrete("1.250,50")).toBe(1250.5);
+    expect(lerValorFrete("97")).toBe(97);
+    expect(lerValorFrete("")).toBe(0);
+    expect(lerValorFrete("-10")).toBe(10);
+    expect(lerValorFrete("abc")).toBe(0);
   });
 });
 

@@ -21,12 +21,26 @@ export function calcularFreteNoPreco(
   return { valor, percentualDoTotal: total > 0 ? (valor / total) * 100 : 0 };
 }
 
-/** Frete CIF só fecha quando o frete embutido no preço cobre pedágios + custo do veículo pela fórmula do cadastro. */
-export function avaliarFreteCif(freteNoPreco: number, pedagios: number, custoVeiculo: number) {
+/** Lê um valor em reais digitado pelo vendedor ("1.250,50", "1250.5"); inválido ou negativo vira zero. */
+export function lerValorFrete(texto: string | number | null | undefined): number {
+  if (typeof texto === "number") return Number.isFinite(texto) && texto > 0 ? Math.round(texto * 100) / 100 : 0;
+  const limpo = String(texto ?? "").replace(/[^\d.,]/g, "");
+  if (!limpo) return 0;
+  const normalizado = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
+  const valor = Number(normalizado);
+  return Number.isFinite(valor) && valor > 0 ? Math.round(valor * 100) / 100 : 0;
+}
+
+/**
+ * Frete CIF só fecha quando o frete embutido no preço, somado ao frete que o vendedor cobra à parte,
+ * cobre pedágios + custo do veículo pela fórmula do cadastro.
+ */
+export function avaliarFreteCif(freteNoPreco: number, pedagios: number, custoVeiculo: number, freteCobrado = 0) {
   const minimo = Math.round(((Number(pedagios) || 0) + (Number(custoVeiculo) || 0)) * 100) / 100;
-  const falta = Math.max(0, Math.round((minimo - (Number(freteNoPreco) || 0)) * 100) / 100);
-  // Frete no preço menos o custo do frete: positivo sobra, negativo falta
-  const saldo = Math.round(((Number(freteNoPreco) || 0) - minimo) * 100) / 100;
+  const receita = (Number(freteNoPreco) || 0) + (Number(freteCobrado) || 0);
+  const falta = Math.max(0, Math.round((minimo - receita) * 100) / 100);
+  // Frete no preço + frete cobrado menos o custo do frete: positivo sobra, negativo falta
+  const saldo = Math.round((receita - minimo) * 100) / 100;
   return { minimo, falta, saldo, cobre: falta === 0 };
 }
 

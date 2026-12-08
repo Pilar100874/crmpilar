@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { Produto } from "@/types/orcamento";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CampoFreteCobrado } from "./CampoFreteCobrado";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -132,6 +133,9 @@ interface MobilePOSLayoutProps {
   freteResult: any;
   tipoFrete: "cif" | "fob" | null;
   onTipoFrete: (tipo: "cif" | "fob") => void;
+  freteCobrado: number;
+  onFreteCobrado: (valor: number) => void;
+  onConfirmarFreteCobrado: (valor: number) => void;
   etapaCif: "livre" | "calcular" | "calculado";
   bloqueioFrete: string | null;
   onCalcularFreteCif: () => void;
@@ -190,6 +194,9 @@ export default function MobilePOSLayout({
   freteResult,
   tipoFrete,
   onTipoFrete,
+  freteCobrado,
+  onFreteCobrado,
+  onConfirmarFreteCobrado,
   etapaCif,
   bloqueioFrete,
   onCalcularFreteCif,
@@ -1412,6 +1419,9 @@ export default function MobilePOSLayout({
               <SeletorTipoFrete valor={tipoFrete} aoEscolher={onTipoFrete} compacto />
             </div>
           </div>
+          {tipoFrete === "cif" && (
+            <CampoFreteCobrado id="orcamento-frete-cobrado-celular" valor={freteCobrado} aoMudar={onFreteCobrado} aoConfirmar={onConfirmarFreteCobrado} compacto />
+          )}
           {etapaCif === "calcular" ? (
             <Button className="w-full h-12 text-base" onClick={onCalcularFreteCif} disabled={calculandoFrete}>
               {calculandoFrete ? "Calculando..." : "Calcular custo do frete"}

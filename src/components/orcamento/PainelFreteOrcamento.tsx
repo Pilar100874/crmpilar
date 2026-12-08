@@ -2,6 +2,7 @@ import { AlertTriangle, Calculator, CheckCircle2, Clock, Loader2, MapPin, Minus,
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SeletorTipoFrete, type TipoFrete } from "./SeletorTipoFrete";
+import { CampoFreteCobrado } from "./CampoFreteCobrado";
 
 const moeda = (valor: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
 
@@ -22,6 +23,9 @@ interface Props {
   temCustoCadastrado: boolean;
   avisoCusto: string | null;
   freteNoPreco: number;
+  freteCobrado: number;
+  aoMudarFreteCobrado: (valor: number) => void;
+  aoConfirmarFreteCobrado: (valor: number) => void;
   custoTotal: number;
   falta: number;
   cobre: boolean;
@@ -55,7 +59,7 @@ function Linha({ rotulo, valor, forte = false }: { rotulo: string; valor: React.
 /** Aba Frete do orçamento: tipo de frete, situação do CIF, rota, veículo e composição do custo. */
 export function PainelFreteOrcamento(p: Props) {
   const cif = p.tipoFrete === "cif";
-  const percentual = p.custoTotal > 0 ? Math.min(100, (p.freteNoPreco / p.custoTotal) * 100) : p.freteNoPreco > 0 ? 100 : 0;
+  const percentual = p.custoTotal > 0 ? Math.min(100, ((p.freteNoPreco + p.freteCobrado) / p.custoTotal) * 100) : p.freteNoPreco + p.freteCobrado > 0 ? 100 : 0;
 
   return (
     <div className="space-y-3">
@@ -101,19 +105,26 @@ export function PainelFreteOrcamento(p: Props) {
               <p className="mt-0.5 text-[11px] text-muted-foreground break-words">
                 {p.etapaCif !== "calculado"
                   ? "O pedido mudou ou ainda não foi calculado. O orçamento só é liberado depois do cálculo."
-                  : "O frete embutido no preço dos produtos precisa ser igual ou maior que o custo do frete com pedágio."}
+                  : "O frete embutido no preço, somado ao frete cobrado do cliente, precisa ser igual ou maior que o custo do frete com pedágio."}
               </p>
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3">
+            <CampoFreteCobrado id="orcamento-frete-cobrado" valor={p.freteCobrado} aoMudar={p.aoMudarFreteCobrado} aoConfirmar={p.aoConfirmarFreteCobrado} />
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
             <div className="rounded-md border border-border bg-background p-2">
               <p className="text-[10px] text-muted-foreground">Frete no preço</p>
-              <p className="text-sm font-bold text-foreground">{moeda(p.freteNoPreco)}</p>
+              <p className="text-sm font-bold text-foreground break-words">{moeda(p.freteNoPreco)}</p>
+            </div>
+            <div className="rounded-md border border-border bg-background p-2">
+              <p className="text-[10px] text-muted-foreground">Frete cobrado</p>
+              <p className="text-sm font-bold text-foreground break-words">{moeda(p.freteCobrado)}</p>
             </div>
             <div className="rounded-md border border-border bg-background p-2">
               <p className="text-[10px] text-muted-foreground">Custo com pedágio</p>
-              <p className="text-sm font-bold text-foreground">{p.etapaCif === "calculado" ? moeda(p.custoTotal) : "A calcular"}</p>
+              <p className="text-sm font-bold text-foreground break-words">{p.etapaCif === "calculado" ? moeda(p.custoTotal) : "A calcular"}</p>
             </div>
           </div>
           {p.etapaCif === "calculado" && (

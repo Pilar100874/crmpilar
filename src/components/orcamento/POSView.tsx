@@ -248,6 +248,13 @@ export default function POSView({
   const [freteIdaEVolta, setFreteIdaEVolta] = useState(true);
   // CIF: frete por conta do vendedor; FOB: por conta do cliente. Vazio enquanto não definido.
   const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
+  // CIF: frete que o vendedor decide cobrar do cliente, além do já embutido no preço dos itens
+  const [freteCobrado, setFreteCobrado] = useState(0);
+  const gravarFreteCobrado = async (valor: number) => {
+    if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
+    const { error } = await supabase.from('orcamentos').update({ frete_cobrado: valor }).eq('id', orcamentoId);
+    if (error) toast.error("Não foi possível salvar o frete cobrado");
+  };
   const definirTipoFrete = async (tipo: "cif" | "fob") => {
     if (tipo === tipoFrete) return; // obrigatório: troca entre CIF e FOB, nunca volta a ficar vazio
     const anterior = tipoFrete;
@@ -436,7 +443,7 @@ export default function POSView({
       })
     : null;
   const pedagioCalculado = pedagioResult.calculated && !pedagioResult.error;
-  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0);
+  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0, freteCobrado);
   // Qualquer alteração do pedido (itens, quantidades, preços, cliente, ida e volta, ajudantes) exige novo cálculo
   const assinaturaPedido = [
     selectedEmpresa,
@@ -922,6 +929,7 @@ export default function POSView({
         const sugestaoSalva = data.veiculo_carga_sugestao as unknown as SugestaoVeiculoPedido | null;
         setVeiculoCargaSugestao(sugestaoSalva);
         setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
+        setFreteCobrado(Number(data.frete_cobrado) || 0);
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
         setSelectedEmpresa(data.empresa_id);
@@ -1273,6 +1281,7 @@ export default function POSView({
           token_compartilhamento: token,
           veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
           tipo_frete: tipoFrete,
+          frete_cobrado: tipoFrete === 'cif' ? freteCobrado : 0,
         })
         .select()
         .single();
@@ -1468,6 +1477,9 @@ export default function POSView({
           freteResult={freteResult}
           tipoFrete={tipoFrete}
           onTipoFrete={definirTipoFrete}
+          freteCobrado={freteCobrado}
+          onFreteCobrado={setFreteCobrado}
+          onConfirmarFreteCobrado={gravarFreteCobrado}
           etapaCif={etapaCif}
           bloqueioFrete={bloqueioCif}
           onCalcularFreteCif={calcularCustoFreteCif}
@@ -2428,6 +2440,9 @@ export default function POSView({
                       ? `Custo calculado com o cadastro de ${custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para ${custoFreteEixos.rotulo.split('|')[0]}.`
                       : null}
                     freteNoPreco={freteNoPreco.valor}
+                    freteCobrado={freteCobrado}
+                    aoMudarFreteCobrado={setFreteCobrado}
+                    aoConfirmarFreteCobrado={gravarFreteCobrado}
                     custoTotal={freteCif.minimo}
                     falta={freteCif.falta}
                     cobre={freteCif.cobre}
@@ -2850,12 +2865,18 @@ export default function POSView({
                   {moeda(freteNoPreco.valor)} <span className="text-muted-foreground font-normal">({freteNoPreco.percentualDoTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>
                 </span>
               </div>
+              {freteCobrado > 0 && (
+                <div className="flex items-baseline justify-between gap-3" title="Frete digitado pelo vendedor para cobrar do cliente">
+                  <span className="text-muted-foreground uppercase tracking-wide">Frete cobrado</span>
+                  <span className="text-foreground font-semibold tabular-nums">+ {moeda(freteCobrado)}</span>
+                </div>
+              )}
               <div className="flex items-baseline justify-between gap-3" title="Pedágios + custo do veículo pela fórmula do cadastro">
                 <span className="text-muted-foreground uppercase tracking-wide">Custo do frete</span>
                 <span className="text-foreground font-semibold tabular-nums">{etapaCif === "calculado" ? `− ${moeda(freteCif.minimo)}` : "a calcular"}</span>
               </div>
               {etapaCif === "calculado" && (
-                <div className="flex items-baseline justify-between gap-3 border-t border-border pt-0.5" title="Frete no preço menos o custo do frete">
+                <div className="flex items-baseline justify-between gap-3 border-t border-border pt-0.5" title="Frete no preço mais frete cobrado, menos o custo do frete">
                   <span className="text-muted-foreground uppercase tracking-wide">Diferença</span>
                   <span className={`font-bold tabular-nums ${freteCif.saldo < 0 ? 'text-destructive' : 'text-foreground'}`}>{moeda(freteCif.saldo)}</span>
                 </div>
