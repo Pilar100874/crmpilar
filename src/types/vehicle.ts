@@ -25,6 +25,7 @@ export interface Vehicle {
   peso_bruto_maximo_kg?: number | null;
   numero_eixos?: number | null;
   tipo_carroceria?: TipoCarroceriaCadastro | null;
+  tipo_combustivel?: string | null;
 }
 
 export interface Driver {

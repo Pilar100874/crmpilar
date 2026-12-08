@@ -1,3 +1,4 @@
+import { COMBUSTIVEIS_VEICULO } from "@/lib/cubagem/eixosFrete";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,7 +48,7 @@ const empty = {
   unidade_id: null as string | null,
   comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
   capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
-  numero_eixos: "", tipo_carroceria: "",
+  numero_eixos: "", tipo_carroceria: "", tipo_combustivel: "diesel",
 };
 
 
@@ -237,6 +238,7 @@ export default function CVVehicles() {
       peso_bruto_maximo_kg: (v as any).peso_bruto_maximo_kg?.toString() ?? "",
       numero_eixos: (v as any).numero_eixos?.toString() ?? "",
       tipo_carroceria: (v as any).tipo_carroceria ?? "",
+      tipo_combustivel: (v as any).tipo_combustivel || "diesel",
     });
 
     setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
@@ -294,6 +296,7 @@ export default function CVVehicles() {
       peso_bruto_maximo_kg: form.peso_bruto_maximo_kg !== "" ? Number(form.peso_bruto_maximo_kg) : null,
       numero_eixos: form.numero_eixos !== "" ? Number(form.numero_eixos) : null,
       tipo_carroceria: form.tipo_carroceria || null,
+      tipo_combustivel: form.tipo_combustivel || "diesel",
 
     };
 
@@ -658,6 +661,20 @@ export default function CVVehicles() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div>
+              <Label>Tipo de combustível</Label>
+              <Select
+                value={form.tipo_combustivel || "diesel"}
+                onValueChange={v => setForm({ ...form, tipo_combustivel: v })}
+              >
+                <SelectTrigger><SelectValue placeholder="Selecione o combustível" /></SelectTrigger>
+                <SelectContent>
+                  {COMBUSTIVEIS_VEICULO.map(c => (
+                    <SelectItem key={c.valor} value={c.valor}>{c.rotulo}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <Label>Unidade / Filial</Label>

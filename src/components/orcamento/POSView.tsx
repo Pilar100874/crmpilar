@@ -6,7 +6,7 @@ import { SentidoCargaItem } from "./SentidoCargaItem";
 import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
-import { analiseSemVeiculo, eixosDoTipoPedagio, escolherCustoPorEixos, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
+import { analiseSemVeiculo, rotuloCombustivel, eixosDoTipoPedagio, escolherCustoPorEixos, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -386,7 +386,7 @@ export default function POSView({
     }
     setAnaliseEixos(analise);
     setAnalisandoCarga(false);
-    await pedagioResult.calculate(analise.analise?.eixos ?? null);
+    await pedagioResult.calculate(analise.analise?.eixos ?? null, analise.analise?.combustivel ?? null);
   };
 
   // A carga define os eixos: mudou o pedido, o pedágio calculado deixa de valer
@@ -2392,7 +2392,7 @@ export default function POSView({
                             </div>
                             <p className="text-[11px] text-muted-foreground break-words">
                               Menor veículo que leva tudo: <strong className="text-foreground">{analiseEixos.analise.placa} · {analiseEixos.analise.nome}</strong>
-                              {' '}— {analiseEixos.analise.volumes} volumes, {Math.round(analiseEixos.analise.pesoKg)} kg, {Math.round(analiseEixos.analise.ocupacaoPct)}% do baú
+                              {' '}— {analiseEixos.analise.volumes} volumes, {Math.round(analiseEixos.analise.pesoKg)} kg, {Math.round(analiseEixos.analise.ocupacaoPct)}% do baú, {rotuloCombustivel(analiseEixos.analise.combustivel).toLowerCase()}
                             </p>
                             {pedagioResult.eixosAplicados === null && (
                               <p className="text-[11px] text-amber-700 dark:text-amber-300">

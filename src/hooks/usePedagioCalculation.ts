@@ -53,7 +53,7 @@ export const usePedagioCalculation = (
     eixosAplicados: null
   });
 
-  const calculate = useCallback(async (eixos?: number | null) => {
+  const calculate = useCallback(async (eixos?: number | null, combustivel?: string | null) => {
     if (!empresaId || !estabelecimentoId) {
       setResult(prev => ({ 
         ...prev, 
@@ -189,7 +189,8 @@ export const usePedagioCalculation = (
           destino_cep: destinoCep,
           origem_endereco: origemEndereco,
           destino_endereco: destinoEndereco,
-          eixos: typeof eixos === 'number' ? eixos : null
+          eixos: typeof eixos === 'number' ? eixos : null,
+          combustivel: combustivel || null
         }
       });
 

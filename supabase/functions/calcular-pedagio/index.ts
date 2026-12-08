@@ -16,7 +16,14 @@ interface TollRequest {
   estabelecimento_id?: string;
   /** Eixos do veículo que leva a carga; substitui o tipo padrão da configuração. */
   eixos?: number | null;
+  /** Combustível cadastrado no veículo que leva a carga; no Google substitui o da configuração. */
+  combustivel?: string | null;
 }
+
+// Combustível do cadastro do veículo → tipo de emissão aceito pelo Google Routes.
+const EMISSAO_POR_COMBUSTIVEL: Record<string, string> = {
+  diesel: 'DIESEL', gasolina: 'GASOLINE', etanol: 'GASOLINE', flex: 'GASOLINE', gnv: 'GASOLINE', eletrico: 'ELECTRIC', hibrido: 'HYBRID',
+};
 
 interface Coords {
   lat: number;
@@ -302,12 +309,16 @@ serve(async (req) => {
     const client = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', { global: { headers: { Authorization: authorization } } });
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) return new Response(JSON.stringify({ error: 'Sessão inválida; faça login novamente' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id, eixos }: TollRequest = await req.json();
+    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id, eixos, combustivel }: TollRequest = await req.json();
     if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
       return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     if (!['tollguru', 'google_routes'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (combustivel != null && !(combustivel in EMISSAO_POR_COMBUSTIVEL)) {
+      return new Response(JSON.stringify({ error: 'Tipo de combustível inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     if (provider === 'google_routes') {
@@ -319,7 +330,7 @@ serve(async (req) => {
       const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
       if (!gatewayKey || !mapsKey) return new Response(JSON.stringify({ error: 'Conecte Google Maps nas conexões do projeto' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       const settings = config.configuracoes as Record<string, unknown> | null;
-      const emission = typeof settings?.emission_type === 'string' ? settings.emission_type : 'GASOLINE';
+      const emission = combustivel ? EMISSAO_POR_COMBUSTIVEL[combustivel] : typeof settings?.emission_type === 'string' ? settings.emission_type : 'DIESEL';
       const origem = `${origem_endereco || ''}, CEP ${origem_cep}, Brasil`;
       const destino = `${destino_endereco || ''}, CEP ${destino_cep}, Brasil`;
       const routes = [];

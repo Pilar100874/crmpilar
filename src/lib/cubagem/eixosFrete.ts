@@ -9,6 +9,8 @@ export interface AnaliseEixosCarga {
   volumes: number;
   pesoKg: number;
   ocupacaoPct: number;
+  /** Combustível cadastrado no veículo escolhido (diesel quando não informado). */
+  combustivel: string;
 }
 
 /** `analise` preenchida quando há veículo; senão `motivo` explica por quê. */
@@ -54,9 +56,23 @@ export function selecionarMenorEixos(sugestoes: SugestaoVeiculo[]): ResultadoAna
       volumes: escolhido.totalVolumes,
       pesoKg: escolhido.pesoCargaKg,
       ocupacaoPct: escolhido.ocupacaoPct,
+      combustivel: (escolhido.veiculo as { tipo_combustivel?: string | null }).tipo_combustivel || "diesel",
     },
   };
 }
+
+export const COMBUSTIVEIS_VEICULO = [
+  { valor: "diesel", rotulo: "Diesel" },
+  { valor: "gasolina", rotulo: "Gasolina" },
+  { valor: "etanol", rotulo: "Etanol" },
+  { valor: "flex", rotulo: "Flex" },
+  { valor: "gnv", rotulo: "GNV" },
+  { valor: "eletrico", rotulo: "Elétrico" },
+  { valor: "hibrido", rotulo: "Híbrido" },
+] as const;
+
+export const rotuloCombustivel = (valor: string | null | undefined) =>
+  COMBUSTIVEIS_VEICULO.find(c => c.valor === valor)?.rotulo ?? "Diesel";
 
 /** Tipo de veículo aceito pela consulta de pedágio (TollGuru vai de 2 a 9 eixos para caminhão). */
 export function tipoPedagioPorEixos(eixos: number): string {

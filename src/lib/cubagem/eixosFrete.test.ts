@@ -13,7 +13,7 @@ const sugestao = (id: string, eixos: number | null, cabeTudo = true, disponivel 
 describe("Eixos mínimos para levar a carga", () => {
   it("escolhe o menor número de eixos entre os veículos que levam tudo", () => {
     const r = selecionarMenorEixos([sugestao("carreta", 5), sugestao("truck", 3), sugestao("toco", 2, false)]);
-    expect(r).toMatchObject({ ok: true, analise: { veiculoId: "truck", eixos: 3 } });
+    expect(r).toMatchObject({ ok: true, analise: { veiculoId: "truck", eixos: 3, combustivel: "diesel" } });
   });
   it("em empate de eixos mantém o primeiro da lista (menor veículo ideal)", () => {
     const r = selecionarMenorEixos([sugestao("a", 2), sugestao("b", 2)]);

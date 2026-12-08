@@ -673,6 +673,13 @@
       "when": 1796758796076,
       "tag": "0095_maquina_usuario_conhecimento_obrigatorios",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796760036931,
+      "tag": "0096_cv_vehicles_tipo_combustivel",
+      "breakpoints": true
     }
   ]
 }

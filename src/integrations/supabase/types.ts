@@ -7960,6 +7960,7 @@ export type Database = {
           plate: string
           tara_kg: number | null
           tipo_carroceria: string | null
+          tipo_combustivel: string
           unidade_id: string | null
           updated_at: string
           vehicle_type: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -7988,6 +7989,7 @@ export type Database = {
           plate: string
           tara_kg?: number | null
           tipo_carroceria?: string | null
+          tipo_combustivel?: string
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]
@@ -8015,6 +8017,7 @@ export type Database = {
           plate?: string
           tara_kg?: number | null
           tipo_carroceria?: string | null
+          tipo_combustivel?: string
           unidade_id?: string | null
           updated_at?: string
           vehicle_type?: Database["public"]["Enums"]["cv_vehicle_type"]
