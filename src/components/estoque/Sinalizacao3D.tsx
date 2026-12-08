@@ -57,8 +57,9 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
     const afastamento = (o: ModuloCena) => (o.x - m.x) * px + (o.z - m.z) * pz;
     const vao = proxima ? afastamento(proxima) : anterior ? -afastamento(anterior) : medidas.profundidade + 2.8;
     const meio = Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
-    const larguraPintura = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.5, 0.8), 2), alturaPintura = larguraPintura / t.proporcao;
-    const ao_longo = lado * (medidas.largura / 2 - alturaPintura / 2 - 0.2);
+    const larguraPintura = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.9, 0.6), 1.4), alturaPintura = larguraPintura / t.proporcao;
+    // Painted at the aisle mouth, right on the line where the racks end.
+    const ao_longo = lado * (medidas.largura / 2 + alturaPintura / 2 + 0.05);
     const d = lado * (medidas.largura / 2 + 0.03);
     // Raised above the rack top so the plate reads from both ends of the street.
     const y = config.niveis * 1.25 + altura / 2 + 0.1;
