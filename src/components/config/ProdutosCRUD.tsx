@@ -16,6 +16,8 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
+  SelectLabel,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -1343,27 +1345,60 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   }
 
   const formularioProduto = (
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="produto-editor-abas grid w-full grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4 h-auto gap-1 rounded-lg border border-border/40 bg-muted/30 p-1">
-                {[
-                  { value: 'basico', nome: 'Dados básicos', icone: Package },
-                  { value: 'fiscal', nome: 'Inf. fiscal', icone: Landmark },
-                  { value: 'foto', nome: 'Fotos', icone: Camera },
-                  { value: 'preco', nome: 'Preço', icone: DollarSign },
-                  { value: 'frete', nome: 'Frete', icone: Truck },
-                  { value: 'cubagem', nome: 'Cubagem 3D', icone: Box },
-                  { value: 'embalagem', nome: 'Embalagem', icone: Barcode },
-                  { value: 'marketplace', nome: 'Marketplace', icone: Store },
-                  { value: 'fornecedores', nome: 'Fornecedores', icone: Building2 },
-                  { value: 'saldos_unidade', nome: 'Saldo por unidade', icone: Boxes },
-                  { value: 'minimo_filial', nome: 'Mínimo por filial', icone: AlertTriangle },
-                  ...abasProducao(formData).map(aba => ({ value: aba, nome: aba === 'producao' ? 'Produção' : 'Máquinas', icone: aba === 'producao' ? Factory : Cog })),
-                ].map(({ value, nome, icone: Icone }) => (
-                  <TabsTrigger key={value} value={value} className="min-w-0 gap-1.5 whitespace-normal rounded-md px-2 py-2 text-xs sm:text-sm data-[state=active]:bg-background data-[state=active]:shadow-sm">
-                    <Icone className="h-4 w-4 shrink-0" /><span className="break-words">{nome}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+            <Tabs value={activeTab} onValueChange={setActiveTab} orientation="vertical" className="w-full lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+              {(() => {
+                const grupos = [
+                  { titulo: 'Cadastro', abas: [
+                    { value: 'basico', nome: 'Dados básicos', icone: Package },
+                    { value: 'fiscal', nome: 'Inf. fiscal', icone: Landmark },
+                    { value: 'foto', nome: 'Fotos', icone: Camera },
+                  ] },
+                  { titulo: 'Vendas', abas: [
+                    { value: 'preco', nome: 'Preço', icone: DollarSign },
+                    { value: 'marketplace', nome: 'Marketplace', icone: Store },
+                  ] },
+                  { titulo: 'Logística', abas: [
+                    { value: 'frete', nome: 'Frete', icone: Truck },
+                    { value: 'cubagem', nome: 'Cubagem 3D', icone: Box },
+                    { value: 'embalagem', nome: 'Embalagem', icone: Barcode },
+                  ] },
+                  { titulo: 'Estoque e compras', abas: [
+                    { value: 'fornecedores', nome: 'Fornecedores', icone: Building2 },
+                    { value: 'saldos_unidade', nome: 'Saldo por unidade', icone: Boxes },
+                    { value: 'minimo_filial', nome: 'Mínimo por filial', icone: AlertTriangle },
+                  ] },
+                  { titulo: 'Produção', abas: abasProducao(formData).map(aba => ({ value: aba as string, nome: aba === 'producao' ? 'Produção' : 'Máquinas', icone: aba === 'producao' ? Factory : Cog })) },
+                ].filter(g => g.abas.length > 0);
+                const atual = grupos.flatMap(g => g.abas).find(a => a.value === activeTab);
+                const IconeAtual = atual?.icone ?? Package;
+                return <>
+                  <div className="lg:hidden">
+                    <Select value={activeTab} onValueChange={setActiveTab}>
+                      <SelectTrigger aria-label="Seção do produto" className="h-11 w-full border-primary/30 bg-card text-sm font-medium">
+                        <span className="flex min-w-0 items-center gap-2"><IconeAtual className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{atual?.nome ?? 'Dados básicos'}</span></span>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {grupos.map(g => <SelectGroup key={g.titulo}>
+                          <SelectLabel className="text-[11px] uppercase tracking-wide text-muted-foreground">{g.titulo}</SelectLabel>
+                          {g.abas.map(a => <SelectItem key={a.value} value={a.value}>{a.nome}</SelectItem>)}
+                        </SelectGroup>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <TabsList className="produto-editor-abas hidden h-auto w-full flex-col items-stretch justify-start gap-3 rounded-xl border border-border/60 bg-card p-2 lg:sticky lg:top-4 lg:flex">
+                    {grupos.map(g => <div key={g.titulo} className="flex flex-col gap-0.5">
+                      <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">{g.titulo}</p>
+                      {g.abas.map(({ value, nome, icone: Icone }) => (
+                        <TabsTrigger key={value} value={value} className="group relative min-w-0 justify-start gap-2.5 whitespace-normal rounded-lg px-2.5 py-2 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">
+                          <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary opacity-0 group-data-[state=active]:opacity-100" />
+                          <Icone className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words">{nome}</span>
+                        </TabsTrigger>
+                      ))}
+                    </div>)}
+                  </TabsList>
+                </>;
+              })()}
+              <div className="min-w-0">
 
               {formData.produzido && <>
                 <TabsContent value="producao" className="mt-3 space-y-4">
@@ -2177,6 +2212,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                 </div>
               </div>
             </TabsContent>
+              </div>
           </Tabs>
   );
 
