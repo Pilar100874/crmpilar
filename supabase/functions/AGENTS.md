@@ -1,0 +1,1 @@
+- Server-side freight functions (toll calculation, express delivery quotes) geocode addresses through the Google Maps connection first (Geocoding via gateway), keeping the free public geocoder only as fallback, because that service refuses server calls; the route origin is always the logged user's unit address.

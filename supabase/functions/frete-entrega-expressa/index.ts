@@ -33,6 +33,26 @@ interface Cotacao {
 
 async function geocode(p: Ponto): Promise<Ponto> {
   if (p.lat != null && p.lng != null) return p;
+  // Google Geocoding (conexão Google Maps) primeiro: o serviço gratuito abaixo recusa com frequência chamadas de servidor.
+  const gatewayKey = Deno.env.get("LOVABLE_API_KEY");
+  const mapsKey = Deno.env.get("GOOGLE_MAPS_API_KEY");
+  if (gatewayKey && mapsKey && p.endereco) {
+    try {
+      const r = await fetch(`https://connector-gateway.lovable.dev/google_maps/maps/api/geocode/json?region=br&language=pt-BR&address=${encodeURIComponent(p.endereco)}`, {
+        headers: { Authorization: `Bearer ${gatewayKey}`, "X-Connection-Api-Key": mapsKey }, signal: AbortSignal.timeout(15000),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const local = j?.results?.[0]?.geometry?.location;
+        if (j?.status === "OK" && typeof local?.lat === "number" && typeof local?.lng === "number") return { ...p, lat: local.lat, lng: local.lng };
+        console.error(`Google Geocoding sem resultado: ${j?.status} ${j?.error_message || ""}`);
+      } else {
+        console.error(`Google Geocoding [${r.status}]: ${await r.text()}`);
+      }
+    } catch (e) {
+      console.error("Google Geocoding falhou", e);
+    }
+  }
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(p.endereco)}`;
     const r = await fetch(url, { headers: { "User-Agent": "crm-pilar/1.0" } });
