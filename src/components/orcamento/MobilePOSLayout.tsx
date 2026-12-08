@@ -445,12 +445,14 @@ export default function MobilePOSLayout({
                   variant="outline"
                   role="combobox"
                   aria-expanded={openClienteCombobox}
-                  className="flex-1 justify-between bg-background h-10 min-w-[120px]"
+                  aria-required="true"
+                  title="Contato da empresa que está fazendo o pedido"
+                  className={`flex-1 justify-between bg-background h-10 min-w-[120px] ${selectedCliente ? "" : "border-destructive/60"}`}
                 >
                   <span className="truncate">
                     {selectedCliente
                       ? clientes.find((cliente) => cliente.id === selectedCliente)?.nome
-                      : "Contato..."}
+                      : "Quem pede? *"}
                   </span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>

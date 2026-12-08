@@ -11,7 +11,7 @@ import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { PainelFreteOrcamento } from "./PainelFreteOrcamento";
 import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
-import { empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
+import { contatoDoOrcamento, empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
@@ -123,6 +123,8 @@ interface POSViewProps {
   initialEmpresaId?: string | null;
   /** Empresa selecionada nos contatos do Atendimento: o orçamento novo usa sempre ela. */
   empresaDosContatosId?: string | null;
+  /** Contato selecionado no Atendimento: sugerido como quem faz o pedido, se for da empresa. */
+  contatoDosContatosId?: string | null;
   /** Confere o cadastro antes de criar orçamento novo; pode abrir o formulário para completar. */
   validarCadastro?: (contatoId: string, empresaId: string) => Promise<boolean>;
   permitirTelaCheia?: boolean;
@@ -140,6 +142,7 @@ export default function POSView({
   onTogglePanel,
   initialEmpresaId,
   empresaDosContatosId,
+  contatoDosContatosId,
   validarCadastro,
   permitirTelaCheia = false,
 }: POSViewProps) {
@@ -571,10 +574,8 @@ export default function POSView({
           setEmpresaSemVinculo(false);
         }
         
-        // Se só tiver um contato, selecionar automaticamente
-        if (clientesFormatados.length === 1) {
-          setSelectedCliente(clientesFormatados[0].id);
-        }
+        // O contato é sempre um dos contatos da empresa: sugere o selecionado no Atendimento ou o único
+        setSelectedCliente(atual => contatoDoOrcamento(atual, clientesFormatados as { id: string }[], contatoDosContatosId));
       } catch (error: any) {
         console.error('Erro ao carregar contatos da empresa:', error);
         setClientes([]);
@@ -945,9 +946,8 @@ export default function POSView({
             setClientes(clientesFormatados);
             
             // Preencher cliente se existir
-            if (data.cliente_id) {
-              setSelectedCliente(data.cliente_id);
-            }
+            // Contato salvo que não é mais da empresa não vale: obriga nova escolha
+            setSelectedCliente(contatoDoOrcamento(data.cliente_id, clientesFormatados as { id: string }[]));
           } catch (err) {
             console.error('Erro ao carregar contatos:', err);
           }
@@ -1162,7 +1162,9 @@ export default function POSView({
       return;
     }
 
-    if (!selectedCliente) {
+    if (!selectedCliente || !clientes.some(c => c.id === selectedCliente)) {
+      if (selectedCliente) setSelectedCliente("");
+      toast.error("Escolha o contato da empresa que está fazendo o pedido.");
       if (clientes.length > 0) setOpenClienteCombobox(true);
       else await conferirCadastro("", selectedEmpresa);
       return;
@@ -2629,7 +2631,7 @@ export default function POSView({
           {selectedEmpresa && clientes.length > 0 && !empresaSemVinculo && (
             <div className="px-2 py-1.5">
               <label className="text-[10px] font-medium text-muted-foreground mb-1 block">
-                Contato
+                Contato · quem está fazendo o pedido <span className="text-destructive">*</span>
               </label>
               <Popover open={openClienteCombobox} onOpenChange={setOpenClienteCombobox}>
                 <PopoverTrigger asChild>
@@ -2637,11 +2639,12 @@ export default function POSView({
                     variant="outline"
                     role="combobox"
                     aria-expanded={openClienteCombobox}
-                    className="w-full justify-between bg-background border-border hover:bg-muted h-8 text-xs"
+                    aria-required="true"
+                    className={`w-full justify-between bg-background hover:bg-muted h-8 text-xs ${selectedCliente ? 'border-border' : 'border-destructive/60'}`}
                   >
                     {selectedCliente
                       ? clientes.find((cliente) => cliente.id === selectedCliente)?.nome
-                      : "Selecionar contato..."}
+                      : "Escolha um contato da empresa..."}
                     <ChevronsUpDown className="ml-2 h-3 w-3 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>

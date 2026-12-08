@@ -6842,6 +6842,7 @@ ${recentMessages}
                 setOrcamentoSheetOpen={setOrcamentoSheetOpen}
                 initialEmpresaForOrcamento={initialEmpresaForOrcamento}
                 empresaDosContatos={empresaDosContatos}
+                contatoDosContatos={globalFilter?.type === "customer" ? globalFilter.id : null}
                 validarCadastro={(contatoId, empresaId) => exigirCadastroOrcamento(contatoId, empresaId)}
                 onOrcamentoClose={() => {
                   setOrcamentoSheetOpen(false);
@@ -8518,6 +8519,7 @@ ${recentMessages}
             onTogglePanel={() => setShowConversationsList(true)}
             initialEmpresaId={!selectedOrcamentoId ? initialEmpresaForOrcamento : null}
             empresaDosContatosId={empresaDosContatos}
+            contatoDosContatosId={globalFilter?.type === "customer" ? globalFilter.id : null}
             validarCadastro={(contatoId, empresaId) => exigirCadastroOrcamento(contatoId, empresaId)}
           />
         </div>
@@ -9459,6 +9461,7 @@ interface MobileMainContentProps {
   setOrcamentoSheetOpen: (open: boolean) => void;
   initialEmpresaForOrcamento?: string | null;
   empresaDosContatos?: string | null;
+  contatoDosContatos?: string | null;
   validarCadastro?: (contatoId: string, empresaId: string) => Promise<boolean>;
   onOrcamentoClose?: () => void;
   onOrcamentoDelete?: () => void;
@@ -9518,6 +9521,7 @@ function MobileMainContent({
   setOrcamentoSheetOpen,
   initialEmpresaForOrcamento,
   empresaDosContatos,
+  contatoDosContatos,
   validarCadastro,
   onOrcamentoClose,
   onOrcamentoDelete,
@@ -9742,6 +9746,7 @@ function MobileMainContent({
           onTogglePanel={() => {}}
           initialEmpresaId={!selectedOrcamentoId ? initialEmpresaForOrcamento : null}
           empresaDosContatosId={empresaDosContatos}
+          contatoDosContatosId={contatoDosContatos}
             validarCadastro={validarCadastro}
         />
       </div>

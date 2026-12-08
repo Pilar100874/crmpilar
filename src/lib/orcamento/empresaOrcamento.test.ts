@@ -12,3 +12,25 @@ describe("Empresa do orçamento segue a seleção dos contatos", () => {
     expect(empresaFixaDoOrcamento("emp-1", "orc-9")).toBeNull();
   });
 });
+
+import { contatoDoOrcamento } from "./empresaOrcamento";
+
+describe("Contato do orçamento é um dos contatos da empresa", () => {
+  const contatos = [{ id: "a" }, { id: "b" }];
+  it("mantém o contato escolhido quando pertence à empresa", () => {
+    expect(contatoDoOrcamento("b", contatos)).toBe("b");
+  });
+  it("recusa contato de outra empresa e exige nova escolha", () => {
+    expect(contatoDoOrcamento("x", contatos)).toBe("");
+  });
+  it("com vários contatos e nenhum escolhido, exige a escolha", () => {
+    expect(contatoDoOrcamento("", contatos)).toBe("");
+  });
+  it("sugere o contato selecionado no Atendimento quando é da empresa", () => {
+    expect(contatoDoOrcamento("", contatos, "a")).toBe("a");
+    expect(contatoDoOrcamento("", contatos, "x")).toBe("");
+  });
+  it("empresa com um único contato já fica com ele", () => {
+    expect(contatoDoOrcamento("", [{ id: "a" }])).toBe("a");
+  });
+});
