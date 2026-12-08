@@ -68,3 +68,6 @@
 ## Exclusão de posições salvas vazias
 - [x] Excluir vagas, áreas e porta-paletes vazios no editor com confirmação e desfazer antes de salvar.
 - [x] Persistir exclusão com proteção de material; conferir salvar/reabrir, bloqueio de ocupados e expansão sem recriar excluídos.
+
+## Excluir todos os orçamentos
+- [ ] Usuário autorizou excluir todos os orçamentos; conferir quantidades e vínculos (pedidos, notas) antes de apagar.

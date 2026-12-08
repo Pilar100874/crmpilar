@@ -1,0 +1,1 @@
+- New quotes take their company from the Atendimento contact selection through `empresaFixaDoOrcamento` (POSView `empresaDosContatosId`); saved quotes keep their stored company, so the quote never diverges from the contact being served.
