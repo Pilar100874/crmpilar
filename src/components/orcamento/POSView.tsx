@@ -2869,9 +2869,6 @@ export default function POSView({
             <SeletorTipoFrete valor={tipoFrete} aoEscolher={definirTipoFrete} compacto />
           </div>
         )}
-        {bloqueioCif && etapaCif === "livre" && (
-          <p className="hidden md:block order-last basis-full min-w-0 text-xs text-destructive text-right break-words" role="status">{bloqueioCif}</p>
-        )}
         {etapaCif !== "calcular" && (
         <Button 
           className="bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary h-11 px-6 text-sm font-semibold shadow-lg shadow-primary/25 rounded-lg"
