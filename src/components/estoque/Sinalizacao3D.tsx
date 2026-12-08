@@ -27,11 +27,12 @@ export function useTexturasTexto(textos: string[], cor: Color, fundo?: Color) {
 }
 
 type ModuloCena = { rua: number; modulo: number; x: number; z: number; angulo: number };
-/** Each rack line carries a plate with its line number above its entrance rack; the street name is painted on the aisle floor between two lines (floor sectors only get the paint). */
+/** Each rack line carries a plate with its line number above its entrance rack; the street name is painted on the floor of the aisle shared by each pair of lines (floor sectors only get the paint). */
 export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; corPlaca: Color; corTexto: Color }) {
   const primeiros = useMemo(() => modulos.filter(m => !modulos.some(o => o.rua === m.rua && o.modulo > m.modulo)), [modulos]);
-  const nomes = primeiros.map(m => `RUA ${String(m.rua).padStart(2, "0")}`);
   const chao = setorNoChao(config);
+  // With racks a street is the aisle shared by two facing lines (1-2, 3-4, ...); floor sectors keep one street per row.
+  const nomes = primeiros.map(m => `RUA ${String(chao ? m.rua : Math.ceil(m.rua / 2)).padStart(2, "0")}`);
   const linhas = primeiros.map(m => `LINHA ${String(m.rua).padStart(2, "0")}`);
   const texturas = useTexturasTexto(nomes, corPlaca);
   const placas = useTexturasTexto(chao ? [] : linhas, corTexto, corPlaca);
@@ -50,7 +51,7 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
       </group>;
     }
     const placa = placas.get(linhas[i]); if (!placa) return null;
-    // The aisle of a line is the one towards the next line (towards the previous one for the last line).
+    // Odd lines own the paint: their aisle is the one towards the next line (away from the previous one when it is the last line).
     const px = Math.cos(m.angulo), pz = -Math.sin(m.angulo);
     const proxima = primeiros.find(o => o.rua === m.rua + 1), anterior = primeiros.find(o => o.rua === m.rua - 1);
     const afastamento = (o: ModuloCena) => (o.x - m.x) * px + (o.z - m.z) * pz;
@@ -62,7 +63,7 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
     // Raised above the rack top so the plate reads from both ends of the street.
     const y = config.niveis * 1.25 + altura / 2 + 0.1;
     return <group key={m.rua}>
-     <mesh position={[m.x + dx * ao_longo + px * meio, 0.014, m.z + dz * ao_longo + pz * meio]} rotation={[-Math.PI / 2, 0, m.angulo + (lado > 0 ? 0 : Math.PI)]} raycast={() => null}><planeGeometry args={[larguraPintura, alturaPintura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>
+     {m.rua % 2 === 1 && <mesh position={[m.x + dx * ao_longo + px * meio, 0.014, m.z + dz * ao_longo + pz * meio]} rotation={[-Math.PI / 2, 0, m.angulo + (lado > 0 ? 0 : Math.PI)]} raycast={() => null}><planeGeometry args={[larguraPintura, alturaPintura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>}
      <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
       <mesh raycast={() => null}><boxGeometry args={[largura + 0.04, altura + 0.04, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
       <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} toneMapped={false}/></mesh>
