@@ -42,6 +42,10 @@ export function obterAjusteLongarina(ajustes: AjusteLongarina[], local: Referenc
   };
 }
 
+/** A level standing on the floor has no beam: the goods rest on the ground and nothing is drawn or labelled as a beam there. */
+export const temLongarina = (a: Pick<AjusteLongarina, "altura_cm" | "removida">) => !a.removida && a.altura_cm > 0;
+/** Thickness of the support under the pallet: the beam deck, or nothing on the floor. */
+export const topoApoio3D = (alturaApoio: number) => alturaApoio > 0 ? TOPO_APOIO_3D : 0;
 /** Extra beams are structural only: they do not create or renumber stock addresses. */
 export function longarinasDoModulo(config: Pick<ConfigSetor, "niveis">, local: ReferenciaLongarina, ajustes: AjusteLongarina[]) {
   const padrao = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }));
@@ -60,7 +64,7 @@ export function adicionarLongarina(config: Pick<ConfigSetor, "niveis">, local: R
 
 /** Visible sequence follows height from bottom to top, independently of immutable structural keys. */
 export function numeroLongarina(longarinas: AjusteLongarina[], nivel: number) {
-  const indice = longarinas.filter(a => !a.removida).sort((a, b) => a.altura_cm - b.altura_cm || a.nivel - b.nivel).findIndex(a => a.nivel === nivel);
+  const indice = longarinas.filter(temLongarina).sort((a, b) => a.altura_cm - b.altura_cm || a.nivel - b.nivel).findIndex(a => a.nivel === nivel);
   return indice < 0 ? null : indice + 1;
 }
 
@@ -79,7 +83,7 @@ export const TOPO_APOIO_3D = 0.1;
 export function apoioProduto3D(config: ConfigSetor, local: LocalizacaoEstoque, ajustes: AjusteLongarina[]) {
   if (posicaoNoChao(config, local)) return { base: 0.035, alturaDisponivel: Math.max(0, (config.altura_util_cm ?? 300) / 100 - 0.035) };
   const apoio = alturaBasePosicao(config, local, ajustes);
-  const base = apoio + TOPO_APOIO_3D + ALTURA_PALETE_3D;
+  const base = apoio + topoApoio3D(apoio) + ALTURA_PALETE_3D;
   const acima = longarinasDoModulo(config, local, ajustes)
     .filter(a => !a.removida && a.altura_cm / 100 > apoio).map(a => a.altura_cm / 100);
   const teto = Math.min(config.niveis * 1.25, ...acima);

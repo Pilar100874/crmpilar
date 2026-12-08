@@ -10,6 +10,7 @@ import {
   adicionarLongarina,
   longarinasDoModulo,
   numeroLongarina,
+  temLongarina,
   type AjusteLongarina,
 } from "./longarinas";
 
@@ -18,24 +19,31 @@ const endereco = { ...local, id: "endereco", posicao: 1 };
 const config = { nome: "Estoque", layout: "tradicional" as const, ruas: 2, modulos: 3, niveis: 3, posicoes: 2 };
 
 describe("configuração das longarinas", () => {
+  it("o nível do piso não tem longarina: não é numerado e o palete fica direto no chão", () => {
+    const todas = longarinasDoModulo(config, local, []);
+    expect(todas.map(temLongarina)).toEqual([false, true, true]);
+    expect(numeroLongarina(todas, 1)).toBeNull();
+    expect(apoioProduto3D(config as never, { ...endereco, nivel: 1 } as never, []).base).toBeCloseTo(0.12);
+    expect(apoioProduto3D(config as never, { ...endereco, nivel: 2 } as never, []).base).toBeCloseTo(1.47);
+  });
   it("renumera de baixo para cima após cada adição sem mudar as chaves dos endereços", () => {
     const quarta = adicionarLongarina(config, local, [], 190);
     const aposQuarta = longarinasDoModulo(config, local, quarta ? [quarta] : []);
-    expect(aposQuarta.map(a => numeroLongarina(aposQuarta, a.nivel))).toEqual([1, 2, 4, 3]);
+    expect(aposQuarta.map(a => numeroLongarina(aposQuarta, a.nivel))).toEqual([null, 1, 3, 2]);
     const quinta = adicionarLongarina(config, local, quarta ? [quarta] : [], 210);
     const todas = longarinasDoModulo(config, local, [...(quarta ? [quarta] : []), ...(quinta ? [quinta] : [])]);
-    expect(todas.map(a => numeroLongarina(todas, a.nivel))).toEqual([1, 2, 5, 3, 4]);
+    expect(todas.map(a => numeroLongarina(todas, a.nivel))).toEqual([null, 1, 4, 2, 3]);
     expect(todas.map(a => a.nivel)).toEqual([1, 2, 3, 4, 5]);
   });
   it("recalcula a sequência pela altura ao mover uma longarina acima das demais", () => {
     const todas = longarinasDoModulo(config, local, [{ ...local, altura_cm: 300, removida: false }]);
-    expect(todas.map(a => numeroLongarina(todas, a.nivel))).toEqual([1, 3, 2]);
+    expect(todas.map(a => numeroLongarina(todas, a.nivel))).toEqual([null, 2, 1]);
     expect(todas.map(a => a.nivel)).toEqual([1, 2, 3]);
   });
   it("mantém a sequência visível sem lacunas após excluir uma longarina", () => {
     const todas = longarinasDoModulo(config, local, [{ ...local, altura_cm: 125, removida: true }]);
-    expect(todas.filter(a => !a.removida).map(a => numeroLongarina(todas, a.nivel))).toEqual([1, 2]);
-    expect(numeroLongarina(todas, 3)).toBe(2);
+    expect(todas.filter(a => !a.removida).map(a => numeroLongarina(todas, a.nivel))).toEqual([null, 1]);
+    expect(numeroLongarina(todas, 3)).toBe(1);
     expect(numeroLongarina(todas, 2)).toBeNull();
   });
   it("cria uma longarina adicional sem alterar os três níveis de endereços", () => {
@@ -71,7 +79,7 @@ describe("configuração das longarinas", () => {
   it("não deixa produtos suspensos sobre um nível removido", () => {
     const ajuste = { ...local, altura_cm: 125, removida: true };
     expect(alturaBasePosicao(config, endereco, [ajuste])).toBe(0);
-    expect(apoioProduto3D(config, endereco, [ajuste]).base).toBeCloseTo(0.22);
+    expect(apoioProduto3D(config, endereco, [ajuste]).base).toBeCloseTo(0.12);
   });
   it("mantém materiais no chão sem acrescentar palete", () => {
     expect(apoioProduto3D({ ...config, tipo_armazenagem: "chao", altura_util_cm: 300 }, endereco, []).base).toBe(0.035);

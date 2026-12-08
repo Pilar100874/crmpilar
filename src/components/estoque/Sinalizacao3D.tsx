@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
 import { enderecoExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
-import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { longarinasDoModulo, temLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
 /** Text drawn into a texture: signs and floor paint belong to the scene, so they must not float over it like HTML labels. */
@@ -172,6 +172,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
     if (chao) return mapa;
     const mostrar = new Set([...perto.split("|"), escolhido].filter(Boolean));
     const medidas = medidasModulo(config), objeto = new Object3D();
+    objeto.rotation.order = "YXZ";
     const face = medidas.profundidade * 0.475 + 0.046;
     for (const m of modulos) {
       if (!mostrar.has(`${m.rua}:${m.modulo}`)) continue;
@@ -179,14 +180,17 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
       if (!primeiro || posicaoNoChao(config, primeiro)) continue;
       for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
         if (ajuste.removida || ajuste.nivel > config.niveis) continue;
+        const noPiso = !temLongarina(ajuste);
         const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)}-N${doisDigitos(ajuste.nivel)}`;
         for (let posicao = 1; posicao <= config.posicoes; posicao++) {
           // The label sits on the physical place of the address and shows the number people read for it.
           const texto = `${base}-P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}`;
           const ao_longo = ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1);
           for (const lado of [-1, 1]) {
-            objeto.position.set(m.x + Math.sin(m.angulo) * ao_longo + Math.cos(m.angulo) * face * lado, ajuste.altura_cm / 100 + 0.05, m.z + Math.cos(m.angulo) * ao_longo - Math.sin(m.angulo) * face * lado);
-            objeto.rotation.set(0, m.angulo + lado * Math.PI / 2, 0); objeto.updateMatrix();
+            // The floor level has no beam: its label lies on the ground just outside the rack, read from the aisle.
+            const fora = noPiso ? medidas.profundidade / 2 + 0.03 + ALTURA_ETIQUETA / 2 : face;
+            objeto.position.set(m.x + Math.sin(m.angulo) * ao_longo + Math.cos(m.angulo) * fora * lado, noPiso ? 0.014 : ajuste.altura_cm / 100 + 0.05, m.z + Math.cos(m.angulo) * ao_longo - Math.sin(m.angulo) * fora * lado);
+            objeto.rotation.set(noPiso ? -Math.PI / 2 : 0, m.angulo + lado * Math.PI / 2, 0); objeto.updateMatrix();
             mapa.set(texto, [...(mapa.get(texto) ?? []), objeto.matrix.clone()]);
           }
         }

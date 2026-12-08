@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Color } from "three";
 import { geometriaPosicao, medidasModulo, medidasPosicao, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { limitesGalpao, statusPosicao, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
-import { ALTURA_PALETE_3D, TOPO_APOIO_3D, alturaBasePosicao, longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { ALTURA_PALETE_3D, topoApoio3D, temLongarina, alturaBasePosicao, longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { PecasGalpaoGLB, type InstanciaPeca } from "./PecasGalpaoGLB";
 import { PaleteMadeira3D } from "./CargaPaletizadaGLB";
@@ -23,7 +23,8 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
    for(const z of [-medidas.largura/2,medidas.largura/2])pilares.push({posicao:[m.x+Math.sin(m.angulo)*z,0,m.z+Math.cos(m.angulo)*z],dimensoes:[.09,config.niveis*1.25+.1,medidas.profundidade],angulo:m.angulo+Math.PI/2,enderecoId:primeiro?.id});
    for(const ajuste of longarinasDoModulo(config,primeiro,longarinas)){
     const enderecoNivel=locais.find(l=>l.rua===m.rua&&l.modulo===m.modulo&&l.nivel===ajuste.nivel)??primeiro;
-    if(ajuste.removida)continue;
+    // The floor level has no beam nor deck: the pallets stand on the ground.
+    if(!temLongarina(ajuste))continue;
     const altura=ajuste.altura_cm/100;
     for(const x of [-medidas.profundidade*.475,medidas.profundidade*.475])vigas.push({posicao:[m.x+Math.cos(m.angulo)*x,altura+.05,m.z-Math.sin(m.angulo)*x],dimensoes:[medidas.largura,.1,.08],angulo:m.angulo+Math.PI/2,enderecoId:enderecoNivel?.id});
     decks.push({posicao:[m.x,altura+.03,m.z],dimensoes:[medidas.largura,.05,medidas.profundidade*.92],angulo:m.angulo+Math.PI/2});
@@ -33,7 +34,7 @@ export function GalpaoLogistico3D({config,locais,vinculos=[],vinculados,longarin
   for(const l of locais){
    if(posicaoNoChao(config,l))continue;
    if(statusPosicao(l as PosicaoWMS,vinculados.has(l.id))!=="ocupada"||paletes.length>=64)continue;
-   const p=geometriaPosicao(config,l);const altura=alturaBasePosicao(config,l,longarinas);const medida=medidasPosicao(config,l);paletes.push({posicao:[p.x,altura+TOPO_APOIO_3D,p.z],dimensoes:[medida.largura*.95,ALTURA_PALETE_3D,medida.profundidade*.95],angulo:p.angulo,enderecoId:l.id});
+   const p=geometriaPosicao(config,l);const altura=alturaBasePosicao(config,l,longarinas);const medida=medidasPosicao(config,l);paletes.push({posicao:[p.x,altura+topoApoio3D(altura),p.z],dimensoes:[medida.largura*.95,ALTURA_PALETE_3D,medida.profundidade*.95],angulo:p.angulo,enderecoId:l.id});
   }
   return {pilares,vigas,decks,paletes,protetores};
  },[b,config,locais,vinculados,longarinas]);

@@ -69,7 +69,9 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
       objeto.position.set(p.x, p.y, p.z);
       objeto.rotation.set(0, p.angulo, 0);
       const medidas = medidasPosicao(config, local);
-      objeto.position.y = alturaBasePosicao(config, local, longarinas) + (posicaoNoChao(config,local) ? 0.02 : 0.13);
+      // On the ground (floor slots and the floor level of a rack) the marker lies on the floor; on a beam it sits on the deck.
+      const apoio = alturaBasePosicao(config, local, longarinas);
+      objeto.position.y = apoio + (posicaoNoChao(config,local) || apoio <= 0 ? 0.02 : 0.13);
       // While a product is being located, only the addresses that hold it keep their marker.
       if (somenteDestacados && local.id !== selecionado && !destacados?.has(local.id)) objeto.scale.set(0, 0, 0);
       else objeto.scale.set(medidas.largura*0.82, 0.025, medidas.profundidade*0.9);
@@ -178,7 +180,7 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
         <meshBasicMaterial color={cores.localizado} transparent opacity={0.5} depthWrite={false} />
       </mesh>; })}
       {localSelecionado && pontoSelecionado && <mesh
-        position={[pontoSelecionado.x, alturaBasePosicao(config, localSelecionado, longarinas) + (posicaoNoChao(config,localSelecionado) ? 0.02 : 0.1), pontoSelecionado.z]}
+        position={[pontoSelecionado.x, (a => a + (posicaoNoChao(config,localSelecionado) || a <= 0 ? 0.02 : 0.1))(alturaBasePosicao(config, localSelecionado, longarinas)), pontoSelecionado.z]}
         rotation={[0, pontoSelecionado.angulo, 0]}
       >
         <boxGeometry args={[medidasPosicao(config,localSelecionado).largura*0.9, 0.035, medidasPosicao(config,localSelecionado).profundidade*0.94]} />

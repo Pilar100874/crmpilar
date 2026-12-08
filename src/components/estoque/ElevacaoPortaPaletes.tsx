@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { adicionarLongarina, alturaMaximaLongarinaCm, alturaPadraoLongarinaCm, longarinasDoModulo, normalizarAlturaLongarinaCm, numeroLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { temLongarina, adicionarLongarina, alturaMaximaLongarinaCm, alturaPadraoLongarinaCm, longarinasDoModulo, normalizarAlturaLongarinaCm, numeroLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import type { ConfigSetor, LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 
 interface Props { ocupado?: boolean; config: ConfigSetor; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; salvando: boolean; onPrevia: (a: AjusteLongarina) => void }
@@ -61,17 +61,17 @@ export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onP
       {[40, 40 + largura].map(x => <rect key={x} x={x - 5} y={base - maximo} width="10" height={maximo} className="fill-primary"/>)}
       {Array.from({ length: Math.floor(maximo / 50) + 1 }, (_, i) => i * 50).map(h => <g key={h}><line x1={40} x2={40 + largura} y1={base - h} y2={base - h} className="stroke-border" strokeDasharray="2 6"/><text x="2" y={base - h + 4} fontSize="11" className="fill-muted-foreground">{h}</text></g>)}
       {rascunho.filter(a => !a.removida).map(a => { const y = base - a.altura_cm, sel = a.nivel === ativo;
-        return <g key={a.nivel} data-longarina={a.nivel} role="button" tabIndex={bloqueado ? -1 : 0} aria-label={`Longarina ${numeroLongarina(rascunho, a.nivel)} · ${a.altura_cm} cm`} aria-pressed={sel} className="cursor-ns-resize outline-none"
+        return <g key={a.nivel} data-longarina={a.nivel} role="button" tabIndex={bloqueado ? -1 : 0} aria-label={temLongarina(a) ? `Longarina ${numeroLongarina(rascunho, a.nivel)} · ${a.altura_cm} cm` : "Nível do piso, sem longarina"} aria-pressed={sel} className="cursor-ns-resize outline-none"
           onPointerDown={e => { e.preventDefault(); if (bloqueado) return; setAtivo(a.nivel); const h = alturaDoPonteiro(e.clientX, e.clientY); if (h === null) return; arrastando.current = { nivel: a.nivel, deslocamento: a.altura_cm - h }; svg.current?.setPointerCapture(e.pointerId); }}
           onKeyDown={e => { if (bloqueado) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAtivo(a.nivel); } if (e.key === "Delete") { e.preventDefault(); setExcluir(a.nivel); } if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); setAtivo(a.nivel); mudar(a.nivel, { altura_cm: a.altura_cm + (e.key === "ArrowUp" ? 5 : -5) }); } }}>
           <rect x="30" y={y - 14} width={largura + 20} height="28" className="fill-transparent"/>
-          <rect x="40" y={y - 5} width={largura} height="10" rx="2" className={sel ? "fill-primary" : "fill-warning"}/>
-          <text x={40 + largura / 2} y={y - 10} textAnchor="middle" fontSize="12" className={sel ? "fill-primary font-semibold" : "fill-muted-foreground"}>{`L${numeroLongarina(rascunho, a.nivel)}`} · {a.altura_cm} cm</text>
+          {temLongarina(a) ? <rect x="40" y={y - 5} width={largura} height="10" rx="2" className={sel ? "fill-primary" : "fill-warning"}/> : <line x1="40" x2={40 + largura} y1={y - 2} y2={y - 2} strokeWidth="2" strokeDasharray="6 5" className={sel ? "stroke-primary" : "stroke-muted-foreground"}/>}
+          <text x={40 + largura / 2} y={y - 10} textAnchor="middle" fontSize="12" className={sel ? "fill-primary font-semibold" : "fill-muted-foreground"}>{temLongarina(a) ? `L${numeroLongarina(rascunho, a.nivel)} · ${a.altura_cm} cm` : "Piso · sem longarina"}</text>
         </g>; })}
     </svg>
     {atual && !atual.removida && <div className="space-y-2 border-t pt-3">
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1 space-y-1"><Label htmlFor="altura-travessa" className="text-xs">Altura da longarina {numeroLongarina(rascunho, atual.nivel)} (cm)</Label><Input id="altura-travessa" type="number" className="h-9" min={0} max={maximo} step={5} disabled={bloqueado} value={atual.altura_cm} onChange={e => mudar(atual.nivel, { altura_cm: Number(e.target.value) })}/></div>
+        <div className="min-w-0 flex-1 space-y-1"><Label htmlFor="altura-travessa" className="text-xs">{temLongarina(atual) ? `Altura da longarina ${numeroLongarina(rascunho, atual.nivel)} (cm)` : "Altura do nível do piso (cm) · suba para criar uma longarina"}</Label><Input id="altura-travessa" type="number" className="h-9" min={0} max={maximo} step={5} disabled={bloqueado} value={atual.altura_cm} onChange={e => mudar(atual.nivel, { altura_cm: Number(e.target.value) })}/></div>
         <Button type="button" size="icon" variant="outline" className="h-9 w-9 shrink-0 text-destructive" title="Excluir longarina" aria-label="Excluir longarina" disabled={bloqueado} onClick={() => setExcluir(atual.nivel)}><Trash2 className="h-4 w-4"/></Button>
       </div>
       {atual.nivel <= config.niveis && <Button type="button" size="sm" variant="ghost" className="w-full" disabled={bloqueado} onClick={() => mudar(atual.nivel, { altura_cm: alturaPadraoLongarinaCm(atual.nivel) })}><RotateCcw className="mr-1 h-4 w-4"/>Restaurar altura padrão</Button>}
