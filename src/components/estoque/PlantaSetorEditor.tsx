@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
-import { codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 export type SelecaoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number } | null;
 export type ConversorPlanta = { converter: (x: number, y: number) => { x: number; z: number } | null; centro: { x: number; z: number } };
@@ -28,7 +28,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   const medidas = medidasModulo(config);
   const chao = setorNoChao(config);
   const galpao = medidasGalpao(config);
-  const modulos = useMemo(() => Array.from({ length: Math.max(1, Math.min(600, config.ruas * config.modulos)) }, (_, i) => ({ rua: Math.floor(i / config.modulos) + 1, modulo: i % config.modulos + 1 })), [config.ruas, config.modulos]);
+  const modulos = useMemo(() => modulosAtivos(config).slice(0, 600), [config.ruas, config.modulos, config.planta_modulos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fixed bounds during a gesture prevent the drawing from moving under the pointer.
   const bounds = useMemo(() => {
     const pontos = modulos.map(m => geometriaModulo({ ...config, planta_modulos: {} }, m.rua, m.modulo));

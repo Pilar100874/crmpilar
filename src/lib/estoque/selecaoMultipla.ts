@@ -1,4 +1,4 @@
-import { chaveVagaChao, congelarPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
+import { chaveVagaChao, modulosAtivos, congelarPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, geometriaChaoTemporario, geometriaModulo, medidasModulo, medidasVagaChao, type ConfigSetor } from "./localizacoes";
 
 /** An object drawn in the storage plan: a rack/floor area (rua + módulo) or a floor slot. */
 export type ObjetoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number };
@@ -74,15 +74,25 @@ export function girarGrupo(c: ConfigSetor, lista: ObjetoPlanta[], delta: number,
   return livres(lista, ocupados).reduce((acc, o) => { const g = geometriaObjeto(c, o); return posicionar(acc, o, g.x, g.z, g.angulo + delta); }, c);
 }
 /**
- * Only floor slots that were drawn and not saved yet can be taken out of the plan:
- * racks belong to the sector grid and saved slots are real addresses.
+ * Takes the given objects out of the plan (the caller leaves out the occupied ones). Unsaved slots just leave the drawing;
+ * saved slots and racks are marked as removed so saving deletes their empty addresses. The sector keeps at least one rack.
  */
 export function excluirGrupo(c: ConfigSetor, lista: ObjetoPlanta[], vagasSalvas: readonly number[]) {
-  const removiveis = lista.filter((o): o is Extract<ObjetoPlanta, { tipo: "vaga" }> => o.tipo === "vaga" && !vagasSalvas.includes(o.posicao));
-  if (!removiveis.length) return { config: c, removidos: 0, mantidos: lista.length };
   const planta = { ...c.planta_modulos };
-  for (const o of removiveis) delete planta[chaveVagaChao(o.posicao)];
-  return { config: { ...c, planta_modulos: planta }, removidos: removiveis.length, mantidos: lista.length - removiveis.length };
+  let removidos = 0, restantes = modulosAtivos(c).length;
+  for (const o of lista) {
+    const g = geometriaObjeto(c, o), chave = chaveObjeto(o);
+    if (o.tipo === "vaga") {
+      if (vagasSalvas.includes(o.posicao)) planta[chave] = { ...planta[chave], x: g.x, z: g.z, angulo: g.angulo, removido: true };
+      else delete planta[chave];
+    } else {
+      if (planta[chave]?.removido || restantes <= 1) continue;
+      planta[chave] = { x: g.x, z: g.z, angulo: g.angulo, removido: true }; restantes--;
+    }
+    removidos++;
+  }
+  if (!removidos) return { config: c, removidos: 0, mantidos: lista.length };
+  return { config: { ...c, planta_modulos: planta }, removidos, mantidos: lista.length - removidos };
 }
 
 /** Snapshot of a copied object: what it is, where it was and its size, so pasting works even after the original moves. */

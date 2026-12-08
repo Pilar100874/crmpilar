@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -18,9 +18,20 @@ export const LIMITE_VAGAS_TEMPORARIAS = 50, LIMITE_VAGAS_FIXAS = 200;
 export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return !l.temporaria && l.posicao >= POSICAO_CHAO_FIXA_INICIAL; }
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
+type ComPlanta = Pick<ConfigSetor, "planta_modulos">;
+/** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
+export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
+export const vagaRemovida = (c: ComPlanta, posicao: number) => c.planta_modulos?.[chaveVagaChao(posicao)]?.removido === true;
+export function modulosAtivos(c: Pick<ConfigSetor, "ruas" | "modulos" | "planta_modulos">) {
+  const lista: { rua: number; modulo: number }[] = [];
+  for (let rua = 1; rua <= c.ruas; rua++) for (let modulo = 1; modulo <= c.modulos; modulo++) if (!moduloRemovido(c, rua, modulo)) lista.push({ rua, modulo });
+  return lista;
+}
+export const modulosRemovidos = (c: ComPlanta) => Object.entries(c.planta_modulos ?? {}).filter(([k, v]) => /^\d+:\d+$/.test(k) && v?.removido === true).map(([k]) => k);
+export const vagasRemovidas = (c: ComPlanta) => Object.entries(c.planta_modulos ?? {}).flatMap(([k, v]) => { const p = /^chao:(\d+)$/.exec(k)?.[1]; return p && v?.removido === true ? [Number(p)] : []; });
 /** Floor slot positions drawn in the plan, temporary ones (1001+) and fixed ones (2001+). */
 export function vagasChaoPlanta(c: ConfigSetor) {
-  return Object.keys(c.planta_modulos ?? {}).map(k => /^chao:(\d+)$/.exec(k)?.[1]).filter((v): v is string => !!v).map(Number).sort((a,b)=>a-b);
+  return Object.keys(c.planta_modulos ?? {}).map(k => /^chao:(\d+)$/.exec(k)?.[1]).filter((v): v is string => !!v).map(Number).filter(p => !vagaRemovida(c, p)).sort((a,b)=>a-b);
 }
 export function proximaVagaChao(c: ConfigSetor, existentes: number[], temporaria: boolean) {
   const inicio = temporaria ? POSICAO_CHAO_INICIAL : POSICAO_CHAO_FIXA_INICIAL, limite = temporaria ? LIMITE_VAGAS_TEMPORARIAS : LIMITE_VAGAS_FIXAS;
@@ -109,7 +120,7 @@ export function gerarEnderecos(c: ConfigSetor): Omit<LocalizacaoEstoque, "id" | 
     rua: Math.floor(i / (c.modulos*c.niveis*c.posicoes)) + 1,
     modulo: Math.floor(i / (c.niveis*c.posicoes)) % c.modulos + 1,
     nivel: Math.floor(i / c.posicoes) % c.niveis + 1, posicao: i % c.posicoes + 1,
-  }));
+  })).filter(l => !moduloRemovido(c, l.rua, l.modulo));
 }
 const numero = (n: number) => String(n).padStart(2,"0");
 export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">) {

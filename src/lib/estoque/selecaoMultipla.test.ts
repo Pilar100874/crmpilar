@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { geometriaModulo, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, vagasChaoPlanta, type ConfigSetor } from "./localizacoes";
+import { geometriaModulo, gerarEnderecos, modulosAtivos, modulosRemovidos, vagasRemovidas, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, vagasChaoPlanta, type ConfigSetor } from "./localizacoes";
 import { alinharGrupo, alternarSelecao, caixaObjeto, deslocarGrupo, distribuirGrupo, excluirGrupo, colarGrupo, copiarGrupo, geometriaObjeto, objetosNoRetangulo, type ObjetoPlanta } from "./selecaoMultipla";
 
 const base: ConfigSetor = { nome: "S", layout: "tradicional", ruas: 1, modulos: 3, niveis: 2, posicoes: 2 };
@@ -48,11 +48,21 @@ describe("seleção de vários objetos na planta", () => {
     expect(geometriaObjeto(d, m(2)).x).toBe(5);
     expect(distribuirGrupo(c, [m(1), m(2)], "horizontal")).toBe(c);
   });
-  it("exclui somente vagas novas; porta-paletes e vagas salvas permanecem", () => {
+  it("exclui vagas novas, vagas salvas e porta-paletes vazios, sem renumerar os demais", () => {
     const r = excluirGrupo(c, [m(1), v(1001), v(2001)], [2001]);
-    expect(r).toMatchObject({ removidos: 1, mantidos: 2 });
-    expect(vagasChaoPlanta(r.config)).toEqual([2001]);
-    expect(geometriaModulo(r.config, 1, 1)).toEqual(geometriaModulo(c, 1, 1));
+    expect(r).toMatchObject({ removidos: 3, mantidos: 0 });
+    expect(vagasChaoPlanta(r.config)).toEqual([]);
+    expect(vagasRemovidas(r.config)).toEqual([2001]);
+    expect(modulosRemovidos(r.config)).toEqual(["1:1"]);
+    expect(modulosAtivos(r.config)).not.toContainEqual({ rua: 1, modulo: 1 });
+    expect(geometriaModulo(r.config, 1, 2)).toEqual(geometriaModulo(c, 1, 2));
+    expect(gerarEnderecos(r.config).some(l => l.rua === 1 && l.modulo === 1)).toBe(false);
+  });
+  it("mantém ao menos um porta-paletes no setor", () => {
+    const todos = modulosAtivos(c).map(o => ({ tipo: "modulo" as const, ...o }));
+    const r = excluirGrupo(c, todos, []);
+    expect(r.removidos).toBe(todos.length - 1);
+    expect(modulosAtivos(r.config)).toHaveLength(1);
   });
 });
 

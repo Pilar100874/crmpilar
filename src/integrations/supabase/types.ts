@@ -34668,6 +34668,10 @@ export type Database = {
         Args: { p_posicoes: number[]; p_setor: string }
         Returns: number
       }
+      estoque_excluir_posicoes: {
+        Args: { p_modulos: string[]; p_setor: string; p_vagas: number[] }
+        Returns: number
+      }
       estoque_expandir_setor: {
         Args: {
           p_modulos: number

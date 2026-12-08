@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { chaveVagaChao, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados, elementosImoveis } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
@@ -96,16 +96,17 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
   const config = useMemo(() => ({ ...form, nome: form.nome.trim() || "Prévia" }), [form]);
   const erro = validarSetor(config);
   const locais = useMemo(() => {
-    const base: LocalizacaoEstoque[] = editando ? locaisSalvos : erro ? [] : gerarEnderecos(config).map((l, i) => ({ ...l, id: `visual-${i}`, setor_id: "preview" }));
+    // Positions marked for deletion leave the preview right away.
+    const base: LocalizacaoEstoque[] = editando ? locaisSalvos.filter(l => ehVagaChao(l) ? !vagaRemovida(config, l.posicao) : !moduloRemovido(config, l.rua, l.modulo)) : erro ? [] : gerarEnderecos(config).map((l, i) => ({ ...l, id: `visual-${i}`, setor_id: "preview" }));
     // Vagas desenhadas e ainda não salvas também aparecem na prévia 3D.
     const existentes = new Set(base.filter(ehVagaChao).map(l => l.posicao));
     const desenhadas = vagasChaoPlanta(config).filter(p => !existentes.has(p)).map(p => ({ id: `vaga-${p}`, setor_id: "preview", rua: 1, modulo: 1, nivel: 1, posicao: p, temporaria: p < POSICAO_CHAO_FIXA_INICIAL }));
     return [...base, ...desenhadas];
   }, [config, editando, locaisSalvos, erro]);
   const salvas = useMemo(() => locaisSalvos.filter(ehVagaChao).map(l => l.posicao), [locaisSalvos]);
-  const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
+  const vagas = useMemo(() => [...new Set([...(editando ? salvas : []), ...vagasChaoPlanta(form)])].filter(p => !vagaRemovida(form, p)).sort((a, b) => a - b), [salvas, form.planta_modulos, editando]);
   // Objects that left the drawing (removed slot, smaller grid) drop out of the selection.
-  const selecionados = useMemo(() => marcados.filter(o => o.tipo === "vaga" ? vagas.includes(o.posicao) : o.rua <= form.ruas && o.modulo <= form.modulos), [marcados, vagas, form.ruas, form.modulos]);
+  const selecionados = useMemo(() => marcados.filter(o => o.tipo === "vaga" ? vagas.includes(o.posicao) : o.rua <= form.ruas && o.modulo <= form.modulos && !moduloRemovido(form, o.rua, o.modulo)), [marcados, vagas, form.ruas, form.modulos, form.planta_modulos]);
   const selecao: SelecaoPlanta = selecionados.length === 1 ? selecionados[0] : null;
   const varios = selecionados.length > 1;
   const ocupados = useMemo(() => elementosOcupados(locaisSalvos, vinculados), [locaisSalvos, vinculados]);
@@ -113,7 +114,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
   const medidasBloqueadas = [...ocupados].some(k => !k.startsWith("chao:"));
   const objetoBloqueado = !!selecao && ocupados.has(selecao.tipo === "vaga" ? `chao:${selecao.posicao}` : `${selecao.rua}:${selecao.modulo}`);
   const mudarForm = (novo: ConfigSetor) => onChange(novo);
-  const total = form.ruas * form.modulos * form.niveis * form.posicoes;
+  const total = modulosAtivos(form).length * form.niveis * form.posicoes;
   const atualizar = (patch: Partial<ConfigSetor>) => mudarForm({ ...form, ...patch });
   // Em setor salvo as quantidades só crescem, e os módulos existentes ficam exatamente onde estão.
   const mudarDimensao = (campo: DimensaoSetor, valor: number) => {
@@ -140,6 +141,9 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     onChange(moverVagaPlanta(form, posicao, x, z, 0, medidasNovas[temporaria ? "temporaria" : "fixa"])); selecionar({ tipo: "vaga", posicao });
   };
   const novoModulo = (x = centro().x, z = centro().z) => {
+    // A rack removed earlier left a hole in the grid: the new one takes that place before the sector grows.
+    const livre = Object.keys(form.planta_modulos ?? {}).map(k => /^(\d+):(\d+)$/.exec(k)).find(r => r && moduloRemovido(form, +r[1], +r[2]) && +r[1] <= form.ruas && +r[2] <= form.modulos);
+    if (livre) { onChange(moverModuloPlanta(form, +livre[1], +livre[2], x, z, 0)); selecionar({ tipo: "modulo", rua: +livre[1], modulo: +livre[2] }); return; }
     if (form.modulos >= 30 || form.ruas * (form.modulos + 1) * form.niveis * form.posicoes > 2000) { toast.error("Limite de módulos do setor atingido."); return; }
     const modulo = form.modulos + 1;
     // Ao crescer um setor salvo, os módulos existentes ficam onde estão.
@@ -166,9 +170,10 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     toast[avisos.length ? "info" : "success"](`${r.novos.length} ${r.novos.length === 1 ? "objeto colado" : "objetos colados"}${avisos.length ? ` · ${avisos.join(" · ")}` : ""}.`);
   };
   const bloqueadosGrupo = selecionados.filter(o => imoveis.has(chaveObjeto(o))).length;
-  const removiveisGrupo = selecionados.filter(o => o.tipo === "vaga" && !salvas.includes(o.posicao) && !ocupados.has(chaveObjeto(o))).length;
-  const pedirExclusao = () => { if (!removiveisGrupo) { toast.info("Só vagas novas, ainda não salvas, podem ser excluídas. Porta-paletes e vagas salvas continuam no setor."); return; } setConfirmarExclusao(true); };
-  const excluirSelecionados = () => { const r = excluirGrupo(form, selecionados.filter(o => !ocupados.has(chaveObjeto(o))), salvas); onChange(r.config); setSelecionados([]); setConfirmarExclusao(false); toast.success(`${r.removidos} ${r.removidos === 1 ? "vaga excluída" : "vagas excluídas"} do desenho.`); };
+  const livresGrupo = selecionados.filter(o => !ocupados.has(chaveObjeto(o)));
+  const removiveisGrupo = excluirGrupo(form, livresGrupo, salvas).removidos;
+  const pedirExclusao = () => { if (!removiveisGrupo) { toast.info(livresGrupo.length ? "O setor precisa manter ao menos um porta-paletes ou área." : "Posições com material não podem ser excluídas: mova ou retire os produtos antes."); return; } setConfirmarExclusao(true); };
+  const excluirSelecionados = () => { const r = excluirGrupo(form, livresGrupo, salvas); onChange(r.config); setSelecionados([]); setConfirmarExclusao(false); toast.success(`${r.removidos} ${r.removidos === 1 ? "posição excluída" : "posições excluídas"} do desenho. Salve para confirmar.`); };
   const selecionarPor3d = (id: string) => { const l = locais.find(x => x.id === id); if (!l) return; if (ehVagaChao(l)) setSelecao({ tipo: "vaga", posicao: l.posicao }); else { setSelecao({ tipo: "modulo", rua: l.rua, modulo: l.modulo }); setNivel(l.nivel); } };
   const restaurarModulo = (rua: number, modulo: number) => { const planta = { ...form.planta_modulos }; delete planta[`${rua}:${modulo}`]; onChange({ ...form, planta_modulos: planta }); };
 
@@ -188,7 +193,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
   const galpao = medidasGalpao(form);
   const criarGalpao = () => { const b = limitesGalpao(form, locais); onChange(definirGalpao(form, Math.ceil(b.largura), Math.ceil(b.comprimento), { x: b.centro[0], z: b.centro[2] })); };
   const foraGalpao = useMemo(() => foraDoGalpao(form, [
-    ...Array.from({ length: form.ruas * form.modulos }, (_, i) => geometriaModulo(form, Math.floor(i / form.modulos) + 1, i % form.modulos + 1)),
+    ...modulosAtivos(form).map(m => geometriaModulo(form, m.rua, m.modulo)),
     ...vagas.map(posicao => geometriaChaoTemporario(form, { posicao })),
   ]), [form, vagas]);
 
@@ -306,7 +311,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
             </div>
           </Bloco>
           <Button type="button" variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Excluir selecionados</Button>
-          <p className="text-xs text-muted-foreground">A exclusão vale para vagas novas, ainda não salvas. Porta-paletes e vagas salvas permanecem no setor.</p>
+          <p className="text-xs text-muted-foreground">Posições sem material podem ser excluídas, mesmo já salvas. As que têm material permanecem.</p>
         </div>
       </aside>}
       {selecao && atual && <aside className={`${painel(largo, "ml-auto w-80")} animate-slide-in-right`} aria-label="Propriedades do objeto">
@@ -332,13 +337,13 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
             </div>
             {selecao.tipo === "modulo" && <Button size="sm" variant="ghost" className="w-full" onClick={() => restaurarModulo(selecao.rua, selecao.modulo)}>Voltar à posição do layout</Button>}
           </Bloco>
+          {selecao.tipo === "modulo" && !objetoBloqueado && <Button variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>{chao ? "Excluir área" : "Excluir porta-paletes"}</Button>}
           {selecao.tipo === "vaga" ? (() => { const mv = medidasVagaChao(form, selecao.posicao); const salvar = (largura_cm: number, profundidade_cm: number) => onChange(moverVagaPlanta(form, selecao.posicao, atual.x, atual.z, atual.angulo, { largura_cm, profundidade_cm })); return <>
             <Bloco titulo="Medidas da vaga"><div className="grid grid-cols-2 gap-2">
               <Campo id="vaga-largura" nome="Largura" unidade="cm" valor={Math.round(mv.largura * 100)} onChange={v => salvar(v, mv.profundidade * 100)}/>
               <Campo id="vaga-profundidade" nome="Profundidade" unidade="cm" valor={Math.round(mv.profundidade * 100)} onChange={v => salvar(mv.largura * 100, v)}/>
             </div></Bloco>
-            {salvas.includes(selecao.posicao) ? <p className="text-xs text-muted-foreground">Vaga salva: pode ser movida e redimensionada; alterações disponíveis somente quando estiver vazia.</p>
-              : <Button variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Remover vaga</Button>}
+            {!objetoBloqueado && <Button variant="outline" className="w-full text-destructive" onClick={pedirExclusao}><Trash2 className="mr-2 h-4 w-4"/>Excluir vaga</Button>}
           </>; })() : <>
             <Bloco titulo={chao ? "Medidas (todas as áreas)" : "Medidas (todos os porta-paletes)"}><div className="grid grid-cols-2 gap-2">
               <Campo id="modulo-largura" disabled={medidasBloqueadas} nome="Largura" unidade="cm" valor={form.largura_modulo_cm ?? 250} onChange={v => atualizar({ largura_modulo_cm: v })}/>
@@ -355,6 +360,6 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
       </aside>}
       </div>
     </div>
-    <DeleteConfirmDialog open={confirmarExclusao} onOpenChange={setConfirmarExclusao} title="Excluir selecionados?" description={`${removiveisGrupo} ${removiveisGrupo === 1 ? "vaga nova será excluída" : "vagas novas serão excluídas"} do desenho.${selecionados.length - removiveisGrupo > 0 ? ` Os outros ${selecionados.length - removiveisGrupo} selecionados (porta-paletes, vagas salvas ou com produto) permanecem.` : ""}`} onConfirm={excluirSelecionados}/>
+    <DeleteConfirmDialog open={confirmarExclusao} onOpenChange={setConfirmarExclusao} title="Excluir selecionados?" description={`${removiveisGrupo} ${removiveisGrupo === 1 ? "posição sem material será excluída" : "posições sem material serão excluídas"} com seus endereços. A exclusão vale ao salvar o setor.${selecionados.length - removiveisGrupo > 0 ? ` As outras ${selecionados.length - removiveisGrupo} selecionadas (com material, ou a última do setor) permanecem.` : ""}`} onConfirm={excluirSelecionados}/>
   </div>;
 }

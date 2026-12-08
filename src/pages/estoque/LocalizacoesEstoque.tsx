@@ -32,7 +32,7 @@ import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoP
 import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
 import { ESCOPOS_LEITURA, ampliarAlvo, codificarLeitura, decodificarLeitura, enderecosDoAlvo, escopoDoAlvo, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
 import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
-import { ehChaoTemporario, vagasChaoPlanta } from "@/lib/estoque/localizacoes";
+import { chaveVagaChao, ehChaoTemporario, ehVagaChao, modulosAtivos, modulosRemovidos, vagasChaoPlanta, vagasRemovidas } from "@/lib/estoque/localizacoes";
 interface Produto {id:string;nome:string;codigo:string|null}
 const inicial:ConfigSetor={nome:"",layout:"tradicional",ruas:4,modulos:6,niveis:3,posicoes:2,tipo_armazenagem:"porta_paletes",largura_modulo_cm:250,profundidade_modulo_cm:120,altura_util_cm:300};
 function FotoProdutoRelacao({produto}:{produto:ProdutoWMS|null}) {
@@ -129,6 +129,11 @@ export default function LocalizacoesEstoque() {
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${l.posicao} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
   },[busca,locais,vinculos]);
   const preview=useMemo(()=>validarSetor(form)?[]:gerarEnderecos(form).map((l,i)=>({...l,id:`prev-${i}`,setor_id:"preview"})),[form]);
+  /** Deletes the empty addresses of racks and floor slots the user removed from the plan; the database refuses any with material. */
+  async function excluirRemovidas(id:string){
+    const modulos=modulosRemovidos(form),vagas=vagasRemovidas(form);if(!modulos.length&&!vagas.length)return;
+    const {error}=await supabase.rpc("estoque_excluir_posicoes",{p_setor:id,p_modulos:modulos,p_vagas:vagas});if(error)throw error;
+  }
   async function criarVagasDesenhadas(id:string){
     const posicoes=vagasChaoPlanta(form);if(!posicoes.length)return;
     const {error}=await supabase.rpc("estoque_criar_vagas_chao",{p_setor:id,p_posicoes:posicoes});if(error)throw error;
@@ -137,17 +142,23 @@ export default function LocalizacoesEstoque() {
     const erro=validarSetor(form);if(erro){toast.error(erro);return;}if(!usuarioId||!estabelecimentoId){toast.error("Usuário interno não identificado.");return;}
     if(editando&&setor&&alteracaoAtingeOcupados(setor,form,elementosOcupados(locais,vinculados))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
     if(editando&&previasLongarinas.some(a=>elementosOcupados(locais,vinculados).has(`${a.rua}:${a.modulo}`))){toast.error(AVISO_ELEMENTO_OCUPADO);return;}
-    const expansao=editando&&setor?expansaoSetor(setor,form):null;
+    const ocupadosAgora=elementosOcupados(locais,vinculados);
+    if(editando&&[...modulosRemovidos(form),...vagasRemovidas(form).map(chaveVagaChao)].some(k=>ocupadosAgora.has(k))){toast.error("Posição com material: mova ou retire os produtos antes de excluir.");return;}
+    // A rack put back in a removed place has no addresses yet: the expansion call recreates the missing ones.
+    const faltamEnderecos=editando&&modulosAtivos(form).some(m=>!locais.some(l=>!ehVagaChao(l)&&l.rua===m.rua&&l.modulo===m.modulo));
+    const expansao=editando&&setor?expansaoSetor(setor,form)??(faltamEnderecos?{ruas:form.ruas,modulos:form.modulos,niveis:setorNoChao(form)?1:form.niveis,posicoes:form.posicoes}:null):null;
     const novos=expansao?expansao.ruas*expansao.modulos*expansao.niveis*expansao.posicoes-(setor?.ruas??0)*(setor?.modulos??0)*(setor?.niveis??0)*(setor?.posicoes??0):0;
     setSalvando(true);
     try{
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
         if(editando){
+          // The plan is saved first so the expansion skips the racks removed from it.
+          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;
           if(expansao){const {error:e1}=await supabase.rpc("estoque_expandir_setor",{p_setor:setorId,p_ruas:expansao.ruas,p_modulos:expansao.modulos,p_niveis:expansao.niveis,p_posicoes:expansao.posicoes});if(e1)throw e1;}
-          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;await criarVagasDesenhadas(setorId);
+          await excluirRemovidas(setorId);await criarVagasDesenhadas(setorId);
           if(previasLongarinas.length){const {error:erroLongarinas}=await supabase.from("estoque_longarinas_config").upsert(previasLongarinas.map(a=>({estabelecimento_id:estabelecimentoId,setor_id:setorId,rua:a.rua,modulo:a.modulo,nivel:a.nivel,altura_cm:a.altura_cm,removida:a.removida,updated_at:new Date().toISOString()})),{onConflict:"setor_id,rua,modulo,nivel"});if(erroLongarinas)throw erroLongarinas;}
           return setorId;}
-        const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;await criarVagasDesenhadas(data);return data;
+        const {data,error}=await supabase.rpc("estoque_criar_setor_planta",{p_nome:form.nome,p_layout:form.layout,p_ruas:form.ruas,p_modulos:form.modulos,p_niveis:form.niveis,p_posicoes:form.posicoes,p_tipo:form.tipo_armazenagem??"porta_paletes",p_largura:form.largura_modulo_cm??250,p_profundidade:form.profundidade_modulo_cm??120,p_altura:form.altura_util_cm??300,p_planta:form.planta_modulos??{}});if(error)throw error;await excluirRemovidas(data);await criarVagasDesenhadas(data);return data;
       },async id=>{await carregarSetores(id);if(editando)await carregarLocais();});
       setDialogo(false);
       if(retorno.erroAtualizacao){setFalha("O setor foi salvo, mas não foi possível atualizar a lista. Clique em Tentar novamente; não é necessário criar os endereços de novo.");toast.warning("Setor salvo. A lista ainda não foi atualizada.");}
