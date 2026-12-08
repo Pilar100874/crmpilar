@@ -14,6 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MaquinaUsuariosCRUD } from './MaquinaUsuariosCRUD';
 import { MaquinaPecasCRUD } from './MaquinaPecasCRUD';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { grausConhecimento } from '@/lib/producao/regrasProduto';
+import { conhecimentoMaquinaValido } from '@/lib/producao/conhecimentoMaquina';
 
 type Maquina = Tables<'producao_maquinas'>;
 const vazio = { nome: '', fabricante: '', modelo: '', observacoes: '', ativo: true, em_manutencao: false, unidade_id: '' };
@@ -27,7 +29,13 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
   const [excluir, setExcluir] = useState<Maquina | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [unidades, setUnidades] = useState<{ id: string; nome: string }[]>([]);
+  const [usuarios, setUsuarios] = useState<{ id: string; nome: string }[]>([]);
+  const [aba, setAba] = useState('dados');
+  const [primeiroUsuario, setPrimeiroUsuario] = useState({ usuario_id: '', grau_conhecimento: '', observacoes: '' });
   useEffect(() => {
+    supabase.from('usuarios').select('id,nome').eq('estabelecimento_id', estabelecimentoId).eq('operador_maquina', true).order('nome').then(u => {
+      if (u.error) toast.error('Não foi possível carregar os operadores de máquina'); else setUsuarios(u.data || []);
+    });
     supabase.from('unidades').select('id,nome').eq('estabelecimento_id', estabelecimentoId).order('nome').then(u => {
       if (u.error) toast.error('Não foi possível carregar as unidades da empresa'); else setUnidades(u.data || []);
     });
@@ -40,15 +48,25 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
   useEffect(() => { void carregar(); }, [estabelecimentoId]);
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!form.nome.trim()) { toast.error('Informe o nome da máquina'); setAba('dados'); return; }
     if (!form.unidade_id) { toast.error('Informe a unidade da empresa da máquina'); return; }
+    if (!editando && !conhecimentoMaquinaValido(primeiroUsuario.usuario_id, primeiroUsuario.grau_conhecimento)) {
+      toast.error('Cadastre um usuário e seu grau de conhecimento'); setAba('usuarios'); return;
+    }
     setOcupado(true);
     // O código é interno: o banco gera um sequencial ao cadastrar e ele não é digitado nem exibido.
     const dados = { ...form, nome: form.nome.trim(), unidade_id: form.unidade_id, estabelecimento_id: estabelecimentoId };
-    const r = editando ? await supabase.from('producao_maquinas').update(dados).eq('id', editando).select('id').single() : await supabase.from('producao_maquinas').insert(dados).select('id').single();
+    if (editando) {
+      const vinculos = await supabase.from('producao_maquina_usuarios').select('id').eq('maquina_id', editando).limit(1);
+      if (vinculos.error || !vinculos.data?.length) {
+        setOcupado(false); setAba('usuarios'); toast.error(vinculos.error ? 'Não foi possível verificar os usuários da máquina' : 'Cadastre um usuário e seu grau de conhecimento'); return;
+      }
+    }
+    const r = editando ? await supabase.from('producao_maquinas').update(dados).eq('id', editando).select('id').single() : await supabase.rpc('producao_cadastrar_maquina_com_usuario', { p_dados: dados, p_usuario: primeiroUsuario.usuario_id, p_conhecimento: primeiroUsuario.grau_conhecimento, p_observacoes: primeiroUsuario.observacoes });
     setOcupado(false);
-    if (r.error) { toast.error('Não foi possível salvar a máquina'); return; }
+    if (r.error) { toast.error(r.error.code === '23514' ? r.error.message : 'Não foi possível salvar a máquina'); return; }
     toast.success('Máquina salva');
-    if (!editando && r.data) setEditando(r.data.id); else setAberto(false);
+    if (!editando && typeof r.data === 'string') { setEditando(r.data); setAba('usuarios'); } else setAberto(false);
     void carregar();
   };
   const remover = async () => {
@@ -59,11 +77,11 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
     if (r.error) { toast.error('Não foi possível excluir a máquina'); return; }
     setExcluir(null); void carregar();
   };
-  const abrirEdicao = (m: Maquina) => { setEditando(m.id); setForm({ nome: m.nome, fabricante: m.fabricante || '', modelo: m.modelo || '', observacoes: m.observacoes || '', ativo: m.ativo, em_manutencao: m.em_manutencao, unidade_id: m.unidade_id || '' }); setAberto(true); };
+  const abrirEdicao = (m: Maquina) => { setAba('dados'); setEditando(m.id); setForm({ nome: m.nome, fabricante: m.fabricante || '', modelo: m.modelo || '', observacoes: m.observacoes || '', ativo: m.ativo, em_manutencao: m.em_manutencao, unidade_id: m.unidade_id || '' }); setAberto(true); };
   if (aberto) return <section className="space-y-4 min-w-0">
     <div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={() => setAberto(false)}><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Button><h2 className="text-lg font-semibold break-words min-w-0">{editando ? `Editar máquina: ${form.nome}` : 'Nova máquina'}</h2></div>
     <div className="rounded-lg border bg-card p-4">
-      <Tabs defaultValue="dados"><TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-3"><TabsTrigger value="dados">Dados da máquina</TabsTrigger><TabsTrigger value="pecas" disabled={!editando}>Peças de manutenção</TabsTrigger><TabsTrigger value="usuarios" disabled={!editando}>Usuários e conhecimento</TabsTrigger></TabsList>
+      <Tabs value={aba} onValueChange={setAba}><TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-3"><TabsTrigger value="dados">Dados da máquina</TabsTrigger><TabsTrigger value="pecas" disabled={!editando}>Peças de manutenção</TabsTrigger><TabsTrigger value="usuarios">Usuários e conhecimento *</TabsTrigger></TabsList>
       <TabsContent value="dados"><form onSubmit={salvar} className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">{(['nome', 'fabricante', 'modelo'] as const).map(k => <div key={k} className="space-y-1"><Label htmlFor={`maquina-${k}`}>{({ nome: 'Nome', fabricante: 'Fabricante', modelo: 'Modelo' })[k]}{k === 'nome' && ' *'}</Label><Input id={`maquina-${k}`} required={k === 'nome'} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>)}
         <div className="space-y-1"><Label htmlFor="maquina-unidade">Unidade da empresa *</Label><Select value={form.unidade_id || undefined} onValueChange={v => setForm({ ...form, unidade_id: v })}><SelectTrigger id="maquina-unidade" aria-required="true"><SelectValue placeholder={unidades.length ? 'Selecione a unidade' : 'Cadastre uma unidade da empresa'} /></SelectTrigger><SelectContent>{unidades.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select></div></div>
@@ -73,12 +91,20 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
       <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setAberto(false)}>Cancelar</Button><Button disabled={ocupado}>Salvar</Button></div>
     </form></TabsContent>
     <TabsContent value="pecas">{editando && <MaquinaPecasCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} />}</TabsContent>
-    <TabsContent value="usuarios">{editando && <MaquinaUsuariosCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} />}</TabsContent>
+    <TabsContent value="usuarios">{editando ? <MaquinaUsuariosCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} /> : <form onSubmit={salvar} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2"><Label>Usuário *</Label><Select value={primeiroUsuario.usuario_id} onValueChange={usuario_id => setPrimeiroUsuario({ ...primeiroUsuario, usuario_id })}><SelectTrigger aria-label="Usuário" aria-required="true"><SelectValue placeholder="Selecione o usuário" /></SelectTrigger><SelectContent>{usuarios.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2"><Label>Grau de conhecimento *</Label><Select value={primeiroUsuario.grau_conhecimento} onValueChange={grau_conhecimento => setPrimeiroUsuario({ ...primeiroUsuario, grau_conhecimento })}><SelectTrigger aria-label="Grau de conhecimento" aria-required="true"><SelectValue placeholder="Selecione o conhecimento" /></SelectTrigger><SelectContent>{grausConhecimento.map(g => <SelectItem key={g.valor} value={g.valor}>{g.nome}</SelectItem>)}</SelectContent></Select></div>
+      </div>
+      {!usuarios.length && <p className="text-sm text-muted-foreground">Nenhum operador cadastrado. Marque “Operador de máquina” no cadastro do usuário.</p>}
+      <div className="space-y-2"><Label htmlFor="maquina-conhecimento-obs">Observações do conhecimento</Label><Textarea id="maquina-conhecimento-obs" value={primeiroUsuario.observacoes} onChange={e => setPrimeiroUsuario({ ...primeiroUsuario, observacoes: e.target.value })} /></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setAba('dados')}>Dados da máquina</Button><Button disabled={ocupado}>Salvar máquina</Button></div>
+    </form>}</TabsContent>
     </Tabs></div>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={v => { if (!v) setExcluir(null); }} onConfirm={remover} itemName={excluir?.nome} isLoading={ocupado} />
   </section>;
   return <section className="space-y-4 min-w-0">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Máquinas</h2><Button onClick={() => { setEditando(null); setForm(vazio); setAberto(true); }}><Plus className="mr-2 h-4 w-4" />Nova máquina</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Máquinas</h2><Button onClick={() => { setAba('dados'); setPrimeiroUsuario({ usuario_id: '', grau_conhecimento: '', observacoes: '' }); setEditando(null); setForm(vazio); setAberto(true); }}><Plus className="mr-2 h-4 w-4" />Nova máquina</Button></div>
     <Input aria-label="Buscar máquinas" placeholder="Buscar por nome, fabricante ou modelo" value={busca} onChange={e => setBusca(e.target.value)} />
     {!items.length && <p className="text-muted-foreground text-sm">Nenhuma máquina cadastrada.</p>}
     <div className="grid gap-3 sm:grid-cols-2">

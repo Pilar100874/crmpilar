@@ -1,5 +1,9 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Usuário e conhecimento obrigatórios na máquina
+- [x] Exigir usuário e grau de conhecimento pelo menu antes de salvar, preservando pelo menos um vínculo.
+- [x] Cinco testes passaram; cadastro, releitura e recusas de criação incompleta/exclusão do último vínculo conferidos com conta de teste. Dados temporários removidos.
+
 ## Correções de orçamentos e importações
 - [x] Corrigir a geração automática do código de compartilhamento em todos os orçamentos sem código informado.
 - [x] Carregar todo o cadastro na prévia e nas importações de produtos e saldos iniciais, sem aceitar leituras incompletas.

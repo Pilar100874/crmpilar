@@ -11,6 +11,7 @@ import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { grausConhecimento } from '@/lib/producao/regrasProduto';
 import { toast } from '@/lib/toast-config';
 import type { Tables } from '@/integrations/supabase/types';
+import { conhecimentoMaquinaValido, podeRemoverConhecimento } from '@/lib/producao/conhecimentoMaquina';
 
 type Vinculo = Tables<'producao_maquina_usuarios'>;
 const vazio = { maquina_id: '', usuario_id: '', grau_conhecimento: 'iniciante', observacoes: '' };
@@ -37,7 +38,7 @@ export function MaquinaUsuariosCRUD({ estabelecimentoId, maquinaId }: { estabele
   };
   useEffect(() => { void carregar(); }, [estabelecimentoId, maquinaId]);
   const salvar = async (e: React.FormEvent) => {
-    e.preventDefault(); if (!form.maquina_id || !form.usuario_id) { toast.error('Selecione a máquina e o usuário'); return; }
+    e.preventDefault(); if (!form.maquina_id || !conhecimentoMaquinaValido(form.usuario_id, form.grau_conhecimento)) { toast.error('Selecione a máquina, o usuário e seu grau de conhecimento'); return; }
     setOcupado(true);
     const r = editando ? await supabase.from('producao_maquina_usuarios').update(form).eq('id', editando) : await supabase.from('producao_maquina_usuarios').insert(form);
     setOcupado(false);
@@ -45,9 +46,11 @@ export function MaquinaUsuariosCRUD({ estabelecimentoId, maquinaId }: { estabele
     toast.success('Conhecimento salvo'); setAberto(false); void carregar();
   };
   const remover = async () => {
-    if (!excluir) return; setOcupado(true);
+    if (!excluir) return;
+    if (!podeRemoverConhecimento(items.filter(v => v.maquina_id === excluir.maquina_id).length)) { toast.error('A máquina deve manter ao menos um usuário com conhecimento cadastrado'); setExcluir(null); return; }
+    setOcupado(true);
     const r = await supabase.from('producao_maquina_usuarios').delete().eq('id', excluir.id);
-    setOcupado(false); if (r.error) { toast.error('Não foi possível excluir o vínculo'); return; } setExcluir(null); void carregar();
+    setOcupado(false); if (r.error) { toast.error(r.error.code === '23514' ? r.error.message : 'Não foi possível excluir o vínculo'); return; } setExcluir(null); void carregar();
   };
   const nomeUsuario = (id: string) => usuarios.find(u => u.id === id)?.nome || 'Usuário';
   const nomeMaquina = (id: string) => maquinas.find(m => m.id === id)?.nome || 'Máquina';

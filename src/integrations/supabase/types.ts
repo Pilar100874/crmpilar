@@ -35420,6 +35420,15 @@ export type Database = {
       }
       port_is_gestor: { Args: { _user_id: string }; Returns: boolean }
       port_is_staff: { Args: { _user_id: string }; Returns: boolean }
+      producao_cadastrar_maquina_com_usuario: {
+        Args: {
+          p_conhecimento: string
+          p_dados: Json
+          p_observacoes?: string
+          p_usuario: string
+        }
+        Returns: string
+      }
       producao_recalcular_minimo_peca: {
         Args: { p_produto: string }
         Returns: undefined

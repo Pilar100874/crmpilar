@@ -666,6 +666,13 @@
       "when": 1796756719372,
       "tag": "0094_maquinas_unidade_obrigatoria",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796758796076,
+      "tag": "0095_maquina_usuario_conhecimento_obrigatorios",
+      "breakpoints": true
     }
   ]
 }
