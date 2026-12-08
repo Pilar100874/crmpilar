@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { chaveConsultaPedagio, criarCachePedagio } from '@/lib/orcamento/cachePedagio';
 
 interface PedagioResult {
   ida: number;
@@ -25,6 +26,9 @@ interface PedagioResult {
   /** Eixos usados na consulta; null quando o provedor não diferencia eixos ou usou o tipo padrão. */
   eixosAplicados: number | null;
 }
+
+// Consultas de pedágio já feitas nesta sessão: a mesma rota com os mesmos eixos não chama a API de novo
+const cachePedagio = criarCachePedagio<PedagioResult>();
 
 export const usePedagioCalculation = (
   estabelecimentoId: string,
@@ -178,6 +182,19 @@ export const usePedagioCalculation = (
         return;
       }
 
+      const chaveConsulta = chaveConsultaPedagio({
+        estabelecimentoId,
+        provider: pedagioConfig.provider,
+        configuracoes: pedagioConfig.configuracoes,
+        origemCep, destinoCep, origemEndereco, destinoEndereco,
+        eixos, combustivel,
+      });
+      const consultaAnterior = cachePedagio.ler(chaveConsulta);
+      if (consultaAnterior) {
+        setResult(consultaAnterior);
+        return;
+      }
+
       // 6. Call Edge Function to calculate toll with full addresses
       const { data: tollData, error: tollError } = await supabase.functions.invoke('calcular-pedagio', {
         body: {
@@ -239,7 +256,7 @@ export const usePedagioCalculation = (
         return;
       }
 
-      setResult({
+      const resultadoConsulta: PedagioResult = {
         ida: tollData?.ida || 0,
         volta: tollData?.volta || 0,
         total: tollData?.total || 0,
@@ -260,7 +277,9 @@ export const usePedagioCalculation = (
         rawResponse: tollData,
         calculated: true,
         eixosAplicados: typeof tollData?.eixos_aplicados === 'number' ? tollData.eixos_aplicados : null
-      });
+      };
+      cachePedagio.guardar(chaveConsulta, resultadoConsulta);
+      setResult(resultadoConsulta);
 
     } catch (error: any) {
       console.error('Erro ao calcular pedágio:', error);

@@ -1,2 +1,3 @@
 - New quotes take their company from the Atendimento contact selection through `empresaFixaDoOrcamento` (POSView `empresaDosContatosId`); saved quotes keep their stored company, so the quote never diverges from the contact being served.
 - The quote form has no company picker (desktop or mobile): the company comes from the Atendimento selection or the saved quote and is shown read-only (above the total on desktop), so it can never diverge from the selected contact.
+- Toll lookups go through the session cache in `cachePedagio.ts` (key: route addresses, axles, fuel, provider settings; successes only), so recalculating an unchanged route never calls the paid toll API again.
