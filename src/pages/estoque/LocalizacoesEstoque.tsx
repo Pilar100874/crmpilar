@@ -4,7 +4,7 @@ import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } fro
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
-import { codigoLocalizacao, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, posicaoExibida, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import LocalizacoesCanvas3D, { LegendaGalpao } from "@/components/estoque/LocalizacoesCanvas3D";
 import { EditorVisualSetor } from "@/components/estoque/EditorVisualSetor";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,7 @@ export default function LocalizacoesEstoque() {
   const produtosFoco=useMemo(()=>contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[contados,alvoLido,leituraPronta,produtosLocalizados]);
   const pintados=useMemo(()=>contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido),setor),locais,setor).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados]);
   const filtrados=useMemo(()=>{
-    const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l,setor).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${l.posicao} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
+    const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l,setor).toLowerCase().includes(termo)||`rua ${l.rua} módulo ${l.modulo} nível ${l.nivel} posição ${posicaoExibida(setor,l.rua,l.modulo,l.posicao)} chão temporário`.includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).sort((a,b)=>Number(ehChaoTemporario(a))-Number(ehChaoTemporario(b))||a.posicao-b.posicao);
   },[busca,locais,vinculos,setor]);
   const preview=useMemo(()=>validarSetor(form)?[]:gerarEnderecos(form).map((l,i)=>({...l,id:`prev-${i}`,setor_id:"preview"})),[form]);
   /** Deletes the empty addresses of racks and floor slots the user removed from the plan; the database refuses any with material. */
