@@ -247,13 +247,13 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   </div>
   <div className={sobreposto?"absolute inset-0 overflow-hidden bg-galpao-fundo":maximizado?"relative min-h-0 flex-1 overflow-hidden border bg-galpao-fundo":`relative overflow-hidden border bg-galpao-fundo ${compacto?"h-[420px] sm:h-[560px]":"h-[480px] sm:h-[600px] lg:h-[680px]"}`} data-scene-ready={pronto?"true":undefined}>
    <LimiteErroCanvas3D chaveCena={recuperacao.chaveCena} onRecuperar={recuperacao.recuperar} mensagem="O galpão 3D foi interrompido. Os endereços continuam disponíveis na lista.">
-    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance",toneMapping:ACESFilmicToneMapping,toneMappingExposure:1.12}}>
+    <Canvas key={recuperacao.chaveCena} frameloop={recuperacao.contextoPerdido?"never":"demand"} shadows={perfil.shadows} dpr={perfil.dpr} camera={{fov:45,near:.1,far:3000}} gl={{antialias:perfil.antialias,preserveDrawingBuffer:false,powerPreference:"high-performance",toneMapping:ACESFilmicToneMapping,toneMappingExposure:1.05}}>
      <MonitorContextoCanvas3D aoPerder={recuperacao.aoPerderContexto} aoRestaurar={recuperacao.aoRestaurarContexto}/>
      <color attach="background" args={[cores.fundo]}/>
      <fog attach="fog" args={[cores.fundo,limites.escala*2.5,limites.escala*12]}/>
      {/* Iluminação industrial, a mesma linguagem do planejamento de carga */}
-     <ambientLight intensity={.85} color={cores.luz}/><hemisphereLight args={[cores.luz,cores.fundo,.9]}/>
-     <directionalLight position={[limites.centro[0]+limites.escala*.45,limites.escala*.9+10,limites.centro[2]+limites.escala*.55]} intensity={1.75} castShadow={perfil.shadows} shadow-mapSize={perfil.recursosLimitados?[1024,1024]:[2048,2048]} shadow-bias={-.0004} shadow-normalBias={.03} shadow-camera-near={1} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5+40}/>
+     <ambientLight intensity={.5} color={cores.luz}/><hemisphereLight args={[cores.luz,cores.fundo,.6]}/>
+     <directionalLight position={[limites.centro[0]+limites.escala*.45,limites.escala*.9+10,limites.centro[2]+limites.escala*.55]} intensity={2.2} castShadow={perfil.shadows} shadow-mapSize={perfil.recursosLimitados?[1024,1024]:[2048,2048]} shadow-bias={-.0004} shadow-normalBias={.03} shadow-camera-near={1} shadow-camera-left={-limites.escala} shadow-camera-right={limites.escala} shadow-camera-top={limites.escala} shadow-camera-bottom={-limites.escala} shadow-camera-far={limites.escala*5+40}/>
      <directionalLight position={[limites.centro[0]-limites.escala*.5,limites.escala*.5+6,limites.centro[2]-limites.escala*.4]} intensity={.55} color={cores.luz}/>
      <Environment resolution={perfil.recursosLimitados?64:128}>
       <Lightformer intensity={2.2} position={[0,10,0]} rotation={[Math.PI/2,0,0]} scale={[18,4,1]}/>

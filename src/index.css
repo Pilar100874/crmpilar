@@ -66,10 +66,10 @@ All colors MUST be HSL.
     --wms-inativa: 215 12% 52%;
 
     /* Galpão logístico 3D: ambiente escuro de centro logístico, como o planejamento de carga */
-    --galpao-fundo: 210 14% 80%;
-    --galpao-estrutura: 213 9% 58%;
-    --galpao-parede: 210 8% 76%;
-    --galpao-rodape: 40 12% 92%;
+    --galpao-fundo: 214 24% 22%;
+    --galpao-estrutura: 214 14% 34%;
+    --galpao-parede: 214 16% 32%;
+    --galpao-rodape: 214 12% 44%;
     --galpao-janela: 200 75% 95%;
     --galpao-palete: 33 40% 60%;
     --galpao-faixa: 45 93% 47%;

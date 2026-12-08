@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
-import { Box3, Color, InstancedMesh, Matrix4, Mesh, Object3D, Vector3 } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3 } from "three";
 import modelo from "@/assets/models/warehouse/racks.glb.asset.json";
 
 export interface InstanciaPeca {
@@ -12,7 +12,7 @@ export interface InstanciaPeca {
   variante?: number;
 }
 // Each imported mesh retains its original PBR material. Repetition uses one draw per mesh.
-export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lancaSombra=true,corDestaque}:{nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;lancaSombra?:boolean;corDestaque?:Color}) {
+export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lancaSombra=true,corDestaque,polido=false}:{polido?:boolean;nome:string;instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras?:boolean;lancaSombra?:boolean;corDestaque?:Color}) {
   const {scenes}=useGLTF(modelo.url, false, true);
   const meshes=useMemo(()=>{
     const origem=scenes.map(scene=>scene.getObjectByName(nome)).find(Boolean);
@@ -31,9 +31,9 @@ export function PecasGalpaoGLB({nome,instancias,onSelecionar,sombras=false,lanca
     });
     return saida;
   },[scenes,nome]);
-  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} lancaSombra={lancaSombra} corDestaque={corDestaque}/>)}</>;
+  return <>{meshes.map((item,i)=><MalhaPeca key={`${nome}-${i}`} item={item} instancias={instancias} onSelecionar={onSelecionar} sombras={sombras} lancaSombra={lancaSombra} corDestaque={corDestaque} polido={polido}/>)}</>;
 }
-function MalhaPeca({item,instancias,onSelecionar,sombras,lancaSombra,corDestaque}:{item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;lancaSombra:boolean;corDestaque?:Color}) {
+function MalhaPeca({item,instancias,onSelecionar,sombras,lancaSombra,corDestaque,polido}:{polido:boolean;item:{mesh:Mesh;matriz:Matrix4};instancias:InstanciaPeca[];onSelecionar?:(id:string)=>void;sombras:boolean;lancaSombra:boolean;corDestaque?:Color}) {
   const ref=useRef<InstancedMesh>(null);const invalidate=useThree(s=>s.invalidate);
   useLayoutEffect(()=>{
     if(!ref.current)return;const transform=new Object3D();
@@ -43,9 +43,11 @@ function MalhaPeca({item,instancias,onSelecionar,sombras,lancaSombra,corDestaque
     });
     ref.current.instanceMatrix.needsUpdate=true;ref.current.computeBoundingSphere();invalidate();
   },[instancias,item,invalidate]);
+  // Polished concrete reflects the lamps like a real warehouse floor; the cached kit material stays untouched.
+  const material=useMemo(()=>{if(!polido||Array.isArray(item.mesh.material))return item.mesh.material;const m=(item.mesh.material as MeshStandardMaterial).clone();m.roughness=.5;m.metalness=.12;m.envMapIntensity=1.5;return m;},[item,polido]);
   if(!instancias.length)return null;
   const selecionar=(e:ThreeEvent<MouseEvent>)=>{const id=e.instanceId===undefined?undefined:instancias[e.instanceId]?.enderecoId;if(id){e.stopPropagation();onSelecionar?.(id);}};
-  return <instancedMesh key={instancias.length} ref={ref} args={[item.mesh.geometry,item.mesh.material,instancias.length]} dispose={null} castShadow={sombras&&lancaSombra} receiveShadow={sombras} onClick={selecionar}>
+  return <instancedMesh key={instancias.length} ref={ref} args={[item.mesh.geometry,material,instancias.length]} dispose={null} castShadow={sombras&&lancaSombra} receiveShadow={sombras} onClick={selecionar}>
     {corDestaque&&<meshStandardMaterial color={corDestaque} emissive={corDestaque} emissiveIntensity={0.45} roughness={0.4} metalness={0.05}/>}
   </instancedMesh>;
 }

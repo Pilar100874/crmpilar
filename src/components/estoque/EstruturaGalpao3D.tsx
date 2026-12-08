@@ -9,13 +9,13 @@ const VAO = 6, MAX_PISOS = 900, MAX_LUMINARIAS = 160, MAX_FAIXAS = 400;
 const semClique = () => null;
 
 /** Instanced boxes that never intercept clicks meant for racks and addresses. */
-function Caixas({ itens, cor, basico = false, sombras = false }: { itens: { p: [number, number, number]; s: [number, number, number] }[]; cor: Color; basico?: boolean; sombras?: boolean }) {
+export function Caixas({ itens, cor, basico = false, sombras = false }: { itens: { p: [number, number, number]; s: [number, number, number]; r?: number }[]; cor: Color; basico?: boolean; sombras?: boolean }) {
   const ref = useRef<InstancedMesh>(null);
   const invalidate = useThree(s => s.invalidate);
   useLayoutEffect(() => {
     const malha = ref.current; if (!malha) return;
     const o = new Object3D();
-    itens.forEach((item, i) => { o.position.set(...item.p); o.scale.set(...item.s); o.updateMatrix(); malha.setMatrixAt(i, o.matrix); });
+    itens.forEach((item, i) => { o.position.set(...item.p); o.rotation.set(0, item.r ?? 0, 0); o.scale.set(...item.s); o.updateMatrix(); malha.setMatrixAt(i, o.matrix); });
     malha.instanceMatrix.needsUpdate = true; malha.computeBoundingSphere(); invalidate();
   }, [itens, invalidate]);
   if (!itens.length) return null;
@@ -35,7 +35,7 @@ export function PisoGalpao3D({ limites, sombras }: { limites: Limites; sombras: 
     for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) saida.push({ posicao: [limites.minX + lx * (x + .5), -.16, limites.minZ + lz * (z + .5)], dimensoes: [lx, .15, lz] });
     return saida;
   }, [limites]);
-  return <PecasGalpaoGLB nome="wk_floor_concrete_4x4" instancias={pisos} sombras={sombras} lancaSombra={false} />;
+  return <PecasGalpaoGLB nome="wk_floor_concrete_4x4" instancias={pisos} sombras={sombras} lancaSombra={false} polido />;
 }
 
 /** Instanced flat panels that face one way only, so wall details vanish with the wall when seen from outside. */

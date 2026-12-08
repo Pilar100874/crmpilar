@@ -3,6 +3,7 @@ import { Color } from "three";
 import type { ThreeEvent } from "@react-three/fiber";
 import { dimensoesProduto3D, distribuirReferencias, quantidadePilha3D, referenciasPorLocalizacao, type ReferenciaProdutoWMS, type VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 import { geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { CargaEmbalada3D } from "./CargaPaletizadaGLB";
 import { apoioProduto3D, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 function corDoTema(token: string) {
@@ -47,25 +48,7 @@ function ModeloProduto({ esmaecido = false, produto, largura, profundidadeMaxima
         <torusGeometry args={[w / 2 * 1.012, Math.max(0.006, w * 0.018), 6, 20]} />
         <meshStandardMaterial color={detalhe} roughness={0.42} metalness={0.55} {...fora} />
       </mesh>)}
-    </group>) : <>
-      <mesh position={[0, h / 2, 0]} castShadow={!esmaecido} receiveShadow>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color={cor} roughness={0.82} metalness={0.02} {...fora} />
-      </mesh>
-      {/* Juntas das caixas empilhadas e etiqueta, como carga paletizada real */}
-      {(h > 0.3 ? [h / 3, h * 2 / 3] : [h / 2]).map((y) => <mesh key={y} position={[0, y, 0]}>
-        <boxGeometry args={[w * 1.003, 0.008, d * 1.003]} />
-        <meshStandardMaterial color={detalhe} roughness={0.8} {...fora} />
-      </mesh>)}
-      <mesh position={[0, h / 2, 0]}>
-        <boxGeometry args={[0.008, h * 0.998, d * 1.003]} />
-        <meshStandardMaterial color={detalhe} roughness={0.8} {...fora} />
-      </mesh>
-      {!selecionado && <mesh position={[w * 0.25, h * 0.84, d / 2 + 0.004]}>
-        <planeGeometry args={[Math.min(0.14, w * 0.3), Math.min(0.08, h * 0.2)]} />
-        <meshStandardMaterial color="white" roughness={0.6} {...fora} />
-      </mesh>}
-    </>}
+    </group>) : <CargaEmbalada3D dimensoes={[w, h, d]} selecionado={selecionado} esmaecido={esmaecido} cor={corSelecionado} />}
   </group>;
 }
 
