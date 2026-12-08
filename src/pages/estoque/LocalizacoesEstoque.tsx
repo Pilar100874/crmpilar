@@ -27,6 +27,7 @@ import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/esto
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
 import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
 import { juntarContagem } from "@/lib/estoque/contagemArea";
+import { alternarSelecao, origensParaMover } from "@/lib/estoque/selecaoPosicoes";
 import { pesquisasParaLimpar, type TipoPesquisaLocalizacoes } from "@/lib/estoque/pesquisasLocalizacoes";
 import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoPainel";
 import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
@@ -68,6 +69,8 @@ export default function LocalizacoesEstoque() {
   // The label that was read lives in the address bar, so a phone camera opening the label link lands on its content.
   const [parametros,setParametros]=useSearchParams();const [camera,setCamera]=useState(false);
   const [contagemAtiva,setContagemAtiva]=useState(false);const [somarContagem,setSomarContagem]=useState(false);const [contados,setContados]=useState<string[]|null>(null);
+  // Positions picked with Ctrl/⌘ + click, to move the content of all of them to one destination.
+  const [multiplos,setMultiplos]=useState<string[]>([]);const [movendoVarios,setMovendoVarios]=useState(false);const [destinoVarios,setDestinoVarios]=useState("");const [destinoDigitado,setDestinoDigitado]=useState("");
   const [versaoPesquisa,setVersaoPesquisa]=useState(0);
   const [versaoLeitura,setVersaoLeitura]=useState(0);
   const limparPesquisas=useCallback((proxima:TipoPesquisaLocalizacoes|null=null)=>{
@@ -76,7 +79,7 @@ export default function LocalizacoesEstoque() {
     if(limpar.includes("produto")){setProdutosLocalizados([]);setPedidoLocalizado(null);setDestacados(new Set());setVersaoPesquisa(v=>v+1);}
     if(limpar.includes("contagem")){setContados(null);setContagemAtiva(false);setSomarContagem(false);}
     if(limpar.includes("leitura")){setCamera(false);setVersaoLeitura(v=>v+1);setParametros(p=>{if(!p.has("ler")&&!p.has("escopo"))return p;const n=new URLSearchParams(p);n.delete("ler");n.delete("escopo");return n;},{replace:true});}
-    setSelecionado("");selecaoPendente.current="";
+    setSelecionado("");selecaoPendente.current="";setMultiplos([]);setMovendoVarios(false);
   },[setParametros]);
   const textoLido=parametros.get("ler")||"";const alvoLido=useMemo(()=>decodificarLeitura(textoLido),[textoLido]);
   const escopoLido=ESCOPOS_LEITURA.find(e=>e.id===parametros.get("escopo"))?.id??null;
@@ -123,10 +126,10 @@ export default function LocalizacoesEstoque() {
   useEffect(()=>{if(!alvoLido)return;limparPesquisas("leitura");setPainelAberto(true);setAbertos(a=>a.includes("Leitura por QR code")?a:["Leitura por QR code",...a]);if(setorLido)setSetorId(alvoLido.setorId);},[textoLido,setorLido,limparPesquisas]);
   const leituraPronta=!!alvoLido&&setorLido&&setorId===alvoLido.setorId&&!carregando;
   // Stock count by area: addresses inside the rectangles dragged over the map of the open sector.
-  useEffect(()=>{setContados(null);setContagemAtiva(false);},[setorId]);
+  useEffect(()=>{setContados(null);setContagemAtiva(false);setMultiplos([]);setMovendoVarios(false);setDestinoVarios("");},[setorId]);
   const contarArea=useCallback((ids:string[],comShift:boolean)=>setContados(atual=>juntarContagem(atual??[],ids,somarContagem||comShift)),[somarContagem]);
-  const produtosFoco=useMemo(()=>contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[contados,alvoLido,leituraPronta,produtosLocalizados]);
-  const pintados=useMemo(()=>contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido),setor),locais,setor).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados]);
+  const produtosFoco=useMemo(()=>multiplos.length||contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[multiplos.length,contados,alvoLido,leituraPronta,produtosLocalizados]);
+  const pintados=useMemo(()=>multiplos.length?new Set(multiplos):contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido),setor),locais,setor).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados,multiplos]);
   const filtrados=useMemo(()=>{
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l,setor).toLowerCase().includes(termo)||(e=>`rua ${setor&&setorNoChao(setor)?e.linha:numeroRua(setor,e.linha)} linha ${e.linha} módulo ${e.modulo} nível ${l.nivel} posição ${posicaoExibida(setor,l.rua,l.modulo,l.posicao)} chão temporário`)(enderecoExibido(setor,l.rua,l.modulo)).includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).map(l=>({l,codigo:codigoLocalizacao(l,setor)})).sort((a,b)=>Number(ehChaoTemporario(a.l))-Number(ehChaoTemporario(b.l))||Number(ehVagaChao(a.l))-Number(ehVagaChao(b.l))||a.codigo.localeCompare(b.codigo,"pt-BR",{numeric:true})).map(x=>x.l);
   },[busca,locais,vinculos,setor]);
@@ -179,6 +182,19 @@ export default function LocalizacoesEstoque() {
       if(retorno.erroAtualizacao)toast.warning("Movimentação concluída. Atualize a lista para conferir.");else toast.success("Produtos movidos sem alterar o estoque total.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista antes de tentar mover novamente.":erroTexto(e));}finally{setSalvando(false);}
   }
+  /** Moves everything stored in the selected positions to one address, one position at a time; stops at the first refusal and says how far it got. */
+  async function moverVarios(){
+    const destino=destinoVarios,origens=origensParaMover(multiplos,vinculados,destino);
+    setDestinoVarios("");if(!destino||!origens.length)return;
+    setSalvando(true);let movidas=0,erro:unknown=null;
+    try{for(const origem of origens){const {error}=await supabase.rpc("estoque_mover_produtos",{p_origem:origem,p_destino:destino,p_produto:null,p_quantidade:null});if(error)throw error;movidas++;}}
+    catch(e){erro=e;}
+    try{await carregarLocais();}catch{toast.warning("Atualize a lista para conferir a movimentação.");}
+    setSalvando(false);
+    if(erro){setMultiplos(origens.slice(movidas));toast.error(`${movidas} de ${origens.length} posições foram movidas. A seguinte foi recusada: ${falhaConexaoLocalizacoes(erro)?"a conexão foi interrompida":erroTexto(erro)}`);return;}
+    setMultiplos([]);setMovendoVarios(false);setSelecionado(destino);
+    toast.success(`Conteúdo de ${movidas} ${movidas===1?"posição movido":"posições movido"} sem alterar o estoque total.`);
+  }
   async function vincularProduto(){
     const quantidade=quantidadeLancamentoValida(quantidadeProduto);
     if(!produtoId||!local||!estabelecimentoId)return;
@@ -211,7 +227,16 @@ export default function LocalizacoesEstoque() {
   const alternarQuadro=(q:string)=>setQuadrosFechados(a=>a.includes(q)?a.filter(x=>x!==q):[...a,q]);
   const origemMovimento=locais.find(l=>l.id===movendoDe);
   // While moving, picking another address chooses the destination instead of changing the selection.
-  const escolherEndereco=useCallback((id:string)=>{if(movendoDe&&id!==movendoDe)setMovimento({origem:movendoDe,destino:id});else setSelecionado(id);},[movendoDe]);
+  const escolherEndereco=useCallback((id:string,aditivo=false)=>{
+    if(movendoVarios){if(!aditivo)setDestinoVarios(id);return;}
+    if(movendoDe){if(id!==movendoDe)setMovimento({origem:movendoDe,destino:id});else setSelecionado(id);return;}
+    // With Ctrl/⌘ a click adds or removes one position: in the area count while it is in use, otherwise in the selection to move.
+    if(aditivo&&(contagemAtiva||contados)){setContados(a=>alternarSelecao(a??[],id));return;}
+    if(aditivo){setMultiplos(a=>alternarSelecao(a.length?a:selecionado&&selecionado!==id?[selecionado]:[],id));setSelecionado("");return;}
+    setMultiplos([]);setSelecionado(id);
+  },[movendoDe,movendoVarios,contagemAtiva,contados,selecionado]);
+  const origensVarios=origensParaMover(multiplos,vinculados);
+  const escolherDestinoDigitado=()=>{const texto=destinoDigitado.trim().toLowerCase();if(!texto)return;const achado=locais.find(l=>codigoLocalizacao(l,setor).toLowerCase()===texto);if(achado){setDestinoVarios(achado.id);setDestinoDigitado("");}else toast.error("Endereço não encontrado neste setor.");};
   const soltarNoMapa=useMemo(()=>movendoDe?(origem:string,destino:string)=>{if(origem===movendoDe)setMovimento({origem,destino});}:undefined,[movendoDe]);
   const novoSetor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setConfirmarNovo(false);setEditando(false);setForm(inicial);setDialogo(true);};
   const pedirNovoSetor=()=>{if(editando&&setor&&(previasLongarinas.length>0||JSON.stringify(form)!==JSON.stringify({...inicial,...setor})))setConfirmarNovo(true);else novoSetor();};
@@ -220,7 +245,7 @@ export default function LocalizacoesEstoque() {
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
     {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onRestaurarLongarinas={setPreviasLongarinas} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel config={setor} setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe} onArea={contarArea}/>}
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe&&!movendoVarios} onArea={contarArea}/>}
     <div className={CAMADA}>
       <div className={largo?BARRA:`${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -241,6 +266,10 @@ export default function LocalizacoesEstoque() {
       {carregando&&<div className={aviso}><Loader2 className="h-6 w-6 animate-spin"/></div>}
       {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2><p className="text-xs text-muted-foreground">Desenhe o primeiro setor em poucos passos.</p><Button size="sm" disabled={!usuarioId} onClick={novoSetor}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button></div>}
       {origemMovimento&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/><span className="min-w-0">Movendo de <strong>{codigoLocalizacao(origemMovimento,setor)}</strong>: arraste o produto até o novo endereço, clique no destino ou digite.</span><Button size="sm" variant="outline" onClick={()=>setMovimento({origem:movendoDe,destino:""})}>Digitar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoDe("")}>Cancelar</Button></div>}
+      {multiplos.length>0&&!movendoDe&&setor&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/>
+        {movendoVarios?<><span className="min-w-0">Movendo o conteúdo de <strong>{origensVarios.length}</strong> {origensVarios.length===1?"posição":"posições"}: clique no endereço de destino ou digite.</span><Input aria-label="Endereço de destino" className="h-9 w-48 max-w-full" placeholder="Código do destino" value={destinoDigitado} onChange={e=>setDestinoDigitado(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")escolherDestinoDigitado();}}/><Button size="sm" variant="outline" disabled={!destinoDigitado.trim()} onClick={escolherDestinoDigitado}>Usar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoVarios(false)}>Cancelar</Button></>
+        :<><span className="min-w-0"><strong>{multiplos.length}</strong> {multiplos.length===1?"posição selecionada":"posições selecionadas"} · {origensVarios.length} com produto. Ctrl ou ⌘ + clique inclui ou tira.</span><Button size="sm" disabled={!origensVarios.length||salvando} onClick={()=>setMovendoVarios(true)}>Mover conteúdo</Button><Button size="sm" variant="ghost" onClick={()=>setMultiplos([])}>Limpar seleção</Button></>}
+      </div>}
       {setor&&!carregando&&!falha&&<div className={`${laterais(true)} ${!largo?"pb-[5.5rem]":""}`}>
         {painelAberto&&<aside className={`${painel(true,largo?"w-72":"w-[min(18rem,48%)]")} animate-slide-in`} aria-label="Endereços">
           <div className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-border/60 px-3">
@@ -269,7 +298,7 @@ export default function LocalizacoesEstoque() {
             </Grupo>
             <Grupo nome="Endereços" icone={MapPin} total={filtrados.length} aberto={!!busca||abertos.includes("Endereços")} onAlternar={()=>alternarGrupo("Endereços")}>
               {!filtrados.length&&<p className="p-2 text-xs text-muted-foreground">Nenhum endereço encontrado.</p>}
-              {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={movendoDe===l.id} title={movendoDe?(movendoDe===l.id?"Arraste até o novo endereço":"Clique para escolher como destino"):"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-xl px-2 py-2 text-left ${selecionado===l.id?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(movendoDe&&origem===movendoDe&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={()=>escolherEndereco(l.id)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs">{codigoLocalizacao(l,setor)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-[10px] text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
+              {filtrados.slice(pagina*30,pagina*30+30).map(l=><Button key={l.id} variant="ghost" draggable={movendoDe===l.id} title={movendoDe?(movendoDe===l.id?"Arraste até o novo endereço":"Clique para escolher como destino"):"Selecione o endereço"} className={`h-auto w-full justify-start whitespace-normal rounded-xl px-2 py-2 text-left ${selecionado===l.id||multiplos.includes(l.id)?"bg-accent":""}`} onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",l.id);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}} onDrop={e=>{e.preventDefault();const origem=e.dataTransfer.getData("text/plain");if(movendoDe&&origem===movendoDe&&origem!==l.id)setMovimento({origem,destino:l.id});}} onClick={e=>escolherEndereco(l.id,e.ctrlKey||e.metaKey)}><MapPin className="mr-2 h-4 w-4 shrink-0"/><span className="min-w-0"><span className="block text-xs">{codigoLocalizacao(l,setor)} · {STATUS_ARMAZENAGEM.find(s=>s.id===statusPosicao(l,vinculados.has(l.id)))?.nome}</span><span className="block truncate text-[10px] text-muted-foreground">{vinculos.filter(v=>v.localizacao_id===l.id).map(v=>`${v.produtos?.nome} (${v.quantidade??"sem quantidade"})`).join(", ")||"Sem produtos"}</span></span></Button>)}
               {filtrados.length>30&&<div className="flex items-center justify-between px-1 pt-1"><Button size="sm" variant="ghost" disabled={pagina===0} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-xs">{pagina+1} / {Math.ceil(filtrados.length/30)}</span><Button size="sm" variant="ghost" disabled={(pagina+1)*30>=filtrados.length} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div>}
             </Grupo>
             <Grupo nome="Legenda" icone={Palette} aberto={abertos.includes("Legenda")} onAlternar={()=>alternarGrupo("Legenda")}>
@@ -306,6 +335,7 @@ export default function LocalizacoesEstoque() {
     </div>
     </>}
     <MovimentacaoLocalizacaoDialog config={setor} aberto={!!movimento} onAbertoChange={aberto=>{if(!aberto)setMovimento(null);}} locais={locais} vinculos={vinculos} origemInicial={movimento?.origem} destinoInicial={movimento?.destino} salvando={salvando} onConfirmar={moverProdutos}/>
+    <AlertDialog open={!!destinoVarios} onOpenChange={aberto=>{if(!aberto)setDestinoVarios("");}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Mover o conteúdo das posições?</AlertDialogTitle><AlertDialogDescription>{(()=>{const d=locais.find(l=>l.id===destinoVarios),n=origensParaMover(multiplos,vinculados,destinoVarios).length;return n?`Todos os produtos de ${n} ${n===1?"posição selecionada passam":"posições selecionadas passam"} para ${d?codigoLocalizacao(d,setor):"o endereço escolhido"}. O estoque total não muda, apenas o endereço.`:"Nenhuma das posições selecionadas tem produto para mover a esse endereço.";})()}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction disabled={!origensParaMover(multiplos,vinculados,destinoVarios).length} onClick={moverVarios}>Mover</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AlertDialog open={confirmarNovo} onOpenChange={setConfirmarNovo}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Criar um novo setor?</AlertDialogTitle><AlertDialogDescription>As alterações deste setor que ainda não foram salvas serão descartadas.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Continuar editando</AlertDialogCancel><AlertDialogAction onClick={novoSetor}>Descartar e criar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <AlertDialog open={!!confirmar} onOpenChange={aberto=>{if(!aberto)setConfirmar(null);}}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{confirmar==="salvar"?"Salvar as alterações?":"Editar o armazenamento?"}</AlertDialogTitle><AlertDialogDescription>{confirmar==="salvar"?`As alterações do setor “${form.nome.trim()}” serão gravadas e passam a valer para todos.`:`Você vai abrir o setor “${setor?.nome??""}” para alterar porta-paletes, longarinas e vagas no chão. Nada muda até você salvar.`}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={()=>{const acao=confirmar;setConfirmar(null);if(acao==="salvar")void salvarSetor();else editor();}}>{confirmar==="salvar"?"Salvar alterações":"Editar"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={aberto=>{if(!aberto&&!salvando)setExcluir(null);}} onConfirm={confirmarExclusao} itemName={excluir?.nome} isLoading={salvando} description={excluir?.tipo==="setor"?`Excluir o setor “${excluir.nome}”, seus endereços e vínculos de produtos? Os produtos e seus saldos não serão excluídos.`:undefined}/>

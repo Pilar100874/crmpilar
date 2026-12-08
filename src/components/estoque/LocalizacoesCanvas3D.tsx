@@ -193,12 +193,20 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;onSelecionar?:(id:string)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;/** `aditivo` is true when the address was clicked with Ctrl or ⌘ held. */onSelecionar?:(id:string,aditivo?:boolean)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[prontoEm,setProntoEm]=useState<string|null>(null);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
  const local=locais.find(l=>l.id===idSelecionado);const ponto=local?geometriaPosicao(config,local):null;
- const selecionar=(id:string)=>{setSelecaoLocal(id);onSelecionar?.(id);};
+ // Ctrl/⌘ held: clicks add to a selection instead of replacing it, and the counting rectangle lets them through to the addresses.
+ const [modificador,setModificador]=useState(false);const teclaModificadora=useRef(false);
+ useEffect(()=>{
+  const tecla=(e:KeyboardEvent)=>{const v=e.ctrlKey||e.metaKey;teclaModificadora.current=v;setModificador(v);};
+  const soltar=()=>{teclaModificadora.current=false;setModificador(false);};
+  window.addEventListener("keydown",tecla);window.addEventListener("keyup",tecla);window.addEventListener("blur",soltar);
+  return()=>{window.removeEventListener("keydown",tecla);window.removeEventListener("keyup",tecla);window.removeEventListener("blur",soltar);};
+ },[]);
+ const selecionar=(id:string)=>{const aditivo=teclaModificadora.current;if(!aditivo)setSelecaoLocal(id);onSelecionar?.(id,aditivo);};
  // Em telas de toque um dedo desloca o mapa e dois dedos aproximam e giram, como em um mapa.
  const toque=useMemo(()=>typeof window!=="undefined"&&!!window.matchMedia?.("(pointer: coarse)").matches,[]);
  const [cores,setCores]=useState(coresTema);const limites=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
@@ -296,7 +304,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
     </Canvas>
    </LimiteErroCanvas3D>
    {(active||!pronto)&&!recuperacao.contextoPerdido&&<div role="status" className={`absolute rounded-md border bg-background/95 p-3 text-xs ${sobreposto?"left-1/2 top-1/2 w-64 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2":"inset-x-4 top-3"}`}>Carregando galpão · {Math.round(progress)}%<progress className="mt-2 block h-1 w-full" max={100} value={progress}/></div>}
-   {areaAtiva&&<div role="application" aria-label="Marcar área para contagem" className="absolute inset-0 z-[5] cursor-crosshair touch-none select-none"
+   {areaAtiva&&<div role="application" aria-label="Marcar área para contagem" className={`absolute inset-0 z-[5] cursor-crosshair touch-none select-none ${modificador?"pointer-events-none":""}`}
     onPointerDown={e=>{if(e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);const p=pontoArea(e);inicioArea.current=p;setAreaTela({x1:p.x,y1:p.y,x2:p.x,y2:p.y});}}
     onPointerMove={e=>{const i=inicioArea.current;if(!i)return;const p=pontoArea(e);setAreaTela({x1:i.x,y1:i.y,x2:p.x,y2:p.y});}}
     onPointerUp={e=>{const i=inicioArea.current;inicioArea.current=null;setAreaTela(null);if(!i)return;const p=pontoArea(e),r={x1:i.x,y1:i.y,x2:p.x,y2:p.y};if(areaValida(r))onArea?.(enderecosNaArea(projetor.current?.()??[],r),e.shiftKey);}}

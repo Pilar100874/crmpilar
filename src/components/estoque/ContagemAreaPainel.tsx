@@ -32,7 +32,7 @@ export function ContagemAreaPainel({ ativa, somar, contados, locais, vinculos, o
   return <div className="space-y-2 py-1 pr-1">
     <Button type="button" size="sm" className="h-8 w-full text-xs" variant={ativa ? "secondary" : "default"} aria-pressed={ativa} onClick={() => onAtiva(!ativa)}><SquareDashedMousePointer className="mr-1.5 h-4 w-4" />{ativa ? "Parar de marcar área" : "Marcar área no mapa"}</Button>
     {ativa && <>
-      <p className="px-1 text-[11px] text-muted-foreground">Clique e arraste um retângulo sobre o mapa. Para girar o mapa, pare de marcar.</p>
+      <p className="px-1 text-[11px] text-muted-foreground">Clique e arraste um retângulo sobre o mapa. Segure Ctrl ou ⌘ e clique em uma posição para incluí-la ou tirá-la da contagem. Para girar o mapa, pare de marcar.</p>
       <Button type="button" size="sm" variant={somar ? "secondary" : "ghost"} aria-pressed={somar} className="h-7 w-full text-[11px]" onClick={() => onSomar(!somar)}>{somar ? "Somando as áreas marcadas" : "Somar à contagem atual"}</Button>
     </>}
     {contados && <div className="min-w-0 space-y-2 rounded-lg bg-muted/50 p-2" aria-label="Contagem da área">
