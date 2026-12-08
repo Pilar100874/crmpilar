@@ -8,7 +8,8 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
-import { avaliarFreteCif, calcularFreteNoPreco, custoVeiculoDia } from "@/lib/orcamento/freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco } from "@/lib/orcamento/freteNoPreco";
+import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
@@ -241,6 +242,7 @@ export default function POSView({
   const [freteResult, setFreteResult] = useState<FreteResult | null>(null);
   const [numAjudantes, setNumAjudantes] = useState(0);
   const [veiculoConfig, setVeiculoConfig] = useState<VeiculoConfig | null>(null);
+  const [formulaCustoVeiculo, setFormulaCustoVeiculo] = useState<TokenFormulaFrete[] | null>(null);
   // Análise de carga feita antes do pedágio: menor número de eixos que leva o pedido inteiro
   const [analiseEixos, setAnaliseEixos] = useState<ResultadoAnaliseEixos | null>(null);
   const [analisandoCarga, setAnalisandoCarga] = useState(false);
@@ -396,18 +398,27 @@ export default function POSView({
     new Map(grupos.map(g => [g.id, Number(g.percentual_frete) || 0])),
   );
 
-  // Frete CIF: o frete embutido no preço precisa cobrir pedágios + custo do veículo no dia (com ajudantes, se houver)
+  // Frete CIF: o frete embutido no preço precisa cobrir pedágios + custo do veículo pela fórmula do cadastro
   const moeda = (valor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
-  const custoDia = veiculoConfig ? custoVeiculoDia(veiculoConfig, numAjudantes) : null;
+  // Custo do veículo pela fórmula do cadastro de custos (sem pedágio, somado à parte), com os ajudantes informados
+  const custoVeiculo = veiculoConfig && autoRouteInfo
+    ? custoVeiculoPelaFormula(formulaCustoVeiculo, veiculoConfig, {
+        tempoViagem: autoRouteInfo.duration / 60,
+        kmViagem: autoRouteInfo.distance / (freteIdaEVolta ? 2 : 1),
+        consideraIdaVolta: freteIdaEVolta,
+        numAjudantes,
+        pedagioTotal: 0,
+      })
+    : null;
   const pedagioCalculado = pedagioResult.calculated && !pedagioResult.error;
   const pedagioPendente = !!autoRouteInfo && !pedagioResult.calculated;
-  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoDia?.total ?? 0);
+  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0);
   const bloqueioCif = tipoFrete !== "cif" || cartItems.size === 0
     ? null
     : pedagioPendente
       ? "Frete CIF: calcule os pedágios na aba Frete para liberar o orçamento."
       : !freteCif.cobre
-        ? `Frete CIF: o frete no preço (${moeda(freteNoPreco.valor)}) precisa ser de pelo menos ${moeda(freteCif.minimo)} (pedágios + custo do veículo no dia). Faltam ${moeda(freteCif.falta)}.`
+        ? `Frete CIF: o frete no preço (${moeda(freteNoPreco.valor)}) precisa ser de pelo menos ${moeda(freteCif.minimo)} (pedágios + custo do veículo). Faltam ${moeda(freteCif.falta)}.`
         : null;
 
   // Primeiro analisa a carga no planejamento 3D e só então consulta o pedágio com os eixos mínimos
@@ -585,6 +596,7 @@ export default function POSView({
         // Determinar preço do combustível baseado no tipo
         const valorCombustivel = precoDoCombustivel(precosCombustivel, veiculoCusto.tipo_combustivel) || 6.0;
 
+        setFormulaCustoVeiculo(((veiculoCusto.formula_frete as any)?.tokens as TokenFormulaFrete[] | undefined) ?? null);
         setVeiculoConfig({
           manutencaoMensal: veiculoCusto.custo_manutencao_mensal || 0,
           extrasMensais: veiculoCusto.extras || 0,
@@ -2478,7 +2490,7 @@ export default function POSView({
                     )}
                   </div>
 
-                  {/* Resumo do frete: veículo, eixos, pedágios e custo do veículo no dia */}
+                  {/* Resumo do frete: veículo, eixos, pedágios e custo do veículo pela fórmula */}
                   <div className="rounded-lg p-3 border border-border bg-card">
                     <h4 className="text-xs font-semibold text-foreground mb-2">Resumo do frete</h4>
                     <dl className="space-y-1.5 text-xs">
@@ -2497,15 +2509,15 @@ export default function POSView({
                         <dd className="font-medium text-foreground">{pedagioCalculado ? moeda(pedagioResult.total) : pedagioResult.error ? "Não calculado" : "A calcular"}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">Custo do veículo no dia</dt>
-                        <dd className="font-medium text-foreground">{custoDia ? moeda(custoDia.veiculo) : "Sem custo cadastrado"}</dd>
+                        <dt className="text-muted-foreground">Custo do veículo ({custoVeiculo?.formulaPropria ? "fórmula do cadastro" : "fórmula padrão"})</dt>
+                        <dd className="font-medium text-foreground">{custoVeiculo ? moeda(custoVeiculo.valor) : veiculoConfig ? "Aguardando rota" : "Sem custo cadastrado"}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">{numAjudantes > 0 ? `Ajudantes (${numAjudantes})` : "Ajudante"}</dt>
-                        <dd className="font-medium text-foreground">{numAjudantes > 0 ? (custoDia ? moeda(custoDia.ajudantes) : "—") : "Sem ajudante"}</dd>
+                        <dt className="text-muted-foreground">Ajudantes no cálculo</dt>
+                        <dd className="font-medium text-foreground">{numAjudantes > 0 ? numAjudantes : "Sem ajudante"}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5">
-                        <dt className="font-semibold text-foreground">Pedágios + veículo no dia</dt>
+                        <dt className="font-semibold text-foreground">Pedágios + custo do veículo</dt>
                         <dd className="font-bold text-foreground">{moeda(freteCif.minimo)}</dd>
                       </div>
                       {tipoFrete !== "fob" && (
@@ -2517,7 +2529,7 @@ export default function POSView({
                     </dl>
                     {custoFreteEixos && !custoFreteEixos.corresponde && (
                       <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 break-words">
-                        Custo do dia calculado com o cadastro de {custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para {custoFreteEixos.rotulo.split('|')[0]}.
+                        Custo calculado com o cadastro de {custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para {custoFreteEixos.rotulo.split('|')[0]}.
                       </p>
                     )}
                     {bloqueioCif ? (
