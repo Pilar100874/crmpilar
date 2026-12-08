@@ -477,6 +477,10 @@ export default function POSView({
   };
   // Refaz a análise da carga e a consulta de pedágio mesmo já calculados
   const recalcularCustoFrete = async () => {
+    if (!autoRouteInfo) {
+      toast.error("Selecione um cliente com endereço para calcular a rota e o custo do frete.");
+      return;
+    }
     const assinatura = assinaturaPedido;
     await calcularPedagioPelaCarga();
     setAssinaturaFreteCalculado(assinatura);
@@ -2429,8 +2433,7 @@ export default function POSView({
                     cobre={freteCif.cobre}
                     etapaCif={etapaCif}
                     calculando={analisandoCarga || pedagioResult.loading}
-                    aoCalcular={calcularCustoFreteCif}
-                    aoRecalcular={recalcularCustoFrete}
+                    aoCalcular={etapaCif === "calcular" ? calcularCustoFreteCif : recalcularCustoFrete}
                     aoVerPedagio={() => {
                       setPedagioDialogDefaultTab("map");
                       setShowPedagioDetailsDialog(true);

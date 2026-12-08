@@ -28,7 +28,6 @@ interface Props {
   etapaCif: "livre" | "calcular" | "calculado";
   calculando: boolean;
   aoCalcular: () => void;
-  aoRecalcular: () => void;
   aoVerPedagio: () => void;
 }
 
@@ -122,11 +121,6 @@ export function PainelFreteOrcamento(p: Props) {
               <div className={`h-full rounded-full ${p.cobre ? "bg-primary" : "bg-destructive"}`} style={{ width: `${percentual}%` }} />
             </div>
           )}
-          {p.etapaCif !== "calculado" && (
-            <Button size="sm" className="mt-3 h-8 w-full text-xs" onClick={p.aoCalcular} disabled={p.calculando || p.rotaCarregando}>
-              {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : "Calcular custo do frete"}
-            </Button>
-          )}
         </section>
       )}
 
@@ -210,9 +204,10 @@ export function PainelFreteOrcamento(p: Props) {
           </p>
         )}
         {p.avisoCusto && <p className="mt-2 text-[11px] text-muted-foreground break-words">{p.avisoCusto}</p>}
-        <div className="mt-2.5 grid grid-cols-2 gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={p.aoRecalcular} disabled={p.calculando || !p.rota}>
-            {p.calculando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : p.pedagio.calculado ? "Recalcular" : "Calcular"}
+        {/* Único botão de cálculo: analisa a carga, escolhe o veículo e calcula pedágio e custo */}
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <Button size="sm" className="h-8 min-w-0 flex-1 text-xs" onClick={p.aoCalcular} disabled={p.calculando || p.rotaCarregando || !p.temItens}>
+            {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : "Calcular custo do frete"}
           </Button>
           <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={p.aoVerPedagio} disabled={!p.pedagio.calculado}>
             Ver pedágios
