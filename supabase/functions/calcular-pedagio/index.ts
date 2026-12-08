@@ -329,8 +329,8 @@ serve(async (req) => {
       const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
       const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
       if (!gatewayKey || !mapsKey) return new Response(JSON.stringify({ error: 'Conecte Google Maps nas conexões do projeto' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-      const settings = config.configuracoes as Record<string, unknown> | null;
-      const emission = combustivel ? EMISSAO_POR_COMBUSTIVEL[combustivel] : typeof settings?.emission_type === 'string' ? settings.emission_type : 'DIESEL';
+      // O combustível vem sempre do cadastro do veículo escolhido pela análise de carga; sem veículo, diesel (padrão da frota).
+      const emission = combustivel ? EMISSAO_POR_COMBUSTIVEL[combustivel] : 'DIESEL';
       const origem = `${origem_endereco || ''}, CEP ${origem_cep}, Brasil`;
       const destino = `${destino_endereco || ''}, CEP ${destino_cep}, Brasil`;
       const routes = [];

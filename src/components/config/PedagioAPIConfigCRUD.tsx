@@ -68,12 +68,6 @@ const PROVIDERS = [
     apiKeyPlaceholder: "Conexão segura do Google Maps",
     docsUrl: "https://developers.google.com/maps/documentation/routes/calculate_toll_fees",
     fields: [
-      { key: "emission_type", label: "Combustível do veículo", type: "select", options: [
-        { value: "GASOLINE", label: "Gasolina" },
-        { value: "DIESEL", label: "Diesel" },
-        { value: "ELECTRIC", label: "Elétrico" },
-        { value: "HYBRID", label: "Híbrido" },
-      ] },
     ],
   },
   {
