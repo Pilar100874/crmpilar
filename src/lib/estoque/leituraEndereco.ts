@@ -1,4 +1,4 @@
-import { codigoLocalizacao, ehVagaChao, enderecoExibido, numeroRua, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
+import { codigoLocalizacao, ehVagaChao, enderecoExibido, nivelExibido, numeroRua, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
 import type { VinculoWMS } from "./referenciasProdutos";
 
 /** How much of the warehouse one QR label (or reading) covers. */
@@ -84,7 +84,7 @@ export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
   if (!a.modulo) return `Linha ${dois(linha)}`;
   const base = `R${dois(c?.tipo_armazenagem === "chao" ? linha : numeroRua(c, linha))}-L${dois(linha)}-M${dois(e.modulo)}`;
   if (!a.nivel) return base;
-  if (!a.posicao) return `${base}-N${dois(a.nivel)}`;
+  if (!a.posicao) return `${base}-N${dois(nivelExibido(c, a.rua, a.modulo, a.nivel))}`;
   return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false }, c);
 }
 

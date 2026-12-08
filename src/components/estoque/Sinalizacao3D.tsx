@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
-import { enderecoExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, nivelExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
 import { longarinasDoModulo, temLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
@@ -183,7 +183,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
         const noPiso = !temLongarina(ajuste);
         // Full address on each position: street and line first, like the code shown everywhere else.
         const e = enderecoExibido(config, m.rua, m.modulo);
-        const base = `R${doisDigitos(numeroRua(config, e.linha))}-L${doisDigitos(e.linha)}-M${doisDigitos(e.modulo)}-N${doisDigitos(ajuste.nivel)}`;
+        const base = `R${doisDigitos(numeroRua(config, e.linha))}-L${doisDigitos(e.linha)}-M${doisDigitos(e.modulo)}-N${doisDigitos(nivelExibido(config, m.rua, m.modulo, ajuste.nivel))}`;
         for (let posicao = 1; posicao <= config.posicoes; posicao++) {
           // The label sits on the physical place of the address and shows the number people read for it.
           const texto = `${base}-P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}`;

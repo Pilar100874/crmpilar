@@ -1,4 +1,4 @@
-import { posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
+import { CHAVE_SEQUENCIA, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "./localizacoes";
 
 export const ALTURA_NIVEL_CM = 125;
 
@@ -92,4 +92,32 @@ export function apoioProduto3D(config: ConfigSetor, local: LocalizacaoEstoque, a
 
 export function comAjusteLongarina(ajustes: AjusteLongarina[], novo: AjusteLongarina) {
   return [...ajustes.filter((ajuste) => !mesmaLongarina(ajuste, novo)), novo];
+}
+
+/**
+ * Level numbers shown for a rack: levels that still have a support count 1..n from the bottom (by height),
+ * and levels whose beam was removed come after them, so codes never repeat. Null when it is the stored order.
+ */
+export function niveisExibidosDoModulo(config: Pick<ConfigSetor, "niveis">, local: Omit<ReferenciaLongarina, "nivel">, ajustes: AjusteLongarina[]) {
+  const lista = Array.from({ length: config.niveis }, (_, i) => obterAjusteLongarina(ajustes, { ...local, nivel: i + 1 }));
+  const ordem = [...lista].sort((a, b) => Number(a.removida) - Number(b.removida) || (a.removida ? 0 : a.altura_cm - b.altura_cm) || a.nivel - b.nivel);
+  const exibidos = lista.map(a => ordem.indexOf(a) + 1);
+  return exibidos.every((v, i) => v === i + 1) ? null : exibidos;
+}
+/** Sector with the shown level numbers worked out again from its beams; run on every beam change and before saving. Returns the same object when nothing changes. */
+export function comNiveisExibidos<T extends ConfigSetor>(c: T, ajustes: AjusteLongarina[]): T {
+  const niveis: Record<string, number[]> = {};
+  if (!setorNoChao(c)) for (const k of new Set(ajustes.map(a => `${a.rua}:${a.modulo}`))) {
+    const [rua, modulo] = k.split(":").map(Number), deste = ajustes.filter(a => a.rua === rua && a.modulo === modulo);
+    const exibidos = niveisExibidosDoModulo(c, { setor_id: deste[0].setor_id, rua, modulo }, deste);
+    if (exibidos) niveis[k] = exibidos;
+  }
+  const atual = c.planta_modulos?.[CHAVE_SEQUENCIA];
+  if (JSON.stringify(atual?.niveis ?? {}) === JSON.stringify(niveis)) return c;
+  const { niveis: _antigos, ...resto } = atual ?? { x: 0, z: 0, angulo: 0 };
+  const planta = { ...c.planta_modulos };
+  if (Object.keys(niveis).length) planta[CHAVE_SEQUENCIA] = { ...resto, niveis };
+  else if (Object.keys(resto).some(k => !["x", "z", "angulo"].includes(k))) planta[CHAVE_SEQUENCIA] = resto;
+  else delete planta[CHAVE_SEQUENCIA];
+  return { ...c, planta_modulos: planta };
 }

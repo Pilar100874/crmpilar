@@ -13,7 +13,7 @@ const sequencia = (c: ConfigSetor) => c.planta_modulos?.[CHAVE_SEQUENCIA];
 export const temSequencia = (c: ConfigSetor) => Boolean(sequencia(c));
 function gravar(c: ConfigSetor, partes: { modulos?: Record<string, number>; ruaLinha?: Record<string, number>; vagas?: Record<string, number> }): ConfigSetor {
   const atual = sequencia(c);
-  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, ...partes };
+  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, niveis: atual?.niveis, ...partes };
   const montar = (extra: Record<string, unknown>) => {
     const usados = Object.entries({ ...nova, ...extra }).filter(([, v]) => v && Object.keys(v as object).length);
     const planta = { ...c.planta_modulos };

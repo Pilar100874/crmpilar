@@ -4,7 +4,7 @@ import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } fro
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
-import { codigoLocalizacao, posicaoExibida, enderecoExibido, numeroRua, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, nivelExibido, posicaoExibida, enderecoExibido, numeroRua, expansaoSetor, gerarEnderecos, setorNoChao, validarSetor, LAYOUTS_ESTOQUE, type ConfigSetor, type SetorEstoque, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import LocalizacoesCanvas3D, { LegendaGalpao } from "@/components/estoque/LocalizacoesCanvas3D";
 import { EditorVisualSetor } from "@/components/estoque/EditorVisualSetor";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ type Vinculo = VinculoWMS;
 import { EnderecoDigitalTwinPanel, ResumoEnderecoWMS, type VinculoWMS } from "@/components/estoque/EnderecoDigitalTwinPanel";
 import { quantidadeLancamentoValida, statusPosicao, STATUS_ARMAZENAGEM, type PosicaoWMS } from "@/lib/estoque/digitalTwin";
 import { imagensProdutoWMS, type ProdutoWMS } from "@/lib/estoque/referenciasProdutos";
-import { comAjusteLongarina, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { comAjusteLongarina, comNiveisExibidos, obterAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
 import { useSearchParams } from "react-router-dom";
@@ -90,6 +90,8 @@ export default function LocalizacoesEstoque() {
   const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
   const longarinasCena=useMemo(()=>previasLongarinas.reduce(comAjusteLongarina,previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas),[longarinas,previaLongarina,previasLongarinas]);
   useEffect(()=>{if(!dialogo)setPreviasLongarinas([]);},[dialogo]);
+  // Levels are numbered again on every beam change (remove, add, move), so the codes shown never keep a gap.
+  useEffect(()=>{if(dialogo&&editando)setForm(f=>comNiveisExibidos(f,longarinasCena));},[dialogo,editando,longarinasCena,form]);
   async function carregarSetores(preferido?:string) {
     if(!estabelecimentoId)return;
     const dados=await lerCompleto<SetorEstoque>((a,b)=>supabase.from("estoque_setores").select("*").eq("estabelecimento_id",estabelecimentoId).order("nome").order("id").range(a,b).returns<SetorEstoque[]>());
@@ -153,7 +155,7 @@ export default function LocalizacoesEstoque() {
       const retorno=await salvarEAtualizarLocalizacoes(async()=>{
         if(editando){
           // The plan is saved first so the expansion skips the racks removed from it.
-          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:form.planta_modulos??{}}).eq("id",setorId);if(error)throw error;
+          const {error}=await supabase.from("estoque_setores").update({nome:form.nome.trim(),layout:form.layout,largura_modulo_cm:form.largura_modulo_cm,profundidade_modulo_cm:form.profundidade_modulo_cm,altura_util_cm:form.altura_util_cm,planta_modulos:comNiveisExibidos(form,longarinasCena).planta_modulos??{}}).eq("id",setorId);if(error)throw error;
           if(expansao){const {error:e1}=await supabase.rpc("estoque_expandir_setor",{p_setor:setorId,p_ruas:expansao.ruas,p_modulos:expansao.modulos,p_niveis:expansao.niveis,p_posicoes:expansao.posicoes});if(e1)throw e1;}
           await excluirRemovidas(setorId);await criarVagasDesenhadas(setorId);
           if(previasLongarinas.length){const {error:erroLongarinas}=await supabase.from("estoque_longarinas_config").upsert(previasLongarinas.map(a=>({estabelecimento_id:estabelecimentoId,setor_id:setorId,rua:a.rua,modulo:a.modulo,nivel:a.nivel,altura_cm:a.altura_cm,removida:a.removida,updated_at:new Date().toISOString()})),{onConflict:"setor_id,rua,modulo,nivel"});if(erroLongarinas)throw erroLongarinas;}
@@ -279,7 +281,7 @@ export default function LocalizacoesEstoque() {
             <div className="flex shrink-0 items-center"><Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-expanded={!quadrosFechados.includes("modulo")} aria-label={quadrosFechados.includes("modulo")?"Expandir dados do módulo":"Recolher dados do módulo"} onClick={()=>alternarQuadro("modulo")}><ChevronDown className={`h-4 w-4 transition-transform ${quadrosFechados.includes("modulo")?"-rotate-90":""}`}/></Button><Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Fechar propriedades" onClick={()=>setSelecionado("")}><X className="h-4 w-4"/></Button></div>
           </div>
           {!quadrosFechados.includes("modulo")&&<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
-            <div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",local.nivel],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
+            <div className="grid grid-cols-2 gap-3 text-sm">{[["Setor",setor.nome],["Rua",local.rua],["Módulo",local.modulo],["Nível",nivelExibido(setor,local.rua,local.modulo,local.nivel)],["Posição",local.posicao]].map(([titulo,valor])=><div key={titulo} className="min-w-0"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words font-medium">{valor}</p></div>)}</div>
             <EnderecoDigitalTwinPanel config={setor} parte="endereco" local={local} vinculos={vinculos} estabelecimentoId={estabelecimentoId||""} usuarioId={usuarioId||""} onAtualizar={carregarLocais}/>
             <p className="text-xs text-muted-foreground">Porta-paletes, longarinas e vagas no chão são alterados no botão Editar, no topo da tela.</p>
           </div>}
