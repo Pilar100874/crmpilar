@@ -11,9 +11,9 @@ export const LIMITE_LINHAS = 99;
 const chave = (r: RackPlanta) => `${r.rua}:${r.modulo}`;
 const sequencia = (c: ConfigSetor) => c.planta_modulos?.[CHAVE_SEQUENCIA];
 export const temSequencia = (c: ConfigSetor) => Boolean(sequencia(c));
-function gravar(c: ConfigSetor, partes: { modulos?: Record<string, number>; ruaLinha?: Record<string, number>; vagas?: Record<string, number> }): ConfigSetor {
+function gravar(c: ConfigSetor, partes: { modulos?: Record<string, number>; viradas?: Record<string, number>; ruaLinha?: Record<string, number>; vagas?: Record<string, number> }): ConfigSetor {
   const atual = sequencia(c);
-  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, ...partes };
+  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, viradas: atual?.viradas, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, ...partes };
   const usados = Object.entries(nova).filter(([, v]) => v && Object.keys(v).length);
   const planta = { ...c.planta_modulos };
   delete planta[CHAVE_SEQUENCIA];
@@ -28,14 +28,25 @@ export function linhasExibidas(c: ConfigSetor): LinhaExibida[] {
   for (const m of modulosAtivos(c)) { const e = enderecoExibido(c, m.rua, m.modulo); mapa.set(e.linha, [...(mapa.get(e.linha) ?? []), { ...m, coluna: e.modulo }]); }
   return [...mapa].sort((a, b) => a[0] - b[0]).map(([linha, racks]) => ({ linha, rua: numeroRua(c, linha), racks: racks.sort((a, b) => a.coluna - b.coluna) }));
 }
-/** Racks in walking order along their line: by the axis they spread most on (top to bottom or left to right of the plan). */
+/** Racks in walking order along their line, by the axis they spread most on: from the front of the sector (the end the map faces, bottom of the plan) to the back, or left to right. */
 export function ordemFisica<T extends RackPlanta>(c: ConfigSetor, racks: T[]): T[] {
   const pontos = racks.map(r => ({ r, g: geometriaModulo(c, r.rua, r.modulo) }));
   const amplitude = (v: number[]) => Math.max(...v) - Math.min(...v);
   const vertical = amplitude(pontos.map(p => p.g.z)) >= amplitude(pontos.map(p => p.g.x));
-  return pontos.sort((a, b) => vertical ? a.g.z - b.g.z || a.g.x - b.g.x : a.g.x - b.g.x || a.g.z - b.g.z).map(p => p.r);
+  return pontos.sort((a, b) => vertical ? b.g.z - a.g.z || a.g.x - b.g.x : a.g.x - b.g.x || a.g.z - b.g.z).map(p => p.r);
 }
-const numerar = (linha: number, racks: RackPlanta[]) => Object.fromEntries(racks.map((r, i) => [chave(r), linha * 1000 + i + 1]));
+/** Numbers the racks 1..n in the given order and records which racks run against the line, so positions inside each rack follow the same direction. */
+function numerar(c: ConfigSetor, linha: number, racks: RackPlanta[], base: { modulos?: Record<string, number>; viradas?: Record<string, number> } = { modulos: sequencia(c)?.modulos, viradas: sequencia(c)?.viradas }) {
+  const modulos = { ...base.modulos }, viradas = { ...base.viradas }, g = racks.map(r => geometriaModulo(c, r.rua, r.modulo));
+  racks.forEach((r, i) => {
+    modulos[chave(r)] = linha * 1000 + i + 1;
+    // Direction of the line at this rack; a lone rack counts from the front.
+    const a = g[i + 1] ? g[i] : g[i - 1], b = g[i + 1] ?? g[i];
+    const dx = a ? b.x - a.x : 0, dz = a ? b.z - a.z : -1;
+    if (dx * Math.sin(g[i].angulo) + dz * Math.cos(g[i].angulo) < 0) viradas[chave(r)] = 1; else delete viradas[chave(r)];
+  });
+  return { modulos, viradas };
+}
 
 /**
  * Makes the given racks part of line `linha` and numbers that line's positions 1..n in physical order.
@@ -44,27 +55,28 @@ const numerar = (linha: number, racks: RackPlanta[]) => Object.fromEntries(racks
 export function formarLinha(c: ConfigSetor, racks: RackPlanta[], linha: number): ConfigSetor {
   const ativos = new Set(modulosAtivos(c).map(chave)), escolhidos = racks.filter(r => ativos.has(chave(r)));
   if (!inteiro(linha, LIMITE_LINHAS) || !escolhidos.length) return c;
-  const marcados = new Set(escolhidos.map(chave)), modulos: Record<string, number> = { ...sequencia(c)?.modulos };
+  const marcados = new Set(escolhidos.map(chave));
+  let partes = { modulos: sequencia(c)?.modulos, viradas: sequencia(c)?.viradas };
   for (const atual of linhasExibidas(c)) {
     const ficam = atual.racks.filter(r => !marcados.has(chave(r)));
-    if (atual.linha === linha) Object.assign(modulos, numerar(linha, ordemFisica(c, [...ficam, ...escolhidos])));
-    else if (ficam.length !== atual.racks.length) Object.assign(modulos, numerar(atual.linha, ordemFisica(c, ficam)));
+    if (atual.linha === linha) partes = numerar(c, linha, ordemFisica(c, [...ficam, ...escolhidos]), partes);
+    else if (ficam.length !== atual.racks.length) partes = numerar(c, atual.linha, ordemFisica(c, ficam), partes);
   }
-  if (!linhasExibidas(c).some(l => l.linha === linha)) Object.assign(modulos, numerar(linha, ordemFisica(c, escolhidos)));
-  return gravar(c, { modulos });
+  if (!linhasExibidas(c).some(l => l.linha === linha)) partes = numerar(c, linha, ordemFisica(c, escolhidos), partes);
+  return gravar(c, partes);
 }
 /** Numbers the positions of a line again in physical order, e.g. after moving its racks. */
 export function renumerarLinha(c: ConfigSetor, linha: number, inverter = false): ConfigSetor {
   const atual = linhasExibidas(c).find(l => l.linha === linha);
   if (!atual) return c;
   const ordem = ordemFisica(c, atual.racks);
-  return gravar(c, { modulos: { ...sequencia(c)?.modulos, ...numerar(linha, inverter ? ordem.reverse() : ordem) } });
+  return gravar(c, numerar(c, linha, inverter ? ordem.reverse() : ordem));
 }
 /** Position 1 goes to the other end of the line. */
 export function inverterLinha(c: ConfigSetor, linha: number): ConfigSetor {
   const atual = linhasExibidas(c).find(l => l.linha === linha);
   if (!atual) return c;
-  return gravar(c, { modulos: { ...sequencia(c)?.modulos, ...numerar(linha, [...atual.racks].reverse()) } });
+  return gravar(c, numerar(c, linha, [...atual.racks].reverse()));
 }
 /** Gives a line another number; a line already using it takes the old one, and each line keeps its street. */
 export function trocarNumeroLinha(c: ConfigSetor, linha: number, novo: number): ConfigSetor {

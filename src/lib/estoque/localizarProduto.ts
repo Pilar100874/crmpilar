@@ -12,6 +12,8 @@ export interface LinhaProdutoLocalizacao {
   planta?: ComPlanta["planta_modulos"];
   /** Positions per rack level of that sector, so positions are numbered along the line. */
   posicoesPorNivel?: number;
+  /** Racks per line of that sector, for lines the user did not form. */
+  modulosPorLinha?: number;
 }
 export interface ResumoProdutoLocalizacoes {
   linhas: (LinhaProdutoLocalizacao & { codigo: string })[];
@@ -23,7 +25,7 @@ export interface ResumoProdutoLocalizacoes {
 /** Quantity per address and its total; links without a quantity never count as zero silently. */
 export function resumoProdutoLocalizacoes(linhas: LinhaProdutoLocalizacao[]): ResumoProdutoLocalizacoes {
   const ordenadas = linhas
-    .map(l => ({ ...l, codigo: codigoLocalizacao(l.endereco, { planta_modulos: l.planta, posicoes: l.posicoesPorNivel }) }))
+    .map(l => ({ ...l, codigo: codigoLocalizacao(l.endereco, { planta_modulos: l.planta, posicoes: l.posicoesPorNivel, modulos: l.modulosPorLinha }) }))
     .sort((a, b) => a.setor.localeCompare(b.setor, "pt-BR") || a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
   const validas = ordenadas.filter(l => l.quantidade != null && l.quantidade > 0);
   return {

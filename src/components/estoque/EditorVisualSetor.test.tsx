@@ -64,13 +64,13 @@ describe("controle Desfazer do editor", () => {
     fireEvent.change(screen.getByLabelText("Número da linha 01"), { target: { value: "3" } });
     // A linha guardada como 1 passa a ser a 3 na planta e no código; o endereço guardado não muda.
     expect(screen.getByRole("button", { name: "Porta-paletes R3 M1" }).textContent).toBe("R3·M1");
-    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R03 · M01 · N01 · P01");
-    expect(codigoLocalizacao({ rua: 3, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R03 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 3, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
     fireEvent.change(screen.getByLabelText("Rua da linha 04"), { target: { value: "1" } });
     expect(numeroRua(tela.form(), 4)).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
-    expect(codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
     expect(tela.persistir).not.toHaveBeenCalled();
   });
   it("forma uma linha com o porta-paletes selecionado e numera as posições sozinho", () => {
@@ -80,12 +80,13 @@ describe("controle Desfazer do editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Formar linha" }));
     // A linha 2 ganhou uma posição e a linha 1, que perdeu a dela, foi numerada de novo.
     const codigos = [[1, 1], [1, 2], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 9));
-    expect(codigos[1]).toBe("R01 · M01");
-    expect(codigos[0].slice(0, 3)).toBe("R02");
+    // O porta-paletes da frente (o M1 da planta) é o 1:2 de criação.
+    expect(codigos[0]).toBe("R01 · M01");
+    expect(codigos[1].slice(0, 3)).toBe("R02");
     expect(new Set(codigos).size).toBe(4);
     expect(codigos.filter(c => c.startsWith("R02")).map(c => c.slice(6)).sort()).toEqual(["M01", "M02", "M03"]);
     fireEvent.click(screen.getByRole("button", { name: "Começar pela outra ponta" }));
-    expect(new Set([[1, 1], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()))).size).toBe(3);
+    expect(new Set([[1, 2], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()))).size).toBe(3);
     expect(tela.persistir).not.toHaveBeenCalled();
   });
   it("renumera vagas no chão trocando com a vaga que usava o número", () => {
@@ -113,7 +114,7 @@ describe("elemento Rua", () => {
     fireEvent.change(screen.getByLabelText("Horizontal"), { target: { value: "12" } });
     expect(placasRua(tela.form())[1].x).toBe(12);
     // Os porta-paletes e os endereços não mudam com as placas.
-    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M02 · N01 · P02");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
     fireEvent.click(screen.getByRole("button", { name: "Excluir placa da rua" }));
     expect(placasRua(tela.form())).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
@@ -129,7 +130,7 @@ describe("elemento Rua", () => {
     fireEvent.change(screen.getByLabelText("Número da linha"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Formar linha" }));
     const codigo = (rua: number, modulo: number) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 9);
-    expect([codigo(1, 1), codigo(2, 2)].sort()).toEqual(["R05 · M01", "R05 · M02"]);
-    expect([codigo(1, 2), codigo(2, 1)]).toEqual(["R01 · M01", "R02 · M01"]);
+    expect([codigo(1, 2), codigo(2, 1)].sort()).toEqual(["R05 · M01", "R05 · M02"]);
+    expect([codigo(1, 1), codigo(2, 2)]).toEqual(["R01 · M01", "R02 · M01"]);
   });
 });

@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on `placa:<id>` entries: the street number written on a street sign the user placed. */ numero?: number; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; /** `rua:modulo` → line × 1000 + position in the line, for racks whose line the user defined. */ modulos?: Record<string, number>; /** Shown line → street (aisle) number. */ ruaLinha?: Record<string, number>; vagas?: Record<string, number> };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on `placa:<id>` entries: the street number written on a street sign the user placed. */ numero?: number; /** Only on the reserved `sequencia` entry: racks whose own left-to-right runs against their line, so their positions count the other way. */ viradas?: Record<string, number>; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; /** `rua:modulo` → line × 1000 + position in the line, for racks whose line the user defined. */ modulos?: Record<string, number>; /** Shown line → street (aisle) number. */ ruaLinha?: Record<string, number>; vagas?: Record<string, number> };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -19,7 +19,7 @@ export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) {
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
 /** The sector plan; with `posicoes` (positions per rack level) codes number the positions continuously along the line. */
-export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { posicoes?: number };
+export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { posicoes?: number; /** Racks per line: lines the user did not form are numbered from the front rack (the last created) to the back. */ modulos?: number };
 /** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
 export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
 export const vagaRemovida = (c: ComPlanta, posicao: number) => c.planta_modulos?.[chaveVagaChao(posicao)]?.removido === true;
@@ -42,12 +42,18 @@ export const numeroLinha = (c: ComPlanta | undefined, rua: number) => numeroSalv
 export function enderecoExibido(c: ComPlanta | undefined, rua: number, modulo: number) {
   const v = Number(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.modulos?.[`${rua}:${modulo}`]);
   if (Number.isInteger(v) && v > 1000 && v % 1000 > 0) return { linha: Math.floor(v / 1000), modulo: v % 1000 };
-  return { linha: numeroLinha(c, rua), modulo };
+  // Not formed by the user: number 1 is the rack at the front of the sector, the end the map faces.
+  const total = Number(c?.modulos);
+  return { linha: numeroLinha(c, rua), modulo: Number.isInteger(total) && total >= modulo ? total + 1 - modulo : modulo };
 }
 /** Position number people read: counted along the whole line, rack after rack, so no number repeats within a line and level. Without the sector it is the stored number inside the rack. */
 export function posicaoExibida(c: ComPlanta | undefined, rua: number, modulo: number, posicao: number) {
   const porNivel = Number(c?.posicoes);
-  return Number.isInteger(porNivel) && porNivel > 0 ? (enderecoExibido(c, rua, modulo).modulo - 1) * porNivel + posicao : posicao;
+  if (!Number.isInteger(porNivel) || porNivel <= 0) return posicao;
+  const e = enderecoExibido(c, rua, modulo), s = c?.planta_modulos?.[CHAVE_SEQUENCIA], k = `${rua}:${modulo}`;
+  // Inside the rack the positions follow the direction of the line, so the count never goes back and forth.
+  const virada = s?.modulos?.[k] !== undefined ? Boolean(s.viradas?.[k]) : Number.isInteger(Number(c?.modulos)) && Number(c?.modulos) >= modulo;
+  return (e.modulo - 1) * porNivel + (virada ? porNivel + 1 - posicao : posicao);
 }
 /** Street (aisle) painted for a shown line: the one the user chose, otherwise one street for each pair of lines (1-2, 3-4...). */
 export const numeroRua = (c: ComPlanta | undefined, linha: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruaLinha?.[linha], Math.ceil(linha / 2));

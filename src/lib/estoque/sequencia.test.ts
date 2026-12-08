@@ -26,15 +26,16 @@ describe("linhas definidas pelo usuário", () => {
   });
   it("tirar porta-paletes de uma linha renumera a linha que eles deixaram", () => {
     const c = formarLinha(setor, [{ rua: 1, modulo: 1 }], 2);
-    expect(codigo(c, 1, 2).slice(0, 9)).toBe("R01 · M01");
-    expect(codigo(c, 1, 3).slice(0, 9)).toBe("R01 · M02");
+    // A numeração começa pelo porta-paletes da frente (o último criado).
+    expect(codigo(c, 1, 3).slice(0, 9)).toBe("R01 · M01");
+    expect(codigo(c, 1, 2).slice(0, 9)).toBe("R01 · M02");
     expect(linhasExibidas(c).find(l => l.linha === 2)?.racks).toHaveLength(4);
     expect(new Set(codigos(c)).size).toBe(12);
   });
   it("inverter e renumerar mudam só a ordem das posições da linha", () => {
     const c = inverterLinha(setor, 1);
-    expect([1, 2, 3].map(m => codigo(c, 1, m).slice(6, 9))).toEqual(["M03", "M02", "M01"]);
-    expect([1, 2, 3].map(m => codigo(renumerarLinha(c, 1), 1, m).slice(6, 9))).toEqual(["M01", "M02", "M03"]);
+    expect([1, 2, 3].map(m => codigo(c, 1, m).slice(6, 9))).toEqual(["M01", "M02", "M03"]);
+    expect([1, 2, 3].map(m => codigo(renumerarLinha(c, 1), 1, m).slice(6, 9))).toEqual(["M03", "M02", "M01"]);
     expect(geometriaModulo(c, 1, 3)).toEqual(geometriaModulo(setor, 1, 3));
   });
   it("trocar o número de duas linhas mantém as posições e a rua de cada uma", () => {
@@ -95,5 +96,20 @@ describe("posições numeradas ao longo da linha", () => {
     // O porta-paletes 5:7 foi colocado como 5º da linha 1: suas duas posições são a 9 e a 10.
     const c = { planta_modulos: { sequencia: { modulos: { "5:7": 1005 } } }, posicoes: 2 } as never;
     expect(codigoLocalizacao({ rua: 5, modulo: 7, nivel: 2, posicao: 2 }, c)).toBe("R01 · M05 · N02 · P10");
+  });
+});
+
+describe("numeração da frente para trás", () => {
+  const dois: ConfigSetor = { ...setor, posicoes: 2 };
+  const p = (c: ConfigSetor, modulo: number, posicao: number) => codigoLocalizacao({ rua: 1, modulo, nivel: 1, posicao }, c).slice(6);
+  it("sem linha formada, o porta-paletes da frente é o M01 e as posições seguem para o fundo sem voltar", () => {
+    // Na frente fica o módulo 3 de criação; dentro dele a posição 2 é a mais à frente.
+    expect([[3, 2], [3, 1], [2, 2], [2, 1], [1, 2], [1, 1]].map(([m, pos]) => p(dois, m, pos))).toEqual(["M01 · N01 · P01", "M01 · N01 · P02", "M02 · N01 · P03", "M02 · N01 · P04", "M03 · N01 · P05", "M03 · N01 · P06"]);
+  });
+  it("linha formada começa na frente e 'começar pela outra ponta' inverte porta-paletes e posições juntos", () => {
+    const formada = renumerarLinha(dois, 1);
+    expect([p(formada, 3, 2), p(formada, 3, 1), p(formada, 1, 1)]).toEqual(["M01 · N01 · P01", "M01 · N01 · P02", "M03 · N01 · P06"]);
+    const invertida = inverterLinha(formada, 1);
+    expect([p(invertida, 1, 1), p(invertida, 1, 2), p(invertida, 3, 2)]).toEqual(["M01 · N01 · P01", "M01 · N01 · P02", "M03 · N01 · P06"]);
   });
 });

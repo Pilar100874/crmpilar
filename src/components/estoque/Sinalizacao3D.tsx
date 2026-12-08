@@ -77,7 +77,8 @@ const LARGURA_PLACA_RUA = 2.4;
 export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; /** Accent: floor paint, plate base strip and board border. */ corFaixa: Color; /** Dark board colour. */ corPlaca: Color; /** Light text and plate body. */ corTexto: Color }) {
   // Lines and positions as people read them: the user may have formed a line from racks of several creation lines.
   const cena = useMemo(() => modulos.map(m => { const e = enderecoExibido(config, m.rua, m.modulo); return { ...m, linha: e.linha, coluna: e.modulo }; }), [modulos, config]);
-  const primeiros = useMemo(() => cena.filter(m => !cena.some(o => o.linha === m.linha && o.coluna > m.coluna)), [cena]);
+  // The plate hangs where the line starts: on its position 1.
+  const primeiros = useMemo(() => cena.filter(m => !cena.some(o => o.linha === m.linha && o.coluna < m.coluna)), [cena]);
   const chao = setorNoChao(config);
   const ruaDe = (m: { linha: number }) => chao ? m.linha : numeroRua(config, m.linha);
   // The aisle each street board hangs over: halfway between the two facing lines of that street.
@@ -101,7 +102,7 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
   {primeiros.map((m, i) => {
     const t = texturas.get(nomes[i]);
     const dx = Math.sin(m.angulo), dz = Math.cos(m.angulo);
-    const vizinho = cena.find(o => o.linha === m.linha && o.coluna === m.coluna - 1);
+    const vizinho = cena.filter(o => o.linha === m.linha && o !== m).sort((a, b) => a.coluna - b.coluna)[0];
     // The plate faces away from the rest of the street.
     const lado = !vizinho || (m.x - vizinho.x) * dx + (m.z - vizinho.z) * dz > 0 ? 1 : -1;
     const largura = Math.min(medidas.profundidade * 0.92, 1.2), altura = largura / (chao ? t : placas.get(linhas[i]))!.proporcao;
