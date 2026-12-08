@@ -14,6 +14,7 @@ import { AvisoRecuperacaoCanvas3D, LimiteErroCanvas3D, MonitorContextoCanvas3D, 
 import { usePerfilGraficoCanvas3D } from "@/components/cubagem/usePerfilGraficoCanvas3D";
 import { GalpaoLogistico3D } from "./GalpaoLogistico3D";
 import { VagasChao3D } from "./VagasChao3D";
+import { PlacasRua3D } from "./Sinalizacao3D";
 import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
@@ -279,7 +280,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} somenteDestacados={!!produtosFoco} cores={cores} sombras={false}/>
      <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
-      {!focoAtivo&&limites.modulos.filter(m=>m.modulo===1).map(m=><Html key={m.rua} position={[m.x,config.niveis*1.25+.5,m.z]} center zIndexRange={[1,0]} style={{pointerEvents:"none"}}><span className="whitespace-nowrap rounded-sm border bg-background/95 px-1.5 text-[10px] font-semibold">Rua {String(m.rua).padStart(2,"0")}</span></Html>)}
+      {!focoAtivo&&<PlacasRua3D config={config} modulos={limites.modulos} corPlaca={cores.faixa} corTexto={cores.fundo}/>}
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={.5} maxDistance={limites.escala*8} maxPolarAngle={Math.PI/2.02} zoomToCursor={!toque} rotateSpeed={toque?.6:1} screenSpacePanning={!toque} touches={{ONE:TOUCH.PAN,TWO:TOUCH.DOLLY_ROTATE}}/>
      <CameraGalpao3D vista={vista} limites={vista==="pessoa"?limites:limitesCamera} reset={reset} movimento={movimento} zoom={zoom} angulo={focoAtivo&&ponto&&local&&!posicaoNoChao(config,local)?ponto.angulo+Math.PI/2:focoAtivo&&ponto?ponto.angulo:0}/>
     </Canvas>
