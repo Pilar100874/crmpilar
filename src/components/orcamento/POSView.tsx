@@ -8,6 +8,8 @@ import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
 import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
+import { PainelFreteOrcamento } from "./PainelFreteOrcamento";
+import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
@@ -228,8 +230,9 @@ export default function POSView({
   // CIF: frete por conta do vendedor; FOB: por conta do cliente. Vazio enquanto não definido.
   const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
   const definirTipoFrete = async (tipo: "cif" | "fob") => {
+    if (tipo === tipoFrete) return; // obrigatório: troca entre CIF e FOB, nunca volta a ficar vazio
     const anterior = tipoFrete;
-    const novo = tipo === tipoFrete ? null : tipo;
+    const novo = tipo;
     setTipoFrete(novo);
     if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
     const { error } = await supabase.from('orcamentos').update({ tipo_frete: novo }).eq('id', orcamentoId);
@@ -430,7 +433,7 @@ export default function POSView({
     custoCalculado: pedagioCalculado && !!custoVeiculo,
   });
   const bloqueioCif = etapaCif === "livre"
-    ? null
+    ? (tipoFrete === null && cartItems.size > 0 ? "Escolha o tipo de frete (CIF ou FOB) para finalizar o orçamento." : null)
     : etapaCif === "calcular"
       ? "Frete CIF: calcule o custo do frete para liberar o orçamento."
       : !freteCif.cobre
@@ -451,6 +454,12 @@ export default function POSView({
     }
     const assinatura = assinaturaPedido;
     if (!pedagioCalculado) await calcularPedagioPelaCarga();
+    setAssinaturaFreteCalculado(assinatura);
+  };
+  // Refaz a análise da carga e a consulta de pedágio mesmo já calculados
+  const recalcularCustoFrete = async () => {
+    const assinatura = assinaturaPedido;
+    await calcularPedagioPelaCarga();
     setAssinaturaFreteCalculado(assinatura);
   };
 
@@ -1435,6 +1444,12 @@ export default function POSView({
           freteIdaEVolta={freteIdaEVolta}
           pedagioResult={pedagioResult}
           freteResult={freteResult}
+          tipoFrete={tipoFrete}
+          onTipoFrete={definirTipoFrete}
+          etapaCif={etapaCif}
+          bloqueioFrete={bloqueioCif}
+          onCalcularFreteCif={calcularCustoFreteCif}
+          calculandoFrete={analisandoCarga || pedagioResult.loading}
           setShowConjuntoDialog={setShowConjuntoDialog}
           gruposQuantities={gruposQuantities}
           setGruposQuantities={setGruposQuantities}
@@ -2372,208 +2387,37 @@ export default function POSView({
                 </div>
               ) : selectedEmpresa ? (
                 <div className="space-y-3">
-                  {/* Opções de Frete */}
-                  <div className="bg-muted/50 rounded-lg p-3 border border-border/50">
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="text-xs font-semibold text-foreground flex items-center gap-2">
-                        <Truck className="w-4 h-4 text-primary" />
-                        Configurações
-                      </h4>
-                    </div>
-                    <div className="mb-3">
-                      <p className="text-xs font-medium text-foreground mb-1.5">Tipo de frete</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {([
-                          { valor: "cif", titulo: "CIF", descricao: "Por conta do vendedor" },
-                          { valor: "fob", titulo: "FOB", descricao: "Por conta do cliente" },
-                        ] as const).map(opcao => (
-                          <button
-                            key={opcao.valor}
-                            type="button"
-                            aria-pressed={tipoFrete === opcao.valor}
-                            onClick={() => definirTipoFrete(opcao.valor)}
-                            className={`rounded-md border px-2 py-1.5 text-left transition-colors ${tipoFrete === opcao.valor ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-background text-muted-foreground hover:bg-muted'}`}
-                          >
-                            <span className="block text-xs font-semibold">{opcao.titulo}</span>
-                            <span className="block text-[10px] leading-tight">{opcao.descricao}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={freteIdaEVolta}
-                        onChange={(e) => setFreteIdaEVolta(e.target.checked)}
-                        className="w-4 h-4 rounded accent-primary"
-                      />
-                      <span className="text-xs text-foreground">Calcular ida e volta</span>
-                    </label>
-                    <div className="mt-3 flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">Ajudantes:</span>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="10"
-                        value={numAjudantes}
-                        onChange={(e) => setNumAjudantes(parseInt(e.target.value) || 0)}
-                        className="w-16 h-7 text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Distância e Tempo */}
-                  <div className="bg-gradient-to-br from-blue-50 to-muted dark:from-blue-950/30 dark:to-foreground/30 rounded-lg p-3 border border-blue-200/50 dark:border-blue-800/50">
-                    <h4 className="text-xs font-semibold text-blue-700 dark:text-blue-300 mb-2">Rota</h4>
-                    {(routeAddresses.loading || routeLoading) ? (
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Calculando rota...</span>
-                      </div>
-                    ) : autoRouteInfo ? (
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <p className="text-[10px] text-muted-foreground">Distância</p>
-                          <p className="text-lg font-bold text-foreground">{autoRouteInfo.distance.toFixed(0)} km</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-muted-foreground">Tempo estimado</p>
-                          <p className="text-lg font-bold text-foreground">
-                            {Math.floor(autoRouteInfo.duration / 60)}h {Math.round(autoRouteInfo.duration % 60)}min
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">Selecione uma empresa para calcular a rota</p>
-                    )}
-                  </div>
-
-                  {/* Pedágio */}
-                  <div className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 rounded-lg p-3 border border-amber-200/50 dark:border-amber-800/50">
-                    <h4 className="text-xs font-semibold text-amber-700 dark:text-amber-300 mb-2">Pedágio</h4>
-                    {!pedagioResult.calculated ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full h-8 text-xs"
-                        onClick={calcularPedagioPelaCarga}
-                        disabled={analisandoCarga || pedagioResult.loading || !autoRouteInfo}
-                      >
-                        {analisandoCarga ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                            Analisando a carga...
-                          </>
-                        ) : pedagioResult.loading ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
-                            Calculando...
-                          </>
-                        ) : 'Calcular Pedágios'}
-                      </Button>
-                    ) : pedagioResult.error ? (
-                      <div className="space-y-1">
-                        {analiseEixos?.analise && (
-                          <p className="text-xs text-foreground">
-                            Eixos mínimos para a carga: <strong>{analiseEixos.analise.eixos}</strong> ({analiseEixos.analise.placa} · {analiseEixos.analise.nome})
-                          </p>
-                        )}
-                        <p className="text-xs text-destructive">{pedagioResult.error}</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {analiseEixos?.analise ? (
-                          <div className="rounded-md border border-border bg-background/60 p-2 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs text-muted-foreground">Eixos mínimos para a carga</span>
-                              <span className="text-lg font-bold text-foreground">{analiseEixos.analise.eixos}</span>
-                            </div>
-                            <p className="text-[11px] text-muted-foreground break-words">
-                              Menor veículo que leva tudo: <strong className="text-foreground">{analiseEixos.analise.placa} · {analiseEixos.analise.nome}</strong>
-                              {' '}— {analiseEixos.analise.volumes} volumes, {Math.round(analiseEixos.analise.pesoKg)} kg, {Math.round(analiseEixos.analise.ocupacaoPct)}% do baú, {rotuloCombustivel(analiseEixos.analise.combustivel).toLowerCase()}
-                            </p>
-                            {pedagioResult.eixosAplicados === null && (
-                              <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                                Este serviço de pedágio não diferencia eixos; o valor é uma estimativa para veículo de passeio.
-                              </p>
-                            )}
-                          </div>
-                        ) : analiseEixos ? (
-                          <p className="text-[11px] text-amber-700 dark:text-amber-300 break-words">
-                            {analiseEixos.motivo} Pedágio calculado com o veículo padrão da configuração.
-                          </p>
-                        ) : null}
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-muted-foreground">Total</span>
-                          <span className="text-lg font-bold text-amber-600 dark:text-amber-400">
-                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(pedagioResult.total)}
-                          </span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full h-7 text-xs text-primary"
-                          onClick={() => {
-                            setPedagioDialogDefaultTab("map");
-                            setShowPedagioDetailsDialog(true);
-                          }}
-                        >
-                          Ver detalhes
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Resumo do frete: veículo, eixos, pedágios e custo do veículo pela fórmula */}
-                  <div className="rounded-lg p-3 border border-border bg-card">
-                    <h4 className="text-xs font-semibold text-foreground mb-2">Resumo do frete</h4>
-                    <dl className="space-y-1.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <dt className="text-muted-foreground shrink-0">Veículo</dt>
-                        <dd className="text-right font-medium text-foreground break-words min-w-0">
-                          {analiseEixos?.analise ? `${analiseEixos.analise.placa} · ${analiseEixos.analise.nome}` : analiseEixos?.motivo ?? "Calcule os pedágios para definir"}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">Número de eixos</dt>
-                        <dd className="font-medium text-foreground">{analiseEixos?.analise ? analiseEixos.analise.eixos : "—"}</dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">Pedágios</dt>
-                        <dd className="font-medium text-foreground">{pedagioCalculado ? moeda(pedagioResult.total) : pedagioResult.error ? "Não calculado" : "A calcular"}</dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">Custo do veículo ({custoVeiculo?.formulaPropria ? "fórmula do cadastro" : "fórmula padrão"})</dt>
-                        <dd className="font-medium text-foreground">{custoVeiculo ? moeda(custoVeiculo.valor) : veiculoConfig ? "Aguardando rota" : "Sem custo cadastrado"}</dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="text-muted-foreground">Ajudantes no cálculo</dt>
-                        <dd className="font-medium text-foreground">{numAjudantes > 0 ? numAjudantes : "Sem ajudante"}</dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 border-t border-border pt-1.5">
-                        <dt className="font-semibold text-foreground">Pedágios + custo do veículo</dt>
-                        <dd className="font-bold text-foreground">{moeda(freteCif.minimo)}</dd>
-                      </div>
-                      {tipoFrete !== "fob" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="text-muted-foreground">Frete no preço dos itens</dt>
-                          <dd className={`font-medium ${tipoFrete === "cif" && !freteCif.cobre ? "text-destructive" : "text-foreground"}`}>{moeda(freteNoPreco.valor)}</dd>
-                        </div>
-                      )}
-                    </dl>
-                    {custoFreteEixos && !custoFreteEixos.corresponde && (
-                      <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 break-words">
-                        Custo calculado com o cadastro de {custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para {custoFreteEixos.rotulo.split('|')[0]}.
-                      </p>
-                    )}
-                    {bloqueioCif ? (
-                      <p className="mt-2 text-[11px] text-destructive break-words">{bloqueioCif}</p>
-                    ) : tipoFrete === "cif" && cartItems.size > 0 ? (
-                      <p className="mt-2 text-[11px] text-muted-foreground">Frete CIF coberto: o orçamento pode ser finalizado.</p>
-                    ) : tipoFrete === "fob" ? (
-                      <p className="mt-2 text-[11px] text-muted-foreground">Frete FOB: por conta do cliente, sem exigência de valor mínimo.</p>
-                    ) : null}
-                  </div>
+                  <PainelFreteOrcamento
+                    tipoFrete={tipoFrete}
+                    aoEscolherTipo={definirTipoFrete}
+                    temItens={cartItems.size > 0}
+                    idaEVolta={freteIdaEVolta}
+                    aoMudarIdaEVolta={setFreteIdaEVolta}
+                    ajudantes={numAjudantes}
+                    aoMudarAjudantes={setNumAjudantes}
+                    rotaCarregando={routeAddresses.loading || routeLoading}
+                    rota={autoRouteInfo}
+                    veiculo={analiseEixos?.analise ? { ...analiseEixos.analise, combustivel: rotuloCombustivel(analiseEixos.analise.combustivel).toLowerCase() } : null}
+                    motivoSemVeiculo={analiseEixos && !analiseEixos.analise ? analiseEixos.motivo : null}
+                    pedagio={{ calculado: pedagioCalculado, total: pedagioResult.total, erro: pedagioResult.calculated ? pedagioResult.error ?? null : null, semEixos: pedagioResult.eixosAplicados === null }}
+                    custoVeiculo={custoVeiculo}
+                    temCustoCadastrado={!!veiculoConfig}
+                    avisoCusto={custoFreteEixos && !custoFreteEixos.corresponde
+                      ? `Custo calculado com o cadastro de ${custoFreteEixos.rotulo.split('|')[1]}, pois não há custo para ${custoFreteEixos.rotulo.split('|')[0]}.`
+                      : null}
+                    freteNoPreco={freteNoPreco.valor}
+                    custoTotal={freteCif.minimo}
+                    falta={freteCif.falta}
+                    cobre={freteCif.cobre}
+                    etapaCif={etapaCif}
+                    calculando={analisandoCarga || pedagioResult.loading}
+                    aoCalcular={calcularCustoFreteCif}
+                    aoRecalcular={recalcularCustoFrete}
+                    aoVerPedagio={() => {
+                      setPedagioDialogDefaultTab("map");
+                      setShowPedagioDetailsDialog(true);
+                    }}
+                  />
 
                   {/* Custo do Frete */}
                   {freteResult && (
@@ -3034,6 +2878,11 @@ export default function POSView({
             </div>
           )}
         </div>
+        {tipoFrete === null && cartItems.size > 0 && (
+          <div className="w-44 shrink-0">
+            <SeletorTipoFrete valor={tipoFrete} aoEscolher={definirTipoFrete} compacto />
+          </div>
+        )}
         {bloqueioCif && (
           <p className="hidden md:block flex-1 min-w-0 text-xs text-destructive break-words" role="status">{bloqueioCif}</p>
         )}

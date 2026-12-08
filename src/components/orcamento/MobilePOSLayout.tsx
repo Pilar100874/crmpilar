@@ -1,3 +1,4 @@
+import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import React, { useState, useEffect } from "react";
 import { Produto } from "@/types/orcamento";
 import { Button } from "@/components/ui/button";
@@ -129,6 +130,12 @@ interface MobilePOSLayoutProps {
   freteIdaEVolta: boolean;
   pedagioResult: any;
   freteResult: any;
+  tipoFrete: "cif" | "fob" | null;
+  onTipoFrete: (tipo: "cif" | "fob") => void;
+  etapaCif: "livre" | "calcular" | "calculado";
+  bloqueioFrete: string | null;
+  onCalcularFreteCif: () => void;
+  calculandoFrete: boolean;
   setShowConjuntoDialog: (show: boolean) => void;
   gruposQuantities: Map<string, number>;
   setGruposQuantities: React.Dispatch<React.SetStateAction<Map<string, number>>>;
@@ -181,6 +188,12 @@ export default function MobilePOSLayout({
   freteIdaEVolta,
   pedagioResult,
   freteResult,
+  tipoFrete,
+  onTipoFrete,
+  etapaCif,
+  bloqueioFrete,
+  onCalcularFreteCif,
+  calculandoFrete,
   setShowConjuntoDialog,
   gruposQuantities,
   setGruposQuantities,
@@ -1440,14 +1453,27 @@ export default function MobilePOSLayout({
 
       {/* Bottom Action Bar */}
       {activeView === 'carrinho' && cartArray.length > 0 && (
-        <div className="border-t bg-card p-3">
-          <Button
-            className="w-full h-12 text-base"
-            onClick={handleSaveOrcamento}
-            disabled={loading || !selectedEmpresa}
-          >
-            {loading ? "Salvando..." : `Salvar Orçamento - ${formatCurrency(valorComRegras || getTotal())}`}
-          </Button>
+        <div className="border-t bg-card p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="shrink-0 text-xs font-medium text-muted-foreground">Frete</span>
+            <div className="min-w-0 flex-1">
+              <SeletorTipoFrete valor={tipoFrete} aoEscolher={onTipoFrete} compacto />
+            </div>
+          </div>
+          {bloqueioFrete && <p className="text-xs text-destructive break-words" role="status">{bloqueioFrete}</p>}
+          {etapaCif === "calcular" ? (
+            <Button className="w-full h-12 text-base" onClick={onCalcularFreteCif} disabled={calculandoFrete}>
+              {calculandoFrete ? "Calculando..." : "Calcular custo do frete"}
+            </Button>
+          ) : (
+            <Button
+              className="w-full h-12 text-base"
+              onClick={handleSaveOrcamento}
+              disabled={loading || !selectedEmpresa || !!bloqueioFrete}
+            >
+              {loading ? "Salvando..." : `Salvar Orçamento - ${formatCurrency(valorComRegras || getTotal())}`}
+            </Button>
+          )}
         </div>
       )}
 
@@ -1650,7 +1676,8 @@ export default function MobilePOSLayout({
                     onClose?.();
                   }, 500);
                 }}
-                disabled={loading || !selectedEmpresa}
+                disabled={loading || !selectedEmpresa || !!bloqueioFrete}
+                title={bloqueioFrete ?? undefined}
               >
                 Salvar e Sair
               </Button>
