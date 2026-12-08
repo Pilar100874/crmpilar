@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
-import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, numeroLinha, type ComPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, enderecoExibido, type ComPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 export type SelecaoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number } | null;
 export type ConversorPlanta = { converter: (x: number, y: number) => { x: number; z: number } | null; centro: { x: number; z: number } };
@@ -164,11 +164,11 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
       <text x={galpao.x} y={galpao.z-galpao.comprimento/2-tamanho*.015} textAnchor="middle" className="fill-foreground font-semibold" fontSize={tamanho*.028}>{galpao.largura.toLocaleString("pt-BR")} m</text>
       <text x={galpao.x-galpao.largura/2-tamanho*.015} y={galpao.z} textAnchor="middle" className="fill-foreground font-semibold" fontSize={tamanho*.028} transform={`rotate(-90 ${galpao.x-galpao.largura/2-tamanho*.015} ${galpao.z})`}>{galpao.comprimento.toLocaleString("pt-BR")} m</text>
     </g>}
-    {modulos.map(m => { const p = geometriaModulo(config, m.rua, m.modulo); const s = { tipo: "modulo" as const, ...m }; const ativo = marcado(s);
-      return <g key={`${m.rua}:${m.modulo}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`${chao ? "Área" : "Porta-paletes"} R${numeroLinha(config, m.rua)} M${m.modulo}`} transform={`translate(${p.x} ${p.z}) rotate(${-p.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
+    {modulos.map(m => { const p = geometriaModulo(config, m.rua, m.modulo), e = enderecoExibido(config, m.rua, m.modulo); const s = { tipo: "modulo" as const, ...m }; const ativo = marcado(s);
+      return <g key={`${m.rua}:${m.modulo}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`${chao ? "Área" : "Porta-paletes"} R${e.linha} M${e.modulo}`} transform={`translate(${p.x} ${p.z}) rotate(${-p.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
         <rect x={-medidas.profundidade/2} y={-medidas.largura/2} width={medidas.profundidade} height={medidas.largura} rx=".06" className={ativo ? "fill-primary/25 stroke-primary" : chao ? "fill-muted stroke-muted-foreground/60" : "fill-primary/10 stroke-primary/50 hover:fill-primary/20"} strokeWidth={ativo ? .1 : .04}/>
         {!chao && [-1, 1].map(lado => <path key={lado} d={`M${lado*medidas.profundidade*.42} ${-medidas.largura*.47}V${medidas.largura*.47}`} className="stroke-warning" strokeWidth=".07"/>)}
-        <text textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-foreground font-semibold" fontSize={Math.min(.3, medidas.profundidade*.28)} transform={`rotate(${p.angulo*180/Math.PI})`}>R{numeroLinha(config, m.rua)}·M{m.modulo}</text>
+        <text textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-foreground font-semibold" fontSize={Math.min(.3, medidas.profundidade*.28)} transform={`rotate(${p.angulo*180/Math.PI})`}>R{e.linha}·M{e.modulo}</text>
       </g>; })}
     {vagas.map(posicao => { const p = geometriaChaoTemporario(config, { posicao }); const mv = medidasVagaChao(config, posicao); const temp = posicao < POSICAO_CHAO_FIXA_INICIAL; const s = { tipo: "vaga" as const, posicao }; const ativo = marcado(s);
       return <g key={`vaga-${posicao}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`Vaga ${temp ? "temporária" : "fixa"} ${nomeVaga(posicao, config)}`} transform={`translate(${p.x} ${p.z}) rotate(${-p.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>

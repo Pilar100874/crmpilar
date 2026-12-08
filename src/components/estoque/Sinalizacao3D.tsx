@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
-import { medidasModulo, numeroLinha, numeroRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, medidasModulo, numeroRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
@@ -29,33 +29,38 @@ export function useTexturasTexto(textos: string[], cor: Color, fundo?: Color) {
 type ModuloCena = { rua: number; modulo: number; x: number; z: number; angulo: number };
 /** Each rack line carries a plate with its line number above its entrance rack; the street name is painted on the floor of the aisle shared by each pair of lines (floor sectors only get the paint). */
 export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; corPlaca: Color; corTexto: Color }) {
-  const primeiros = useMemo(() => modulos.filter(m => !modulos.some(o => o.rua === m.rua && o.modulo > m.modulo)), [modulos]);
+  // Lines and positions as people read them: the user may have formed a line from racks of several creation lines.
+  const cena = useMemo(() => modulos.map(m => { const e = enderecoExibido(config, m.rua, m.modulo); return { ...m, linha: e.linha, coluna: e.modulo }; }), [modulos, config]);
+  const primeiros = useMemo(() => cena.filter(m => !cena.some(o => o.linha === m.linha && o.coluna > m.coluna)), [cena]);
   const chao = setorNoChao(config);
+  const ruaDe = (m: { linha: number }) => chao ? m.linha : numeroRua(config, m.linha);
   // With racks a street is the aisle shared by two facing lines (1-2, 3-4, ...); floor sectors keep one street per row.
-  const nomes = primeiros.map(m => `RUA ${String(chao ? numeroLinha(config, m.rua) : numeroRua(config, Math.ceil(m.rua / 2))).padStart(2, "0")}`);
-  const linhas = primeiros.map(m => `LINHA ${String(numeroLinha(config, m.rua)).padStart(2, "0")}`);
+  const nomes = primeiros.map(m => `RUA ${String(ruaDe(m)).padStart(2, "0")}`);
+  const linhas = primeiros.map(m => `LINHA ${String(m.linha).padStart(2, "0")}`);
   const texturas = useTexturasTexto(nomes, corPlaca);
   const placas = useTexturasTexto(chao ? [] : linhas, corTexto, corPlaca);
   const medidas = medidasModulo(config);
   return <>{primeiros.map((m, i) => {
     const t = texturas.get(nomes[i]); if (!t) return null;
     const dx = Math.sin(m.angulo), dz = Math.cos(m.angulo);
-    const vizinho = modulos.find(o => o.rua === m.rua && o.modulo === m.modulo - 1);
+    const vizinho = cena.find(o => o.linha === m.linha && o.coluna === m.coluna - 1);
     // The plate faces away from the rest of the street.
     const lado = !vizinho || (m.x - vizinho.x) * dx + (m.z - vizinho.z) * dz > 0 ? 1 : -1;
     const largura = Math.min(medidas.profundidade, 1.2), altura = largura / (chao ? t : placas.get(linhas[i]) ?? t).proporcao;
     if (chao) {
       const d = lado * (medidas.largura / 2 + altura / 2 + 0.15);
-      return <group key={m.rua} position={[m.x + dx * d, 0.014, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
+      return <group key={m.linha} position={[m.x + dx * d, 0.014, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>
       </group>;
     }
     const placa = placas.get(linhas[i]); if (!placa) return null;
-    // Odd lines own the paint: their aisle is the one towards the next line (away from the previous one when it is the last line).
+    // The lowest line of each street owns the paint: its aisle is the one towards the nearest line of the same street (away from the nearest other line when it is alone).
     const px = Math.cos(m.angulo), pz = -Math.sin(m.angulo);
-    const proxima = primeiros.find(o => o.rua === m.rua + 1), anterior = primeiros.find(o => o.rua === m.rua - 1);
     const afastamento = (o: ModuloCena) => (o.x - m.x) * px + (o.z - m.z) * pz;
-    const vao = proxima ? afastamento(proxima) : anterior ? -afastamento(anterior) : medidas.profundidade + 2.8;
+    const maisPerto = (lista: typeof primeiros) => lista.reduce<typeof primeiros[number] | undefined>((a, b) => !a || Math.hypot(b.x - m.x, b.z - m.z) < Math.hypot(a.x - m.x, a.z - m.z) ? b : a, undefined);
+    const daRua = primeiros.filter(o => o !== m && ruaDe(o) === ruaDe(m));
+    const parceira = maisPerto(daRua), outra = maisPerto(primeiros.filter(o => o !== m));
+    const vao = parceira ? afastamento(parceira) : outra ? -afastamento(outra) : medidas.profundidade + 2.8;
     const meio = Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
     const larguraPintura = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.9, 0.6), 1.4), alturaPintura = larguraPintura / t.proporcao;
     // Painted at the aisle mouth, right on the line where the racks end.
@@ -63,8 +68,8 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
     const d = lado * (medidas.largura / 2 + 0.03);
     // Raised above the rack top so the plate reads from both ends of the street.
     const y = config.niveis * 1.25 + altura / 2 + 0.1;
-    return <group key={m.rua}>
-     {m.rua % 2 === 1 && <mesh position={[m.x + dx * ao_longo + px * meio, 0.014, m.z + dz * ao_longo + pz * meio]} rotation={[-Math.PI / 2, 0, m.angulo + (lado > 0 ? 0 : Math.PI)]} raycast={() => null}><planeGeometry args={[larguraPintura, alturaPintura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>}
+    return <group key={m.linha}>
+     {!daRua.some(o => o.linha < m.linha) && <mesh position={[m.x + dx * ao_longo + px * meio, 0.014, m.z + dz * ao_longo + pz * meio]} rotation={[-Math.PI / 2, 0, m.angulo + (lado > 0 ? 0 : Math.PI)]} raycast={() => null}><planeGeometry args={[larguraPintura, alturaPintura]}/><meshBasicMaterial map={t.textura} transparent opacity={0.9} depthWrite={false} toneMapped={false}/></mesh>}
      <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, m.angulo + (lado > 0 ? 0 : Math.PI), 0]}>
       <mesh raycast={() => null}><boxGeometry args={[largura + 0.04, altura + 0.04, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
       <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} toneMapped={false}/></mesh>
@@ -102,7 +107,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, cor
       if (!primeiro || posicaoNoChao(config, primeiro)) continue;
       for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
         if (ajuste.removida || ajuste.nivel > config.niveis) continue;
-        const base = `M${doisDigitos(m.modulo)} · N${doisDigitos(ajuste.nivel)}`;
+        const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)} · N${doisDigitos(ajuste.nivel)}`;
         for (let posicao = 1; posicao <= (porPosicao ? config.posicoes : 1); posicao++) {
           const texto = porPosicao ? `${base} · P${doisDigitos(posicao)}` : base;
           const ao_longo = porPosicao ? ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1) : 0;

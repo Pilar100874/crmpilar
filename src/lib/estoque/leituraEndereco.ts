@@ -1,4 +1,4 @@
-import { codigoLocalizacao, ehVagaChao, numeroLinha, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
+import { codigoLocalizacao, ehVagaChao, enderecoExibido, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
 import type { VinculoWMS } from "./referenciasProdutos";
 
 /** How much of the warehouse one QR label (or reading) covers. */
@@ -7,7 +7,7 @@ export const ESCOPOS_LEITURA: { id: EscopoLeitura; nome: string }[] = [
   { id: "posicao", nome: "Posição" }, { id: "nivel", nome: "Nível" }, { id: "coluna", nome: "Coluna" }, { id: "rua", nome: "Rua" }, { id: "setor", nome: "Setor" },
 ];
 /** A rack target narrows by rua > modulo (coluna) > nivel > posicao; a floor slot is `chao`. */
-export interface AlvoLeitura { setorId: string; rua?: number; modulo?: number; nivel?: number; posicao?: number; chao?: number }
+export interface AlvoLeitura { setorId: string; /** A whole line as shown to people (the lines the user formed in the editor); `rua` alone is the legacy creation line. */ linha?: number; rua?: number; modulo?: number; nivel?: number; posicao?: number; chao?: number }
 
 const PARAMETRO = "ler";
 const inteiro = (texto: string | undefined) => { const n = Number(texto); return texto && Number.isInteger(n) && n > 0 ? n : undefined; };
@@ -16,6 +16,7 @@ const dois = (n: number) => String(n).padStart(2, "0");
 /** Compact label payload: `setor[.rua[.modulo[.nivel[.posicao]]]]` or `setor.c.posicao` for a floor slot. */
 export function codificarLeitura(a: AlvoLeitura) {
   if (a.chao) return `${a.setorId}.c.${a.chao}`;
+  if (a.linha) return `${a.setorId}.l.${a.linha}`;
   const partes: (string | number)[] = [a.setorId];
   for (const parte of [a.rua, a.modulo, a.nivel, a.posicao]) { if (!parte) break; partes.push(parte); }
   return partes.join(".");
@@ -32,6 +33,7 @@ export function decodificarLeitura(texto: string): AlvoLeitura | null {
   const [setorId, ...resto] = carga.split(".");
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(setorId)) return null;
   if (resto[0] === "c") { const chao = inteiro(resto[1]); return chao && resto.length === 2 ? { setorId, chao } : null; }
+  if (resto[0] === "l") { const linha = inteiro(resto[1]); return linha && resto.length === 2 ? { setorId, linha } : null; }
   if (resto.length > 4) return null;
   const numeros = resto.map(inteiro);
   if (numeros.some(n => !n)) return null;
@@ -40,7 +42,7 @@ export function decodificarLeitura(texto: string): AlvoLeitura | null {
 }
 export function escopoDoAlvo(a: AlvoLeitura): EscopoLeitura {
   if (a.chao || a.posicao) return "posicao";
-  return a.nivel ? "nivel" : a.modulo ? "coluna" : a.rua ? "rua" : "setor";
+  return a.nivel ? "nivel" : a.modulo ? "coluna" : a.rua || a.linha ? "rua" : "setor";
 }
 /** Scopes the reader can switch to from what was read: the label's own scope and every wider one. */
 export function escoposDisponiveis(a: AlvoLeitura): EscopoLeitura[] {
@@ -49,9 +51,12 @@ export function escoposDisponiveis(a: AlvoLeitura): EscopoLeitura[] {
   return ordem.slice(ordem.indexOf(escopoDoAlvo(a)));
 }
 /** The same reading seen at a wider scope; never narrower than what the label holds. */
-export function ampliarAlvo(a: AlvoLeitura, escopo: EscopoLeitura): AlvoLeitura {
+export function ampliarAlvo(a: AlvoLeitura, escopo: EscopoLeitura, c?: ComPlanta): AlvoLeitura {
   if (!escoposDisponiveis(a).includes(escopo)) return a;
   if (a.chao) return escopo === "setor" ? { setorId: a.setorId } : a;
+  if (a.linha) return escopo === "setor" ? { setorId: a.setorId } : a;
+  // The street of a rack is the line it is shown in, which the user may have formed from racks of several creation lines.
+  if (escopo === "rua" && a.rua && a.modulo) return { setorId: a.setorId, linha: enderecoExibido(c, a.rua, a.modulo).linha };
   return {
     setorId: a.setorId,
     rua: escopo === "setor" ? undefined : a.rua,
@@ -60,10 +65,11 @@ export function ampliarAlvo(a: AlvoLeitura, escopo: EscopoLeitura): AlvoLeitura 
     posicao: escopo === "posicao" ? a.posicao : undefined,
   };
 }
-export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, locais: T[]): T[] {
+export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, locais: T[], c?: ComPlanta): T[] {
   return locais.filter(l => {
     if (l.setor_id !== a.setorId) return false;
     if (a.chao) return ehVagaChao(l) && l.posicao === a.chao;
+    if (a.linha) return !ehVagaChao(l) && enderecoExibido(c, l.rua, l.modulo).linha === a.linha;
     if (!a.rua) return true;
     if (ehVagaChao(l)) return false;
     return l.rua === a.rua && (!a.modulo || l.modulo === a.modulo) && (!a.nivel || l.nivel === a.nivel) && (!a.posicao || l.posicao === a.posicao);
@@ -71,12 +77,13 @@ export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, lo
 }
 /** `c` is the plan of the target sector: with it the label follows the sequence defined in the editor. */
 export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
-  const linha = a.rua ? numeroLinha(c, a.rua) : 0;
+  const e = a.rua ? enderecoExibido(c, a.rua, a.modulo ?? 1) : { linha: a.linha ?? 0, modulo: 0 }, linha = e.linha;
   if (a.chao) return codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: a.chao, temporaria: a.chao < 2001 }, c);
+  if (a.linha) return `Rua ${dois(a.linha)}`;
   if (!a.rua) return `Setor ${nomeSetor}`;
   if (!a.modulo) return `Rua ${dois(linha)}`;
-  if (!a.nivel) return `R${dois(linha)} · M${dois(a.modulo)}`;
-  if (!a.posicao) return `R${dois(linha)} · M${dois(a.modulo)} · N${dois(a.nivel)}`;
+  if (!a.nivel) return `R${dois(linha)} · M${dois(e.modulo)}`;
+  if (!a.posicao) return `R${dois(linha)} · M${dois(e.modulo)} · N${dois(a.nivel)}`;
   return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false }, c);
 }
 
@@ -118,9 +125,11 @@ export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: Loc
   for (const l of locais) {
     const chao = ehVagaChao(l);
     if (chao && (tipo !== "posicao" || filtro.rua || filtro.modulo)) continue;
-    if (!chao && ((filtro.rua && l.rua !== filtro.rua) || (filtro.modulo && l.modulo !== filtro.modulo))) continue;
+    const e = enderecoExibido(c, l.rua, l.modulo);
+    // The filter picks what people read on the racks: the shown line and its position.
+    if (!chao && ((filtro.rua && e.linha !== filtro.rua) || (filtro.modulo && e.modulo !== filtro.modulo))) continue;
     const alvo: AlvoLeitura = chao ? { setorId, chao: l.posicao }
-      : tipo === "rua" ? { setorId, rua: l.rua }
+      : tipo === "rua" ? { setorId, linha: e.linha }
       : tipo === "coluna" ? { setorId, rua: l.rua, modulo: l.modulo }
       : { setorId, rua: l.rua, modulo: l.modulo, nivel: l.nivel, posicao: l.posicao };
     const chave = codificarLeitura(alvo);

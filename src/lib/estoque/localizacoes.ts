@@ -4,7 +4,7 @@ export const LAYOUTS_ESTOQUE = [
   { id: "hibrido", nome: "Híbrido" },
 ] as const;
 export type LayoutEstoque = typeof LAYOUTS_ESTOQUE[number]["id"];
-export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; ruas?: Record<string, number>; vagas?: Record<string, number> };
+export type PosicaoModuloPlanta = { x: number; z: number; angulo: number; largura_cm?: number; profundidade_cm?: number; /** Removed from the sector: a hole in the rack grid, or a saved floor slot waiting to be deleted on save. */ removido?: boolean; /** Only on the reserved `sequencia` entry: the number shown for each rack line, street and floor slot. */ linhas?: Record<string, number>; /** `rua:modulo` → line × 1000 + position in the line, for racks whose line the user defined. */ modulos?: Record<string, number>; /** Shown line → street (aisle) number. */ ruaLinha?: Record<string, number>; vagas?: Record<string, number> };
 export interface ConfigSetor { nome: string; layout: LayoutEstoque; ruas: number; modulos: number; niveis: number; posicoes: number; tipo_armazenagem?: "porta_paletes" | "chao"; largura_modulo_cm?: number; profundidade_modulo_cm?: number; altura_util_cm?: number; planta_modulos?: Record<string, PosicaoModuloPlanta> }
 export interface SetorEstoque extends ConfigSetor { id: string; estabelecimento_id: string }
 export interface LocalizacaoEstoque { id: string; setor_id: string; rua: number; modulo: number; nivel: number; posicao: number; temporaria?: boolean | null }
@@ -37,8 +37,14 @@ export const CHAVE_SEQUENCIA = "sequencia";
 const numeroSalvo = (v: unknown, padrao: number) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 999 ? n : padrao; };
 /** Number shown for a rack line (the stored `rua`); the stored value stays the address identity. */
 export const numeroLinha = (c: ComPlanta | undefined, rua: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.linhas?.[rua], rua);
-/** Number painted for a street: the aisle of a pair of rack lines, or one row of a floor sector. */
-export const numeroRua = (c: ComPlanta | undefined, corredor: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruas?.[corredor], corredor);
+/** Line and position-in-line shown for a rack. Lines the user formed in the editor are saved per rack; the others keep the creation numbers. Stored rua/modulo stay the address identity. */
+export function enderecoExibido(c: ComPlanta | undefined, rua: number, modulo: number) {
+  const v = Number(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.modulos?.[`${rua}:${modulo}`]);
+  if (Number.isInteger(v) && v > 1000 && v % 1000 > 0) return { linha: Math.floor(v / 1000), modulo: v % 1000 };
+  return { linha: numeroLinha(c, rua), modulo };
+}
+/** Street (aisle) painted for a shown line: the one the user chose, otherwise one street for each pair of lines (1-2, 3-4...). */
+export const numeroRua = (c: ComPlanta | undefined, linha: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruaLinha?.[linha], Math.ceil(linha / 2));
 export const numeroPadraoVaga = (posicao: number) => posicao - (posicao >= POSICAO_CHAO_FIXA_INICIAL ? POSICAO_CHAO_FIXA_INICIAL : POSICAO_CHAO_INICIAL) + 1;
 export const numeroVaga = (c: ComPlanta | undefined, posicao: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.vagas?.[posicao], numeroPadraoVaga(posicao));
 export function proximaVagaChao(c: ConfigSetor, existentes: number[], temporaria: boolean) {
@@ -137,7 +143,8 @@ const numero = (n: number) => String(n).padStart(2,"0");
 export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">, c?: ComPlanta) {
   if (ehChaoTemporario(l)) return `CHÃO · T${numero(numeroVaga(c, l.posicao))}`;
   if (ehChaoFixo(l)) return `CHÃO · F${numero(numeroVaga(c, l.posicao))}`;
-  return `R${numero(numeroLinha(c, l.rua))} · M${numero(l.modulo)} · N${numero(l.nivel)} · P${numero(l.posicao)}`;
+  const e = enderecoExibido(c, l.rua, l.modulo);
+  return `R${numero(e.linha)} · M${numero(e.modulo)} · N${numero(l.nivel)} · P${numero(l.posicao)}`;
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {

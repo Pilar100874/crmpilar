@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ehVagaChao, numeroLinha, type ComPlanta, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { ehVagaChao, enderecoExibido, type ComPlanta, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { etiquetasDoSetor, urlLeitura, type EtiquetaEndereco, type TipoEtiqueta } from "@/lib/estoque/leituraEndereco";
 
 const TIPOS: { id: TipoEtiqueta; nome: string }[] = [
@@ -59,7 +59,8 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais, config }: 
   const [modulo, setModulo] = useState("todos");
   const [formato, setFormato] = useState<typeof FORMATOS[number]["id"]>("a4");
   const [gerando, setGerando] = useState(false);
-  const racks = useMemo(() => locais.filter(l => !ehVagaChao(l)), [locais]);
+  // The filters list what people read on the racks: the shown line and its position.
+  const racks = useMemo(() => locais.filter(l => !ehVagaChao(l)).map(l => { const e = enderecoExibido(config, l.rua, l.modulo); return { rua: e.linha, modulo: e.modulo }; }), [locais, config]);
   const ruas = useMemo(() => [...new Set(racks.map(l => l.rua))].sort((a, b) => a - b), [racks]);
   const modulos = useMemo(() => rua === "todas" ? [] : [...new Set(racks.filter(l => l.rua === Number(rua)).map(l => l.modulo))].sort((a, b) => a - b), [racks, rua]);
   const filtraRua = tipo !== "setor", filtraModulo = (tipo === "posicao" || tipo === "coluna") && rua !== "todas";
@@ -84,7 +85,7 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais, config }: 
       <Select value={tipo} onValueChange={v => setTipo(v as TipoEtiqueta)}><SelectTrigger className={campo} aria-label="O que cada etiqueta lê"><SelectValue /></SelectTrigger><SelectContent>{TIPOS.map(t => <SelectItem key={t.id} value={t.id}>{t.nome}</SelectItem>)}</SelectContent></Select></div>
     {filtraRua && !!ruas.length && <div className="grid grid-cols-2 gap-1.5">
       <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Rua</Label>
-        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Rua das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Rua {String(numeroLinha(config, r)).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
+        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Rua das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Rua {String(r).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
       {filtraModulo && <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Coluna</Label>
         <Select value={modulo} onValueChange={setModulo}><SelectTrigger className={campo} aria-label="Coluna das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todas</SelectItem>{modulos.map(m => <SelectItem key={m} value={String(m)}>Módulo {String(m).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>}
     </div>}

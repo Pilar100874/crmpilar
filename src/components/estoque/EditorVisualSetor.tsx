@@ -5,11 +5,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { numeroLinha, chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados, elementosImoveis } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
-import { NumeroSequencia, SequenciaPainel } from "./SequenciaArmazenamento";
-import { corredorDaLinha, corredoresSetor, linhasSetor, vagasDoTipo } from "@/lib/estoque/sequencia";
+import { DefinirLinha, NumeroVaga, SequenciaPainel } from "./SequenciaArmazenamento";
+import { semCodigosRepetidos } from "@/lib/estoque/sequencia";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 import { ElevacaoPortaPaletes } from "./ElevacaoPortaPaletes";
 import LocalizacoesCanvas3D from "./LocalizacoesCanvas3D";
@@ -75,7 +75,8 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     const anterior = historicoRef.current.atual.form;
     const congelada = congelarPlanta(anterior, salvas).planta_modulos;
     const fixadas = Object.fromEntries(salvas.filter(p => !proposta.planta_modulos?.[`chao:${p}`]).map(p => [`chao:${p}`, congelada?.[`chao:${p}`]]));
-    const novo = editando ? { ...proposta, planta_modulos: { ...fixadas, ...proposta.planta_modulos } } : proposta;
+    // Racks added after a line was formed must not show a code that line already uses.
+    const novo = semCodigosRepetidos(editando ? { ...proposta, planta_modulos: { ...fixadas, ...proposta.planta_modulos } } : proposta);
     if (salvando || alteracaoAtingeOcupados(historicoRef.current.atual.form, novo, ocupados)) { if (!salvando) toast.error(AVISO_ELEMENTO_OCUPADO); return; }
     registrar({ form: novo }); aplicarForm(novo);
   };
@@ -189,7 +190,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     { nome: "Estruturas", icone: Warehouse, itens: biblioteca.slice(0, 1), palavras: "" },
     { nome: "Vagas no chão", icone: Square, itens: biblioteca.slice(1), palavras: "" },
     { nome: "Distribuição", icone: LayoutGrid, itens: [] as typeof biblioteca, palavras: "distribuição layout ruas módulos áreas níveis posições quantidade" },
-    { nome: "Sequência", icone: ListOrdered, itens: [] as typeof biblioteca, palavras: "sequência numeração ordem número linhas ruas vagas" },
+    { nome: "Sequência", icone: ListOrdered, itens: [] as typeof biblioteca, palavras: "sequência numeração ordem número linhas ruas vagas posições" },
     { nome: "Galpão", icone: Building2, itens: [] as typeof biblioteca, palavras: "galpão medida largura comprimento piso" },
   ]).map(g => ({ ...g, itens: termo && !g.nome.toLowerCase().includes(termo) ? g.itens.filter(i => `${i.nome} ${i.descricao}`.toLowerCase().includes(termo)) : g.itens }))
     .filter(g => !termo || g.itens.length || g.nome.toLowerCase().includes(termo) || g.palavras.includes(termo));
@@ -297,6 +298,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {bloqueadosGrupo > 0 && <p role="status" className="text-xs text-warning">{bloqueadosGrupo} {bloqueadosGrupo === 1 ? "objeto tem" : "objetos têm"} produto alocado e não {bloqueadosGrupo === 1 ? "será alterado" : "serão alterados"}.</p>}
+          {selecionados.some(o => o.tipo === "modulo") && <Bloco titulo={chao ? "Rua e posições" : "Linha e posições"}><DefinirLinha config={form} racks={selecionados.flatMap(o => o.tipo === "modulo" ? [{ rua: o.rua, modulo: o.modulo }] : [])} onChange={onChange}/></Bloco>}
           <Bloco titulo="Alinhar">
             <div className="grid grid-cols-6 gap-1">{([["esquerda", "Alinhar à esquerda", AlignStartVertical], ["centro-h", "Centralizar na horizontal", AlignCenterVertical], ["direita", "Alinhar à direita", AlignEndVertical], ["topo", "Alinhar em cima", AlignStartHorizontal], ["centro-v", "Centralizar na vertical", AlignCenterHorizontal], ["base", "Alinhar embaixo", AlignEndHorizontal]] as [Alinhamento, string, typeof Square][]).map(([modo, nome, Icon]) =>
               <Button key={modo} type="button" size="icon" variant="outline" className="h-9 w-full" aria-label={nome} title={nome} onClick={() => mudarForm(alinharGrupo(form, selecionados, modo, imoveis))}><Icon className="h-4 w-4"/></Button>)}</div>
@@ -322,18 +324,15 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
         <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15">{selecao.tipo === "vaga" ? (selecao.posicao < POSICAO_CHAO_FIXA_INICIAL ? <SquareDashed className="h-4 w-4 text-warning"/> : <Square className="h-4 w-4"/>) : chao ? <Grid2X2 className="h-4 w-4 text-primary"/> : <Warehouse className="h-4 w-4 text-primary"/>}</span>
-            <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Propriedades</p><p className="truncate text-sm font-semibold">{selecao.tipo === "vaga" ? nomeVaga(selecao.posicao, form) : `${chao ? "Rua" : "Linha"} ${numeroLinha(form, selecao.rua)} · Módulo ${selecao.modulo}`}</p><p className="text-xs text-muted-foreground">{selecao.tipo === "vaga" ? (selecao.posicao < POSICAO_CHAO_FIXA_INICIAL ? "Vaga temporária no chão" : "Vaga fixa no chão") + (salvas.includes(selecao.posicao) ? "" : " · nova") : chao ? "Área no chão" : "Porta-paletes"}</p></div>
+            <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Propriedades</p><p className="truncate text-sm font-semibold">{selecao.tipo === "vaga" ? nomeVaga(selecao.posicao, form) : (e => `${chao ? "Rua" : "Linha"} ${e.linha} · Posição ${e.modulo}`)(enderecoExibido(form, selecao.rua, selecao.modulo))}</p><p className="text-xs text-muted-foreground">{selecao.tipo === "vaga" ? (selecao.posicao < POSICAO_CHAO_FIXA_INICIAL ? "Vaga temporária no chão" : "Vaga fixa no chão") + (salvas.includes(selecao.posicao) ? "" : " · nova") : chao ? "Área no chão" : "Porta-paletes"}</p></div>
           </div>
           <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Fechar propriedades" onClick={() => setSelecao(null)}><X className="h-4 w-4"/></Button>
         </div>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
           {objetoBloqueado && <p role="status" className="text-xs text-warning">{selecao.tipo === "modulo" && !chao ? "Com material: pode mover; medidas, divisórias e exclusões estão bloqueadas." : AVISO_ELEMENTO_OCUPADO}</p>}
-          <Bloco titulo="Sequência">
-            {selecao.tipo === "vaga" ? <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Número da vaga</span><NumeroSequencia config={form} tipo="vagas" chave={selecao.posicao} universo={vagasDoTipo(vagas, selecao.posicao)} rotulo="Número da vaga" onChange={onChange}/></div> : <>
-              <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{chao ? "Número da rua" : "Número da linha"}</span><NumeroSequencia config={form} tipo="linhas" chave={selecao.rua} universo={linhasSetor(form)} rotulo={chao ? "Número da rua" : "Número da linha"} onChange={onChange}/></div>
-              {!chao && <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Número da rua (corredor)</span><NumeroSequencia config={form} tipo="ruas" chave={corredorDaLinha(selecao.rua)} universo={corredoresSetor(form)} rotulo="Número da rua" onChange={onChange}/></div>}
-            </>}
-            <p className="text-[11px] text-muted-foreground">Vale para {selecao.tipo === "vaga" ? "esta vaga" : "todos os porta-paletes desta linha".replace("porta-paletes desta linha", chao ? "áreas desta rua" : "porta-paletes desta linha")}. Escolher um número já usado troca os dois.</p>
+          <Bloco titulo={selecao.tipo === "vaga" ? "Sequência" : chao ? "Rua e posições" : "Linha e posições"}>
+            {selecao.tipo === "vaga" ? <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Número da vaga</span><NumeroVaga config={form} posicao={selecao.posicao} vagas={vagas} rotulo="Número da vaga" onChange={onChange}/></div>
+              : <DefinirLinha config={form} racks={[selecao]} onChange={onChange}/>}
           </Bloco>
           <fieldset disabled={!!selecao && imoveis.has(chaveObjeto(selecao))} className="min-w-0 space-y-3">
           <Bloco titulo="Posição">

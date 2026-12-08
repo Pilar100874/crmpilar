@@ -33,8 +33,8 @@ const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractio
 export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor, locais, vinculos, camera, onCamera, onLer, onEscopo, onLimpar, onAbrir, onIniciar, config }: Props) {
   const [digitado, setDigitado] = useState("");
   const [erro, setErro] = useState("");
-  const ativo = alvo ? ampliarAlvo(alvo, escopo ?? escopoDoAlvo(alvo)) : null;
-  const enderecos = useMemo(() => ativo && setorCarregado ? enderecosDoAlvo(ativo, locais) : [], [ativo && JSON.stringify(ativo), setorCarregado, locais]);
+  const ativo = alvo ? ampliarAlvo(alvo, escopo ?? escopoDoAlvo(alvo), config) : null;
+  const enderecos = useMemo(() => ativo && setorCarregado ? enderecosDoAlvo(ativo, locais, config) : [], [ativo && JSON.stringify(ativo), setorCarregado, locais, config]);
   const resumo = useMemo(() => resumoLeitura(enderecos, vinculos, config), [enderecos, vinculos, config]);
   const ler = (texto: string) => { const ok = onLer(texto); setErro(ok ? "" : "Este código não é uma etiqueta de endereço do estoque."); if (ok) setDigitado(""); };
 
