@@ -56,3 +56,7 @@
 - [x] Validar build (`build OK`), testes unitários (61/61) e hospedagem dos 8 GLBs no CDN (visualização final no navegador aguardando acesso da conta ao grupo de Logística)
 ## Movimento de porta-paletes ocupados
 - [x] Liberar movimento com material, mantendo divisórias, medidas, longarinas e exclusão bloqueadas; 51 testes passaram, arraste/digitação/salvar/reabrir conferidos com porta-paletes ocupado de teste e três alterações estruturais recusadas no banco.
+
+## Exclusão de posições salvas vazias
+- [x] Excluir vagas, áreas e porta-paletes vazios no editor com confirmação e desfazer antes de salvar.
+- [x] Persistir exclusão com proteção de material; conferir salvar/reabrir, bloqueio de ocupados e expansão sem recriar excluídos.
