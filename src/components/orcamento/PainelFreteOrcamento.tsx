@@ -207,7 +207,7 @@ export function PainelFreteOrcamento(p: Props) {
         {/* Único botão de cálculo: analisa a carga, escolhe o veículo e calcula pedágio e custo */}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <Button size="sm" className="h-8 min-w-0 flex-1 text-xs" onClick={p.aoCalcular} disabled={p.calculando || p.rotaCarregando || !p.temItens}>
-            {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : "Calcular custo do frete"}
+            {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : "Calcular"}
           </Button>
           <Button variant="ghost" size="sm" className="h-8 text-xs text-primary" onClick={p.aoVerPedagio} disabled={!p.pedagio.calculado}>
             Ver pedágios
