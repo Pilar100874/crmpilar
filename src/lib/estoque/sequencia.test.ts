@@ -9,7 +9,7 @@ const codigos = (c: ConfigSetor) => Array.from({ length: c.ruas * c.modulos }, (
 
 describe("linhas definidas pelo usuário", () => {
   it("sem definição mostra a numeração de criação e uma rua para duas linhas", () => {
-    expect(codigo(setor, 3, 2)).toBe("R03 · M02 · N01 · P01");
+    expect(codigo(setor, 3, 2)).toBe("R03 · M02 · N01 · P02");
     expect(linhasExibidas(setor).map(l => [l.linha, l.rua, l.racks.length])).toEqual([[1, 1, 3], [2, 1, 3], [3, 2, 3], [4, 2, 3]]);
   });
   it("formar uma linha numera as posições sozinha, na ordem física", () => {
@@ -82,5 +82,18 @@ describe("vagas no chão", () => {
     const c = definirNumeroVaga(setor, 2001, 2, [2001, 2002]);
     expect(temSequencia(definirNumeroVaga(c, 2001, 1, [2001, 2002]))).toBe(false);
     expect(restaurarSequencia(c).planta_modulos).toEqual({});
+  });
+});
+
+describe("posições numeradas ao longo da linha", () => {
+  it("não repete o número da posição entre os porta-paletes da mesma linha", () => {
+    const c = { planta_modulos: {}, posicoes: 2 };
+    const codigos = [1, 2, 3].flatMap(modulo => [1, 2].map(posicao => codigoLocalizacao({ rua: 1, modulo, nivel: 1, posicao }, c)));
+    expect(codigos).toEqual(["R01 · M01 · N01 · P01", "R01 · M01 · N01 · P02", "R01 · M02 · N01 · P03", "R01 · M02 · N01 · P04", "R01 · M03 · N01 · P05", "R01 · M03 · N01 · P06"]);
+  });
+  it("segue a ordem da linha formada pelo usuário", () => {
+    // O porta-paletes 5:7 foi colocado como 5º da linha 1: suas duas posições são a 9 e a 10.
+    const c = { planta_modulos: { sequencia: { modulos: { "5:7": 1005 } } }, posicoes: 2 } as never;
+    expect(codigoLocalizacao({ rua: 5, modulo: 7, nivel: 2, posicao: 2 }, c)).toBe("R01 · M05 · N02 · P10");
   });
 });

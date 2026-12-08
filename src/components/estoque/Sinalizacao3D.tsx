@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
-import { enderecoExibido, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { enderecoExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
 import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
@@ -169,7 +169,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, cor
         if (ajuste.removida || ajuste.nivel > config.niveis) continue;
         const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)} · N${doisDigitos(ajuste.nivel)}`;
         for (let posicao = 1; posicao <= (porPosicao ? config.posicoes : 1); posicao++) {
-          const texto = porPosicao ? `${base} · P${doisDigitos(posicao)}` : base;
+          const texto = porPosicao ? `${base} · P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}` : base;
           const ao_longo = porPosicao ? ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1) : 0;
           for (const lado of [-1, 1]) {
             objeto.position.set(m.x + Math.sin(m.angulo) * ao_longo + Math.cos(m.angulo) * face * lado, ajuste.altura_cm / 100 + 0.05, m.z + Math.cos(m.angulo) * ao_longo - Math.sin(m.angulo) * face * lado);

@@ -18,7 +18,8 @@ export const LIMITE_VAGAS_TEMPORARIAS = 50, LIMITE_VAGAS_FIXAS = 200;
 export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return !l.temporaria && l.posicao >= POSICAO_CHAO_FIXA_INICIAL; }
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
-export type ComPlanta = Pick<ConfigSetor, "planta_modulos">;
+/** The sector plan; with `posicoes` (positions per rack level) codes number the positions continuously along the line. */
+export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { posicoes?: number };
 /** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
 export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
 export const vagaRemovida = (c: ComPlanta, posicao: number) => c.planta_modulos?.[chaveVagaChao(posicao)]?.removido === true;
@@ -42,6 +43,11 @@ export function enderecoExibido(c: ComPlanta | undefined, rua: number, modulo: n
   const v = Number(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.modulos?.[`${rua}:${modulo}`]);
   if (Number.isInteger(v) && v > 1000 && v % 1000 > 0) return { linha: Math.floor(v / 1000), modulo: v % 1000 };
   return { linha: numeroLinha(c, rua), modulo };
+}
+/** Position number people read: counted along the whole line, rack after rack, so no number repeats within a line and level. Without the sector it is the stored number inside the rack. */
+export function posicaoExibida(c: ComPlanta | undefined, rua: number, modulo: number, posicao: number) {
+  const porNivel = Number(c?.posicoes);
+  return Number.isInteger(porNivel) && porNivel > 0 ? (enderecoExibido(c, rua, modulo).modulo - 1) * porNivel + posicao : posicao;
 }
 /** Street (aisle) painted for a shown line: the one the user chose, otherwise one street for each pair of lines (1-2, 3-4...). */
 export const numeroRua = (c: ComPlanta | undefined, linha: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruaLinha?.[linha], Math.ceil(linha / 2));
@@ -168,7 +174,7 @@ export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"niv
   if (ehChaoTemporario(l)) return `CHÃO · T${numero(numeroVaga(c, l.posicao))}`;
   if (ehChaoFixo(l)) return `CHÃO · F${numero(numeroVaga(c, l.posicao))}`;
   const e = enderecoExibido(c, l.rua, l.modulo);
-  return `R${numero(e.linha)} · M${numero(e.modulo)} · N${numero(l.nivel)} · P${numero(l.posicao)}`;
+  return `R${numero(e.linha)} · M${numero(e.modulo)} · N${numero(l.nivel)} · P${numero(posicaoExibida(c, l.rua, l.modulo, l.posicao))}`;
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {

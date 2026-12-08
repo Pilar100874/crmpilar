@@ -113,7 +113,7 @@ describe("elemento Rua", () => {
     fireEvent.change(screen.getByLabelText("Horizontal"), { target: { value: "12" } });
     expect(placasRua(tela.form())[1].x).toBe(12);
     // Os porta-paletes e os endereços não mudam com as placas.
-    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M02 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M02 · N01 · P02");
     fireEvent.click(screen.getByRole("button", { name: "Excluir placa da rua" }));
     expect(placasRua(tela.form())).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
