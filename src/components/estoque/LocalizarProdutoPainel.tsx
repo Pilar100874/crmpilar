@@ -75,7 +75,7 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
       let error: unknown = null;
       for (let inicio = 0; ; inicio += 1000) {
         const pagina = await supabase.from("estoque_produto_localizacoes")
-        .select("produto_id,localizacao_id,quantidade,estoque_localizacoes!inner(setor_id,rua,modulo,nivel,posicao,temporaria,estoque_setores!inner(nome,planta_modulos,posicoes,modulos))")
+        .select("produto_id,localizacao_id,quantidade,estoque_localizacoes!inner(setor_id,rua,modulo,nivel,posicao,temporaria,estoque_setores!inner(nome,planta_modulos,posicoes,modulos,tipo_armazenagem))")
         .eq("estabelecimento_id", estabelecimentoId).in("produto_id", ids.split(",")).order("id").range(inicio, inicio + 999);
         if (!ativo) return;
         if (pagina.error || !pagina.data) { error = pagina.error ?? new Error("Leitura incompleta"); break; }
@@ -90,7 +90,7 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
       setLinhas(((data as any[]) || []).map(d => ({
         produto_id: d.produto_id, localizacao_id: d.localizacao_id, quantidade: d.quantidade == null ? null : Number(d.quantidade),
         setor_id: d.estoque_localizacoes.setor_id, setor: d.estoque_localizacoes.estoque_setores?.nome || "Setor",
-        endereco: d.estoque_localizacoes, planta: d.estoque_localizacoes.estoque_setores?.planta_modulos ?? undefined, posicoesPorNivel: d.estoque_localizacoes.estoque_setores?.posicoes ?? undefined, modulosPorLinha: d.estoque_localizacoes.estoque_setores?.modulos ?? undefined,
+        endereco: d.estoque_localizacoes, planta: d.estoque_localizacoes.estoque_setores?.planta_modulos ?? undefined, posicoesPorNivel: d.estoque_localizacoes.estoque_setores?.posicoes ?? undefined, modulosPorLinha: d.estoque_localizacoes.estoque_setores?.modulos ?? undefined, tipo: d.estoque_localizacoes.estoque_setores?.tipo_armazenagem ?? undefined,
       })));
     })();
     return () => { ativo = false; };

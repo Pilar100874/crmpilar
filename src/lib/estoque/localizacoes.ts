@@ -19,7 +19,7 @@ export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) {
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
 /** The sector plan; with `posicoes` (positions per rack level) positions are numbered left to right as seen from the aisle. */
-export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { posicoes?: number; /** Racks per line: lines the user did not form are numbered from the front rack (the last created) to the back. */ modulos?: number };
+export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { /** Floor sectors keep one street per row. */ tipo_armazenagem?: ConfigSetor["tipo_armazenagem"]; posicoes?: number; /** Racks per line: lines the user did not form are numbered from the front rack (the last created) to the back. */ modulos?: number };
 /** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
 export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
 export const vagaRemovida = (c: ComPlanta, posicao: number) => c.planta_modulos?.[chaveVagaChao(posicao)]?.removido === true;
@@ -182,7 +182,7 @@ export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"niv
   if (ehChaoTemporario(l)) return `CHÃO · T${numero(numeroVaga(c, l.posicao))}`;
   if (ehChaoFixo(l)) return `CHÃO · F${numero(numeroVaga(c, l.posicao))}`;
   const e = enderecoExibido(c, l.rua, l.modulo);
-  return `R${numero(numeroRua(c, e.linha))}-L${numero(e.linha)}-M${numero(e.modulo)}-N${numero(l.nivel)}-P${numero(posicaoExibida(c, l.rua, l.modulo, l.posicao))}`;
+  return `R${numero(c?.tipo_armazenagem === "chao" ? e.linha : numeroRua(c, e.linha))}-L${numero(e.linha)}-M${numero(e.modulo)}-N${numero(l.nivel)}-P${numero(posicaoExibida(c, l.rua, l.modulo, l.posicao))}`;
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {

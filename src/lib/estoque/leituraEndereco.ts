@@ -82,7 +82,7 @@ export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
   if (a.linha) return `Linha ${dois(a.linha)}`;
   if (!a.rua) return `Setor ${nomeSetor}`;
   if (!a.modulo) return `Linha ${dois(linha)}`;
-  const base = `R${dois(numeroRua(c, linha))}-L${dois(linha)}-M${dois(e.modulo)}`;
+  const base = `R${dois(c?.tipo_armazenagem === "chao" ? linha : numeroRua(c, linha))}-L${dois(linha)}-M${dois(e.modulo)}`;
   if (!a.nivel) return base;
   if (!a.posicao) return `${base}-N${dois(a.nivel)}`;
   return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false }, c);
