@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
 import { enderecoExibido, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
 import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
@@ -79,6 +80,8 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
   const primeiros = useMemo(() => cena.filter(m => !cena.some(o => o.linha === m.linha && o.coluna > m.coluna)), [cena]);
   const chao = setorNoChao(config);
   const ruaDe = (m: { linha: number }) => chao ? m.linha : numeroRua(config, m.linha);
+  // The aisle each street board hangs over: halfway between the two facing lines of that street.
+  const corredores = useMemo(() => corredoresDasRuas(primeiros.map(m => ({ linha: m.linha, rua: chao ? m.linha : numeroRua(config, m.linha), racks: cena.filter(o => o.linha === m.linha), entrada: m })), medidasModulo(config)), [primeiros, cena, config, chao]);
   // With racks a street is the aisle shared by two facing lines (1-2, 3-4, ...); floor sectors keep one street per row.
   const nomes = primeiros.map(m => `RUA ${String(ruaDe(m)).padStart(2, "0")}`);
   const linhas = primeiros.map(m => `L${String(m.linha).padStart(2, "0")}`);
@@ -117,7 +120,8 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
     const daRua = primeiros.filter(o => o !== m && ruaDe(o) === ruaDe(m));
     const parceira = maisPerto(daRua), outra = maisPerto(primeiros.filter(o => o !== m));
     const vao = parceira ? afastamento(parceira) : outra ? -afastamento(outra) : medidas.profundidade + 2.8;
-    const meio = Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
+    const corredor = corredores.get(ruaDe(m));
+    const meio = corredor?.linha === m.linha ? corredor.meio : Math.abs(vao) < medidas.profundidade + 0.6 ? Math.sign(vao || 1) * (medidas.profundidade / 2 + 1.4) : vao / 2;
     const topo = config.niveis * 1.25;
     // The board spans the aisle between the two lines, hung at the mouth of the street just below the rack tops.
     const larguraRua = Math.min(Math.max(Math.abs(meio) * 2 - medidas.profundidade - 0.3, 1.2), 3.4), alturaRua = larguraRua / (suspensa?.proporcao ?? 5);
@@ -126,7 +130,7 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
     const y = Math.max(topo - altura / 2 - 0.12, altura / 2 + 0.3);
     const giro = m.angulo + (lado > 0 ? 0 : Math.PI);
     return <group key={m.linha}>
-     {suspensa && !daRua.some(o => o.linha < m.linha) && <PlacaSuspensa textura={suspensa.textura} largura={larguraRua} altura={alturaRua} posicao={[m.x + dx * d + px * meio, yRua, m.z + dz * d + pz * meio]} giro={giro} corPlaca={corPlaca} corTexto={corTexto}/>}
+     {suspensa && (corredor ? corredor.linha === m.linha : !daRua.some(o => o.linha < m.linha)) && <PlacaSuspensa textura={suspensa.textura} largura={larguraRua} altura={alturaRua} posicao={[m.x + dx * d + px * meio, yRua, m.z + dz * d + pz * meio]} giro={giro} corPlaca={corPlaca} corTexto={corTexto}/>}
      <group position={[m.x + dx * d, y, m.z + dz * d]} rotation={[0, giro, 0]}>
       <mesh raycast={() => null}><boxGeometry args={[largura, altura, 0.02]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
       <mesh position={[0, 0, 0.012]} raycast={() => null}><planeGeometry args={[largura, altura]}/><meshBasicMaterial map={placa.textura} transparent toneMapped={false}/></mesh>
