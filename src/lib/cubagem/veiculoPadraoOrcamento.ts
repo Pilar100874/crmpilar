@@ -3,6 +3,7 @@ import { type DadosCubagemProduto } from "./calculosCubagem";
 import { type SentidoObrigatorioCarga, type VolumeCarga } from "./planejamentoCarga";
 import { volumeDoItemPedido } from "./sentidoCargaPedido";
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
+import { analiseSemVeiculo, selecionarMenorEixos, type ResultadoAnaliseEixos } from "./eixosFrete";
 
 export interface SugestaoVeiculoPedido {
   veiculoId: string;
@@ -35,12 +36,14 @@ export function selecionarVeiculoPadraoPedido(
   };
 }
 
-export async function calcularVeiculoPadraoPedido(
+type ItemPedidoCarga = { produtoId: string; quantidade: number; sentidoCarga?: SentidoObrigatorioCarga };
+
+/** Avalia a frota ativa para os itens do pedido no motor de planejamento de carga. */
+async function avaliarFrotaPedido(
   estabelecimentoId: string,
-  itens: { produtoId: string; quantidade: number; sentidoCarga?: SentidoObrigatorioCarga }[],
-  preferidoId?: string | null,
-): Promise<SugestaoVeiculoPedido | null> {
-  if (!itens.length) return null;
+  itens: ItemPedidoCarga[],
+): Promise<{ sugestoes: SugestaoVeiculo[] } | { motivo: string }> {
+  if (!itens.length) return { motivo: "Adicione produtos ao pedido para analisar a carga." };
   const [frota, produtos] = await Promise.all([
     supabase.from("cv_vehicles")
       .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,numero_eixos,tipo_carroceria")
@@ -55,12 +58,14 @@ export async function calcularVeiculoPadraoPedido(
   const linhas: VolumeCarga[] = [];
   for (const item of itens) {
     const produto = mapa.get(item.produtoId);
-    if (!produto || item.quantidade <= 0) return null;
+    if (!produto || item.quantidade <= 0) return { motivo: "Há itens do pedido sem produto cadastrado ou sem quantidade." };
     const volume = volumeDoItemPedido(produto, item.quantidade, item.sentidoCarga);
-    if (![volume.comprimento, volume.largura, volume.altura, volume.peso].every(n => Number.isFinite(n) && n > 0)) return null;
+    if (![volume.comprimento, volume.largura, volume.altura, volume.peso].every(n => Number.isFinite(n) && n > 0)) {
+      return { motivo: `O produto "${produto.nome}" está sem medidas ou peso cadastrados.` };
+    }
     linhas.push(volume);
   }
-  if (!frota.data?.length) return null;
+  if (!frota.data?.length) return { motivo: "Não há veículos ativos cadastrados na frota." };
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     const timeout = setTimeout(() => {
@@ -71,7 +76,7 @@ export async function calcularVeiculoPadraoPedido(
     worker.onmessage = e => {
       if (e.data?.tipo === "concluido") {
         encerrar();
-        resolve(selecionarVeiculoPadraoPedido(e.data.sugestoes, preferidoId));
+        resolve({ sugestoes: e.data.sugestoes });
       } else if (e.data?.erro) {
         encerrar();
         reject(new Error(e.data.erro));
@@ -80,4 +85,22 @@ export async function calcularVeiculoPadraoPedido(
     worker.onerror = () => { encerrar(); reject(new Error("Não foi possível calcular o veículo sugerido.")); };
     worker.postMessage({ tipo: "sugerir_veiculos", veiculos: frota.data, linhas });
   });
+}
+
+export async function calcularVeiculoPadraoPedido(
+  estabelecimentoId: string,
+  itens: ItemPedidoCarga[],
+  preferidoId?: string | null,
+): Promise<SugestaoVeiculoPedido | null> {
+  const avaliacao = await avaliarFrotaPedido(estabelecimentoId, itens);
+  return "sugestoes" in avaliacao ? selecionarVeiculoPadraoPedido(avaliacao.sugestoes, preferidoId) : null;
+}
+
+/** Menor número de eixos capaz de levar o pedido inteiro, pelo mesmo motor do planejamento de carga. */
+export async function analisarEixosMinimosPedido(
+  estabelecimentoId: string,
+  itens: ItemPedidoCarga[],
+): Promise<ResultadoAnaliseEixos> {
+  const avaliacao = await avaliarFrotaPedido(estabelecimentoId, itens);
+  return "sugestoes" in avaliacao ? selecionarMenorEixos(avaliacao.sugestoes) : analiseSemVeiculo((avaliacao as { motivo: string }).motivo);
 }

@@ -5,7 +5,8 @@ import { ProdutoListaRow } from "./ProdutoListaRow";
 import { SentidoCargaItem } from "./SentidoCargaItem";
 import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
-import { calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
+import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
+import { analiseSemVeiculo, eixosDoTipoPedagio, escolherCustoPorEixos, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -226,6 +227,11 @@ export default function POSView({
   const [freteResult, setFreteResult] = useState<FreteResult | null>(null);
   const [numAjudantes, setNumAjudantes] = useState(0);
   const [veiculoConfig, setVeiculoConfig] = useState<VeiculoConfig | null>(null);
+  // Análise de carga feita antes do pedágio: menor número de eixos que leva o pedido inteiro
+  const [analiseEixos, setAnaliseEixos] = useState<ResultadoAnaliseEixos | null>(null);
+  const [analisandoCarga, setAnalisandoCarga] = useState(false);
+  const [custoFreteEixos, setCustoFreteEixos] = useState<{ eixos: number | null; corresponde: boolean } | null>(null);
+  const eixosMinimos = analiseEixos?.analise?.eixos ?? null;
   const [showFreteDetailedInTab, setShowFreteDetailedInTab] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -366,10 +372,36 @@ export default function POSView({
     freteResult?.custoTotal || 0
   );
 
+  // Primeiro analisa a carga no planejamento 3D e só então consulta o pedágio com os eixos mínimos
+  const calcularPedagioPelaCarga = async () => {
+    setAnalisandoCarga(true);
+    let analise: ResultadoAnaliseEixos;
+    try {
+      analise = await analisarEixosMinimosPedido(
+        estabelecimentoId,
+        Array.from(cartItems.values()).map(item => ({ produtoId: item.produto.id, quantidade: item.quantity, sentidoCarga: item.sentidoCarga })),
+      );
+    } catch (erro) {
+      analise = analiseSemVeiculo(erro instanceof Error ? erro.message : "Não foi possível analisar a carga.");
+    }
+    setAnaliseEixos(analise);
+    setAnalisandoCarga(false);
+    await pedagioResult.calculate(analise.analise?.eixos ?? null);
+  };
+
+  // A carga define os eixos: mudou o pedido, o pedágio calculado deixa de valer
+  const assinaturaCarga = Array.from(cartItems.values()).map(i => `${i.produto.id}:${i.quantity}:${i.sentidoCarga ?? ""}`).join("|");
+  useEffect(() => {
+    if (isLoadingOrcamentoRef.current) return;
+    setAnaliseEixos(null);
+    pedagioResult.reset();
+  }, [assinaturaCarga]);
+
   // Reset pedágio e contato quando trocar empresa (exceto quando carregando orçamento)
   useEffect(() => {
     if (isLoadingOrcamentoRef.current) return;
     pedagioResult.reset();
+    setAnaliseEixos(null);
     setSelectedCliente("");
     setClientes([]);
   }, [selectedEmpresa]);
@@ -486,18 +518,20 @@ export default function POSView({
   useEffect(() => {
     const loadVeiculoConfig = async () => {
       try {
-        // Buscar primeiro veículo configurado para o estabelecimento
-        const { data: veiculoCusto, error } = await supabase
+        // Custo do veículo com os eixos mínimos da carga; sem análise, o primeiro configurado
+        const { data: custos, error } = await supabase
           .from('veiculos_custos')
           .select('*')
           .eq('estabelecimento_id', estabelecimentoId)
-          .limit(1)
-          .single();
+          .order('created_at');
 
-        if (error || !veiculoCusto) {
+        const escolha = error ? null : escolherCustoPorEixos(custos ?? [], eixosMinimos);
+        if (!escolha) {
           console.log('Nenhum veículo configurado para cálculo de frete');
           return;
         }
+        const veiculoCusto = escolha.custo;
+        setCustoFreteEixos({ eixos: eixosDoTipoPedagio(veiculoCusto.tipo_veiculo), corresponde: escolha.corresponde });
 
         // Buscar preço do combustível
         const { data: precosCombustivel } = await supabase
@@ -544,7 +578,7 @@ export default function POSView({
     };
 
     loadVeiculoConfig();
-  }, [estabelecimentoId]);
+  }, [estabelecimentoId, eixosMinimos]);
 
   // Calcular frete quando temos rota e veículo configurado
   useEffect(() => {
@@ -2324,10 +2358,15 @@ export default function POSView({
                         variant="outline"
                         size="sm"
                         className="w-full h-8 text-xs"
-                        onClick={() => pedagioResult.calculate()}
-                        disabled={pedagioResult.loading || !autoRouteInfo}
+                        onClick={calcularPedagioPelaCarga}
+                        disabled={analisandoCarga || pedagioResult.loading || !autoRouteInfo}
                       >
-                        {pedagioResult.loading ? (
+                        {analisandoCarga ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
+                            Analisando a carga...
+                          </>
+                        ) : pedagioResult.loading ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin mr-2" />
                             Calculando...
@@ -2335,9 +2374,37 @@ export default function POSView({
                         ) : 'Calcular Pedágios'}
                       </Button>
                     ) : pedagioResult.error ? (
-                      <p className="text-xs text-destructive">{pedagioResult.error}</p>
+                      <div className="space-y-1">
+                        {analiseEixos?.analise && (
+                          <p className="text-xs text-foreground">
+                            Eixos mínimos para a carga: <strong>{analiseEixos.analise.eixos}</strong> ({analiseEixos.analise.placa} · {analiseEixos.analise.nome})
+                          </p>
+                        )}
+                        <p className="text-xs text-destructive">{pedagioResult.error}</p>
+                      </div>
                     ) : (
                       <div className="space-y-2">
+                        {analiseEixos?.analise ? (
+                          <div className="rounded-md border border-border bg-background/60 p-2 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs text-muted-foreground">Eixos mínimos para a carga</span>
+                              <span className="text-lg font-bold text-foreground">{analiseEixos.analise.eixos}</span>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground break-words">
+                              Menor veículo que leva tudo: <strong className="text-foreground">{analiseEixos.analise.placa} · {analiseEixos.analise.nome}</strong>
+                              {' '}— {analiseEixos.analise.volumes} volumes, {Math.round(analiseEixos.analise.pesoKg)} kg, {Math.round(analiseEixos.analise.ocupacaoPct)}% do baú
+                            </p>
+                            {pedagioResult.eixosAplicados === null && (
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                Este serviço de pedágio não diferencia eixos; o valor é uma estimativa para veículo de passeio.
+                              </p>
+                            )}
+                          </div>
+                        ) : analiseEixos ? (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-300 break-words">
+                            {analiseEixos.motivo} Pedágio calculado com o veículo padrão da configuração.
+                          </p>
+                        ) : null}
                         <div className="flex items-center justify-between">
                           <span className="text-xs text-muted-foreground">Total</span>
                           <span className="text-lg font-bold text-amber-600 dark:text-amber-400">
@@ -2363,6 +2430,13 @@ export default function POSView({
                   {freteResult && (
                     <div className="bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 rounded-lg p-3 border border-orange-200/50 dark:border-orange-800/50">
                       <h4 className="text-xs font-semibold text-orange-700 dark:text-orange-300 mb-2">Custo do Frete</h4>
+                      {eixosMinimos !== null && custoFreteEixos && (
+                        <p className={`text-[11px] mb-2 break-words ${custoFreteEixos.corresponde ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
+                          {custoFreteEixos.corresponde
+                            ? `Custos do veículo de ${eixosMinimos} eixos${pedagioResult.calculated && !pedagioResult.error ? ', com pedágio incluído' : ''}.`
+                            : `Não há custo de veículo cadastrado para ${eixosMinimos} eixos; usando o de ${custoFreteEixos.eixos ?? '—'} eixos.`}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs text-muted-foreground">Total</span>
                         <span className="text-xl font-bold text-orange-600 dark:text-orange-400">

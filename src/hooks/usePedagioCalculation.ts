@@ -22,6 +22,8 @@ interface PedagioResult {
   destinoCoords: { lat: number; lng: number } | null;
   rawResponse: any | null;
   calculated: boolean;
+  /** Eixos usados na consulta; null quando o provedor não diferencia eixos ou usou o tipo padrão. */
+  eixosAplicados: number | null;
 }
 
 export const usePedagioCalculation = (
@@ -47,10 +49,11 @@ export const usePedagioCalculation = (
     origemCoords: null,
     destinoCoords: null,
     rawResponse: null,
-    calculated: false
+    calculated: false,
+    eixosAplicados: null
   });
 
-  const calculate = useCallback(async () => {
+  const calculate = useCallback(async (eixos?: number | null) => {
     if (!empresaId || !estabelecimentoId) {
       setResult(prev => ({ 
         ...prev, 
@@ -62,6 +65,7 @@ export const usePedagioCalculation = (
         origemCoords: null, destinoCoords: null,
         rawResponse: null,
         calculated: false,
+        eixosAplicados: null,
         error: 'Selecione uma empresa'
       }));
       return;
@@ -184,7 +188,8 @@ export const usePedagioCalculation = (
           origem_cep: origemCep,
           destino_cep: destinoCep,
           origem_endereco: origemEndereco,
-          destino_endereco: destinoEndereco
+          destino_endereco: destinoEndereco,
+          eixos: typeof eixos === 'number' ? eixos : null
         }
       });
 
@@ -227,7 +232,8 @@ export const usePedagioCalculation = (
           origemCoords: tollData?.origem_coords || null,
           destinoCoords: tollData?.destino_coords || null,
           rawResponse: null,
-          calculated: true
+          calculated: true,
+          eixosAplicados: null
         });
         return;
       }
@@ -251,7 +257,8 @@ export const usePedagioCalculation = (
         origemCoords: tollData?.origem_coords || null,
         destinoCoords: tollData?.destino_coords || null,
         rawResponse: tollData,
-        calculated: true
+        calculated: true,
+        eixosAplicados: typeof tollData?.eixos_aplicados === 'number' ? tollData.eixos_aplicados : null
       });
 
     } catch (error: any) {
@@ -285,7 +292,8 @@ export const usePedagioCalculation = (
       origemCoords: null,
       destinoCoords: null,
       rawResponse: null,
-      calculated: false
+      calculated: false,
+    eixosAplicados: null
     });
   }, []);
 

@@ -14,6 +14,8 @@ interface TollRequest {
   origem_endereco?: string;
   destino_endereco?: string;
   estabelecimento_id?: string;
+  /** Eixos do veículo que leva a carga; substitui o tipo padrão da configuração. */
+  eixos?: number | null;
 }
 
 interface Coords {
@@ -300,7 +302,10 @@ serve(async (req) => {
     const client = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', { global: { headers: { Authorization: authorization } } });
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) return new Response(JSON.stringify({ error: 'Sessão inválida; faça login novamente' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id }: TollRequest = await req.json();
+    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id, eixos }: TollRequest = await req.json();
+    if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
+      return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
     if (!['tollguru', 'google_routes'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -348,7 +353,7 @@ serve(async (req) => {
       }
       const [ida, volta] = routes;
       if (!ida || !volta) throw new Error('Não foi possível calcular ida e volta');
-      return new Response(JSON.stringify({ ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio, distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm, tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin, origem_coords: null, destino_coords: null, origem_endereco, destino_endereco, provider, estimativa: true, error: null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ eixos_aplicados: null, ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio, distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm, tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin, origem_coords: null, destino_coords: null, origem_endereco, destino_endereco, provider, estimativa: true, error: null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     console.log('Calculating toll:', { provider, origem_cep, destino_cep, origem_endereco, destino_endereco });
@@ -394,7 +399,10 @@ serve(async (req) => {
       );
     }
 
-    const result = await calculateTollGuru(api_key, configuracoes, origemCoords, destinoCoords);
+    // Com eixos informados pela análise de carga, consulta como caminhão desse porte (TollGuru aceita de 2 a 9).
+    const eixosAplicados = eixos != null ? Math.min(9, eixos) : null;
+    const configPedagio = eixosAplicados != null ? { ...(configuracoes ?? {}), vehicle_type: `${eixosAplicados}AxlesTruck` } : configuracoes;
+    const result = await calculateTollGuru(api_key, configPedagio, origemCoords, destinoCoords);
     return new Response(
       JSON.stringify({
         ida: result.ida,
@@ -407,6 +415,7 @@ serve(async (req) => {
         tempoVoltaMin: result.tempoVoltaMin,
         tempoTotalMin: result.tempoIdaMin + result.tempoVoltaMin,
         error: result.error,
+        eixos_aplicados: eixosAplicados,
         origem_coords: origemCoords,
         destino_coords: destinoCoords,
         origem_endereco: origem_endereco,
