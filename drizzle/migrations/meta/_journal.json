@@ -631,6 +631,13 @@
       "when": 1796736158135,
       "tag": "0089_excluir_posicoes_vazias_estoque",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796752844522,
+      "tag": "0090_estoque_mover_itens",
+      "breakpoints": true
     }
   ]
 }

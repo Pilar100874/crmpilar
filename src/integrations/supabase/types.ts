@@ -34682,6 +34682,10 @@ export type Database = {
         }
         Returns: number
       }
+      estoque_mover_itens: {
+        Args: { p_destino: string; p_itens: Json; p_origem: string }
+        Returns: number
+      }
       estoque_mover_produtos: {
         Args: {
           p_destino: string

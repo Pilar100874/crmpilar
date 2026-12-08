@@ -4,12 +4,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { codigoLocalizacao, type ComPlanta, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
-import { prepararMovimentacao, type EscopoMovimentacao, type ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
+import { prepararMovimentacao, type EscopoMovimentacao, type ParametrosItens, type ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import type { VinculoWMS } from "@/lib/estoque/referenciasProdutos";
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
   salvando: boolean;
   /** Sector plan, so codes follow the sequence defined in the editor. */
   config?: ComPlanta;
-  onConfirmar: (parametros: ParametrosMovimentacao) => void;
+  onConfirmar: (parametros: ParametrosMovimentacao | ParametrosItens) => void;
 }
 
 function EnderecoDigitado({ rotulo, valor, locais, placeholder, onChange, config }: { config?: ComPlanta; rotulo: string; valor: string; locais: LocalizacaoEstoque[]; placeholder: string; onChange: (id: string) => void }) {
@@ -35,12 +35,12 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
   const [origem, setOrigem] = useState(origemInicial);
   const [destino, setDestino] = useState(destinoInicial);
   const [escopo, setEscopo] = useState<EscopoMovimentacao>("tudo");
-  const [produtoId, setProdutoId] = useState("");
-  const [quantidade, setQuantidade] = useState("");
+  /** Products ticked to move and the quantity typed for each, by product id. */
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [erro, setErro] = useState("");
   const origens = useMemo(() => locais.filter(l => vinculos.some(v => v.localizacao_id === l.id)), [locais, vinculos]);
   const itens = useMemo(() => vinculos.filter(v => v.localizacao_id === origem), [vinculos, origem]);
-  const item = itens.find(v => v.produto_id === produtoId);
 
   useEffect(() => {
     if (!aberto) return;
@@ -52,13 +52,13 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
   }, [aberto, origemInicial, destinoInicial, origens]);
 
   useEffect(() => {
-    const primeiro = itens[0];
-    setProdutoId(primeiro?.produto_id || "");
-    setQuantidade(primeiro?.quantidade == null ? "" : String(primeiro.quantidade));
+    // Starts with the first product ticked and every quantity filled with what the address holds.
+    setMarcados(itens[0] ? [itens[0].produto_id] : []);
+    setQuantidades(Object.fromEntries(itens.map(v => [v.produto_id, v.quantidade == null ? "" : String(v.quantidade)])));
     setErro("");
   }, [origem, vinculos]);
 
-  const preparado = prepararMovimentacao({ origem, destino, escopo, produtoId, quantidade }, vinculos);
+  const preparado = prepararMovimentacao({ origem, destino, escopo, itens: itens.filter(v => marcados.includes(v.produto_id)).map(v => ({ produtoId: v.produto_id, quantidade: quantidades[v.produto_id] ?? "" })) }, vinculos);
   const confirmar = () => {
     if (preparado.erro) { setErro(preparado.erro); return; }
     setErro("");
@@ -79,11 +79,15 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
         </div>
         <div className="space-y-2"><Label>O que deseja mover?</Label><RadioGroup value={escopo} onValueChange={v => { setEscopo(v as EscopoMovimentacao); setErro(""); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="tudo"/>Tudo deste endereço</Label>
-          <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="produto"/>Um produto e quantidade</Label>
+          <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="produto"/>Produtos e quantidades</Label>
         </RadioGroup></div>
-        {escopo === "produto" && <div className="grid grid-cols-1 gap-3 rounded-lg bg-muted/35 p-3 sm:grid-cols-[minmax(0,1fr)_130px]">
-          <div className="min-w-0 space-y-1.5"><Label>Produto</Label><Select value={produtoId} onValueChange={id => { setProdutoId(id); const novo = itens.find(v => v.produto_id === id); setQuantidade(novo?.quantidade == null ? "" : String(novo.quantidade)); }}><SelectTrigger aria-label="Produto para mover" className="min-w-0"><SelectValue placeholder="Selecione o produto"/></SelectTrigger><SelectContent>{itens.map(v => <SelectItem key={v.id} value={v.produto_id}>{v.produtos?.nome || "Produto indisponível"}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-1.5"><Label htmlFor="quantidade-mover">Quantidade</Label><Input id="quantidade-mover" type="number" min={0} step="any" required={item?.quantidade != null} disabled={!!item && item.quantidade == null} value={quantidade} onChange={e => setQuantidade(e.target.value)} placeholder="0"/><p className="text-xs text-muted-foreground">{item?.quantidade == null ? "Sem quantidade registrada: será movido inteiro." : `Disponível: ${item.quantidade.toLocaleString("pt-BR")}`}</p></div>
+        {escopo === "produto" && <div className="space-y-2 rounded-lg bg-muted/35 p-3">
+          <p className="text-xs text-muted-foreground">Marque os produtos e informe a quantidade de cada um. {marcados.length} de {itens.length} selecionados.</p>
+          {itens.map(v => { const marcado = marcados.includes(v.produto_id), nome = v.produtos?.nome || "Produto indisponível"; return <div key={v.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 rounded-lg border bg-background p-2 sm:grid-cols-[auto_minmax(0,1fr)_120px]">
+            <Checkbox id={`mover-${v.id}`} checked={marcado} aria-label={`Mover ${nome}`} onCheckedChange={c => { setMarcados(a => c ? [...a.filter(id => id !== v.produto_id), v.produto_id] : a.filter(id => id !== v.produto_id)); setErro(""); }}/>
+            <Label htmlFor={`mover-${v.id}`} className="min-w-0 cursor-pointer font-normal"><span className="block break-words text-sm">{nome}</span><span className="block text-xs text-muted-foreground">{v.quantidade == null ? "Sem quantidade registrada: será movido inteiro." : `Disponível: ${v.quantidade.toLocaleString("pt-BR")}`}</span></Label>
+            <Input className="col-span-2 sm:col-span-1" type="number" min={0} step="any" aria-label={`Quantidade de ${nome}`} disabled={!marcado || v.quantidade == null} value={quantidades[v.produto_id] ?? ""} onChange={e => { setQuantidades(q => ({ ...q, [v.produto_id]: e.target.value })); setErro(""); }} placeholder="0"/>
+          </div>; })}
         </div>}
         {(erro || (origem && destino && preparado.erro)) && <p role="alert" className="text-sm text-destructive">{erro || preparado.erro}</p>}
         {!erro && origem && !destino && <p className="text-sm text-muted-foreground">Escolha o endereço de destino para liberar a confirmação.</p>}

@@ -33,7 +33,7 @@ import { pesquisasParaLimpar, type TipoPesquisaLocalizacoes } from "@/lib/estoqu
 import { EtiquetasEnderecoPainel } from "@/components/estoque/EtiquetasEnderecoPainel";
 import type { ProdutoProcurado } from "@/lib/estoque/localizarProduto";
 import { ESCOPOS_LEITURA, ampliarAlvo, codificarLeitura, decodificarLeitura, enderecosDoAlvo, escopoDoAlvo, type EscopoLeitura } from "@/lib/estoque/leituraEndereco";
-import type { ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
+import type { ParametrosItens, ParametrosMovimentacao } from "@/lib/estoque/movimentacaoLocalizacoes";
 import { chaveVagaChao, ehChaoTemporario, ehVagaChao, modulosAtivos, modulosRemovidos, vagasChaoPlanta, vagasRemovidas } from "@/lib/estoque/localizacoes";
 interface Produto {id:string;nome:string;codigo:string|null}
 const inicial:ConfigSetor={nome:"",layout:"tradicional",ruas:4,modulos:6,niveis:3,posicoes:2,tipo_armazenagem:"porta_paletes",largura_modulo_cm:250,profundidade_modulo_cm:120,altura_util_cm:300};
@@ -175,10 +175,10 @@ export default function LocalizacoesEstoque() {
     setCarregando(true);
     try{await carregarSetores();await carregarLocais();setFalha("");}catch(e){setFalha(erroTexto(e));}finally{setCarregando(false);}
   }
-  async function moverProdutos(parametros:ParametrosMovimentacao){
+  async function moverProdutos(parametros:ParametrosMovimentacao|ParametrosItens){
     setSalvando(true);
     try{
-      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}=await supabase.rpc("estoque_mover_produtos",parametros);if(error)throw error;},()=>carregarLocais());
+      const retorno=await salvarEAtualizarLocalizacoes(async()=>{const {error}="p_itens" in parametros?await supabase.rpc("estoque_mover_itens",parametros):await supabase.rpc("estoque_mover_produtos",parametros);if(error)throw error;},()=>carregarLocais());
       setMovimento(null);setMovendoDe("");setSelecionado(parametros.p_destino);
       if(retorno.erroAtualizacao)toast.warning("Movimentação concluída. Atualize a lista para conferir.");else toast.success("Produtos movidos sem alterar o estoque total.");
     }catch(e){toast.error(falhaConexaoLocalizacoes(e)?"A conexão foi interrompida. Atualize a lista antes de tentar mover novamente.":erroTexto(e));}finally{setSalvando(false);}
