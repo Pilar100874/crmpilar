@@ -6,7 +6,7 @@ import { SentidoCargaItem } from "./SentidoCargaItem";
 import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
-import { analiseSemVeiculo, rotuloCombustivel, eixosDoTipoPedagio, escolherCustoPorEixos, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
+import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -230,8 +230,12 @@ export default function POSView({
   // Análise de carga feita antes do pedágio: menor número de eixos que leva o pedido inteiro
   const [analiseEixos, setAnaliseEixos] = useState<ResultadoAnaliseEixos | null>(null);
   const [analisandoCarga, setAnalisandoCarga] = useState(false);
-  const [custoFreteEixos, setCustoFreteEixos] = useState<{ eixos: number | null; corresponde: boolean } | null>(null);
+  const [custoFreteEixos, setCustoFreteEixos] = useState<{ rotulo: string; corresponde: boolean } | null>(null);
   const eixosMinimos = analiseEixos?.analise?.eixos ?? null;
+  // Vínculo veículo → custo: tipo, eixos e combustível do veículo escolhido pela análise de carga
+  const chaveCustoTexto = analiseEixos?.analise
+    ? `${analiseEixos.analise.tipoVeiculo ?? ""}|${analiseEixos.analise.eixos}|${analiseEixos.analise.combustivel}`
+    : "";
   const [showFreteDetailedInTab, setShowFreteDetailedInTab] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -525,13 +529,17 @@ export default function POSView({
           .eq('estabelecimento_id', estabelecimentoId)
           .order('created_at');
 
-        const escolha = error ? null : escolherCustoPorEixos(custos ?? [], eixosMinimos);
+        const [tipo, eixos, combustivel] = chaveCustoTexto.split("|");
+        const chave = chaveCustoTexto ? { tipo: tipo || null, eixos: Number(eixos), combustivel } : null;
+        const escolha = error ? null : escolherCustoDoVeiculo(custos ?? [], chave);
         if (!escolha) {
           console.log('Nenhum veículo configurado para cálculo de frete');
           return;
         }
         const veiculoCusto = escolha.custo;
-        setCustoFreteEixos({ eixos: eixosDoTipoPedagio(veiculoCusto.tipo_veiculo), corresponde: escolha.corresponde });
+        setCustoFreteEixos({ rotulo: descreverChaveCusto(chave ?? chaveDoCusto(veiculoCusto)), corresponde: escolha.corresponde });
+        const rotuloUsado = descreverChaveCusto(chaveDoCusto(veiculoCusto));
+        if (!escolha.corresponde) setCustoFreteEixos({ rotulo: `${descreverChaveCusto(chave)}|${rotuloUsado}`, corresponde: false });
 
         // Buscar preço do combustível
         const { data: precosCombustivel } = await supabase
@@ -541,23 +549,7 @@ export default function POSView({
           .single();
 
         // Determinar preço do combustível baseado no tipo
-        let valorCombustivel = 6.0; // Valor padrão
-        if (precosCombustivel) {
-          switch (veiculoCusto.tipo_combustivel) {
-            case 'diesel':
-              valorCombustivel = precosCombustivel.preco_diesel || 6.0;
-              break;
-            case 'gasolina':
-              valorCombustivel = precosCombustivel.preco_gasolina || 5.5;
-              break;
-            case 'etanol':
-              valorCombustivel = precosCombustivel.preco_etanol || 4.0;
-              break;
-            case 'eletrico':
-              valorCombustivel = precosCombustivel.preco_eletrico || 0.5;
-              break;
-          }
-        }
+        const valorCombustivel = precoDoCombustivel(precosCombustivel, veiculoCusto.tipo_combustivel) || 6.0;
 
         setVeiculoConfig({
           manutencaoMensal: veiculoCusto.custo_manutencao_mensal || 0,
@@ -578,7 +570,7 @@ export default function POSView({
     };
 
     loadVeiculoConfig();
-  }, [estabelecimentoId, eixosMinimos]);
+  }, [estabelecimentoId, chaveCustoTexto]);
 
   // Calcular frete quando temos rota e veículo configurado
   useEffect(() => {
@@ -2433,8 +2425,8 @@ export default function POSView({
                       {eixosMinimos !== null && custoFreteEixos && (
                         <p className={`text-[11px] mb-2 break-words ${custoFreteEixos.corresponde ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
                           {custoFreteEixos.corresponde
-                            ? `Custos do veículo de ${eixosMinimos} eixos${pedagioResult.calculated && !pedagioResult.error ? ', com pedágio incluído' : ''}.`
-                            : `Não há custo de veículo cadastrado para ${eixosMinimos} eixos; usando o de ${custoFreteEixos.eixos ?? '—'} eixos.`}
+                            ? `Custo cadastrado para ${custoFreteEixos.rotulo}${pedagioResult.calculated && !pedagioResult.error ? ', com pedágio incluído' : ''}.`
+                            : `Não há custo cadastrado para ${custoFreteEixos.rotulo.split('|')[0]}; usando o de ${custoFreteEixos.rotulo.split('|')[1]}.`}
                         </p>
                       )}
                       <div className="flex items-center justify-between mb-2">

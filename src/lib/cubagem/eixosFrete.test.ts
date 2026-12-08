@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { escolherCustoPorEixos, selecionarMenorEixos, tipoPedagioPorEixos } from "./eixosFrete";
+import { escolherCustoDoVeiculo, precoDoCombustivel, selecionarMenorEixos, tipoPedagioPorEixos } from "./eixosFrete";
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
 
 const sugestao = (id: string, eixos: number | null, cabeTudo = true, disponivel = true): SugestaoVeiculo => ({
-  veiculo: { id, plate: id, name: `Veículo ${id}`, numero_eixos: eixos } as SugestaoVeiculo["veiculo"],
+  veiculo: { id, plate: id, name: `Veículo ${id}`, numero_eixos: eixos, vehicle_type: "truck" } as SugestaoVeiculo["veiculo"],
   disponivel, motivoIndisponivel: null, cabeTudo, alocados: cabeTudo ? 10 : 8,
   totalVolumes: 10, pendentes: cabeTudo ? 0 : 2, ocupacaoPct: 60, pesoCargaKg: 500,
   capacidadeKg: 1000, volumeBauM3: 20, soltos: 0, desvioLateralPct: 0,
@@ -36,11 +36,24 @@ describe("Pedágio e custo por eixos", () => {
     expect(tipoPedagioPorEixos(3)).toBe("3AxlesTruck");
     expect(tipoPedagioPorEixos(12)).toBe("9AxlesTruck");
   });
-  it("usa o custo cadastrado para os mesmos eixos, preferindo caminhão", () => {
-    const custos = [{ tipo_veiculo: "2AxlesTruck" }, { tipo_veiculo: "3AxlesAuto" }, { tipo_veiculo: "3AxlesTruck" }];
-    expect(escolherCustoPorEixos(custos, 3)).toEqual({ custo: { tipo_veiculo: "3AxlesTruck" }, corresponde: true });
+  const custo = (categoria_veiculo: string, numero_eixos: number, tipo_combustivel: string) => ({ categoria_veiculo, numero_eixos, tipo_combustivel });
+  const custos = [custo("truck", 2, "diesel"), custo("truck", 3, "gasolina"), custo("truck", 3, "diesel"), custo("carreta", 5, "diesel")];
+  it("vincula o custo pelo mesmo tipo, eixos e combustível do veículo", () => {
+    expect(escolherCustoDoVeiculo(custos, { tipo: "truck", eixos: 3, combustivel: "diesel" }))
+      .toEqual({ custo: custo("truck", 3, "diesel"), corresponde: true });
   });
-  it("avisa quando não há custo para os eixos e usa o primeiro", () => {
-    expect(escolherCustoPorEixos([{ tipo_veiculo: "2AxlesTruck" }], 5)).toEqual({ custo: { tipo_veiculo: "2AxlesTruck" }, corresponde: false });
+  it("sem cadastro exato usa o mais próximo e avisa que não corresponde", () => {
+    expect(escolherCustoDoVeiculo(custos, { tipo: "carreta", eixos: 5, combustivel: "gasolina" }))
+      .toEqual({ custo: custo("carreta", 5, "diesel"), corresponde: false });
+    expect(escolherCustoDoVeiculo(custos, { tipo: "vuc", eixos: 4, combustivel: "diesel" }))
+      .toEqual({ custo: custo("truck", 2, "diesel"), corresponde: false });
+  });
+  it("sem carga analisada usa o primeiro custo", () => {
+    expect(escolherCustoDoVeiculo(custos, null)).toEqual({ custo: custo("truck", 2, "diesel"), corresponde: true });
+  });
+  it("flex usa o preço da gasolina e diesel o do diesel", () => {
+    const precos = { preco_diesel: 6, preco_gasolina: 5.5, preco_etanol: 4, preco_eletrico: 0.5 };
+    expect(precoDoCombustivel(precos, "diesel")).toBe(6);
+    expect(precoDoCombustivel(precos, "flex")).toBe(5.5);
   });
 });

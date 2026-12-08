@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { SavedFormula, createDefaultFormula } from "./FormulaBuilder";
+import { COMBUSTIVEIS_VEICULO, TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto, precoDoCombustivel } from "@/lib/cubagem/eixosFrete";
+import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
 interface CustosVeiculosCRUDProps {
   estabelecimentoId: string;
@@ -28,7 +30,8 @@ interface CombustiveisPrecos {
 
 interface VeiculoCusto {
   id?: string;
-  tipo_veiculo: string;
+  categoria_veiculo: string;
+  numero_eixos: number | null;
   tipo_combustivel: string;
   consumo_medio: number;
   custo_manutencao_mensal: number;
@@ -45,26 +48,6 @@ interface VeiculoCusto {
   formula_frete?: SavedFormula | null;
 }
 
-const TIPOS_VEICULO = [
-  { value: "2AxlesAuto", label: "Automóvel 2 Eixos" },
-  { value: "3AxlesAuto", label: "Automóvel 3 Eixos" },
-  { value: "2AxlesTruck", label: "Caminhão 2 Eixos" },
-  { value: "3AxlesTruck", label: "Caminhão 3 Eixos" },
-  { value: "4AxlesTruck", label: "Caminhão 4 Eixos" },
-  { value: "5AxlesTruck", label: "Caminhão 5 Eixos" },
-  { value: "6AxlesTruck", label: "Caminhão 6 Eixos" },
-  { value: "2AxlesBus", label: "Ônibus 2 Eixos" },
-  { value: "3AxlesBus", label: "Ônibus 3 Eixos" },
-  { value: "Motorcycle", label: "Motocicleta" },
-];
-
-const TIPOS_COMBUSTIVEL = [
-  { value: "diesel", label: "Diesel" },
-  { value: "etanol", label: "Etanol" },
-  { value: "gasolina", label: "Gasolina" },
-  { value: "eletrico", label: "Elétrico" },
-];
-
 export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProps) {
   const [combustiveis, setCombustiveis] = useState<CombustiveisPrecos>({
     preco_diesel: 0,
@@ -73,6 +56,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     preco_eletrico: 0,
   });
   const [veiculos, setVeiculos] = useState<VeiculoCusto[]>([]);
+  const [frota, setFrota] = useState<{ id: string; name: string; plate: string; vehicle_type: string; numero_eixos: number | null; tipo_combustivel: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingCombustiveis, setSavingCombustiveis] = useState(false);
   const [editingVeiculo, setEditingVeiculo] = useState<VeiculoCusto | null>(null);
@@ -85,7 +69,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const [savedFormulas, setSavedFormulas] = useState<SavedFormula[]>(() => [createDefaultFormula()]);
 
   const emptyVeiculo: VeiculoCusto = {
-    tipo_veiculo: "",
+    categoria_veiculo: "",
+    numero_eixos: null,
     tipo_combustivel: "diesel",
     consumo_medio: 0,
     custo_manutencao_mensal: 0,
@@ -131,12 +116,21 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
         .from("veiculos_custos")
         .select("*")
         .eq("estabelecimento_id", estabelecimentoId)
-        .order("tipo_veiculo");
+        .order("categoria_veiculo").order("numero_eixos");
+
+      const { data: frotaData } = await supabase
+        .from("cv_vehicles")
+        .select("id,name,plate,vehicle_type,numero_eixos,tipo_combustivel")
+        .eq("estabelecimento_id", estabelecimentoId)
+        .eq("active", true)
+        .order("name");
+      setFrota((frotaData ?? []) as any);
 
       if (veicData) {
         const formattedVeiculos = veicData.map(v => ({
           id: v.id,
-          tipo_veiculo: v.tipo_veiculo,
+          categoria_veiculo: v.categoria_veiculo || "",
+          numero_eixos: v.numero_eixos,
           tipo_combustivel: v.tipo_combustivel,
           consumo_medio: Number(v.consumo_cidade) || 0,
           custo_manutencao_mensal: Number(v.custo_manutencao_mensal) || 0,
@@ -213,13 +207,25 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   };
 
   const saveVeiculo = async () => {
-    if (!editingVeiculo?.tipo_veiculo) {
-      toast.error("Selecione um tipo de veículo");
+    if (!editingVeiculo?.categoria_veiculo || !editingVeiculo.numero_eixos) {
+      toast.error("Informe o tipo de veículo e o número de eixos");
+      return;
+    }
+    const repetido = veiculos.some(v => v.id !== editingVeiculo.id
+      && v.categoria_veiculo === editingVeiculo.categoria_veiculo
+      && v.numero_eixos === editingVeiculo.numero_eixos
+      && v.tipo_combustivel === editingVeiculo.tipo_combustivel);
+    if (repetido) {
+      toast.error("Já existe um custo para este tipo de veículo, eixos e combustível");
       return;
     }
 
     try {
       const veiculoData = {
+        categoria_veiculo: editingVeiculo.categoria_veiculo,
+        numero_eixos: editingVeiculo.numero_eixos,
+        // Mantido para telas antigas: tipo no padrão da consulta de pedágio
+        tipo_veiculo: `${editingVeiculo.numero_eixos}Axles${editingVeiculo.categoria_veiculo === "carro" ? "Auto" : "Truck"}`,
         tipo_combustivel: editingVeiculo.tipo_combustivel,
         consumo_cidade: editingVeiculo.consumo_medio,
         custo_manutencao_mensal: editingVeiculo.custo_manutencao_mensal,
@@ -237,17 +243,18 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
       };
 
       if (editingVeiculo.id) {
-        await supabase
+        const { error } = await supabase
           .from("veiculos_custos")
           .update(veiculoData as any)
           .eq("id", editingVeiculo.id);
+        if (error) throw error;
         toast.success("Veículo atualizado!");
       } else {
-        await supabase.from("veiculos_custos").insert({
+        const { error } = await supabase.from("veiculos_custos").insert({
           estabelecimento_id: estabelecimentoId,
-          tipo_veiculo: editingVeiculo.tipo_veiculo,
           ...veiculoData,
         } as any);
+        if (error) throw error;
         toast.success("Veículo adicionado!");
       }
       setEditingVeiculo(null);
@@ -255,7 +262,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
       fetchData();
     } catch (error: any) {
       if (error.code === "23505") {
-        toast.error("Este tipo de veículo já está cadastrado");
+        toast.error("Já existe um custo para este tipo de veículo, eixos e combustível");
       } else {
         toast.error("Erro ao salvar veículo");
       }
@@ -274,12 +281,14 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     }
   };
 
-  const getTipoVeiculoLabel = (value: string) => TIPOS_VEICULO.find(t => t.value === value)?.label || value;
-  const getTipoCombustivelLabel = (value: string) => TIPOS_COMBUSTIVEL.find(t => t.value === value)?.label || value;
-
-  const availableVehicleTypes = TIPOS_VEICULO.filter(
-    t => !veiculos.some(v => v.tipo_veiculo === t.value) || editingVeiculo?.tipo_veiculo === t.value
-  );
+  const rotuloCusto = (v: VeiculoCusto) =>
+    descreverChaveCusto({ tipo: v.categoria_veiculo, eixos: v.numero_eixos, combustivel: v.tipo_combustivel });
+  // Veículos da frota ligados a cada custo pela mesma combinação de tipo, eixos e combustível
+  const frotaDoCusto = (v: VeiculoCusto) => frota.filter(f => custoCorresponde(
+    { categoria_veiculo: v.categoria_veiculo, numero_eixos: v.numero_eixos, tipo_combustivel: v.tipo_combustivel },
+    { tipo: f.vehicle_type, eixos: f.numero_eixos, combustivel: f.tipo_combustivel },
+  ));
+  const frotaSemCusto = frota.filter(f => !veiculos.some(v => frotaDoCusto(v).includes(f)));
 
   const formatCurrency = (value: number) => 
     value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -359,7 +368,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
             <Button
               size="sm"
               onClick={() => { setIsAddingVeiculo(true); setEditingVeiculo({ ...emptyVeiculo }); }}
-              disabled={isAddingVeiculo || availableVehicleTypes.length === 0}
+              disabled={isAddingVeiculo}
             >
               <Plus className="h-4 w-4 mr-1" />
               Adicionar Veículo
@@ -382,22 +391,37 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                   <div className="space-y-1.5">
                     <Label className="text-xs font-medium">Tipo de Veículo *</Label>
                     <Select
-                      value={editingVeiculo?.tipo_veiculo || ""}
-                      onValueChange={v => setEditingVeiculo(prev => prev ? { ...prev, tipo_veiculo: v } : null)}
-                      disabled={!!editingVeiculo?.id}
+                      value={editingVeiculo?.categoria_veiculo || ""}
+                      onValueChange={v => setEditingVeiculo(prev => prev ? { ...prev, categoria_veiculo: v } : null)}
                     >
                       <SelectTrigger className="h-10">
                         <SelectValue placeholder="Selecione..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {availableVehicleTypes.map(t => (
-                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                        {TIPOS_VEICULO_FROTA.map(t => (
+                          <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-medium">Combustível</Label>
+                    <Label className="text-xs font-medium">Número de eixos *</Label>
+                    <Select
+                      value={editingVeiculo?.numero_eixos ? String(editingVeiculo.numero_eixos) : ""}
+                      onValueChange={v => setEditingVeiculo(prev => prev ? { ...prev, numero_eixos: Number(v) } : null)}
+                    >
+                      <SelectTrigger className="h-10">
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {OPCOES_NUMERO_EIXOS.map(n => (
+                          <SelectItem key={n} value={String(n)}>{n} eixos</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">Combustível *</Label>
                     <Select
                       value={editingVeiculo?.tipo_combustivel || "diesel"}
                       onValueChange={v => setEditingVeiculo(prev => prev ? { ...prev, tipo_combustivel: v } : null)}
@@ -406,8 +430,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {TIPOS_COMBUSTIVEL.map(t => (
-                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                        {COMBUSTIVEIS_VEICULO.map(t => (
+                          <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -545,6 +569,19 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
             </Card>
           )}
 
+          {frotaSemCusto.length > 0 && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
+              <p className="font-medium text-foreground">
+                {frotaSemCusto.length === 1 ? "1 veículo da frota está sem custo vinculado" : `${frotaSemCusto.length} veículos da frota estão sem custo vinculado`}
+              </p>
+              <p className="mt-1 text-muted-foreground break-words">
+                O vínculo é feito pelo mesmo tipo de veículo, número de eixos e combustível do cadastro do veículo.{" "}
+                {frotaSemCusto.slice(0, 8).map(f => `${f.plate} (${f.numero_eixos ? descreverChaveCusto({ tipo: f.vehicle_type, eixos: f.numero_eixos, combustivel: f.tipo_combustivel }) : "sem eixos cadastrados"})`).join("; ")}
+                {frotaSemCusto.length > 8 ? `; e mais ${frotaSemCusto.length - 8}` : ""}
+              </p>
+            </div>
+          )}
+
           {/* Lista de veículos em cards */}
           {veiculos.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -556,10 +593,10 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between mb-3">
                       <div>
-                        <h4 className="font-semibold text-sm">{getTipoVeiculoLabel(v.tipo_veiculo)}</h4>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Badge variant="outline" className="text-xs">
-                            {getTipoCombustivelLabel(v.tipo_combustivel)}
+                        <h4 className="font-semibold text-sm">{rotuloCusto(v)}</h4>
+                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                          <Badge variant={frotaDoCusto(v).length ? "default" : "outline"} className="text-xs" title={frotaDoCusto(v).map(f => `${f.plate} · ${f.name}`).join("\n")}>
+                            {frotaDoCusto(v).length === 1 ? "1 veículo da frota" : `${frotaDoCusto(v).length} veículos da frota`}
                           </Badge>
                           <Badge variant="secondary" className="text-xs">
                             {v.consumo_medio} km/l
@@ -637,11 +674,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
             const veiculo = veiculos.find(v => v.id === selectedVeiculoForSimulation);
             if (!veiculo) return null;
             
-            const valorCombustivel = 
-              veiculo.tipo_combustivel === 'diesel' ? combustiveis.preco_diesel :
-              veiculo.tipo_combustivel === 'etanol' ? combustiveis.preco_etanol :
-              veiculo.tipo_combustivel === 'gasolina' ? combustiveis.preco_gasolina :
-              combustiveis.preco_eletrico;
+            const valorCombustivel = precoDoCombustivel(combustiveis, veiculo.tipo_combustivel);
 
             return (
               <FreteSimulator 

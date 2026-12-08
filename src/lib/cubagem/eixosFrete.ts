@@ -6,6 +6,8 @@ export interface AnaliseEixosCarga {
   placa: string;
   nome: string;
   eixos: number;
+  /** Tipo cadastrado no veículo (carro, vuc, truck, carreta, outro). */
+  tipoVeiculo: string | null;
   volumes: number;
   pesoKg: number;
   ocupacaoPct: number;
@@ -53,6 +55,7 @@ export function selecionarMenorEixos(sugestoes: SugestaoVeiculo[]): ResultadoAna
       placa: escolhido.veiculo.plate,
       nome: escolhido.veiculo.name,
       eixos: menor,
+      tipoVeiculo: (escolhido.veiculo as { vehicle_type?: string | null }).vehicle_type ?? null,
       volumes: escolhido.totalVolumes,
       pesoKg: escolhido.pesoCargaKg,
       ocupacaoPct: escolhido.ocupacaoPct,
@@ -85,17 +88,70 @@ export function eixosDoTipoPedagio(tipo: string | null | undefined): number | nu
   return m ? Number(m[1]) : null;
 }
 
+export const TIPOS_VEICULO_FROTA = [
+  { valor: "carro", rotulo: "Carro" },
+  { valor: "vuc", rotulo: "VUC" },
+  { valor: "truck", rotulo: "Truck" },
+  { valor: "carreta", rotulo: "Carreta" },
+  { valor: "outro", rotulo: "Outro" },
+] as const;
+
+export const rotuloTipoVeiculo = (valor: string | null | undefined) =>
+  TIPOS_VEICULO_FROTA.find(t => t.valor === valor)?.rotulo ?? "Veículo";
+
+/** O que liga um veículo da frota ao seu custo: tipo, eixos e combustível. */
+export interface ChaveCustoVeiculo {
+  tipo: string | null | undefined;
+  eixos: number | null | undefined;
+  combustivel: string | null | undefined;
+}
+
+export interface CustoVinculavel {
+  categoria_veiculo: string | null;
+  numero_eixos: number | null;
+  tipo_combustivel: string | null;
+}
+
+export const descreverChaveCusto = (c: ChaveCustoVeiculo) =>
+  `${rotuloTipoVeiculo(c.tipo)} · ${c.eixos ?? "?"} eixos · ${rotuloCombustivel(c.combustivel)}`;
+
+export const chaveDoCusto = (c: CustoVinculavel): ChaveCustoVeiculo =>
+  ({ tipo: c.categoria_veiculo, eixos: c.numero_eixos, combustivel: c.tipo_combustivel });
+
+export const custoCorresponde = (custo: CustoVinculavel, chave: ChaveCustoVeiculo) =>
+  !!chave.tipo && custo.categoria_veiculo === chave.tipo
+  && chave.eixos != null && custo.numero_eixos === chave.eixos
+  && custo.tipo_combustivel === (chave.combustivel || "diesel");
+
 /**
- * Escolhe o custo de veículo cadastrado para o número de eixos informado, preferindo caminhão.
- * Sem cadastro para esses eixos devolve o primeiro custo e avisa que não corresponde.
+ * Custo do veículo pela mesma combinação de tipo, eixos e combustível.
+ * Sem cadastro exato usa o mais próximo (mesmo tipo e eixos, depois mesmos eixos, depois o primeiro)
+ * e avisa que não corresponde. Sem chave (carga ainda não analisada) devolve o primeiro custo.
  */
-export function escolherCustoPorEixos<T extends { tipo_veiculo: string }>(
+export function escolherCustoDoVeiculo<T extends CustoVinculavel>(
   custos: T[],
-  eixos: number | null,
+  chave: ChaveCustoVeiculo | null,
 ): { custo: T; corresponde: boolean } | null {
   if (!custos.length) return null;
-  if (eixos === null) return { custo: custos[0], corresponde: true };
-  const mesmos = custos.filter(c => eixosDoTipoPedagio(c.tipo_veiculo) === eixos);
-  const custo = mesmos.find(c => /Truck$/.test(c.tipo_veiculo)) ?? mesmos[0];
-  return custo ? { custo, corresponde: true } : { custo: custos[0], corresponde: false };
+  if (!chave) return { custo: custos[0], corresponde: true };
+  const exato = custos.find(c => custoCorresponde(c, chave));
+  if (exato) return { custo: exato, corresponde: true };
+  const proximo = custos.find(c => c.categoria_veiculo === chave.tipo && c.numero_eixos === chave.eixos)
+    ?? custos.find(c => c.numero_eixos === chave.eixos)
+    ?? custos[0];
+  return { custo: proximo, corresponde: false };
+}
+
+/** Preço do litro (ou kWh) para o combustível; flex, híbrido e GNV usam o preço da gasolina. */
+export function precoDoCombustivel(
+  precos: { preco_diesel?: number | null; preco_gasolina?: number | null; preco_etanol?: number | null; preco_eletrico?: number | null } | null | undefined,
+  combustivel: string | null | undefined,
+): number {
+  if (!precos) return 0;
+  switch (combustivel) {
+    case "diesel": return Number(precos.preco_diesel) || 0;
+    case "etanol": return Number(precos.preco_etanol) || 0;
+    case "eletrico": return Number(precos.preco_eletrico) || 0;
+    default: return Number(precos.preco_gasolina) || 0;
+  }
 }

@@ -680,6 +680,13 @@
       "when": 1796760036931,
       "tag": "0096_cv_vehicles_tipo_combustivel",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796760553389,
+      "tag": "0097_veiculos_custos_vinculo_frota",
+      "breakpoints": true
     }
   ]
 }

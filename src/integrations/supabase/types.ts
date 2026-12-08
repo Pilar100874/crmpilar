@@ -32706,6 +32706,7 @@ export type Database = {
       veiculos_custos: {
         Row: {
           adic_hora_extra_perc: number | null
+          categoria_veiculo: string | null
           consumo_cidade: number | null
           consumo_estrada: number | null
           created_at: string
@@ -32717,6 +32718,7 @@ export type Database = {
           horas_mensais: number | null
           id: string
           jornada_base_dia: number | null
+          numero_eixos: number | null
           observacoes: string | null
           pernoite: number | null
           peso_maximo_kg: number | null
@@ -32729,6 +32731,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           adic_hora_extra_perc?: number | null
+          categoria_veiculo?: string | null
           consumo_cidade?: number | null
           consumo_estrada?: number | null
           created_at?: string
@@ -32740,6 +32743,7 @@ export type Database = {
           horas_mensais?: number | null
           id?: string
           jornada_base_dia?: number | null
+          numero_eixos?: number | null
           observacoes?: string | null
           pernoite?: number | null
           peso_maximo_kg?: number | null
@@ -32751,6 +32755,7 @@ export type Database = {
         }
         Update: {
           adic_hora_extra_perc?: number | null
+          categoria_veiculo?: string | null
           consumo_cidade?: number | null
           consumo_estrada?: number | null
           created_at?: string
@@ -32762,6 +32767,7 @@ export type Database = {
           horas_mensais?: number | null
           id?: string
           jornada_base_dia?: number | null
+          numero_eixos?: number | null
           observacoes?: string | null
           pernoite?: number | null
           peso_maximo_kg?: number | null
