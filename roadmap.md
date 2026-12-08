@@ -70,4 +70,4 @@
 - [x] Persistir exclusão com proteção de material; conferir salvar/reabrir, bloqueio de ocupados e expansão sem recriar excluídos.
 
 ## Excluir todos os orçamentos
-- [ ] Usuário autorizou excluir todos os orçamentos; conferir quantidades e vínculos (pedidos, notas) antes de apagar.
+- [x] Excluídos os 6 orçamentos em aberto (com itens e histórico), a pedido do usuário; contagem conferida em zero.
