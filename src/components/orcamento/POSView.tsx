@@ -2544,7 +2544,8 @@ export default function POSView({
 
         {/* Empresa e Botões de Ação */}
         <div className="border-t border-border bg-card mt-auto">
-          {/* Empresa */}
+          {/* Empresa: só aparece para escolha livre; quando vem dos contatos ou do orçamento salvo, fica só acima do total */}
+          {!empresaFixa && (
           <div className="p-2 border-b border-border">
             <label className="text-[10px] font-medium text-muted-foreground mb-1 block">
               Empresa
@@ -2606,6 +2607,7 @@ export default function POSView({
               </PopoverContent>
             </Popover>
           </div>
+          )}
 
           {/* Aviso de empresa sem vínculo obrigatório */}
           {selectedEmpresa && empresaSemVinculo && (
@@ -2867,6 +2869,12 @@ export default function POSView({
       {/* Barra de Total Inferior - Simplificada */}
       <div className="bg-gradient-to-r from-card via-muted/80 to-card border-t border-border/50 px-4 py-3 flex items-center justify-between gap-4 shadow-lg">
         {/* Total */}
+        <div className="flex flex-col min-w-0">
+          {selectedEmpresa && (
+            <span className="text-[10px] leading-tight text-muted-foreground/80 truncate max-w-full" data-testid="orcamento-empresa-fixa">
+              {empresas.find((empresa) => empresa.id === selectedEmpresa)?.nome_fantasia}
+            </span>
+          )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           <div className="text-muted-foreground text-xs uppercase tracking-wide font-medium">Total do Pedido</div>
           {regrasAplicadas.length > 0 ? (
@@ -2899,6 +2907,7 @@ export default function POSView({
               <span className="text-muted-foreground text-xs">({freteNoPreco.percentualDoTotal.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)</span>
             </div>
           )}
+        </div>
         </div>
         {tipoFrete === null && cartItems.size > 0 && (
           <div className="w-44 shrink-0">

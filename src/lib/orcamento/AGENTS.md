@@ -1,1 +1,2 @@
 - New quotes take their company from the Atendimento contact selection through `empresaFixaDoOrcamento` (POSView `empresaDosContatosId`); saved quotes keep their stored company, so the quote never diverges from the contact being served.
+- The quote company is displayed read-only above the total in POSView; the company picker renders only when no fixed company exists (free choice outside Atendimento), so a fixed company can never be changed from the details panel.
