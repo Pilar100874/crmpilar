@@ -35,7 +35,7 @@ describe("endereçamento do estoque", () => {
   it("identifica vagas temporárias no chão sem misturá-las aos racks",()=>{
     const chao={rua:1,modulo:1,nivel:1,posicao:1001,temporaria:true};
     expect(codigoLocalizacao(chao)).toBe("CHÃO · T01");
-    expect(codigoLocalizacao({rua:1,modulo:1,nivel:1,posicao:1})).toBe("R01 · M01 · N01 · P01");
+    expect(codigoLocalizacao({rua:1,modulo:1,nivel:1,posicao:1})).toBe("R01-L01-M01-N01-P01");
     const rack=geometriaPosicao(config,{rua:1,modulo:1,nivel:1,posicao:1});
     const piso=geometriaPosicao(config,chao);
     expect(piso.y).toBe(.13);expect(piso.z).toBeGreaterThan(rack.z);

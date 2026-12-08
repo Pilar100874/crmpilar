@@ -1,4 +1,4 @@
-import { CHAVE_SEQUENCIA, POSICAO_CHAO_FIXA_INICIAL, enderecoExibido, geometriaModulo, modulosAtivos, numeroPadraoVaga, numeroRua, numeroVaga, type ConfigSetor } from "./localizacoes";
+import { medidasModulo, CHAVE_SEQUENCIA, POSICAO_CHAO_FIXA_INICIAL, enderecoExibido, geometriaModulo, modulosAtivos, numeroPadraoVaga, numeroRua, numeroVaga, type ConfigSetor } from "./localizacoes";
 
 /**
  * Numbering the user defines in the storage editor. A line is the set of racks the user says it is; the positions
@@ -11,14 +11,46 @@ export const LIMITE_LINHAS = 99;
 const chave = (r: RackPlanta) => `${r.rua}:${r.modulo}`;
 const sequencia = (c: ConfigSetor) => c.planta_modulos?.[CHAVE_SEQUENCIA];
 export const temSequencia = (c: ConfigSetor) => Boolean(sequencia(c));
-function gravar(c: ConfigSetor, partes: { modulos?: Record<string, number>; viradas?: Record<string, number>; ruaLinha?: Record<string, number>; vagas?: Record<string, number> }): ConfigSetor {
+function gravar(c: ConfigSetor, partes: { modulos?: Record<string, number>; ruaLinha?: Record<string, number>; vagas?: Record<string, number> }): ConfigSetor {
   const atual = sequencia(c);
-  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, viradas: atual?.viradas, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, ...partes };
-  const usados = Object.entries(nova).filter(([, v]) => v && Object.keys(v).length);
-  const planta = { ...c.planta_modulos };
-  delete planta[CHAVE_SEQUENCIA];
-  if (usados.length) planta[CHAVE_SEQUENCIA] = { x: 0, z: 0, angulo: 0, ...Object.fromEntries(usados) };
-  return { ...c, planta_modulos: planta };
+  const nova = { linhas: atual?.linhas, modulos: atual?.modulos, ruaLinha: atual?.ruaLinha, vagas: atual?.vagas, ...partes };
+  const montar = (extra: Record<string, unknown>) => {
+    const usados = Object.entries({ ...nova, ...extra }).filter(([, v]) => v && Object.keys(v as object).length);
+    const planta = { ...c.planta_modulos };
+    delete planta[CHAVE_SEQUENCIA];
+    if (usados.length) planta[CHAVE_SEQUENCIA] = { x: 0, z: 0, angulo: 0, ...Object.fromEntries(usados) };
+    return { ...c, planta_modulos: planta } as ConfigSetor;
+  };
+  // The side each line opens to depends on the lines and streets just saved, so it is worked out on every sequence change.
+  return montar({ viradas: viradasDasLinhas(montar({})) });
+}
+/** Centre of a line and, seen from a rack of it, how far another point lies towards the rack's depth side. */
+const centro = (c: ConfigSetor, racks: RackPlanta[]) => { const g = racks.map(r => geometriaModulo(c, r.rua, r.modulo)); return { x: g.reduce((t, p) => t + p.x, 0) / g.length, z: g.reduce((t, p) => t + p.z, 0) / g.length }; };
+const lateral = (g: { x: number; z: number; angulo: number }, p: { x: number; z: number }) => (p.x - g.x) * Math.cos(g.angulo) - (p.z - g.z) * Math.sin(g.angulo);
+/**
+ * Racks whose positions count against their own axis so that, standing in the aisle and facing the line, position 1 is on the left.
+ * The aisle of a line is towards the nearest line of its street with room to walk between them; a line standing back to back with another opens to the other side.
+ */
+function viradasDasLinhas(c: ConfigSetor): Record<string, number> {
+  const definidos = sequencia(c)?.modulos ?? {}, linhas = linhasExibidas(c), vao = medidasModulo(c).profundidade + 0.6;
+  const centros = new Map(linhas.map(l => [l.linha, centro(c, l.racks)]));
+  const viradas: Record<string, number> = {};
+  for (const l of linhas) {
+    const g0 = geometriaModulo(c, l.racks[0].rua, l.racks[0].modulo), meu = centros.get(l.linha)!;
+    const outras = linhas.filter(o => o !== l).map(o => ({ o, d: lateral({ ...g0, ...meu }, centros.get(o.linha)!), longe: Math.hypot(centros.get(o.linha)!.x - meu.x, centros.get(o.linha)!.z - meu.z) })).sort((a, b) => a.longe - b.longe);
+    const costas = outras.find(x => Math.abs(x.d) < vao && Math.abs(x.d) > 0.05);
+    const parceira = outras.find(x => x.o.rua === l.rua && Math.abs(x.d) >= vao && !(costas && Math.sign(costas.d) === Math.sign(x.d)));
+    // +1: the aisle is on the rack's depth side; -1: on the other; 0: nothing tells.
+    const lado = parceira ? Math.sign(parceira.d) : costas ? -Math.sign(costas.d) : outras[0] ? -Math.sign(outras[0].d) : 0;
+    if (!lado) continue;
+    for (const r of l.racks) {
+      if (definidos[chave(r)] === undefined) continue;
+      // Each rack is judged by its own turn, so a rack placed the other way round still reads left to right.
+      const g = geometriaModulo(c, r.rua, r.modulo), alinhado = Math.cos(g.angulo - g0.angulo) >= 0 ? 1 : -1;
+      if (lado * alinhado > 0) viradas[chave(r)] = 1;
+    }
+  }
+  return viradas;
 }
 const inteiro = (n: number, max: number) => Number.isInteger(n) && n >= 1 && n <= max;
 
@@ -35,19 +67,12 @@ export function ordemFisica<T extends RackPlanta>(c: ConfigSetor, racks: T[]): T
   const vertical = amplitude(pontos.map(p => p.g.z)) >= amplitude(pontos.map(p => p.g.x));
   return pontos.sort((a, b) => vertical ? b.g.z - a.g.z || a.g.x - b.g.x : a.g.x - b.g.x || a.g.z - b.g.z).map(p => p.r);
 }
-/** Numbers the racks 1..n in the given order and records which racks run against the line, so positions inside each rack follow the same direction. */
-function numerar(c: ConfigSetor, linha: number, racks: RackPlanta[], base: { modulos?: Record<string, number>; viradas?: Record<string, number> } = { modulos: sequencia(c)?.modulos, viradas: sequencia(c)?.viradas }) {
-  const modulos = { ...base.modulos }, viradas = { ...base.viradas }, g = racks.map(r => geometriaModulo(c, r.rua, r.modulo));
-  racks.forEach((r, i) => {
-    modulos[chave(r)] = linha * 1000 + i + 1;
-    // Direction of the line at this rack; a lone rack counts from the front.
-    const a = g[i + 1] ? g[i] : g[i - 1], b = g[i + 1] ?? g[i];
-    const dx = a ? b.x - a.x : 0, dz = a ? b.z - a.z : -1;
-    if (dx * Math.sin(g[i].angulo) + dz * Math.cos(g[i].angulo) < 0) viradas[chave(r)] = 1; else delete viradas[chave(r)];
-  });
-  return { modulos, viradas };
+/** Numbers the racks 1..n in the given order. */
+function numerar(c: ConfigSetor, linha: number, racks: RackPlanta[], base: { modulos?: Record<string, number> } = { modulos: sequencia(c)?.modulos }) {
+  const modulos = { ...base.modulos };
+  racks.forEach((r, i) => { modulos[chave(r)] = linha * 1000 + i + 1; });
+  return { modulos };
 }
-
 /**
  * Makes the given racks part of line `linha` and numbers that line's positions 1..n in physical order.
  * Racks already in that line stay in it; the lines the racks left are renumbered too, so codes never repeat.
@@ -56,7 +81,7 @@ export function formarLinha(c: ConfigSetor, racks: RackPlanta[], linha: number):
   const ativos = new Set(modulosAtivos(c).map(chave)), escolhidos = racks.filter(r => ativos.has(chave(r)));
   if (!inteiro(linha, LIMITE_LINHAS) || !escolhidos.length) return c;
   const marcados = new Set(escolhidos.map(chave));
-  let partes = { modulos: sequencia(c)?.modulos, viradas: sequencia(c)?.viradas };
+  let partes: { modulos?: Record<string, number> } = { modulos: sequencia(c)?.modulos };
   for (const atual of linhasExibidas(c)) {
     const ficam = atual.racks.filter(r => !marcados.has(chave(r)));
     if (atual.linha === linha) partes = numerar(c, linha, ordemFisica(c, [...ficam, ...escolhidos]), partes);
@@ -127,4 +152,42 @@ export function restaurarSequencia(c: ConfigSetor): ConfigSetor {
   if (!temSequencia(c)) return c;
   const planta = { ...c.planta_modulos }; delete planta[CHAVE_SEQUENCIA];
   return { ...c, planta_modulos: planta };
+}
+
+/**
+ * Numbers streets, lines and modules by the warehouse addressing rule, from the racks as they stand on the plan:
+ * a street is an aisle between two lines side by side with room to walk; streets count from the left as seen from the entrance (the front of the sector),
+ * each street takes the odd line on its left and the even one on its right (street 1: lines 1-2, street 2: lines 3-4...), modules count from the entrance,
+ * and lines without an aisle partner (back to back with another, or alone) keep their own number and street after the paired ones.
+ * The racks stay grouped in the lines they already form.
+ */
+export function numerarAutomatico(c: ConfigSetor): ConfigSetor {
+  const linhas = linhasExibidas(c);
+  if (!linhas.length || linhas.length > LIMITE_LINHAS) return c;
+  const vao = medidasModulo(c).profundidade + 0.6, largura = medidasModulo(c).largura;
+  const dados = linhas.map(l => {
+    const g = l.racks.map(r => geometriaModulo(c, r.rua, r.modulo)), xs = g.map(p => p.x), zs = g.map(p => p.z);
+    const ax = Math.max(...xs) - Math.min(...xs), az = Math.max(...zs) - Math.min(...zs);
+    const vertical = g.length > 1 ? az >= ax : Math.abs(Math.cos(g[0].angulo)) >= Math.abs(Math.sin(g[0].angulo));
+    return { l, vertical, cx: xs.reduce((a, b) => a + b, 0) / g.length, cz: zs.reduce((a, b) => a + b, 0) / g.length, min: (vertical ? Math.min(...zs) : Math.min(...xs)) - largura / 2, max: (vertical ? Math.max(...zs) : Math.max(...xs)) + largura / 2 };
+  });
+  // Seen from the entrance: lines running front to back are read left to right by x, lines running sideways by z.
+  const vertical = dados.filter(d => d.vertical).length * 2 >= dados.length;
+  const lado = (d: typeof dados[number]) => vertical ? d.cx : d.cz;
+  const ordem = dados.filter(d => d.vertical === vertical).sort((a, b) => lado(a) - lado(b) || (vertical ? b.cz - a.cz : a.cx - b.cx));
+  const pares: [typeof dados[number], typeof dados[number]][] = [], sozinhas: typeof dados = [];
+  for (let i = 0; i < ordem.length; i++) {
+    const a = ordem[i], b = ordem[i + 1];
+    if (b && lado(b) - lado(a) >= vao && Math.min(a.max, b.max) - Math.max(a.min, b.min) > 0) { pares.push([a, b]); i++; } else sozinhas.push(a);
+  }
+  sozinhas.push(...dados.filter(d => d.vertical !== vertical));
+  const modulos: Record<string, number> = {}, ruaLinha: Record<string, number> = {};
+  const gravarLinha = (d: typeof dados[number], linha: number, rua: number) => { ordemFisica(c, d.l.racks).forEach((r, i) => { modulos[chave(r)] = linha * 1000 + i + 1; }); ruaLinha[linha] = rua; };
+  pares.forEach(([esquerda, direita], i) => { gravarLinha(esquerda, 2 * i + 1, i + 1); gravarLinha(direita, 2 * i + 2, i + 1); });
+  sozinhas.forEach((d, i) => gravarLinha(d, 2 * pares.length + i + 1, pares.length + i + 1));
+  // Every rack now has its saved number: the creation-line renumbering no longer applies.
+  const planta = { ...c.planta_modulos }, vagas = sequencia(c)?.vagas;
+  delete planta[CHAVE_SEQUENCIA];
+  if (vagas && Object.keys(vagas).length) planta[CHAVE_SEQUENCIA] = { x: 0, z: 0, angulo: 0, vagas };
+  return gravar({ ...c, planta_modulos: planta }, { modulos, ruaLinha });
 }

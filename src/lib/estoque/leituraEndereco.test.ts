@@ -39,8 +39,8 @@ describe("leitura de etiquetas de endereço", () => {
   });
   it("gera uma etiqueta por posição, por coluna ou por rua", () => {
     expect(etiquetasDoSetor(S, "SL", locais, "posicao")).toHaveLength(5);
-    expect(etiquetasDoSetor(S, "SL", locais, "coluna").map(e => e.titulo)).toEqual(["R01 · M01", "R01 · M02", "R02 · M01"]);
-    expect(etiquetasDoSetor(S, "SL", locais, "rua").map(e => e.titulo)).toEqual(["Rua 01", "Rua 02"]);
-    expect(etiquetasDoSetor(S, "SL", locais, "posicao", { rua: 1, modulo: 1 }).map(e => e.titulo)).toEqual(["R01 · M01 · N01 · P01", "R01 · M01 · N02 · P01"]);
+    expect(etiquetasDoSetor(S, "SL", locais, "coluna").map(e => e.titulo)).toEqual(["R01-L01-M01", "R01-L01-M02", "R01-L02-M01"]);
+    expect(etiquetasDoSetor(S, "SL", locais, "rua").map(e => e.titulo)).toEqual(["Linha 01", "Linha 02"]);
+    expect(etiquetasDoSetor(S, "SL", locais, "posicao", { rua: 1, modulo: 1 }).map(e => e.titulo)).toEqual(["R01-L01-M01-N01-P01", "R01-L01-M01-N02-P01"]);
   });
 });

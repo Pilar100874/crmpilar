@@ -10,7 +10,7 @@ import { ehVagaChao, enderecoExibido, type ComPlanta, type LocalizacaoEstoque } 
 import { etiquetasDoSetor, urlLeitura, type EtiquetaEndereco, type TipoEtiqueta } from "@/lib/estoque/leituraEndereco";
 
 const TIPOS: { id: TipoEtiqueta; nome: string }[] = [
-  { id: "posicao", nome: "Uma por posição" }, { id: "coluna", nome: "Uma por coluna (módulo)" }, { id: "rua", nome: "Uma por rua" }, { id: "setor", nome: "Setor inteiro" },
+  { id: "posicao", nome: "Uma por posição" }, { id: "coluna", nome: "Uma por coluna (módulo)" }, { id: "rua", nome: "Uma por linha" }, { id: "setor", nome: "Setor inteiro" },
 ];
 const FORMATOS = [{ id: "a4", nome: "Folha A4 · 24 por folha" }, { id: "termica", nome: "Etiqueta 100 × 50 mm" }] as const;
 const LIMITE = 3000;
@@ -69,7 +69,7 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais, config }: 
 
   const gerar = () => {
     if (!etiquetas.length) return;
-    if (etiquetas.length > LIMITE) { toast.error(`São ${etiquetas.length.toLocaleString("pt-BR")} etiquetas. Escolha uma rua para gerar até ${LIMITE.toLocaleString("pt-BR")} por vez.`); return; }
+    if (etiquetas.length > LIMITE) { toast.error(`São ${etiquetas.length.toLocaleString("pt-BR")} etiquetas. Escolha uma linha para gerar até ${LIMITE.toLocaleString("pt-BR")} por vez.`); return; }
     setGerando(true);
     // Lets the button show progress before the document is drawn.
     setTimeout(() => {
@@ -85,7 +85,7 @@ export function EtiquetasEnderecoPainel({ setorId, nomeSetor, locais, config }: 
       <Select value={tipo} onValueChange={v => setTipo(v as TipoEtiqueta)}><SelectTrigger className={campo} aria-label="O que cada etiqueta lê"><SelectValue /></SelectTrigger><SelectContent>{TIPOS.map(t => <SelectItem key={t.id} value={t.id}>{t.nome}</SelectItem>)}</SelectContent></Select></div>
     {filtraRua && !!ruas.length && <div className="grid grid-cols-2 gap-1.5">
       <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Rua</Label>
-        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Rua das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Rua {String(r).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
+        <Select value={rua} onValueChange={v => { setRua(v); setModulo("todos"); }}><SelectTrigger className={campo} aria-label="Linha das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas</SelectItem>{ruas.map(r => <SelectItem key={r} value={String(r)}>Linha {String(r).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>
       {filtraModulo && <div className="min-w-0 space-y-1"><Label className="text-[10px] text-muted-foreground">Coluna</Label>
         <Select value={modulo} onValueChange={setModulo}><SelectTrigger className={campo} aria-label="Coluna das etiquetas"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todas</SelectItem>{modulos.map(m => <SelectItem key={m} value={String(m)}>Módulo {String(m).padStart(2, "0")}</SelectItem>)}</SelectContent></Select></div>}
     </div>}

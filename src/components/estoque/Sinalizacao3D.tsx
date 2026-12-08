@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
 import { enderecoExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
@@ -141,7 +141,7 @@ export function PlacasRua3D({ config, modulos, corFaixa, corPlaca, corTexto }: {
   })}</>;
 }
 
-const MAX_TEXTOS_ETIQUETA = 400, ALTURA_ETIQUETA = 0.085;
+const ALTURA_ETIQUETA = 0.085;
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
 function EtiquetasIguais({ textura, largura, matrizes }: { textura: CanvasTexture; largura: number; matrizes: Matrix4[] }) {
   const ref = useRef<InstancedMesh>(null), invalidate = useThree(s => s.invalidate);
@@ -154,24 +154,36 @@ function EtiquetasIguais({ textura, largura, matrizes }: { textura: CanvasTextur
     <planeGeometry args={[largura, ALTURA_ETIQUETA]}/><meshBasicMaterial map={textura} toneMapped={false}/>
   </instancedMesh>;
 }
-/** Column, level and position printed on each beam, on both aisle faces, like the address labels of a real rack. */
-export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; corPlaca: Color; corTexto: Color }) {
+/** Modules whose beam labels are shown: the selected one and those the camera is close to, so the overview only carries street and line signs. */
+const DISTANCIA_ETIQUETAS = 9, MAX_MODULOS_ETIQUETADOS = 8;
+/** Module, level and position on each beam, on both aisle faces, shown only for the selected rack and the racks near the camera. */
+export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, selecionado, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; /** Selected address: its rack is always labelled. */ selecionado?: string | null; corPlaca: Color; corTexto: Color }) {
+  const chao = setorNoChao(config), altura = config.niveis * 0.6;
+  const escolhido = useMemo(() => { const l = selecionado ? locais.find(x => x.id === selecionado) : undefined; return l && !posicaoNoChao(config, l) ? `${l.rua}:${l.modulo}` : ""; }, [selecionado, locais, config]);
+  const [perto, setPerto] = useState("");
+  useFrame(({ camera }) => {
+    if (chao) return;
+    const chaves = modulos.map(m => ({ k: `${m.rua}:${m.modulo}`, d: Math.hypot(camera.position.x - m.x, camera.position.y - altura, camera.position.z - m.z) }))
+      .filter(m => m.d <= DISTANCIA_ETIQUETAS).sort((a, b) => a.d - b.d).slice(0, MAX_MODULOS_ETIQUETADOS).map(m => m.k).sort().join("|");
+    if (chaves !== perto) setPerto(chaves);
+  });
   const grupos = useMemo(() => {
     const mapa = new Map<string, Matrix4[]>();
-    if (setorNoChao(config)) return mapa;
+    if (chao) return mapa;
+    const mostrar = new Set([...perto.split("|"), escolhido].filter(Boolean));
     const medidas = medidasModulo(config), objeto = new Object3D();
-    // Too many distinct labels would need too many textures: fall back to one label per beam.
-    const porPosicao = config.modulos * config.niveis * config.posicoes <= MAX_TEXTOS_ETIQUETA;
     const face = medidas.profundidade * 0.475 + 0.046;
     for (const m of modulos) {
+      if (!mostrar.has(`${m.rua}:${m.modulo}`)) continue;
       const primeiro = locais.find(l => l.rua === m.rua && l.modulo === m.modulo);
       if (!primeiro || posicaoNoChao(config, primeiro)) continue;
       for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
         if (ajuste.removida || ajuste.nivel > config.niveis) continue;
-        const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)} · N${doisDigitos(ajuste.nivel)}`;
-        for (let posicao = 1; posicao <= (porPosicao ? config.posicoes : 1); posicao++) {
-          const texto = porPosicao ? `${base} · P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}` : base;
-          const ao_longo = porPosicao ? ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1) : 0;
+        const base = `M${doisDigitos(enderecoExibido(config, m.rua, m.modulo).modulo)}-N${doisDigitos(ajuste.nivel)}`;
+        for (let posicao = 1; posicao <= config.posicoes; posicao++) {
+          // The label sits on the physical place of the address and shows the number people read for it.
+          const texto = `${base}-P${doisDigitos(posicaoExibida(config, m.rua, m.modulo, posicao))}`;
+          const ao_longo = ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1);
           for (const lado of [-1, 1]) {
             objeto.position.set(m.x + Math.sin(m.angulo) * ao_longo + Math.cos(m.angulo) * face * lado, ajuste.altura_cm / 100 + 0.05, m.z + Math.cos(m.angulo) * ao_longo - Math.sin(m.angulo) * face * lado);
             objeto.rotation.set(0, m.angulo + lado * Math.PI / 2, 0); objeto.updateMatrix();
@@ -181,7 +193,7 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, cor
       }
     }
     return mapa;
-  }, [config, modulos, locais, longarinas]);
+  }, [config, modulos, locais, longarinas, perto, escolhido, chao]);
   const textos = useMemo(() => [...grupos.keys()], [grupos]);
   const texturas = useTexturasTexto(textos, corTexto, corPlaca);
   const larguraMaxima = medidasModulo(config).largura / config.posicoes - 0.1;

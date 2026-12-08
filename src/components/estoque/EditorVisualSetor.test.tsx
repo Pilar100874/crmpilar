@@ -46,7 +46,7 @@ describe("controle Desfazer do editor", () => {
   });
   it("restaura o rascunho de longarinas após desfazer e permite adicionar novamente", () => {
     const tela = montar();
-    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R1 M1" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes L1 M1" }), { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Adicionar longarina" }));
     expect(tela.vigas()).toHaveLength(1);
     expect(tela.vigas()[0].altura_cm).toBe(60);
@@ -63,28 +63,28 @@ describe("controle Desfazer do editor", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sequência/ }));
     fireEvent.change(screen.getByLabelText("Número da linha 01"), { target: { value: "3" } });
     // A linha guardada como 1 passa a ser a 3 na planta e no código; o endereço guardado não muda.
-    expect(screen.getByRole("button", { name: "Porta-paletes R3 M1" }).textContent).toBe("R3·M1");
-    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R03 · M01 · N01 · P01");
-    expect(codigoLocalizacao({ rua: 3, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(screen.getByRole("button", { name: "Porta-paletes L3 M1" }).textContent).toBe("L3·M1");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01-L03-M01-N01-P01");
+    expect(codigoLocalizacao({ rua: 3, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R02-L01-M01-N01-P01");
     fireEvent.change(screen.getByLabelText("Rua da linha 04"), { target: { value: "1" } });
     expect(numeroRua(tela.form(), 4)).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
-    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01-L01-M01-N01-P01");
     expect(tela.persistir).not.toHaveBeenCalled();
   });
   it("forma uma linha com o porta-paletes selecionado e numera as posições sozinho", () => {
     const tela = montar({ ...base, ruas: 2 });
-    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R1 M1" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes L1 M1" }), { key: "Enter" });
     fireEvent.change(screen.getByLabelText("Número da linha"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Formar linha" }));
     // A linha 2 ganhou uma posição e a linha 1, que perdeu a dela, foi numerada de novo.
-    const codigos = [[1, 1], [1, 2], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 9));
+    const codigos = [[1, 1], [1, 2], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 11));
     // O porta-paletes da frente (o M1 da planta) é o 1:2 de criação.
-    expect(codigos[0]).toBe("R01 · M01");
-    expect(codigos[1].slice(0, 3)).toBe("R02");
+    expect(codigos[0]).toBe("R01-L01-M01");
+    expect(codigos[1].slice(4, 7)).toBe("L02");
     expect(new Set(codigos).size).toBe(4);
-    expect(codigos.filter(c => c.startsWith("R02")).map(c => c.slice(6)).sort()).toEqual(["M01", "M02", "M03"]);
+    expect(codigos.filter(c => c.slice(4, 7) === "L02").map(c => c.slice(8)).sort()).toEqual(["M01", "M02", "M03"]);
     fireEvent.click(screen.getByRole("button", { name: "Começar pela outra ponta" }));
     expect(new Set([[1, 2], [2, 1], [2, 2]].map(([rua, modulo]) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()))).size).toBe(3);
     expect(tela.persistir).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("elemento Rua", () => {
     fireEvent.change(screen.getByLabelText("Horizontal"), { target: { value: "12" } });
     expect(placasRua(tela.form())[1].x).toBe(12);
     // Os porta-paletes e os endereços não mudam com as placas.
-    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01 · M01 · N01 · P01");
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01-L01-M01-N01-P01");
     fireEvent.click(screen.getByRole("button", { name: "Excluir placa da rua" }));
     expect(placasRua(tela.form())).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
@@ -125,12 +125,12 @@ describe("elemento Rua", () => {
   });
   it("com vários porta-paletes selecionados define a linha do grupo", () => {
     const tela = montar({ ...base, ruas: 2 });
-    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R1 M1" }), { key: "Enter" });
-    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes R2 M2" }), { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes L1 M1" }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Porta-paletes L2 M2" }), { key: "Enter", shiftKey: true });
     fireEvent.change(screen.getByLabelText("Número da linha"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Formar linha" }));
-    const codigo = (rua: number, modulo: number) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 9);
-    expect([codigo(1, 2), codigo(2, 1)].sort()).toEqual(["R05 · M01", "R05 · M02"]);
-    expect([codigo(1, 1), codigo(2, 2)]).toEqual(["R01 · M01", "R02 · M01"]);
+    const codigo = (rua: number, modulo: number) => codigoLocalizacao({ rua, modulo, nivel: 1, posicao: 1 }, tela.form()).slice(0, 11);
+    expect([codigo(1, 2), codigo(2, 1)].sort()).toEqual(["R03-L05-M01", "R03-L05-M02"]);
+    expect([codigo(1, 1), codigo(2, 2)]).toEqual(["R01-L01-M01", "R01-L02-M01"]);
   });
 });

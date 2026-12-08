@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowUpDown, ListOrdered, RotateCcw } from "lucide-react";
+import { ArrowUpDown, ListOrdered, RotateCcw, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { enderecoExibido, numeroVaga, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
-import { definirNumeroVaga, definirRuaDaLinha, formarLinha, inverterLinha, LIMITE_LINHAS, linhasExibidas, renumerarLinha, restaurarSequencia, temSequencia, trocarNumeroLinha, vagasDoTipo, type RackPlanta } from "@/lib/estoque/sequencia";
+import { definirNumeroVaga, definirRuaDaLinha, formarLinha, inverterLinha, numerarAutomatico, LIMITE_LINHAS, linhasExibidas, renumerarLinha, restaurarSequencia, temSequencia, trocarNumeroLinha, vagasDoTipo, type RackPlanta } from "@/lib/estoque/sequencia";
 import type { ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 
 const dois = (n: number) => String(n).padStart(2, "0");
@@ -55,6 +55,10 @@ export function SequenciaPainel({ config, vagas, onChange, onSelecionar }: { con
   const grupos = [["Vagas fixas", "F", vagas.filter(p => p >= POSICAO_CHAO_FIXA_INICIAL)], ["Vagas temporárias", "T", vagas.filter(p => p < POSICAO_CHAO_FIXA_INICIAL)]] as const;
   return <div className="space-y-3 py-1 pr-1">
     <p className="text-[11px] text-muted-foreground">Para montar uma {nome.toLowerCase()}, selecione os {chao ? "espaços" : "porta-paletes"} na planta e use <strong>Formar {nome.toLowerCase()}</strong> nas propriedades. As posições são numeradas sozinhas.</p>
+    {!chao && <div className="space-y-1 rounded-md border border-border/60 bg-background/60 p-2">
+      <Button type="button" size="sm" className="w-full" onClick={() => onChange(numerarAutomatico(config))}><Wand2 className="mr-2 h-4 w-4"/>Numerar automaticamente</Button>
+      <p className="text-[10px] text-muted-foreground">Cada corredor vira uma rua, com a linha ímpar à esquerda e a par à direita de quem entra; os módulos contam a partir da entrada.</p>
+    </div>}
     <Lista titulo={chao ? "Ruas" : "Linhas e ruas"}>
       {linhas.map(l => { const rotulo = `${nome.toLowerCase()} ${dois(l.linha)}`;
         return <div key={l.linha} className="rounded-md border border-border/60 bg-background/60 p-1.5">

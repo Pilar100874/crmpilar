@@ -18,7 +18,7 @@ export const LIMITE_VAGAS_TEMPORARIAS = 50, LIMITE_VAGAS_FIXAS = 200;
 export function ehChaoFixo(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return !l.temporaria && l.posicao >= POSICAO_CHAO_FIXA_INICIAL; }
 export function ehVagaChao(l: Pick<LocalizacaoEstoque,"temporaria"|"posicao">) { return ehChaoTemporario(l) || ehChaoFixo(l); }
 export const chaveVagaChao = (posicao: number) => `chao:${posicao}`;
-/** The sector plan; with `posicoes` (positions per rack level) codes number the positions continuously along the line. */
+/** The sector plan; with `posicoes` (positions per rack level) positions are numbered left to right as seen from the aisle. */
 export type ComPlanta = Pick<ConfigSetor, "planta_modulos"> & { posicoes?: number; /** Racks per line: lines the user did not form are numbered from the front rack (the last created) to the back. */ modulos?: number };
 /** Removed racks keep their grid coordinates, so the addresses of the other racks never renumber. */
 export const moduloRemovido = (c: ComPlanta, rua: number, modulo: number) => c.planta_modulos?.[`${rua}:${modulo}`]?.removido === true;
@@ -46,14 +46,16 @@ export function enderecoExibido(c: ComPlanta | undefined, rua: number, modulo: n
   const total = Number(c?.modulos);
   return { linha: numeroLinha(c, rua), modulo: Number.isInteger(total) && total >= modulo ? total + 1 - modulo : modulo };
 }
-/** Position number people read: counted along the whole line, rack after rack, so no number repeats within a line and level. Without the sector it is the stored number inside the rack. */
+/**
+ * Position number people read: inside each rack and level, left to right as seen from the aisle the line opens to.
+ * Lines numbered in the editor save which racks count against their own axis; the others follow the creation pairs (odd line to the left of its street).
+ */
 export function posicaoExibida(c: ComPlanta | undefined, rua: number, modulo: number, posicao: number) {
   const porNivel = Number(c?.posicoes);
-  if (!Number.isInteger(porNivel) || porNivel <= 0) return posicao;
-  const e = enderecoExibido(c, rua, modulo), s = c?.planta_modulos?.[CHAVE_SEQUENCIA], k = `${rua}:${modulo}`;
-  // Inside the rack the positions follow the direction of the line, so the count never goes back and forth.
-  const virada = s?.modulos?.[k] !== undefined ? Boolean(s.viradas?.[k]) : Number.isInteger(Number(c?.modulos)) && Number(c?.modulos) >= modulo;
-  return (e.modulo - 1) * porNivel + (virada ? porNivel + 1 - posicao : posicao);
+  if (!Number.isInteger(porNivel) || porNivel <= 0 || posicao > porNivel) return posicao;
+  const s = c?.planta_modulos?.[CHAVE_SEQUENCIA], k = `${rua}:${modulo}`;
+  const virada = s?.modulos?.[k] !== undefined ? Boolean(s.viradas?.[k]) : rua % 2 === 1;
+  return virada ? porNivel + 1 - posicao : posicao;
 }
 /** Street (aisle) painted for a shown line: the one the user chose, otherwise one street for each pair of lines (1-2, 3-4...). */
 export const numeroRua = (c: ComPlanta | undefined, linha: number) => numeroSalvo(c?.planta_modulos?.[CHAVE_SEQUENCIA]?.ruaLinha?.[linha], Math.ceil(linha / 2));
@@ -175,12 +177,12 @@ export function gerarEnderecos(c: ConfigSetor): Omit<LocalizacaoEstoque, "id" | 
   })).filter(l => !moduloRemovido(c, l.rua, l.modulo));
 }
 const numero = (n: number) => String(n).padStart(2,"0");
-/** Address code as shown to people; with the sector it follows the sequence the user defined, without it the stored numbers. */
+/** Address code as shown to people, street-line-module-level-position (R01-L02-M03-N02-P01); with the sector it follows the sequence the user defined, without it the stored numbers. */
 export function codigoLocalizacao(l: Pick<LocalizacaoEstoque,"rua"|"modulo"|"nivel"|"posicao"|"temporaria">, c?: ComPlanta) {
   if (ehChaoTemporario(l)) return `CHÃO · T${numero(numeroVaga(c, l.posicao))}`;
   if (ehChaoFixo(l)) return `CHÃO · F${numero(numeroVaga(c, l.posicao))}`;
   const e = enderecoExibido(c, l.rua, l.modulo);
-  return `R${numero(e.linha)} · M${numero(e.modulo)} · N${numero(l.nivel)} · P${numero(posicaoExibida(c, l.rua, l.modulo, l.posicao))}`;
+  return `R${numero(numeroRua(c, e.linha))}-L${numero(e.linha)}-M${numero(e.modulo)}-N${numero(l.nivel)}-P${numero(posicaoExibida(c, l.rua, l.modulo, l.posicao))}`;
 }
 /** Standardized rack geometry; layout is schematic, not a surveyed floor plan. */
 export function geometriaModulo(c: ConfigSetor, rua: number, modulo: number) {

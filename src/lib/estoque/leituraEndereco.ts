@@ -1,10 +1,10 @@
-import { codigoLocalizacao, ehVagaChao, enderecoExibido, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
+import { codigoLocalizacao, ehVagaChao, enderecoExibido, numeroRua, type ComPlanta, type LocalizacaoEstoque } from "./localizacoes";
 import type { VinculoWMS } from "./referenciasProdutos";
 
 /** How much of the warehouse one QR label (or reading) covers. */
 export type EscopoLeitura = "setor" | "rua" | "coluna" | "nivel" | "posicao";
 export const ESCOPOS_LEITURA: { id: EscopoLeitura; nome: string }[] = [
-  { id: "posicao", nome: "Posição" }, { id: "nivel", nome: "Nível" }, { id: "coluna", nome: "Coluna" }, { id: "rua", nome: "Rua" }, { id: "setor", nome: "Setor" },
+  { id: "posicao", nome: "Posição" }, { id: "nivel", nome: "Nível" }, { id: "coluna", nome: "Coluna" }, { id: "rua", nome: "Linha" }, { id: "setor", nome: "Setor" },
 ];
 /** A rack target narrows by rua > modulo (coluna) > nivel > posicao; a floor slot is `chao`. */
 export interface AlvoLeitura { setorId: string; /** A whole line as shown to people (the lines the user formed in the editor); `rua` alone is the legacy creation line. */ linha?: number; rua?: number; modulo?: number; nivel?: number; posicao?: number; chao?: number }
@@ -79,11 +79,12 @@ export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, lo
 export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
   const e = a.rua ? enderecoExibido(c, a.rua, a.modulo ?? 1) : { linha: a.linha ?? 0, modulo: 0 }, linha = e.linha;
   if (a.chao) return codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: a.chao, temporaria: a.chao < 2001 }, c);
-  if (a.linha) return `Rua ${dois(a.linha)}`;
+  if (a.linha) return `Linha ${dois(a.linha)}`;
   if (!a.rua) return `Setor ${nomeSetor}`;
-  if (!a.modulo) return `Rua ${dois(linha)}`;
-  if (!a.nivel) return `R${dois(linha)} · M${dois(e.modulo)}`;
-  if (!a.posicao) return `R${dois(linha)} · M${dois(e.modulo)} · N${dois(a.nivel)}`;
+  if (!a.modulo) return `Linha ${dois(linha)}`;
+  const base = `R${dois(numeroRua(c, linha))}-L${dois(linha)}-M${dois(e.modulo)}`;
+  if (!a.nivel) return base;
+  if (!a.posicao) return `${base}-N${dois(a.nivel)}`;
   return codigoLocalizacao({ rua: a.rua, modulo: a.modulo, nivel: a.nivel, posicao: a.posicao, temporaria: false }, c);
 }
 
@@ -133,7 +134,7 @@ export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: Loc
       : tipo === "coluna" ? { setorId, rua: l.rua, modulo: l.modulo }
       : { setorId, rua: l.rua, modulo: l.modulo, nivel: l.nivel, posicao: l.posicao };
     const chave = codificarLeitura(alvo);
-    if (!vistos.has(chave)) vistos.set(chave, { titulo: rotuloAlvo(alvo, nomeSetor, c), detalhe: `${nomeSetor} · ${chao ? "Vaga no chão" : tipo === "rua" ? "Rua inteira" : tipo === "coluna" ? "Coluna inteira" : "Posição"}`, alvo });
+    if (!vistos.has(chave)) vistos.set(chave, { titulo: rotuloAlvo(alvo, nomeSetor, c), detalhe: `${nomeSetor} · ${chao ? "Vaga no chão" : tipo === "rua" ? "Linha inteira" : tipo === "coluna" ? "Coluna inteira" : "Posição"}`, alvo });
   }
   return [...vistos.values()].sort((a, b) => Number(!!a.alvo.chao) - Number(!!b.alvo.chao) || a.titulo.localeCompare(b.titulo, "pt-BR", { numeric: true }));
 }
