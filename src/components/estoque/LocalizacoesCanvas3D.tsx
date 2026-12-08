@@ -204,8 +204,9 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
  const [cores,setCores]=useState(coresTema);const limites=useMemo(()=>limitesGalpao(config,locais),[config,locais]);
  const focoAtivo=focar&&!!local&&vista!=="pessoa";
  const locaisVisiveis=useMemo(()=>!focoAtivo||!local?locais:locais.filter(l=>posicaoNoChao(config,local)?l.id===local.id:!posicaoNoChao(config,l)&&l.rua===local.rua&&l.modulo===local.modulo),[focoAtivo,local?.id,locais,config]);
- const limitesCamera=useMemo(()=>{
-  if(!focoAtivo||!local){
+ // Framing of the whole sector: it must not change with the selection, or selecting an address would throw away the zoom the user chose.
+ const limitesSetor=useMemo(()=>{
+  {
    const medidas=medidasModulo(config);
    const pontos=[...limites.modulos.map(g=>({...g,largura:Math.abs(Math.cos(g.angulo))*medidas.profundidade+Math.abs(Math.sin(g.angulo))*medidas.largura,profundidade:Math.abs(Math.sin(g.angulo))*medidas.profundidade+Math.abs(Math.cos(g.angulo))*medidas.largura})),...locais.filter(l=>posicaoNoChao(config,l)).map(l=>({...geometriaPosicao(config,l),...medidasPosicao(config,l)}))];
    if(!pontos.length)return limites;
@@ -214,6 +215,10 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
    const altura=Math.max(config.niveis*1.25+.2,medidas.altura);
    return {...limites,largura:maxX-minX,comprimento:maxZ-minZ,altura,centro:[(minX+maxX)/2,altura/2,(minZ+maxZ)/2] as [number,number,number]};
   }
+ },[config,limites,locais]);
+ const chaoSelecionado=!!local&&posicaoNoChao(config,local);
+ const limitesCamera=useMemo(()=>{
+  if(!focoAtivo||!local)return limitesSetor;
   const chao=posicaoNoChao(config,local);
   const g=chao?geometriaPosicao(config,local):geometriaModulo(config,local.rua,local.modulo);
   const m=chao?medidasPosicao(config,local):medidasModulo(config);
@@ -221,7 +226,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
   const largura=Math.abs(Math.cos(g.angulo))*(chao?m.largura:m.profundidade)+Math.abs(Math.sin(g.angulo))*(chao?m.profundidade:m.largura);
   const comprimento=Math.abs(Math.sin(g.angulo))*(chao?m.largura:m.profundidade)+Math.abs(Math.cos(g.angulo))*(chao?m.profundidade:m.largura);
   return {...limites,largura,comprimento,altura,centro:[g.x,altura/2,g.z] as [number,number,number],escala:Math.max(largura,comprimento,altura)};
- },[focoAtivo,local?.rua,local?.modulo,local?.posicao,config,limites,longarinas,locais]);
+ },[focoAtivo,local?.rua,local?.modulo,chaoSelecionado?local?.id:"",config,limites,limitesSetor,longarinas]); // eslint-disable-line react-hooks/exhaustive-deps
  const perfil=usePerfilGraficoCanvas3D("medio");const recuperacao=useRecuperacaoCanvas3D();
  const movimento=useRef({frente:0,lado:0});const {active,progress}=useProgress();
  const raiz=useRef<HTMLDivElement>(null);const [alvo,setAlvo]=useState<HTMLElement|null>(null);
