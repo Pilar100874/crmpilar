@@ -12,7 +12,7 @@ import { PainelFreteOrcamento } from "./PainelFreteOrcamento";
 import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { contatoDoOrcamento, empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
-import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif } from "@/lib/orcamento/freteNoPreco";
+import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif, freteCifSugerido } from "@/lib/orcamento/freteNoPreco";
 import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
@@ -250,6 +250,9 @@ export default function POSView({
   const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
   // CIF: frete que o vendedor decide cobrar do cliente, além do já embutido no preço dos itens
   const [freteCobrado, setFreteCobrado] = useState(0);
+  // Enquanto o vendedor não digita outro valor, o frete cobrado acompanha a sugestão (o que falta para cobrir o custo)
+  const [freteDigitado, setFreteDigitado] = useState(false);
+  const digitarFreteCobrado = (valor: number) => { setFreteDigitado(true); setFreteCobrado(valor); };
   const gravarFreteCobrado = async (valor: number) => {
     if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
     const { error } = await supabase.from('orcamentos').update({ frete_cobrado: valor }).eq('id', orcamentoId);
@@ -458,6 +461,19 @@ export default function POSView({
     assinaturaCalculada: assinaturaFreteCalculado,
     custoCalculado: pedagioCalculado && !!custoVeiculo,
   });
+  // Valor sugerido para cobrar: o que falta do frete no preço para cobrir o custo do frete
+  const freteSugerido = etapaCif === "calculado" ? freteCifSugerido(freteNoPreco.valor, freteCif.minimo) : null;
+  const usarFreteSugerido = () => {
+    if (freteSugerido === null) return;
+    setFreteDigitado(false);
+    setFreteCobrado(freteSugerido);
+    gravarFreteCobrado(freteSugerido);
+  };
+  useEffect(() => {
+    if (freteSugerido === null || freteDigitado || isLoadingOrcamentoRef.current || freteSugerido === freteCobrado) return;
+    setFreteCobrado(freteSugerido);
+    gravarFreteCobrado(freteSugerido);
+  }, [freteSugerido, freteDigitado]);
   const bloqueioCif = etapaCif === "livre"
     ? (tipoFrete === null && cartItems.size > 0 ? "Escolha o tipo de frete (CIF ou FOB) para finalizar o orçamento." : null)
     : etapaCif === "calcular"
@@ -930,6 +946,7 @@ export default function POSView({
         setVeiculoCargaSugestao(sugestaoSalva);
         setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
         setFreteCobrado(Number(data.frete_cobrado) || 0);
+        setFreteDigitado((Number(data.frete_cobrado) || 0) > 0);
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
         setSelectedEmpresa(data.empresa_id);
@@ -1478,7 +1495,9 @@ export default function POSView({
           tipoFrete={tipoFrete}
           onTipoFrete={definirTipoFrete}
           freteCobrado={freteCobrado}
-          onFreteCobrado={setFreteCobrado}
+          onFreteCobrado={digitarFreteCobrado}
+          freteSugerido={freteSugerido}
+          onUsarFreteSugerido={usarFreteSugerido}
           onConfirmarFreteCobrado={gravarFreteCobrado}
           etapaCif={etapaCif}
           bloqueioFrete={bloqueioCif}
@@ -2441,7 +2460,9 @@ export default function POSView({
                       : null}
                     freteNoPreco={freteNoPreco.valor}
                     freteCobrado={freteCobrado}
-                    aoMudarFreteCobrado={setFreteCobrado}
+                    aoMudarFreteCobrado={digitarFreteCobrado}
+                    freteSugerido={freteSugerido}
+                    aoUsarFreteSugerido={usarFreteSugerido}
                     aoConfirmarFreteCobrado={gravarFreteCobrado}
                     custoTotal={freteCif.minimo}
                     falta={freteCif.falta}

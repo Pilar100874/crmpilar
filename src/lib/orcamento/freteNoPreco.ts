@@ -44,6 +44,11 @@ export function avaliarFreteCif(freteNoPreco: number, pedagios: number, custoVei
   return { minimo, falta, saldo, cobre: falta === 0 };
 }
 
+/** Frete sugerido para cobrar do cliente no CIF: o que falta do frete no preço para cobrir o custo do frete. */
+export function freteCifSugerido(freteNoPreco: number, custoFrete: number): number {
+  return Math.max(0, Math.round(((Number(custoFrete) || 0) - (Number(freteNoPreco) || 0)) * 100) / 100);
+}
+
 /**
  * Botão do orçamento no frete CIF: enquanto o custo do frete não foi calculado para o pedido
  * exatamente como está, o botão é "Calcular custo do frete"; qualquer alteração volta a ele.
