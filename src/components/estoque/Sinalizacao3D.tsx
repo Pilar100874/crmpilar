@@ -1,6 +1,8 @@
-import { useEffect, useMemo } from "react";
-import { CanvasTexture, Color, LinearFilter, SRGBColorSpace } from "three";
-import { medidasModulo, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useThree } from "@react-three/fiber";
+import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
+import { medidasModulo, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { longarinasDoModulo, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
 const hex = (c: Color) => `#${c.getHexString()}`;
 /** Text drawn into a texture: signs and floor paint belong to the scene, so they must not float over it like HTML labels. */
@@ -25,9 +27,9 @@ export function useTexturasTexto(textos: string[], cor: Color, fundo?: Color) {
 }
 
 type ModuloCena = { rua: number; modulo: number; x: number; z: number; angulo: number };
-/** Street name as a plate fixed to the outer end of the street's first rack (painted on the floor where there is no rack). */
+/** Street name as a plate fixed above the street's entrance rack — the end the default and frontal views look at (painted on the floor where there is no rack). */
 export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; corPlaca: Color; corTexto: Color }) {
-  const primeiros = useMemo(() => modulos.filter(m => m.modulo === 1), [modulos]);
+  const primeiros = useMemo(() => modulos.filter(m => !modulos.some(o => o.rua === m.rua && o.modulo > m.modulo)), [modulos]);
   const nomes = primeiros.map(m => `RUA ${String(m.rua).padStart(2, "0")}`);
   const chao = setorNoChao(config);
   const texturas = useTexturasTexto(nomes, chao ? corPlaca : corTexto, chao ? undefined : corPlaca);
@@ -35,9 +37,9 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
   return <>{primeiros.map((m, i) => {
     const t = texturas.get(nomes[i]); if (!t) return null;
     const dx = Math.sin(m.angulo), dz = Math.cos(m.angulo);
-    const vizinho = modulos.find(o => o.rua === m.rua && o.modulo === 2);
+    const vizinho = modulos.find(o => o.rua === m.rua && o.modulo === m.modulo - 1);
     // The plate faces away from the rest of the street.
-    const lado = vizinho && (m.x - vizinho.x) * dx + (m.z - vizinho.z) * dz > 0 ? 1 : -1;
+    const lado = !vizinho || (m.x - vizinho.x) * dx + (m.z - vizinho.z) * dz > 0 ? 1 : -1;
     const largura = Math.min(medidas.profundidade, 1.2), altura = largura / t.proporcao;
     if (chao) {
       const d = lado * (medidas.largura / 2 + altura / 2 + 0.15);
@@ -55,4 +57,52 @@ export function PlacasRua3D({ config, modulos, corPlaca, corTexto }: { config: C
       <mesh position={[0, -altura / 2 - 0.2, 0]} raycast={() => null}><boxGeometry args={[0.04, 0.4, 0.03]}/><meshStandardMaterial color={corTexto} roughness={0.6}/></mesh>
     </group>;
   })}</>;
+}
+
+const MAX_TEXTOS_ETIQUETA = 400, ALTURA_ETIQUETA = 0.085;
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+function EtiquetasIguais({ textura, largura, matrizes }: { textura: CanvasTexture; largura: number; matrizes: Matrix4[] }) {
+  const ref = useRef<InstancedMesh>(null), invalidate = useThree(s => s.invalidate);
+  useLayoutEffect(() => {
+    const malha = ref.current; if (!malha) return;
+    matrizes.forEach((m, i) => malha.setMatrixAt(i, m));
+    malha.instanceMatrix.needsUpdate = true; malha.computeBoundingSphere(); invalidate();
+  }, [matrizes, invalidate]);
+  return <instancedMesh key={matrizes.length} ref={ref} args={[undefined, undefined, matrizes.length]} raycast={() => null}>
+    <planeGeometry args={[largura, ALTURA_ETIQUETA]}/><meshBasicMaterial map={textura} toneMapped={false}/>
+  </instancedMesh>;
+}
+/** Column, level and position printed on each beam, on both aisle faces, like the address labels of a real rack. */
+export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, corPlaca, corTexto }: { config: ConfigSetor; modulos: ModuloCena[]; locais: LocalizacaoEstoque[]; longarinas: AjusteLongarina[]; corPlaca: Color; corTexto: Color }) {
+  const grupos = useMemo(() => {
+    const mapa = new Map<string, Matrix4[]>();
+    if (setorNoChao(config)) return mapa;
+    const medidas = medidasModulo(config), objeto = new Object3D();
+    // Too many distinct labels would need too many textures: fall back to one label per beam.
+    const porPosicao = config.modulos * config.niveis * config.posicoes <= MAX_TEXTOS_ETIQUETA;
+    const face = medidas.profundidade * 0.475 + 0.046;
+    for (const m of modulos) {
+      const primeiro = locais.find(l => l.rua === m.rua && l.modulo === m.modulo);
+      if (!primeiro || posicaoNoChao(config, primeiro)) continue;
+      for (const ajuste of longarinasDoModulo(config, primeiro, longarinas)) {
+        if (ajuste.removida || ajuste.nivel > config.niveis) continue;
+        const base = `M${doisDigitos(m.modulo)} · N${doisDigitos(ajuste.nivel)}`;
+        for (let posicao = 1; posicao <= (porPosicao ? config.posicoes : 1); posicao++) {
+          const texto = porPosicao ? `${base} · P${doisDigitos(posicao)}` : base;
+          const ao_longo = porPosicao ? ((posicao - 0.5) / config.posicoes - 0.5) * (medidas.largura - 0.1) : 0;
+          for (const lado of [-1, 1]) {
+            objeto.position.set(m.x + Math.sin(m.angulo) * ao_longo + Math.cos(m.angulo) * face * lado, ajuste.altura_cm / 100 + 0.05, m.z + Math.cos(m.angulo) * ao_longo - Math.sin(m.angulo) * face * lado);
+            objeto.rotation.set(0, m.angulo + lado * Math.PI / 2, 0); objeto.updateMatrix();
+            mapa.set(texto, [...(mapa.get(texto) ?? []), objeto.matrix.clone()]);
+          }
+        }
+      }
+    }
+    return mapa;
+  }, [config, modulos, locais, longarinas]);
+  const textos = useMemo(() => [...grupos.keys()], [grupos]);
+  const texturas = useTexturasTexto(textos, corTexto, corPlaca);
+  const larguraMaxima = medidasModulo(config).largura / config.posicoes - 0.1;
+  return <>{textos.map(texto => { const t = texturas.get(texto), matrizes = grupos.get(texto); if (!t || !matrizes) return null;
+    return <EtiquetasIguais key={texto} textura={t.textura} largura={Math.min(ALTURA_ETIQUETA * t.proporcao, larguraMaxima)} matrizes={matrizes}/>; })}</>;
 }
