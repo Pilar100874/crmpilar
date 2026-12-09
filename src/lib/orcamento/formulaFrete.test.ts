@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avaliarFormulaFrete, CONDICOES_PADRAO_FRETE, configDoCustoVeiculo, custoVeiculoPelaFormula, erroCondicoesTempo, variaveisFormulaFrete } from "./formulaFrete";
+import { avaliarFormulaFrete, condicoesPernoiteParaEditar, CONDICOES_PADRAO_FRETE, configDoCustoVeiculo, custoVeiculoPelaFormula, erroCondicoesTempo, variaveisFormulaFrete } from "./formulaFrete";
 
 const config = { manutencaoMensal: 1100, extrasMensais: 1100, salarioMotorista: 4400, valorAjudanteDia: 150, valorRefeicao: 30, valorCombustivel: 6, mediaConsumo: 3, pernoite: 100, adicHoraExtraPerc: 50, jornadaBaseDia: 8, horasMensais: 220 };
 const viagem = { tempoViagem: 4, kmViagem: 60, consideraIdaVolta: true, numAjudantes: 0, pedagioTotal: 80 };
@@ -76,5 +76,23 @@ describe("Custo do veículo pela fórmula do cadastro", () => {
     expect(erroCondicoesTempo([{ horas: 0, itens: ["custoPernoite"] }])).not.toBeNull();
     expect(erroCondicoesTempo([{ horas: 8, itens: [] }])).not.toBeNull();
     expect(erroCondicoesTempo([{ horas: 8, itens: ["custoPernoite"] }])).toBeNull();
+  });
+  it("soma somente o valor próprio da pernoite quando passa de X horas, sem multiplicar por pessoas", () => {
+    const formula = { tokens: [v("custoCombustivel")], condicoes: [{ horas: 6, itens: ["custoPernoite"], valorPernoite: 180 }] };
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 5 }).valor).toBe(240);
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 6 }).valor).toBe(240);
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 7, numAjudantes: 3 }).valor).toBe(420);
+  });
+  it("valor de pernoite zero não usa o antigo custo de pernoite do veículo", () => {
+    const formula = { tokens: [v("custoCombustivel")], condicoes: [{ horas: 6, itens: ["custoPernoite"], valorPernoite: 0 }] };
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 14 }).valor).toBe(240);
+  });
+  it("editor oferece somente pernoite, removendo outros itens das condições antigas", () => {
+    expect(condicoesPernoiteParaEditar([{ horas: 6, itens: ["custoPernoite", "custoRefeicao"] }, { horas: 8, itens: ["custoAjudantes"] }]))
+      .toEqual([{ horas: 6, itens: ["custoPernoite"], valorPernoite: 0 }]);
+  });
+  it("recusa valores negativos ou inválidos de pernoite", () => {
+    expect(erroCondicoesTempo([{ horas: 6, itens: ["custoPernoite"], valorPernoite: -1 }])).not.toBeNull();
+    expect(erroCondicoesTempo([{ horas: 6, itens: ["custoPernoite"], valorPernoite: NaN }])).not.toBeNull();
   });
 });

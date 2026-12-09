@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { CondicoesTempoFormula } from "./CondicoesTempoFormula";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
-import { avaliarFormulaComCondicoes, avaliarFormulaFrete, configDoCustoVeiculo, descreverCondicaoTempo, erroCondicoesTempo, normalizarCondicoesTempo, variaveisFormulaFrete, type CondicaoTempoFrete } from "@/lib/orcamento/formulaFrete";
+import { avaliarFormulaComCondicoes, avaliarFormulaFrete, condicoesPernoiteParaEditar, configDoCustoVeiculo, descreverCondicaoTempo, erroCondicoesTempo, normalizarCondicoesTempo, variaveisFormulaFrete, type CondicaoTempoFrete } from "@/lib/orcamento/formulaFrete";
 import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
 import { TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto } from "@/lib/cubagem/eixosFrete";
 import { buscarCombustiveis, codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, type Combustivel } from "@/lib/cubagem/combustiveis";
@@ -735,7 +735,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 </div>
                 <Button
                   size="sm"
-                  onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens, condicoes: formulaPadrao.condicoes ?? [] })}
+                  onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens, condicoes: condicoesPernoiteParaEditar(formulaPadrao.condicoes) })}
                 >
                   <Plus className="h-4 w-4 mr-1" />
                   Nova fórmula
@@ -830,7 +830,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                                 className="h-8 w-8"
                                 title="Editar fórmula"
                                 aria-label={`Editar a fórmula ${f.nome}`}
-                                onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens, condicoes: f.condicoes ?? [] })}
+                                onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens, condicoes: condicoesPernoiteParaEditar(f.condicoes) })}
                               >
                                 <Pencil className="h-4 w-4" />
                               </Button>
@@ -1137,7 +1137,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
 
                 {/* Linha 3: Custos por Dia/Viagem */}
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-2 block">Diária, alimentação, hospedagem e jornada</Label>
+                  <Label className="text-xs text-muted-foreground mb-2 block">Diária, alimentação e jornada</Label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
                       <Label className="text-xs">Diária por ajudante (R$)</Label>
@@ -1150,12 +1150,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       <Input type="number" step="0.01" value={editingVeiculo?.valor_refeicao || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, valor_refeicao: Number(e.target.value) } : null)} className="h-10" />
                       <p className="text-xs text-muted-foreground">Preço de 1 refeição de 1 pessoa. Considera motorista e ajudantes, com 1 refeição a cada 8 h de viagem ou fração.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Pernoite por pessoa (R$)</Label>
-                      <Input type="number" step="0.01" value={editingVeiculo?.pernoite || 0}
-                        onChange={e => setEditingVeiculo(prev => prev ? { ...prev, pernoite: Number(e.target.value) } : null)} className="h-10" />
-                      <p className="text-xs text-muted-foreground">Preço de 1 noite por pessoa, para motorista e ajudantes. A fórmula define quando entra; não multiplica pelas noites.</p>
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs">Jornada normal (h/dia)</Label>
@@ -1267,10 +1261,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       <div className="bg-muted/50 rounded p-2">
                         <span className="text-muted-foreground block">Ajudante</span>
                         <span className="font-medium">{formatCurrency(v.valor_ajudante)}</span>
-                      </div>
-                      <div className="bg-muted/50 rounded p-2">
-                        <span className="text-muted-foreground block">Pernoite</span>
-                        <span className="font-medium">{formatCurrency(v.pernoite)}</span>
                       </div>
                       <div className="bg-muted/50 rounded p-2">
                         <span className="text-muted-foreground block">H.E.</span>

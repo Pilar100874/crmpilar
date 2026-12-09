@@ -9,6 +9,8 @@ export interface TokenFormulaFrete {
 export interface CondicaoTempoFrete {
   horas: number;
   itens: string[];
+  /** Valor total de pernoite desta condição; ausente apenas em fórmulas antigas. */
+  valorPernoite?: number;
 }
 
 export interface FormulaFreteGravada {
@@ -28,13 +30,21 @@ export const ITENS_CONDICAO_TEMPO = [
 ] as const;
 
 /** Condição da fórmula padrão do sistema: pernoite só em viagem acima de 12 horas. */
-export const CONDICOES_PADRAO_FRETE: CondicaoTempoFrete[] = [{ horas: 12, itens: ["custoPernoite"] }];
+export const CONDICOES_PADRAO_FRETE: CondicaoTempoFrete[] = [{ horas: 12, itens: ["custoPernoite"], valorPernoite: 0 }];
+
+/** O editor atual oferece somente pernoite com valor próprio; não altera fórmulas salvas até salvar. */
+export function condicoesPernoiteParaEditar(condicoes: CondicaoTempoFrete[] | null | undefined): CondicaoTempoFrete[] {
+  return normalizarCondicoesTempo(condicoes)
+    .filter(c => c.itens.includes("custoPernoite"))
+    .map(c => ({ horas: c.horas, itens: ["custoPernoite"], valorPernoite: c.valorPernoite ?? 0 }));
+}
 
 /** Mantém só condições utilizáveis (horas maiores que zero e ao menos um item conhecido), da menor para a maior. */
 export function normalizarCondicoesTempo(condicoes: CondicaoTempoFrete[] | null | undefined): CondicaoTempoFrete[] {
   const conhecidos = new Set<string>(ITENS_CONDICAO_TEMPO.map(i => i.id));
   return (Array.isArray(condicoes) ? condicoes : [])
-    .map(c => ({ horas: Number(c?.horas), itens: [...new Set((c?.itens ?? []).filter(i => conhecidos.has(i)))] }))
+    .map(c => ({ horas: Number(c?.horas), itens: [...new Set((c?.itens ?? []).filter(i => conhecidos.has(i)))],
+      ...(c.valorPernoite === undefined ? {} : { valorPernoite: Number(c.valorPernoite) }) }))
     .filter(c => Number.isFinite(c.horas) && c.horas > 0 && c.itens.length > 0)
     .sort((a, b) => a.horas - b.horas);
 }
@@ -44,6 +54,7 @@ export function erroCondicoesTempo(condicoes: CondicaoTempoFrete[]): string | nu
   for (const c of condicoes) {
     if (!(Number(c.horas) > 0)) return "Informe a partir de quantas horas de viagem cada condição vale.";
     if (!c.itens.length) return "Escolha ao menos um item de custo em cada condição.";
+    if (c.valorPernoite !== undefined && (!Number.isFinite(c.valorPernoite) || c.valorPernoite < 0)) return "Informe um valor de pernoite igual ou maior que zero.";
   }
   return null;
 }
@@ -52,12 +63,15 @@ export function erroCondicoesTempo(condicoes: CondicaoTempoFrete[]): string | nu
 export function avaliarCondicoesTempo(condicoes: CondicaoTempoFrete[] | null | undefined, variaveis: Record<string, number>) {
   const aplicadas = normalizarCondicoesTempo(condicoes)
     .filter(c => (Number(variaveis.tempoViagem) || 0) > c.horas)
-    .map(c => ({ ...c, valor: c.itens.reduce((s, i) => s + (Number(variaveis[i]) || 0), 0) }));
+    .map(c => ({ ...c, valor: c.valorPernoite === undefined
+      ? c.itens.reduce((s, i) => s + (Number(variaveis[i]) || 0), 0)
+      : Math.max(0, Number(c.valorPernoite) || 0) }));
   return { valor: aplicadas.reduce((s, c) => s + c.valor, 0), aplicadas };
 }
 
 /** Texto de uma condição: "Acima de 12 h de viagem: Pernoite". */
 export function descreverCondicaoTempo(c: CondicaoTempoFrete): string {
+  if (c.valorPernoite !== undefined) return `Acima de ${String(c.horas).replace(".", ",")} h de viagem: Pernoite (${c.valorPernoite.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})`;
   const nomes = c.itens.map(i => ITENS_CONDICAO_TEMPO.find(x => x.id === i)?.nome ?? i).join(" + ");
   return `Acima de ${String(c.horas).replace(".", ",")} h de viagem: ${nomes}`;
 }
@@ -189,6 +203,7 @@ export function custoVeiculoPelaFormula(
   const gravada: FormulaFreteGravada | null = Array.isArray(formula) ? { tokens: formula } : formula ?? null;
   const proprio = gravada?.tokens?.length ? avaliarFormulaComCondicoes(gravada, variaveis) : null;
   if (proprio) return { valor: Math.round(proprio.valor * 100) / 100, formulaPropria: true, condicoesAplicadas: proprio.aplicadas };
-  const padrao = calculateFreteCost(config, semPedagio).custoTotal;
+  const resultadoPadrao = calculateFreteCost(config, semPedagio);
+  const padrao = resultadoPadrao.custoTotal - resultadoPadrao.custoPernoite;
   return { valor: Math.round(padrao * 100) / 100, formulaPropria: false, condicoesAplicadas: avaliarCondicoesTempo(CONDICOES_PADRAO_FRETE, variaveis).aplicadas };
 }
