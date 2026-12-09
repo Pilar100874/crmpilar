@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import { LayoutDashboard, Tv, MonitorPlay, ListVideo, Users, Terminal, Activity, Zap, Crosshair, Images } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ export default function TvSignageLayout() {
         </nav>
       </div>
       <div className="p-3 sm:p-4 lg:p-6" key={location.pathname}>
-        <Outlet />
+        <ConteudoDaRota />
       </div>
     </div>
   );

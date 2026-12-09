@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PorteiroServicoBar } from "@/components/portaria/PorteiroServicoBar";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import {
   LayoutDashboard,
   ShieldAlert,
@@ -49,7 +50,7 @@ export default function LivroLayout() {
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
             <PorteiroServicoBar className="mb-3" />
-            <Outlet />
+            <ConteudoDaRota />
           </div>
         </main>
       </div>
@@ -137,7 +138,7 @@ export default function LivroLayout() {
           <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
             <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
               <PorteiroServicoBar className="mb-3" />
-            <Outlet />
+            <ConteudoDaRota />
             </div>
           </main>
         </div>

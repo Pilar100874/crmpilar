@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import {
   LayoutDashboard,
   Clock,
@@ -71,7 +72,7 @@ export default function PontoLayout() {
       <div className="h-full flex flex-col bg-background text-foreground">
         <SoloBackButton />
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
-          <Outlet />
+          <ConteudoDaRota />
         </main>
       </div>
     );
@@ -221,7 +222,7 @@ export default function PontoLayout() {
 
           <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
             <WizardBackBar />
-            <Outlet />
+            <ConteudoDaRota />
           </main>
         </div>
       </div>

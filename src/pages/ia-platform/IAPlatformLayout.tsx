@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import {
   CalendarClock,
   LayoutDashboard,
@@ -225,7 +226,7 @@ export default function IAPlatformLayout() {
           <AipNotificacoesBell />
         </div>
         <div className="p-4 lg:p-6">
-          <Outlet />
+          <ConteudoDaRota />
         </div>
       </main>
     </div>

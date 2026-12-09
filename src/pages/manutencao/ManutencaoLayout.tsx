@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import {
   ClipboardCheck,
   Wrench,
@@ -58,7 +59,7 @@ export default function ManutencaoLayout() {
         <SoloBackButton />
         <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6">
           <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
-            <Outlet />
+            <ConteudoDaRota />
           </div>
         </main>
       </div>
@@ -165,7 +166,7 @@ export default function ManutencaoLayout() {
 
           <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-6">
             <div className="rounded-lg border bg-card text-card-foreground shadow-sm min-h-full p-3 sm:p-6">
-              <Outlet />
+              <ConteudoDaRota />
             </div>
           </main>
         </div>

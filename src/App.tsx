@@ -10,12 +10,13 @@ import BannerCreditosIA from "@/components/ai/BannerCreditosIA";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Outlet, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import { PermissoesProvider } from "@/hooks/usePermissoesUsuario";
 import { RotaPermitida } from "@/components/permissoes/RotaPermitida";
 import ScrollToTop from "./components/ScrollToTop";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 const Index = React.lazy(() => import("./pages/Index"));
 const Login = React.lazy(() => import("./pages/Login"));
 const OAuthConsent = React.lazy(() => import("./pages/OAuthConsent"));
@@ -485,7 +486,7 @@ const LayoutWrapper = () => (
     <PermissoesProvider>
       <Layout>
         <RotaPermitida>
-          <Outlet />
+          <ConteudoDaRota />
         </RotaPermitida>
       </Layout>
     </PermissoesProvider>

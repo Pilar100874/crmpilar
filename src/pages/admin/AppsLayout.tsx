@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import { Smartphone } from "lucide-react";
 
 export default function AppsLayout() {
@@ -17,7 +17,7 @@ export default function AppsLayout() {
       </header>
 
       <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-        <Outlet />
+        <ConteudoDaRota />
       </main>
     </div>
   );

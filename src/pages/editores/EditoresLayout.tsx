@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import { FileText } from "lucide-react";
 
 export default function EditoresLayout() {
@@ -13,7 +13,7 @@ export default function EditoresLayout() {
         </p>
       </div>
       <main className="flex-1 min-w-0 min-h-0 relative overflow-auto">
-        <Outlet />
+        <ConteudoDaRota />
       </main>
     </div>
   );

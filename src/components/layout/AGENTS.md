@@ -1,0 +1,1 @@
+- Layouts with a menu render child routes through `ConteudoDaRota` (Suspense around Outlet), never a bare `<Outlet />`, so a lazily loaded screen shows its spinner only in the content area and the menu stays mounted.

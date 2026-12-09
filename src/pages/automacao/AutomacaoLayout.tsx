@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import { Activity, Cpu, Home, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export default function AutomacaoLayout() {
       </nav>
 
       <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
-        <Outlet />
+        <ConteudoDaRota />
       </main>
     </div>
   );

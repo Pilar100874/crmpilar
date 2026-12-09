@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useLocation, Outlet, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ConteudoDaRota } from "@/components/layout/ConteudoDaRota";
 import { Search, ShoppingCart, Heart, User, Menu, X, ChevronDown, Phone, Mail, Clock, Truck, Shield, RotateCcw, Package, Sun, Moon, Star, Headphones, Gift, Check, FileText, type LucideIcon } from "lucide-react";
 
 const topbarIconMap: Record<string, LucideIcon> = {
@@ -380,7 +381,7 @@ export default function EcommerceLayout() {
       {!isCatalogMode && <EcommerceRulesBanner posicao="topo" />}
 
       <main className="flex-1">
-        <Outlet />
+        <ConteudoDaRota />
       </main>
 
       {!isCatalogMode && <EcommerceRulesBanner posicao="rodape" />}
