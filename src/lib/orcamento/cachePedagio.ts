@@ -12,6 +12,8 @@ export interface DadosConsultaPedagio {
   destinoEndereco: string;
   eixos: number | null | undefined;
   combustivel: string | null | undefined;
+  /** Veículo com TAG: muda o valor nos serviços que aplicam o desconto. */
+  tag?: boolean | null;
 }
 
 const texto = (valor: string | null | undefined) => String(valor ?? "").trim().toLowerCase();
@@ -27,6 +29,7 @@ export function chaveConsultaPedagio(d: DadosConsultaPedagio): string {
     texto(d.destinoEndereco),
     typeof d.eixos === "number" ? d.eixos : null,
     texto(d.combustivel),
+    d.tag === true,
   ]);
 }
 

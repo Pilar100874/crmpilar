@@ -1,22 +1,17 @@
 // Consulta de pedágio na SimplesAPI (POST /v1/toll/route): tarifa oficial de cada praça, por tipo de veículo e eixos.
 import type { PracaPedagio } from './tollguru.ts';
 
-export type VeiculoSimplesApi = { type: 'car' | 'truck' | 'bus'; axles: number };
+export type VeiculoSimplesApi = { type: 'truck'; axles: number };
 
 const numero = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(v)));
 
 /**
- * Veículo da consulta: com os eixos vindos da análise de carga é sempre caminhão desse porte (a API aceita de 2 a 9);
- * sem eles, vale o tipo e os eixos padrão da configuração (caminhão de 2 eixos quando nada foi escolhido).
+ * Veículo da consulta: sempre caminhão com os eixos do veículo que a análise de carga escolheu (a API aceita de 2 a 9).
+ * Sem veículo definido, o menor caminhão (2 eixos).
  */
-export function veiculoSimplesApi(eixos: number | null | undefined, configuracoes: Record<string, unknown> | null | undefined): VeiculoSimplesApi {
-  if (typeof eixos === 'number' && Number.isFinite(eixos)) return { type: 'truck', axles: limitar(eixos, 2, 9) };
-  const tipo = configuracoes?.vehicle_type;
-  const type: VeiculoSimplesApi['type'] = tipo === 'car' || tipo === 'bus' ? tipo : 'truck';
-  const padrao = Number(configuracoes?.axles);
-  const base = Number.isFinite(padrao) && padrao > 0 ? padrao : 2;
-  return { type, axles: limitar(base, 2, type === 'car' ? 4 : 9) };
+export function veiculoSimplesApi(eixos: number | null | undefined): VeiculoSimplesApi {
+  return { type: 'truck', axles: typeof eixos === 'number' && Number.isFinite(eixos) ? limitar(eixos, 2, 9) : 2 };
 }
 
 export function montarConsultaSimplesApi(origem: { lat: number; lng: number }, destino: { lat: number; lng: number }, veiculo: VeiculoSimplesApi, tag: boolean) {

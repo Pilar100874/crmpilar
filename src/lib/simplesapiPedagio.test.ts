@@ -11,15 +11,10 @@ const rota = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('pedágio pela SimplesAPI', () => {
-  it('consulta como caminhão com os eixos da carga, de 2 a 9', () => {
-    expect(veiculoSimplesApi(5, { vehicle_type: 'car' })).toEqual({ type: 'truck', axles: 5 });
-    expect(veiculoSimplesApi(12, null)).toEqual({ type: 'truck', axles: 9 });
-  });
-
-  it('sem eixos da carga usa o veículo padrão da configuração', () => {
-    expect(veiculoSimplesApi(null, { vehicle_type: 'bus', axles: '3' })).toEqual({ type: 'bus', axles: 3 });
-    expect(veiculoSimplesApi(null, { vehicle_type: 'car', axles: '6' })).toEqual({ type: 'car', axles: 4 });
-    expect(veiculoSimplesApi(undefined, {})).toEqual({ type: 'truck', axles: 2 });
+  it('consulta como caminhão com os eixos do veículo da carga, de 2 a 9', () => {
+    expect(veiculoSimplesApi(5)).toEqual({ type: 'truck', axles: 5 });
+    expect(veiculoSimplesApi(12)).toEqual({ type: 'truck', axles: 9 });
+    expect(veiculoSimplesApi(null)).toEqual({ type: 'truck', axles: 2 });
   });
 
   it('monta a consulta com origem, destino, veículo e TAG', () => {

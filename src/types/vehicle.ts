@@ -26,6 +26,8 @@ export interface Vehicle {
   numero_eixos?: number | null;
   tipo_carroceria?: TipoCarroceriaCadastro | null;
   tipo_combustivel?: string | null;
+  /** TAG de pagamento automático de pedágio. */
+  possui_tag?: boolean | null;
 }
 
 export interface Driver {

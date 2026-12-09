@@ -46,7 +46,7 @@ async function avaliarFrotaPedido(
   if (!itens.length) return { motivo: "Adicione produtos ao pedido para analisar a carga." };
   const [frota, produtos] = await Promise.all([
     supabase.from("cv_vehicles")
-      .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,numero_eixos,tipo_carroceria,tipo_combustivel")
+      .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,numero_eixos,tipo_carroceria,tipo_combustivel,possui_tag")
       .eq("estabelecimento_id", estabelecimentoId).eq("active", true).order("name"),
     supabase.from("produtos")
       .select("id,nome,formato_geometrico,comprimento,largura,altura,diametro,peso_unitario,tipo_agrupamento,quantidade_por_agrupamento,embalagem_comprimento,embalagem_largura,embalagem_altura,embalagem_peso,permite_empilhamento_acima,peso_maximo_empilhamento_kg,permite_girar_qualquer_angulo")

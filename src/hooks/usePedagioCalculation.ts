@@ -57,7 +57,7 @@ export const usePedagioCalculation = (
     eixosAplicados: null
   });
 
-  const calculate = useCallback(async (eixos?: number | null, combustivel?: string | null) => {
+  const calculate = useCallback(async (eixos?: number | null, combustivel?: string | null, tag?: boolean | null) => {
     if (!empresaId || !estabelecimentoId) {
       setResult(prev => ({ 
         ...prev, 
@@ -187,7 +187,7 @@ export const usePedagioCalculation = (
         provider: pedagioConfig.provider,
         configuracoes: pedagioConfig.configuracoes,
         origemCep, destinoCep, origemEndereco, destinoEndereco,
-        eixos, combustivel,
+        eixos, combustivel, tag,
       });
       const consultaAnterior = cachePedagio.ler(chaveConsulta);
       if (consultaAnterior) {
@@ -207,7 +207,8 @@ export const usePedagioCalculation = (
           origem_endereco: origemEndereco,
           destino_endereco: destinoEndereco,
           eixos: typeof eixos === 'number' ? eixos : null,
-          combustivel: combustivel || null
+          combustivel: combustivel || null,
+          tag: tag === true
         }
       });
 

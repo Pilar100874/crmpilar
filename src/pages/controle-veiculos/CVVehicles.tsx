@@ -54,6 +54,7 @@ const empty = {
   comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
   capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
   numero_eixos: "", tipo_carroceria: "", tipo_combustivel: "",
+  possui_tag: false,
 };
 
 
@@ -260,6 +261,7 @@ export default function CVVehicles() {
       numero_eixos: (v as any).numero_eixos?.toString() ?? "",
       tipo_carroceria: (v as any).tipo_carroceria ?? "",
       tipo_combustivel: (v as any).tipo_combustivel ?? "",
+      possui_tag: (v as any).possui_tag === true,
     });
 
     setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
@@ -327,6 +329,7 @@ export default function CVVehicles() {
       numero_eixos: form.numero_eixos !== "" ? Number(form.numero_eixos) : null,
       tipo_carroceria: form.tipo_carroceria || null,
       tipo_combustivel: form.tipo_combustivel,
+      possui_tag: form.possui_tag === true,
 
     };
 
@@ -714,6 +717,15 @@ export default function CVVehicles() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <Switch id="veiculo-possui-tag" checked={form.possui_tag} onCheckedChange={c => setForm({ ...form, possui_tag: c })} />
+                <Label htmlFor="veiculo-possui-tag">Possui TAG de pedágio</Label>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Pagamento automático (Sem Parar, ConectCar etc.). O cálculo de pedágio aplica o desconto de TAG para este veículo.
+              </p>
             </div>
             <div>
               <Label>Unidade / Filial</Label>

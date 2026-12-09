@@ -521,7 +521,7 @@ export default function POSView({
     }
     setAnaliseEixos(analise);
     setAnalisandoCarga(false);
-    await pedagioResult.calculate(analise.analise?.eixos ?? null, analise.analise?.combustivel ?? null);
+    await pedagioResult.calculate(analise.analise?.eixos ?? null, analise.analise?.combustivel ?? null, analise.analise?.possuiTag ?? false);
   };
 
   // Pedágio não calculado no CIF: o vendedor vê o motivo na hora, em vez de só continuar no botão de calcular

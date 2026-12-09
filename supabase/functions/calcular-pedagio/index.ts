@@ -22,6 +22,8 @@ interface TollRequest {
   eixos?: number | null;
   /** Combustível cadastrado no veículo que leva a carga; no Google substitui o da configuração. */
   combustivel?: string | null;
+  /** Veículo da carga com TAG de pedágio (cadastro do veículo). */
+  tag?: boolean | null;
 }
 
 // Combustível do cadastro do veículo → tipo de emissão aceito pelo Google Routes.
@@ -350,7 +352,7 @@ serve(async (req) => {
     const client = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', { global: { headers: { Authorization: authorization } } });
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) return new Response(JSON.stringify({ error: 'Sessão inválida; faça login novamente' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id, eixos, combustivel }: TollRequest = await req.json();
+    const { provider, api_key, configuracoes, origem_cep, destino_cep, origem_endereco, destino_endereco, estabelecimento_id, eixos, combustivel, tag: tagVeiculo }: TollRequest = await req.json();
     if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
       return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
@@ -414,7 +416,7 @@ serve(async (req) => {
       const { data: usuario } = await client.from('usuarios').select('id,estabelecimento_id').eq('auth_user_id', auth.user.id).maybeSingle();
       if (!usuario || (estabelecimento_id && estabelecimento_id !== usuario.estabelecimento_id)) return json({ error: 'Usuário sem acesso à empresa informada' }, 403);
       // A chave vem sempre do cadastro salvo da empresa, nunca do que a tela enviou.
-      const { data: config, error: configError } = await client.from('pedagio_api_config').select('api_key,configuracoes').eq('estabelecimento_id', usuario.estabelecimento_id).eq('provider', 'simplesapi').eq('ativo', true).maybeSingle();
+      const { data: config, error: configError } = await client.from('pedagio_api_config').select('api_key').eq('estabelecimento_id', usuario.estabelecimento_id).eq('provider', 'simplesapi').eq('ativo', true).maybeSingle();
       if (configError || !config) return json({ error: 'Ative a SimplesAPI na API de Pedágio desta empresa' }, 400);
       const chave = String(config.api_key || '').trim();
       if (!chave) return json({ error: 'Informe a chave da SimplesAPI em API de Pedágio' }, 400);
@@ -422,8 +424,8 @@ serve(async (req) => {
       if (!origemCoords) return json({ error: 'Não foi possível localizar o endereço de origem no mapa; confira o endereço da unidade' }, 400);
       const destinoCoords = await getCoordsFromAddress(destino_endereco || '', destino_cep);
       if (!destinoCoords) return json({ error: 'Não foi possível localizar o endereço do cliente no mapa; confira o cadastro' }, 400);
-      const veiculo = veiculoSimplesApi(eixos, config.configuracoes);
-      const tag = config.configuracoes?.tag === true;
+      const veiculo = veiculoSimplesApi(eixos);
+      const tag = tagVeiculo === true;
       const rotas: ReturnType<typeof lerRotaSimplesApi>[] = [];
       // Duas consultas por cálculo (ida e volta), sem repetir em falhas: cada rota completa é cobrada.
       for (const [de, para, sentido] of [[origemCoords, destinoCoords, 'ida'], [destinoCoords, origemCoords, 'volta']] as const) {
@@ -450,7 +452,7 @@ serve(async (req) => {
       }
       const [ida, volta] = rotas;
       return json({
-        eixos_aplicados: veiculo.type === 'car' ? null : veiculo.axles,
+        eixos_aplicados: veiculo.axles,
         ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio,
         distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm,
         tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin,

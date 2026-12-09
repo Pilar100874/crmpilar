@@ -1,0 +1,2 @@
+ALTER TABLE public.cv_vehicles ADD COLUMN IF NOT EXISTS possui_tag boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.cv_vehicles.possui_tag IS 'Veículo com TAG de pagamento automático de pedágio; aplica o desconto de TAG na consulta de pedágio.';

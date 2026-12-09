@@ -16,7 +16,7 @@ describe("Reaproveitamento da consulta de pedágio", () => {
   it("consulta de novo quando muda destino, eixos, combustível ou serviço", () => {
     const cache = criarCachePedagio<number>();
     cache.guardar(chaveConsultaPedagio(base), 120);
-    for (const mudanca of [{ destinoCep: "01000000" }, { destinoEndereco: "Rua C, Goiânia" }, { eixos: 2 }, { eixos: null }, { combustivel: "gasolina" }, { provider: "tollguru" }]) {
+    for (const mudanca of [{ destinoCep: "01000000" }, { destinoEndereco: "Rua C, Goiânia" }, { eixos: 2 }, { eixos: null }, { combustivel: "gasolina" }, { provider: "tollguru" }, { tag: true }]) {
       expect(cache.ler(chaveConsultaPedagio({ ...base, ...mudanca }))).toBeUndefined();
     }
   });

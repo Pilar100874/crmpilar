@@ -14,6 +14,8 @@ export interface AnaliseEixosCarga {
   ocupacaoPct: number;
   /** Combustível cadastrado no veículo escolhido (diesel quando não informado). */
   combustivel: string;
+  /** Veículo cadastrado com TAG de pedágio: a consulta aplica o desconto de TAG. */
+  possuiTag: boolean;
 }
 
 /** `analise` preenchida quando há veículo; senão `motivo` explica por quê. */
@@ -61,6 +63,7 @@ export function selecionarMenorEixos(sugestoes: SugestaoVeiculo[]): ResultadoAna
       pesoKg: escolhido.pesoCargaKg,
       ocupacaoPct: escolhido.ocupacaoPct,
       combustivel: (escolhido.veiculo as { tipo_combustivel?: string | null }).tipo_combustivel || "diesel",
+      possuiTag: (escolhido.veiculo as { possui_tag?: boolean | null }).possui_tag === true,
     },
   };
 }

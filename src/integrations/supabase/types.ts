@@ -8000,6 +8000,7 @@ export type Database = {
           oil_change_interval: number
           peso_bruto_maximo_kg: number | null
           plate: string
+          possui_tag: boolean
           tara_kg: number | null
           tipo_carroceria: string | null
           tipo_combustivel: string
@@ -8029,6 +8030,7 @@ export type Database = {
           oil_change_interval?: number
           peso_bruto_maximo_kg?: number | null
           plate: string
+          possui_tag?: boolean
           tara_kg?: number | null
           tipo_carroceria?: string | null
           tipo_combustivel?: string
@@ -8057,6 +8059,7 @@ export type Database = {
           oil_change_interval?: number
           peso_bruto_maximo_kg?: number | null
           plate?: string
+          possui_tag?: boolean
           tara_kg?: number | null
           tipo_carroceria?: string | null
           tipo_combustivel?: string

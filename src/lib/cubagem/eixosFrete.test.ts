@@ -15,6 +15,13 @@ describe("Eixos mínimos para levar a carga", () => {
     const r = selecionarMenorEixos([sugestao("carreta", 5), sugestao("truck", 3), sugestao("toco", 2, false)]);
     expect(r).toMatchObject({ ok: true, analise: { veiculoId: "truck", eixos: 3, combustivel: "diesel" } });
   });
+
+  it("leva para o pedágio a TAG cadastrada no veículo escolhido", () => {
+    const comTag = sugestao("truck", 3);
+    (comTag.veiculo as { possui_tag?: boolean }).possui_tag = true;
+    expect(selecionarMenorEixos([comTag]).analise?.possuiTag).toBe(true);
+    expect(selecionarMenorEixos([sugestao("toco", 2)]).analise?.possuiTag).toBe(false);
+  });
   it("em empate de eixos mantém o primeiro da lista (menor veículo ideal)", () => {
     const r = selecionarMenorEixos([sugestao("a", 2), sugestao("b", 2)]);
     expect(r).toMatchObject({ ok: true, analise: { veiculoId: "a" } });
