@@ -112,6 +112,12 @@ export const custoCorresponde = (custo: CustoVinculavel, chave: ChaveCustoVeicul
   && chave.eixos != null && custo.numero_eixos === chave.eixos
   && custo.tipo_combustivel === (chave.combustivel || "diesel");
 
+/** Veículo da frota sem custo configurado: nenhum custo com o mesmo tipo, eixos e combustível. */
+export const veiculoSemCusto = (
+  veiculo: { vehicle_type?: string | null; numero_eixos?: number | null; tipo_combustivel?: string | null },
+  custos: readonly CustoVinculavel[],
+) => !custos.some(c => custoCorresponde(c, { tipo: veiculo.vehicle_type, eixos: veiculo.numero_eixos, combustivel: veiculo.tipo_combustivel }));
+
 /**
  * Custo do veículo pela mesma combinação de tipo, eixos e combustível.
  * Sem cadastro exato usa o mais próximo (mesmo tipo e eixos, depois mesmos eixos, depois o primeiro)

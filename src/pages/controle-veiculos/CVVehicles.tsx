@@ -21,10 +21,12 @@ import { validarCubagemVeiculo } from "@/lib/cubagem/calculosCubagem";
 import { OPCOES_NUMERO_EIXOS, TIPOS_CARROCERIA_VEICULO } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
+import { veiculoSemCusto } from "@/lib/cubagem/eixosFrete";
 import {
   Plus, Pencil, Trash2, Car, Gauge,
   ToggleLeft, ToggleRight, Search, Truck, Wrench, Loader2, History, CheckCircle2, X, Filter,
-  ArrowUpDown, ArrowUp, ArrowDown,
+  ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle,
 } from "lucide-react";
 
 import { CVPageHeader } from "./CVPageHeader";
@@ -78,6 +80,19 @@ export default function CVVehicles() {
   // Tipos de combustível vêm do cadastro da empresa (Custos de Veículos → Preço do combustível)
   const { data: estabelecimentoCombustiveis } = useQuery({ queryKey: ["user-estabelecimento-vendas"], queryFn: () => getEstabelecimentoId() });
   const { combustiveis } = useCombustiveis(estabelecimentoCombustiveis);
+  // Custos cadastrados em Custos de Veículos, para marcar no card o veículo que ainda não tem o seu
+  const { data: custosVeiculos } = useQuery({
+    queryKey: ["veiculos-custos-chaves", estabelecimentoCombustiveis],
+    enabled: !!estabelecimentoCombustiveis,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("veiculos_custos")
+        .select("categoria_veiculo,numero_eixos,tipo_combustivel")
+        .eq("estabelecimento_id", estabelecimentoCombustiveis);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
   const [editing, setEditing] = useState<string | null>(null);
   const [abaVeiculo, setAbaVeiculo] = useState("dados");
   const [veiculoExcluir, setVeiculoExcluir] = useState<Vehicle | null>(null);
@@ -598,6 +613,17 @@ export default function CVVehicles() {
                     </Button>
                   </div>
 
+                  {custosVeiculos && veiculoSemCusto(v as any, custosVeiculos) && (
+                    <Link
+                      to="/controle-veiculos/custos-veiculo?custo=veiculos"
+                      data-testid="veiculo-sem-custo"
+                      title="Nenhum custo cadastrado para o tipo, os eixos e o combustível deste veículo. Clique para configurar."
+                      className="flex items-center justify-center gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-1 text-xs font-medium text-foreground hover:bg-warning/20"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warning" />
+                      Sem custo de veículo configurado
+                    </Link>
+                  )}
                   <CVMaintenanceAlert alertas={alertas[v.id] ?? []} vehicleId={v.id} vehicleKm={v.current_km} onGerado={load} />
                   {!v.active && <Badge variant="secondary" className="w-full justify-center">Inativo</Badge>}
                 </CardContent>

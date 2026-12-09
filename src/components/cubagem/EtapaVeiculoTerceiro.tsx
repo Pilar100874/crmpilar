@@ -132,16 +132,16 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
         <div className="space-y-3">
           <p className={classeGrupo}>Medidas internas da carroceria</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {numero("comprimentoCm", "Comprimento", "cm", "850")}
-            {numero("larguraCm", "Largura", "cm", "245")}
-            {numero("alturaCm", "Altura", "cm", "260")}
+            {numero("comprimentoCm", "Comprimento", "cm", "Ex.: 850")}
+            {numero("larguraCm", "Largura", "cm", "Ex.: 245")}
+            {numero("alturaCm", "Altura", "cm", "Ex.: 260")}
           </div>
         </div>
 
         <div className="space-y-3">
           <p className={classeGrupo}>Capacidade</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {numero("capacidadeKg", "Capacidade de carga", "kg", "14000")}
+            {numero("capacidadeKg", "Capacidade de carga", "kg", "Ex.: 14000")}
             <div className="min-w-0 space-y-1.5">
               <span className={classeRotulo}>Cubagem calculada</span>
               <span className="flex h-10 items-center rounded-md border border-dashed border-sim-border px-3 text-sm font-medium text-sim-text">

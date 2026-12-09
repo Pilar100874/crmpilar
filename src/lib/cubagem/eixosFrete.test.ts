@@ -52,3 +52,21 @@ describe("Pedágio e custo por eixos", () => {
     expect(escolherCustoDoVeiculo(custos, null)).toEqual({ custo: custo("truck", 2, "diesel"), corresponde: true });
   });
 });
+
+describe("veículo sem custo configurado", () => {
+  const custos = [{ categoria_veiculo: "truck", numero_eixos: 3, tipo_combustivel: "diesel" }];
+
+  it("não marca o veículo que tem custo com o mesmo tipo, eixos e combustível", async () => {
+    const { veiculoSemCusto } = await import("./eixosFrete");
+    expect(veiculoSemCusto({ vehicle_type: "truck", numero_eixos: 3, tipo_combustivel: "diesel" }, custos)).toBe(false);
+  });
+
+  it("marca quando muda o tipo, os eixos ou o combustível, ou quando não há custo nenhum", async () => {
+    const { veiculoSemCusto } = await import("./eixosFrete");
+    expect(veiculoSemCusto({ vehicle_type: "vuc", numero_eixos: 3, tipo_combustivel: "diesel" }, custos)).toBe(true);
+    expect(veiculoSemCusto({ vehicle_type: "truck", numero_eixos: 2, tipo_combustivel: "diesel" }, custos)).toBe(true);
+    expect(veiculoSemCusto({ vehicle_type: "truck", numero_eixos: 3, tipo_combustivel: "gasolina" }, custos)).toBe(true);
+    expect(veiculoSemCusto({ vehicle_type: "truck", numero_eixos: null, tipo_combustivel: "diesel" }, custos)).toBe(true);
+    expect(veiculoSemCusto({ vehicle_type: "truck", numero_eixos: 3, tipo_combustivel: "diesel" }, [])).toBe(true);
+  });
+});
