@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,19 +7,21 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/lib/toast-config";
-import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, ChevronDown, ChevronUp, Settings2 } from "lucide-react";
+import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
-import { FreteSimulator } from "./FreteSimulator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
 import { avaliarFormulaFrete, variaveisFormulaFrete } from "@/lib/orcamento/formulaFrete";
-import type { VeiculoConfig } from "@/hooks/useFreteCalculation";
+import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
 import { COMBUSTIVEIS_VEICULO, TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto, precoDoCombustivel } from "@/lib/cubagem/eixosFrete";
 import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
 const FORMULA_PADRAO_ID = "default_frete_completo";
+const ABAS = ["combustivel", "formulas", "veiculos"] as const;
+const PARAMETRO_ABA = "custo";
 const CAMPOS_FORMULA = "id,nome,tokens,created_at";
 const paraFormula = (linha: any): SavedFormula => ({
   id: linha.id,
@@ -85,8 +87,20 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const [editingVeiculo, setEditingVeiculo] = useState<VeiculoCusto | null>(null);
   const [isAddingVeiculo, setIsAddingVeiculo] = useState(false);
   const [deleteVeiculoId, setDeleteVeiculoId] = useState<string | null>(null);
-  const [selectedVeiculoForSimulation, setSelectedVeiculoForSimulation] = useState<string>("");
-  const [combustiveisOpen, setCombustiveisOpen] = useState(true);
+  // Aba aberta fica no endereço, para voltar na mesma aba ao recarregar
+  const [parametros, setParametros] = useSearchParams();
+  const abaPedida = parametros.get(PARAMETRO_ABA);
+  const aba = (ABAS as readonly string[]).includes(abaPedida ?? "") ? abaPedida! : "combustivel";
+  const trocarAba = (valor: string) => setParametros(prev => {
+    const novo = new URLSearchParams(prev);
+    novo.set(PARAMETRO_ABA, valor);
+    return novo;
+  }, { replace: true });
+
+  // Simulação do editor de fórmula: sempre com uma fórmula e um custo de veículo escolhidos
+  const [simFormulaId, setSimFormulaId] = useState<string>(FORMULA_PADRAO_ID);
+  const [simVeiculoId, setSimVeiculoId] = useState<string>("");
+  const [viagem, setViagem] = useState<ViagemInput>({ tempoViagem: 3, kmViagem: 100, consideraIdaVolta: true, numAjudantes: 0, pedagioTotal: 0 });
   
   // Biblioteca de fórmulas do estabelecimento (várias fórmulas; cada custo de veículo usa uma)
   const [formulas, setFormulas] = useState<SavedFormula[]>([]);
@@ -119,16 +133,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
       fetchData();
     }
   }, [estabelecimentoId]);
-
-  // Com a edição em tela inteira aberta, a página de trás não rola
-  const editorAberto = !!editingVeiculo;
-  useEffect(() => {
-    if (!editorAberto) return;
-    const alvos = [document.documentElement, document.body];
-    const anteriores = alvos.map(el => el.style.overflow);
-    alvos.forEach(el => { el.style.overflow = "hidden"; });
-    return () => { alvos.forEach((el, i) => { el.style.overflow = anteriores[i]; }); };
-  }, [editorAberto]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -359,8 +363,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     const salva = await salvarFormula(formulaEmEdicao);
     setSalvandoFormula(false);
     if (!salva) return;
-    if (nova) setEditingVeiculo(prev => prev ? { ...prev, formula_frete: salva } : prev);
-    toast.success(nova ? "Fórmula criada e escolhida para este veículo. Salve o veículo para confirmar." : "Fórmula atualizada!");
+    setSimFormulaId(salva.id);
+    toast.success(nova ? "Fórmula criada!" : "Fórmula atualizada!");
     setFormulaEmEdicao(null);
   };
 
@@ -417,33 +421,48 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const formatCurrency = (value: number) => 
     value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+  const todasFormulas = [formulaPadrao, ...formulas];
+  const simFormula = todasFormulas.find(f => f.id === simFormulaId) ?? formulaPadrao;
+  const simVeiculo = veiculos.find(v => v.id === simVeiculoId) ?? veiculos[0] ?? null;
+  const simVariaveis = simVeiculo ? variaveisFormulaFrete(configDoCusto(simVeiculo), viagem) : undefined;
+  const simResultado = simVariaveis ? avaliarFormulaFrete(simFormula.tokens, simVariaveis) : null;
+  const numeroViagem = (campo: keyof ViagemInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setViagem(prev => ({ ...prev, [campo]: Math.max(0, Number(e.target.value) || 0) }));
+
   if (loading) {
     return <div className="p-4 text-center text-muted-foreground">Carregando...</div>;
   }
 
+
   return (
-    <div className="space-y-6">
-      {/* Preços de Combustíveis - Collapsible */}
-      <Collapsible open={combustiveisOpen} onOpenChange={setCombustiveisOpen}>
-        <Card className="border-l-4 border-l-amber-500">
-          <CollapsibleTrigger asChild>
-            <CardHeader className="cursor-pointer hover:bg-muted/50 transition-colors pb-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-900/30">
-                    <Fuel className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base">Preços de Combustíveis</CardTitle>
-                    <CardDescription className="text-xs">Valores por litro (R$/L)</CardDescription>
-                  </div>
-                </div>
-                {combustiveisOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-              </div>
+    <div className="space-y-4">
+      <Tabs value={aba} onValueChange={trocarAba} className="space-y-4">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1">
+          <TabsTrigger value="combustivel" className="flex items-center gap-1.5">
+            <Fuel className="h-4 w-4" />
+            Preço do combustível
+          </TabsTrigger>
+          <TabsTrigger value="formulas" className="flex items-center gap-1.5">
+            <Wrench className="h-4 w-4" />
+            Editor de fórmula
+          </TabsTrigger>
+          <TabsTrigger value="veiculos" className="flex items-center gap-1.5">
+            <Truck className="h-4 w-4" />
+            Custo por tipo de veículo
+          </TabsTrigger>
+        </TabsList>
+
+        {/* 1) Preço do combustível */}
+        <TabsContent value="combustivel" className="mt-0">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Fuel className="h-4 w-4" />
+                Preço do combustível
+              </CardTitle>
+              <CardDescription className="text-xs">Valores por litro (R$/L)</CardDescription>
             </CardHeader>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <CardContent className="pt-0">
+            <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
                   { key: "preco_diesel", label: "Diesel", color: "bg-yellow-500" },
@@ -472,79 +491,259 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 Salvar Preços
               </Button>
             </CardContent>
-          </CollapsibleContent>
-        </Card>
-      </Collapsible>
+          </Card>
+        </TabsContent>
 
-      {/* Custos por Veículo */}
-      <Card className="border-l-4 border-l-blue-500">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/30">
-                <Truck className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+        {/* 2) Editor de fórmula, com a simulação dentro */}
+        <TabsContent value="formulas" className="mt-0 space-y-4">
+          <Card className="min-w-0">
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Wrench className="h-4 w-4" />
+                    Fórmulas de cálculo do frete
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Crie quantas fórmulas precisar. A fórmula de cada veículo é escolhida na aba Custo por tipo de veículo.
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens })}
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Nova fórmula
+                </Button>
               </div>
-              <div>
-                <CardTitle className="text-base">Custos por Tipo de Veículo</CardTitle>
-                <CardDescription className="text-xs">{veiculos.length} veículo(s) cadastrado(s)</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2">
+                {todasFormulas.map(f => {
+                  const ehPadrao = f.id === FORMULA_PADRAO_ID;
+                  const usos = usosDaFormula(f.id);
+                  return (
+                    <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
+                      <div className="min-w-0 flex-1 basis-56">
+                        <span className="block truncate text-sm font-medium text-foreground">{f.nome}</span>
+                        <span className="block break-words text-xs text-muted-foreground">{f.tokens.map(t => t.display).join(" ")}</span>
+                      </div>
+                      <Badge variant={usos ? "default" : "outline"} className="text-xs">
+                        {usos === 1 ? "1 veículo usa" : `${usos} veículos usam`}
+                      </Badge>
+                      {!ehPadrao && (
+                        <>
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            className="h-8 w-8"
+                            title="Editar fórmula"
+                            aria-label={`Editar a fórmula ${f.nome}`}
+                            onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            title="Excluir fórmula"
+                            aria-label={`Excluir a fórmula ${f.nome}`}
+                            onClick={() => setExcluirFormula(f)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            </div>
-            <Button
-              size="sm"
-              onClick={() => { setIsAddingVeiculo(true); setEditingVeiculo({ ...emptyVeiculo }); }}
-              disabled={isAddingVeiculo}
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Adicionar Veículo
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Edição/adição em tela inteira */}
-          {editingVeiculo && createPortal(
-            <div
-              className="fixed inset-0 z-50 flex flex-col bg-background"
-              role="dialog"
-              aria-modal="true"
-              aria-label={editingVeiculo.id ? "Editar custo do veículo" : "Novo custo de veículo"}
-            >
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <div className="rounded-lg bg-primary/10 p-2">
-                    <Settings2 className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-base font-semibold text-foreground">
-                      {editingVeiculo.id ? "Editar custo do veículo" : "Novo custo de veículo"}
-                    </h2>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {editingVeiculo.categoria_veiculo && editingVeiculo.numero_eixos
-                        ? rotuloCusto(editingVeiculo)
-                        : "Informe o tipo de veículo, os eixos e o combustível"}
+
+                {formulaEmEdicao && (
+                  <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="min-w-0 flex-1 basis-56 space-y-1.5">
+                        <Label htmlFor="nome-formula-frete" className="text-xs font-medium">
+                          {formulaEmEdicao.id ? "Nome da fórmula *" : "Nome da nova fórmula *"}
+                        </Label>
+                        <Input
+                          id="nome-formula-frete"
+                          value={formulaEmEdicao.nome}
+                          onChange={e => setFormulaEmEdicao(prev => prev ? { ...prev, nome: e.target.value } : null)}
+                          placeholder="Ex.: Frete sem refeição"
+                          className="h-10"
+                        />
+                      </div>
+                      <Button size="sm" onClick={confirmarFormula} disabled={salvandoFormula}>
+                        <Save className="h-4 w-4 mr-1" />
+                        Salvar fórmula
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setFormulaEmEdicao(null)}>
+                        Fechar
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      O resultado mostrado usa o custo do veículo e a viagem escolhidos na simulação abaixo.
                     </p>
+                    <FormulaBuilder
+                      key={formulaEmEdicao.chave}
+                      formula={formulaEmEdicao.tokens}
+                      onChange={tokens => setFormulaEmEdicao(prev => prev ? { ...prev, tokens } : null)}
+                      valoresSimulacao={simVariaveis}
+                      showDefaultFormula={false}
+                      ocultarSalvar
+                    />
                   </div>
+                )}
+            </CardContent>
+          </Card>
+
+          <Card className="min-w-0">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Calculator className="h-4 w-4" />
+                Simulação
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Escolha a fórmula e o custo de veículo para conferir o valor de uma viagem.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!simVeiculo ? (
+                <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                  Cadastre um custo na aba Custo por tipo de veículo para simular.
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Fórmula a utilizar *</Label>
+                      <Select value={simFormula.id} onValueChange={setSimFormulaId}>
+                        <SelectTrigger className="h-10" aria-label="Fórmula a utilizar">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {todasFormulas.map(f => (
+                            <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-medium">Custo do veículo *</Label>
+                      <Select value={simVeiculo.id} onValueChange={setSimVeiculoId}>
+                        <SelectTrigger className="h-10" aria-label="Custo do veículo">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {veiculos.map(v => (
+                            <SelectItem key={v.id} value={v.id!}>{rotuloCusto(v)}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sim-km" className="text-xs">Km (só ida)</Label>
+                      <Input id="sim-km" type="number" min="0" step="1" value={viagem.kmViagem} onChange={numeroViagem("kmViagem")} className="h-10" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sim-tempo" className="text-xs">Tempo (horas)</Label>
+                      <Input id="sim-tempo" type="number" min="0" step="0.5" value={viagem.tempoViagem} onChange={numeroViagem("tempoViagem")} className="h-10" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sim-ajudantes" className="text-xs">Nº de ajudantes</Label>
+                      <Input id="sim-ajudantes" type="number" min="0" step="1" value={viagem.numAjudantes} onChange={numeroViagem("numAjudantes")} className="h-10" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="sim-pedagio" className="text-xs">Pedágio total (R$)</Label>
+                      <Input id="sim-pedagio" type="number" min="0" step="0.01" value={viagem.pedagioTotal} onChange={numeroViagem("pedagioTotal")} className="h-10" />
+                    </div>
+                    <div className="flex items-center gap-2 pt-5">
+                      <Switch
+                        id="sim-ida-volta"
+                        checked={viagem.consideraIdaVolta}
+                        onCheckedChange={v => setViagem(prev => ({ ...prev, consideraIdaVolta: v }))}
+                      />
+                      <Label htmlFor="sim-ida-volta" className="text-xs">Ida e volta</Label>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
+                    {[
+                      ["Combustível", "custoCombustivel"],
+                      ["Custos fixos", "custoFixosViagem"],
+                      ["Horas normais", "custoHorasNormais"],
+                      ["Horas extras", "custoHorasExtras"],
+                      ["Ajudantes", "custoAjudantes"],
+                      ["Pernoite", "custoPernoite"],
+                      ["Refeição", "custoRefeicao"],
+                      ["Pedágio", "pedagioTotal"],
+                    ].map(([rotulo, chave]) => (
+                      <div key={chave} className="rounded bg-muted/50 p-2">
+                        <span className="block text-muted-foreground">{rotulo}</span>
+                        <span className="font-medium">{formatCurrency(simVariaveis?.[chave] ?? 0)}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/10 p-3">
+                    <div className="min-w-0">
+                      <span className="block text-sm font-medium text-foreground">Resultado da fórmula</span>
+                      <span className="block break-words text-xs text-muted-foreground">{simFormula.nome} · {rotuloCusto(simVeiculo)}</span>
+                    </div>
+                    <span className="text-lg font-bold text-primary" data-testid="resultado-simulacao-formula">
+                      {simResultado === null ? "Fórmula inválida" : formatCurrency(simResultado)}
+                    </span>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 3) Custo por tipo de veículo */}
+        <TabsContent value="veiculos" className="mt-0">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="min-w-0">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Truck className="h-4 w-4" />
+                    {editingVeiculo ? (editingVeiculo.id ? "Editar custo do veículo" : "Novo custo de veículo") : "Custo por tipo de veículo"}
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {editingVeiculo
+                      ? (editingVeiculo.categoria_veiculo && editingVeiculo.numero_eixos ? rotuloCusto(editingVeiculo) : "Informe o tipo de veículo, os eixos e o combustível")
+                      : `${veiculos.length} veículo(s) cadastrado(s)`}
+                  </CardDescription>
                 </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={fecharEditor}>
-                    <X className="h-4 w-4 mr-1" />
-                    Cancelar
+                {editingVeiculo ? (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={fecharEditor}>
+                      <X className="h-4 w-4 mr-1" />
+                      Cancelar
+                    </Button>
+                    <Button size="sm" onClick={saveVeiculo}>
+                      <Save className="h-4 w-4 mr-1" />
+                      Salvar Veículo
+                    </Button>
+                  </div>
+                ) : (
+                  <Button size="sm" onClick={() => { setIsAddingVeiculo(true); setEditingVeiculo({ ...emptyVeiculo }); }}>
+                    <Plus className="h-4 w-4 mr-1" />
+                    Adicionar Veículo
                   </Button>
-                  <Button size="sm" onClick={saveVeiculo}>
-                    <Save className="h-4 w-4 mr-1" />
-                    Salvar Veículo
-                  </Button>
-                </div>
-              </header>
-              <div className="rolagem-fina min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-                <div className="mx-auto grid w-full max-w-[1600px] items-start gap-4 p-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <Card className="min-w-0">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Truck className="h-4 w-4" />
-                  Dados e custos do veículo
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {editingVeiculo ? (
+                <>
                 {/* Linha 1: Tipo e Combustível */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div className="space-y-1.5">
@@ -687,131 +886,27 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       placeholder="Observações adicionais" className="h-10" />
                   </div>
                 </div>
-              </CardContent>
-            </Card>
 
-            <Card className="min-w-0">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Calculator className="h-4 w-4" />
-                      Fórmulas de cálculo do frete
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Crie quantas fórmulas precisar e escolha qual este veículo usa.
-                    </CardDescription>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens })}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Fórmula de cálculo do frete</Label>
+                  <Select
+                    value={editingVeiculo.formula_frete?.id ?? FORMULA_PADRAO_ID}
+                    onValueChange={id => setEditingVeiculo(prev => prev ? { ...prev, formula_frete: formulas.find(f => f.id === id) ?? null } : null)}
                   >
-                    <Plus className="h-4 w-4 mr-1" />
-                    Nova fórmula
-                  </Button>
+                    <SelectTrigger className="h-10" aria-label="Fórmula de cálculo do frete">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {todasFormulas.map(f => (
+                        <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">As fórmulas são criadas e simuladas na aba Editor de fórmula.</p>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-2" role="radiogroup" aria-label="Fórmula usada por este veículo">
-                  {[formulaPadrao, ...formulas].map(f => {
-                    const ehPadrao = f.id === FORMULA_PADRAO_ID;
-                    const emUso = (editingVeiculo.formula_frete?.id ?? FORMULA_PADRAO_ID) === f.id;
-                    return (
-                      <div
-                        key={f.id}
-                        className={`flex flex-wrap items-center gap-2 rounded-lg border p-3 transition-colors ${emUso ? "border-primary bg-primary/5" : "border-border"}`}
-                      >
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={emUso}
-                          aria-label={`Usar a fórmula ${f.nome}`}
-                          className="flex min-w-0 flex-1 basis-56 items-center gap-3 text-left"
-                          onClick={() => setEditingVeiculo(prev => prev ? { ...prev, formula_frete: ehPadrao ? null : f } : null)}
-                        >
-                          <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${emUso ? "border-primary" : "border-muted-foreground"}`}>
-                            {emUso && <span className="h-2 w-2 rounded-full bg-primary" />}
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-foreground">{f.nome}</span>
-                            <span className="block break-words text-xs text-muted-foreground">{f.tokens.map(t => t.display).join(" ")}</span>
-                          </span>
-                        </button>
-                        {emUso && <Badge className="text-xs">Usada neste veículo</Badge>}
-                        {!ehPadrao && (
-                          <>
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              className="h-8 w-8"
-                              title="Editar fórmula"
-                              aria-label={`Editar a fórmula ${f.nome}`}
-                              onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens })}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="outline"
-                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                              title="Excluir fórmula"
-                              aria-label={`Excluir a fórmula ${f.nome}`}
-                              onClick={() => setExcluirFormula(f)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {formulaEmEdicao && (
-                  <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
-                    <div className="flex flex-wrap items-end gap-2">
-                      <div className="min-w-0 flex-1 basis-56 space-y-1.5">
-                        <Label htmlFor="nome-formula-frete" className="text-xs font-medium">
-                          {formulaEmEdicao.id ? "Nome da fórmula *" : "Nome da nova fórmula *"}
-                        </Label>
-                        <Input
-                          id="nome-formula-frete"
-                          value={formulaEmEdicao.nome}
-                          onChange={e => setFormulaEmEdicao(prev => prev ? { ...prev, nome: e.target.value } : null)}
-                          placeholder="Ex.: Frete sem refeição"
-                          className="h-10"
-                        />
-                      </div>
-                      <Button size="sm" onClick={confirmarFormula} disabled={salvandoFormula}>
-                        <Save className="h-4 w-4 mr-1" />
-                        Salvar fórmula
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setFormulaEmEdicao(null)}>
-                        Fechar
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      O resultado mostrado usa os custos deste veículo em uma viagem de exemplo (100 km, 3 horas, ida e volta, sem ajudante e sem pedágio). No orçamento o pedágio é somado à parte.
-                    </p>
-                    <FormulaBuilder
-                      key={formulaEmEdicao.chave}
-                      formula={formulaEmEdicao.tokens}
-                      onChange={tokens => setFormulaEmEdicao(prev => prev ? { ...prev, tokens } : null)}
-                      valoresSimulacao={variaveisFormulaFrete(configDoCusto(editingVeiculo), { tempoViagem: 3, kmViagem: 100, consideraIdaVolta: true, numAjudantes: 0, pedagioTotal: 0 })}
-                      showDefaultFormula={false}
-                      ocultarSalvar
-                    />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )}
-
+                </>
+              ) : (
+                <>
           {frotaSemCusto.length > 0 && (
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs">
               <p className="font-medium text-foreground">
@@ -831,7 +926,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
               {veiculos.map(v => (
                 <Card 
                   key={v.id} 
-                  className={`transition-all hover:shadow-md ${selectedVeiculoForSimulation === v.id ? "ring-2 ring-primary" : ""}`}
+                  className="transition-all hover:shadow-md"
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between mb-3">
@@ -847,15 +942,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <Button
-                          size="icon"
-                          variant={selectedVeiculoForSimulation === v.id ? "default" : "outline"}
-                          className="h-8 w-8"
-                          onClick={() => setSelectedVeiculoForSimulation(selectedVeiculoForSimulation === v.id ? "" : v.id!)}
-                          title="Simular Frete"
-                        >
-                          <Calculator className="h-4 w-4" />
-                        </Button>
                         <Button size="icon" variant="outline" className="h-8 w-8"
                           title="Editar" aria-label={`Editar ${rotuloCusto(v)}`}
                           onClick={() => { setEditingVeiculo({ ...v }); setIsAddingVeiculo(false); setFormulaEmEdicao(null); }}>
@@ -910,36 +996,13 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
               <p className="text-xs">Clique em "Adicionar Veículo" para começar</p>
             </div>
           )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
-          {/* Simulador de Frete */}
-          {selectedVeiculoForSimulation && (() => {
-            const veiculo = veiculos.find(v => v.id === selectedVeiculoForSimulation);
-            if (!veiculo) return null;
-            
-            const valorCombustivel = precoDoCombustivel(combustiveis, veiculo.tipo_combustivel);
-
-            return (
-              <FreteSimulator 
-                veiculoConfig={{
-                  manutencaoMensal: veiculo.custo_manutencao_mensal,
-                  extrasMensais: veiculo.extras,
-                  salarioMotorista: veiculo.custo_funcionario_mensal,
-                  valorAjudanteDia: veiculo.valor_ajudante,
-                  valorRefeicao: veiculo.valor_refeicao,
-                  mediaConsumo: veiculo.consumo_medio,
-                  pernoite: veiculo.pernoite,
-                  adicHoraExtraPerc: veiculo.adic_hora_extra_perc,
-                  jornadaBaseDia: veiculo.jornada_base_dia,
-                  horasMensais: veiculo.horas_mensais,
-                }}
-                valorCombustivel={valorCombustivel}
-                bibliotecaFormulas={formulas}
-                onSalvarFormula={f => { salvarFormula({ nome: f.nome, tokens: f.tokens }); }}
-              />
-            );
-          })()}
-        </CardContent>
-      </Card>
 
       <DeleteConfirmDialog
         open={!!deleteVeiculoId}
