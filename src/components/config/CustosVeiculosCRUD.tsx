@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/lib/toast-config";
-import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench } from "lucide-react";
+import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench, Download } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -19,6 +19,7 @@ import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
 import { TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto } from "@/lib/cubagem/eixosFrete";
 import { buscarCombustiveis, codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, type Combustivel } from "@/lib/cubagem/combustiveis";
 import { chaveCombustiveis } from "@/hooks/useCombustiveis";
+import { FONTE_PRECOS_COMBUSTIVEIS, aplicarPrecosDaFonte, buscarPrecosDaFonte } from "@/lib/cubagem/precosCombustiveisFonte";
 import { useQueryClient } from "@tanstack/react-query";
 import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
@@ -76,6 +77,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const [novoCombustivel, setNovoCombustivel] = useState({ nome: "", preco: "" });
   const [adicionandoCombustivel, setAdicionandoCombustivel] = useState(false);
   const [excluirCombustivel, setExcluirCombustivel] = useState<Combustivel | null>(null);
+  const [buscandoPrecos, setBuscandoPrecos] = useState(false);
+  const [precosBuscados, setPrecosBuscados] = useState<{ semana: string | null; quantidade: number } | null>(null);
   const [veiculos, setVeiculos] = useState<VeiculoCusto[]>([]);
   const [frota, setFrota] = useState<{ id: string; name: string; plate: string; vehicle_type: string; numero_eixos: number | null; tipo_combustivel: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,6 +187,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     try {
       setCombustiveis(await buscarCombustiveis(estabelecimentoId));
       setCombustiveisAlterados(new Set());
+      setPrecosBuscados(null);
       // Avisa as outras telas (cadastro de veículo, orçamento) que o cadastro mudou
       queryClient.invalidateQueries({ queryKey: chaveCombustiveis(estabelecimentoId) });
     } catch (error) {
@@ -218,6 +222,31 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
       toast.error(error?.code === "23505" ? "Já existe um combustível com este nome" : "Erro ao salvar os combustíveis");
     } finally {
       setSavingCombustiveis(false);
+    }
+  };
+
+  /** Preenche os preços com a média de São Paulo da fonte; nada é gravado até o usuário clicar em Salvar Preços. */
+  const puxarPrecos = async () => {
+    setBuscandoPrecos(true);
+    try {
+      const precos = await buscarPrecosDaFonte();
+      const alteracoes = aplicarPrecosDaFonte(combustiveis, precos);
+      if (!alteracoes.length) {
+        toast.error("Nenhum combustível do cadastro tem preço na fonte");
+        return;
+      }
+      setCombustiveis(prev => prev.map(c => {
+        const nova = alteracoes.find(a => a.id === c.id);
+        return nova ? { ...c, preco: nova.preco } : c;
+      }));
+      setCombustiveisAlterados(prev => { const n = new Set(prev); alteracoes.forEach(a => n.add(a.id)); return n; });
+      setPrecosBuscados({ semana: precos[0]?.semana ?? null, quantidade: alteracoes.length });
+      toast.success(`${alteracoes.length} preço(s) preenchido(s). Confira e clique em Salvar Preços.`);
+    } catch (error: any) {
+      console.error("Erro ao buscar preços de combustíveis:", error);
+      toast.error(error?.message?.startsWith("O Painel") ? error.message : "Não foi possível buscar os preços no Painel Commodities");
+    } finally {
+      setBuscandoPrecos(false);
     }
   };
 
@@ -525,7 +554,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                           id={`combustivel-preco-${c.id}`}
                           type="number"
                           min="0"
-                          step="0.01"
+                          step="0.001"
                           value={c.preco}
                           onChange={e => alterarCombustivel(c.id, { preco: Math.max(0, Number(e.target.value) || 0) })}
                           className="h-10"
@@ -549,10 +578,22 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                   Nenhum combustível cadastrado. Adicione o primeiro abaixo.
                 </p>
               )}
-              <Button onClick={saveCombustiveis} disabled={savingCombustiveis || combustiveisAlterados.size === 0} size="sm">
-                <Save className="h-4 w-4 mr-2" />
-                Salvar Preços
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={saveCombustiveis} disabled={savingCombustiveis || combustiveisAlterados.size === 0} size="sm">
+                  <Save className="h-4 w-4 mr-2" />
+                  Salvar Preços
+                </Button>
+                <Button onClick={puxarPrecos} disabled={buscandoPrecos || combustiveis.length === 0} size="sm" variant="outline">
+                  <Download className="h-4 w-4 mr-2" />
+                  {buscandoPrecos ? "Buscando..." : "Puxar preços de São Paulo"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {precosBuscados
+                  ? `${precosBuscados.quantidade} preço(s) preenchido(s) com a média de São Paulo${precosBuscados.semana ? ` da semana de ${precosBuscados.semana.split("-").reverse().join("/")}` : ""}. Ainda não foram salvos. `
+                  : "O botão preenche os preços com a média semanal de São Paulo, sem salvar. "}
+                Fonte: {FONTE_PRECOS_COMBUSTIVEIS}. Diesel usa o Diesel S10; Flex e Híbrido usam a gasolina comum.
+              </p>
 
               <Separator />
 
