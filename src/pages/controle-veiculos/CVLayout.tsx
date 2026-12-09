@@ -14,6 +14,7 @@ import {
   Car,
   Camera,
   History,
+  Calculator,
 
   LucideIcon,
 } from "lucide-react";
@@ -56,6 +57,7 @@ const navItems: NavItem[] = [
   { to: "/controle-veiculos/ajudantes", label: "Ajudantes", icon: Users, group: "config" },
 
   { to: "/controle-veiculos/vistoria-config", label: "Config. Vistoria", icon: Camera, group: "config" },
+  { to: "/controle-veiculos/custos-veiculo", label: "Custos de Veículos", icon: Calculator, group: "config" },
 ];
 
 function isItemActive(pathname: string, item: NavItem) {

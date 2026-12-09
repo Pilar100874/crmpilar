@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, Navigate } from 'react-router-dom';
 import { 
   Package, 
   FolderOpen, 
@@ -43,7 +43,6 @@ import { NcmCRUD } from '@/components/config/NcmCRUD';
 import { CondicoesPagamentoCRUD } from '@/components/config/CondicoesPagamentoCRUD';
 import { TiposPagamentoCRUD } from '@/components/config/TiposPagamentoCRUD';
 import { AutomacaoVendasCRUD } from '@/components/config/AutomacaoVendasCRUD';
-import { CustosVeiculosCRUD } from '@/components/config/CustosVeiculosCRUD';
 import PedagioAPIConfigCRUD from '@/components/config/PedagioAPIConfigCRUD';
 import { ImportacaoApiTab } from '@/components/config/ImportacaoApiTab';
 import FreteTerceirosConfig from '@/components/config/FreteTerceirosConfig';
@@ -72,7 +71,6 @@ const tabItems: TabItem[] = [
   { id: 'tabelas-preco', label: 'Preço por Categoria', icon: DollarSign },
   { id: 'tipos-pagamento', label: 'Tipos de Pagamento', icon: CreditCard },
   { id: 'condicoes', label: 'Condições de Pagamento', icon: Wallet },
-  { id: 'custos-veiculo', label: 'Custos de Veículos', icon: Truck },
   { id: 'pedagio', label: 'API de Pedágio', icon: Calculator },
   { id: 'frete-terceiros', label: 'Frete de Terceiros', icon: Truck },
   { id: 'automacao', label: 'Regras de Automação', icon: Zap },
@@ -87,7 +85,9 @@ export default function VendasConfig() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isMenuCollapsed, setIsMenuCollapsed] = useState(false);
   const currentTab = searchParams.get('tab') || 'produtos';
-  const { itensPermitidos: tabsPermitidas } = useModulosPermitidos('Config Vendas', tabItems, currentTab, (id) => setSearchParams({ tab: id }));
+  // Custos de Veículos mudou para as configurações do Controle de Veículos; o endereço antigo leva para lá
+  const custosVeiculoMovido = currentTab === 'custos-veiculo';
+  const { itensPermitidos: tabsPermitidas } = useModulosPermitidos('Config Vendas', tabItems, custosVeiculoMovido ? null : currentTab, (id) => setSearchParams({ tab: id }));
 
   // Get user's estabelecimento_id
   const { data: estabelecimentoId } = useQuery({
@@ -103,6 +103,11 @@ export default function VendasConfig() {
 
   const currentTabItem = tabsPermitidas.find(t => t.id === currentTab) || tabsPermitidas[0] || tabItems[0];
   const CurrentIcon = currentTabItem.icon;
+
+  if (custosVeiculoMovido) {
+    const custo = searchParams.get('custo');
+    return <Navigate to={`/controle-veiculos/custos-veiculo${custo ? `?custo=${encodeURIComponent(custo)}` : ''}`} replace />;
+  }
 
   return (
     <div className="h-full flex flex-col">
@@ -365,23 +370,6 @@ export default function VendasConfig() {
                 </CardHeader>
                 <CardContent className="px-3 sm:px-6">
                   {estabelecimentoId && <CondicoesPagamentoCRUD estabelecimentoId={estabelecimentoId} />}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="custos-veiculo" className="mt-0 h-full">
-              <Card className="h-full">
-                <CardHeader className="px-3 sm:px-6 py-3 sm:pb-4">
-                  <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
-                    <Truck className="h-4 w-4 sm:h-5 sm:w-5" />
-                    Custos de Veículos
-                  </CardTitle>
-                  <CardDescription className="text-xs sm:text-sm">
-                    Configure os custos operacionais por tipo de veículo
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="px-3 sm:px-6">
-                  {estabelecimentoId && <CustosVeiculosCRUD estabelecimentoId={estabelecimentoId} />}
                 </CardContent>
               </Card>
             </TabsContent>

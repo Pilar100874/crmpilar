@@ -202,10 +202,6 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Condições de Pagamento"
     },
     {
-      "id": "custos-veiculo",
-      "label": "Custos de Veículos"
-    },
-    {
       "id": "pedagio",
       "label": "API de Pedágio"
     },

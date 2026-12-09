@@ -196,6 +196,7 @@ const TranspLiberacao = React.lazy(() => import("./pages/transportadoras/TranspL
 const TranspInspectionConfig = React.lazy(() => import("./pages/transportadoras/TranspInspectionConfig"));
 const CVDashboard = React.lazy(() => import("./pages/controle-veiculos/CVDashboard"));
 const CVVehicles = React.lazy(() => import("./pages/controle-veiculos/CVVehicles"));
+const CVCustosVeiculos = React.lazy(() => import("./pages/controle-veiculos/CVCustosVeiculos"));
 const CVPlanejamentoCargas = React.lazy(() => import("./pages/controle-veiculos/CVPlanejamentoCargas"));
 const CVDrivers = React.lazy(() => import("./pages/controle-veiculos/CVDrivers"));
 const CVVehicleExit = React.lazy(() => import("./pages/controle-veiculos/CVVehicleExit"));
@@ -847,6 +848,7 @@ const App = () => (
                 <Route path="biblioteca-manutencao" element={<Navigate to="/manutencao/biblioteca" replace />} />
 
                 <Route path="vistoria-config" element={<CVInspectionConfig />} />
+                <Route path="custos-veiculo" element={<CVCustosVeiculos />} />
                 <Route path="ajudantes" element={<CVHelpers />} />
               <Route path="cameras" element={<CVCameras />} />
               <Route path="historico-imagens" element={<CVVehicleHistory />} />

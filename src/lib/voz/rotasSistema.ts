@@ -276,6 +276,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/manutencao/tipos-defeito", titulo: "Tipos de Defeito", aliases: ["tipos de defeito de veiculo"] },
   { path: "/manutencao/analise", titulo: "Análise de Manutenção", aliases: ["manutencao de veiculos", "controle de veiculos - manutencao"] },
   { path: "/controle-veiculos/vistoria-config", titulo: "Configuração de Vistoria", aliases: ["config vistoria", "configuracao de vistoria"] },
+  { path: "/controle-veiculos/custos-veiculo", titulo: "Custos de Veículos", aliases: ["custo de veiculo", "custos de veiculos", "preco do combustivel", "preco dos combustiveis", "formula de frete", "editor de formula do frete", "custo por tipo de veiculo"] },
   { path: "/controle-veiculos/ajudantes", titulo: "Ajudantes", aliases: ["ajudantes de veiculos", "controle de veiculos - ajudantes"] },
   { path: "/controle-veiculos/cameras", titulo: "Câmeras dos Veículos", aliases: ["cameras dos veiculos", "cameras controle veiculos"] },
   { path: "/controle-veiculos/historico-imagens", titulo: "Histórico de Imagens", aliases: ["historico de imagens veiculos", "controle de veiculos - historico de imagens"] },
