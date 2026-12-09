@@ -1,0 +1,1 @@
+- 3D scenes rely on `aceitarAtributosDoPreview` (src/lib/three/atributosPreview.ts, installed in main.tsx only in dev): the preview server tags every JSX element with a `data-…` source attribute that react-three-fiber would resolve as an object path and crash the scene; do not remove it or strip the attribute per component.
