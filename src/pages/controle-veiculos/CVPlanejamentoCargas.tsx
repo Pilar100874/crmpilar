@@ -1496,25 +1496,18 @@ export default function CVPlanejamentoCargas() {
                 {falhaTerceiro.mensagem}
               </p>
             )}
-            {etapa === "veiculo" && usaTerceiro && (
-              // Com dado faltando o botão continua clicável: avisa o que falta e leva ao campo
+            {etapa === "veiculo" && (
+              // Sem veículo o botão continua clicável: avisa o que falta e, no caminhão de terceiros, leva ao campo
               <Button
                 type="button"
                 size="sm"
-                aria-disabled={falhaTerceiro ? true : undefined}
-                className={falhaTerceiro ? "opacity-50" : undefined}
+                aria-disabled={veiculo ? undefined : true}
+                className={veiculo ? undefined : "opacity-50"}
                 onClick={() => {
-                  if (!falhaTerceiro) return irParaEtapa("simulacao");
-                  toast.error(falhaTerceiro.mensagem);
-                  document.getElementById(`terceiro-${falhaTerceiro.campo}`)?.focus();
+                  irParaEtapa("simulacao");
+                  if (usaTerceiro && falhaTerceiro) document.getElementById(`terceiro-${falhaTerceiro.campo}`)?.focus();
                 }}
               >
-                Simular em 3D
-                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-              </Button>
-            )}
-            {etapa === "veiculo" && !usaTerceiro && (
-              <Button type="button" size="sm" disabled={!veiculo} onClick={() => irParaEtapa("simulacao")}>
                 Simular em 3D
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
