@@ -40,6 +40,17 @@ import { EtapaVolumesWizard, type GrupoConsolidacao, type ProdutoWizard } from "
 import { SeletorPedidosCarga } from "@/components/cubagem/SeletorPedidosCarga";
 import { lerSeparacaoCarga, moverPedidoNaEntrega, prepararLinhasSeparacao, type SeparacaoCarga } from "@/lib/cubagem/separacaoCarga";
 import { EtapaVeiculoWizard, type EstadoProgressoEtapaVeiculo } from "@/components/cubagem/EtapaVeiculoWizard";
+import { EtapaOrigemVeiculo } from "@/components/cubagem/EtapaOrigemVeiculo";
+import { EtapaVeiculoTerceiro } from "@/components/cubagem/EtapaVeiculoTerceiro";
+import {
+  ID_VEICULO_TERCEIRO,
+  lerVeiculoTerceiro,
+  montarVeiculoTerceiro,
+  validarVeiculoTerceiro,
+  veiculoTerceiroVazio,
+  type DadosVeiculoTerceiro,
+  type OrigemVeiculoCarga,
+} from "@/lib/cubagem/veiculoTerceiro";
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
 import {
   capacidadeEfetivaPesoKg,
@@ -85,12 +96,13 @@ type Veiculo = DadosCubagemVeiculo & {
   numero_eixos?: number | null;
   tipo_carroceria?: string | null;
 };
-type Plano = { id: string; nome: string; vehicle_id: string; itens: Json; resultado: Json; separacao: string; updated_at: string };
-type EtapaWizard = "volumes" | "veiculo" | "simulacao";
+type Plano = { id: string; nome: string; vehicle_id: string | null; veiculo_terceiro: Json | null; itens: Json; resultado: Json; separacao: string; updated_at: string };
+type EtapaWizard = "volumes" | "origem" | "veiculo" | "simulacao";
 
 const ETAPAS_WIZARD: { id: EtapaWizard; titulo: string }[] = [
   { id: "volumes", titulo: "Volumes da carga" },
-  { id: "veiculo", titulo: "Veículo (ou sugestão)" },
+  { id: "origem", titulo: "Frota ou terceiros" },
+  { id: "veiculo", titulo: "Veículo" },
   { id: "simulacao", titulo: "Simulação 3D" },
 ];
 
@@ -127,6 +139,13 @@ const vazioConsolidacao: GrupoConsolidacao = {
   peso: 0,
 };
 
+const ROTULO_CURTO_ETAPA: Record<EtapaWizard, string> = {
+  volumes: "Volumes",
+  origem: "Origem",
+  veiculo: "Veículo",
+  simulacao: "3D",
+};
+
 const normalizar = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function CVPlanejamentoCargas() {
@@ -140,6 +159,9 @@ export default function CVPlanejamentoCargas() {
   const [etapa, setEtapa] = useState<EtapaWizard>("volumes");
   const [vehicleId, setVehicleId] = useState(params.get("veiculo") ?? "");
   const [veiculoCompId, setVeiculoCompId] = useState("");
+  // Frota ou terceiros: perguntado antes da escolha do veículo. Vazio = ainda não respondido.
+  const [origemVeiculo, setOrigemVeiculo] = useState<OrigemVeiculoCarga | "">(params.get("veiculo") ? "frota" : "");
+  const [terceiro, setTerceiro] = useState<DadosVeiculoTerceiro>(veiculoTerceiroVazio);
   const [nome, setNome] = useState("");
   const [planId, setPlanId] = useState("");
   const [linhas, setLinhas] = useState<VolumeCarga[]>([]);
@@ -183,15 +205,18 @@ export default function CVPlanejamentoCargas() {
   const restaurarDescargaVirtual = useSimulador3DStore((s) => s.restaurarDescargaVirtual);
 
   const confirmarSaida = useConfirmarSaidaEtapas();
-  const serializado = JSON.stringify({ nome, vehicleId, linhas, resultado, separacao });
+  const serializado = JSON.stringify({ nome, vehicleId, origemVeiculo, terceiro, linhas, resultado, separacao });
   const pendente = (linhas.length > 0 || nome.trim().length > 0) && serializado !== salvo;
   useEtapasPendentes("planejamento-carga", pendente, "Planejamento de cargas", descartarAoSair);
 
   const worker = useRef<Worker | null>(null);
   const workerSugestoes = useRef<Worker | null>(null);
   const assinaturaSugestoesRef = useRef<string>("");
-  const veiculo = veiculos.find((v) => v.id === vehicleId);
-  const veiculoComp = veiculos.find((v) => v.id === veiculoCompId && v.id !== vehicleId);
+  const usaTerceiro = origemVeiculo === "terceiro";
+  const veiculoTerceiro = useMemo(() => montarVeiculoTerceiro(terceiro), [terceiro]);
+  const idVeiculoPrincipal = usaTerceiro ? ID_VEICULO_TERCEIRO : vehicleId;
+  const veiculo: Veiculo | undefined = usaTerceiro ? veiculoTerceiro ?? undefined : veiculos.find((v) => v.id === vehicleId);
+  const veiculoComp = veiculos.find((v) => v.id === veiculoCompId && v.id !== idVeiculoPrincipal);
   const atual = linhas.find((l) => l.id === selecionado);
 
   const produtosFiltrados = useMemo(() => {
@@ -207,7 +232,7 @@ export default function CVPlanejamentoCargas() {
   );
 
   useEffect(() => {
-    const precisaSugestoes = etapa === "veiculo" || (etapa === "simulacao" && modoVisualizacao === "comparacao");
+    const precisaSugestoes = (etapa === "veiculo" && !usaTerceiro) || (etapa === "simulacao" && modoVisualizacao === "comparacao");
     if (!precisaSugestoes) {
       workerSugestoes.current?.terminate();
       workerSugestoes.current = null;
@@ -283,11 +308,11 @@ export default function CVPlanejamentoCargas() {
         workerSugestoes.current = null;
       }
     };
-  }, [etapa, modoVisualizacao, assinaturaSugestoes]);
+  }, [etapa, modoVisualizacao, assinaturaSugestoes, usaTerceiro]);
 
   const veiculosCompativeisComparacao = useMemo(
-    () => filtrarVeiculosCompativeisComparacao(sugestoesVeiculos, vehicleId),
-    [sugestoesVeiculos, vehicleId],
+    () => filtrarVeiculosCompativeisComparacao(sugestoesVeiculos, idVeiculoPrincipal),
+    [sugestoesVeiculos, idVeiculoPrincipal],
   );
 
   useEffect(() => {
@@ -341,7 +366,7 @@ export default function CVPlanejamentoCargas() {
     if (!estabelecimentoId) return;
     const { data, error } = await supabase
       .from("cv_cargo_plans")
-      .select("id,nome,vehicle_id,itens,resultado,separacao,updated_at")
+      .select("id,nome,vehicle_id,veiculo_terceiro,itens,resultado,separacao,updated_at")
       .eq("estabelecimento_id", estabelecimentoId)
       .order("updated_at", { ascending: false })
       .limit(100);
@@ -527,8 +552,9 @@ export default function CVPlanejamentoCargas() {
 
   const promoverVeiculoComparacaoParaPrincipal = () => {
     if (!veiculoComp || !resultadoComparacao?.resultado) return;
-    const anteriorId = vehicleId;
+    const anteriorId = usaTerceiro ? "" : vehicleId;
     const anteriorCompativel = sugestoesVeiculos.some((s) => s.veiculo.id === anteriorId && s.cabeTudo);
+    setOrigemVeiculo("frota");
     setVehicleId(veiculoComp.id);
     setVeiculoCompId(anteriorCompativel && anteriorId !== veiculoComp.id ? anteriorId : "");
     setResultado(resultadoComparacao.resultado);
@@ -538,8 +564,28 @@ export default function CVPlanejamentoCargas() {
     toast.success(`Veículo principal alterado para ${veiculoComp.plate} · ${veiculoComp.name}`);
   };
 
+  const escolherOrigem = (origem: OrigemVeiculoCarga) => {
+    if (origem !== origemVeiculo) {
+      invalidarSimulacao();
+      setVeiculoCompId("");
+      setOrigemVeiculo(origem);
+    }
+    setEtapa("veiculo");
+  };
+
+  const alterarTerceiro = (dados: DadosVeiculoTerceiro) => {
+    invalidarSimulacao();
+    setTerceiro(dados);
+  };
+
+  /** Aviso do que falta para ter um veículo: dado obrigatório do terceiro ou escolha na frota. */
+  const avisoSemVeiculo = () =>
+    usaTerceiro
+      ? validarVeiculoTerceiro(terceiro)?.mensagem ?? "Informe os dados do caminhão de terceiros."
+      : "Escolha um veículo ou aceite a sugestão do sistema.";
+
   const simular = () => {
-    if (!veiculo) return toast.error("Selecione o veículo.");
+    if (!veiculo) return toast.error(avisoSemVeiculo());
     simularNoWorker(veiculo);
   };
 
@@ -561,16 +607,27 @@ export default function CVPlanejamentoCargas() {
 
   const irParaEtapa = (alvo: EtapaWizard) => {
     if (alvo === etapa) return;
-    if (alvo === "veiculo") {
+    if (alvo === "origem") {
       if (!validarVolumesParaAvancar()) return;
+      setEtapa("origem");
+      return;
+    }
+    if (alvo === "veiculo" || alvo === "simulacao") {
+      if (!validarVolumesParaAvancar()) return;
+      if (!origemVeiculo) {
+        setEtapa("origem");
+        toast.error("Informe se a carga vai em veículo da frota ou de terceiros.");
+        return;
+      }
+    }
+    if (alvo === "veiculo") {
       setEtapa("veiculo");
       return;
     }
     if (alvo === "simulacao") {
-      if (!validarVolumesParaAvancar()) return;
       if (!veiculo) {
         setEtapa("veiculo");
-        toast.error("Escolha um veículo ou aceite a sugestão do sistema.");
+        toast.error(avisoSemVeiculo());
         return;
       }
       const sugAtual = sugestoesVeiculos.find((s) => s.veiculo.id === veiculo.id);
@@ -611,7 +668,7 @@ export default function CVPlanejamentoCargas() {
   };
 
   const salvar = async () => {
-    if (!veiculo || !estabelecimentoId || !usuarioId) return toast.error("Selecione o veículo.");
+    if (!veiculo || !estabelecimentoId || !usuarioId) return toast.error(origemVeiculo ? avisoSemVeiculo() : "Selecione o veículo.");
     if (!nome.trim()) {
       toast.error("Informe um nome para salvar o planejamento.");
       document.getElementById("carga-nome-salvar")?.focus();
@@ -623,7 +680,8 @@ export default function CVPlanejamentoCargas() {
     try {
       const base = {
         nome: nome.trim(),
-        vehicle_id: veiculo.id,
+        vehicle_id: usaTerceiro ? null : veiculo.id,
+        veiculo_terceiro: usaTerceiro ? (JSON.parse(JSON.stringify(terceiro)) as Json) : null,
         unidade_id: veiculo.unidade_id,
         itens: JSON.parse(JSON.stringify(linhas)) as Json,
         separacao,
@@ -651,7 +709,12 @@ export default function CVPlanejamentoCargas() {
     invalidar();
     setPlanId(p.id);
     setNome(p.nome);
-    setVehicleId(p.vehicle_id);
+    const terceiroSalvo = p.vehicle_id ? null : lerVeiculoTerceiro(p.veiculo_terceiro);
+    const origemSalva: OrigemVeiculoCarga = terceiroSalvo ? "terceiro" : "frota";
+    const dadosTerceiro = terceiroSalvo ?? veiculoTerceiroVazio();
+    setVehicleId(p.vehicle_id ?? "");
+    setOrigemVeiculo(origemSalva);
+    setTerceiro(dadosTerceiro);
     const itens = p.itens as unknown as VolumeCarga[];
     const res = p.resultado as unknown as ResultadoCarga | null;
     setLinhas(itens);
@@ -662,7 +725,7 @@ export default function CVPlanejamentoCargas() {
     setSelecoes([]);
     setAgrupando(false);
     setEtapa(res ? "simulacao" : itens.length > 0 ? "veiculo" : "volumes");
-    setSalvo(JSON.stringify({ nome: p.nome, vehicleId: p.vehicle_id, linhas: p.itens, resultado: p.resultado, separacao: lerSeparacaoCarga(p.separacao) }));
+    setSalvo(JSON.stringify({ nome: p.nome, vehicleId: p.vehicle_id ?? "", origemVeiculo: origemSalva, terceiro: dadosTerceiro, linhas: p.itens, resultado: p.resultado, separacao: lerSeparacaoCarga(p.separacao) }));
   };
 
   const novo = () => {
@@ -671,6 +734,8 @@ export default function CVPlanejamentoCargas() {
     setNome("");
     setLinhas([]);
     setSeparacao("pedido");
+    setOrigemVeiculo(params.get("veiculo") ? "frota" : "");
+    setTerceiro(veiculoTerceiroVazio());
     setSelecionado("");
     setSelecoes([]);
     setAgrupando(false);
@@ -799,7 +864,7 @@ export default function CVPlanejamentoCargas() {
               size="sm"
               variant="outline"
               className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border"
-              onClick={() => navigate(`/controle-veiculos/veiculos${vehicleId ? `?veiculo=${vehicleId}&aba=cubagem` : ""}`)}
+              onClick={() => navigate(`/controle-veiculos/veiculos${vehicleId && !usaTerceiro ? `?veiculo=${vehicleId}&aba=cubagem` : ""}`)}
             >
               <Truck className="mr-1 h-3.5 w-3.5" />
               <span className="sm:hidden">Cubagem</span><span className="hidden sm:inline">Cubagem e peso</span>
@@ -836,10 +901,13 @@ export default function CVPlanejamentoCargas() {
                   <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/85 text-[11px] font-bold text-foreground">
                     {k + 1}
                   </span>
-                  <span className="truncate sm:hidden">{item.id === "volumes" ? "Volumes" : item.id === "veiculo" ? "Veículo" : "Simulação 3D"}</span>
+                  <span className="truncate sm:hidden">{ROTULO_CURTO_ETAPA[item.id]}</span>
                   <span className="hidden truncate sm:inline">{item.titulo}</span>
                   {item.id === "volumes" && totalVolumes > 0 && (
                     <span className="rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground">{totalVolumes}</span>
+                  )}
+                  {item.id === "origem" && origemVeiculo && (
+                    <span className="hidden rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground sm:inline">{usaTerceiro ? "Terceiros" : "Frota"}</span>
                   )}
                   {item.id === "veiculo" && veiculo && (
                     <span className="hidden rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground sm:inline">{veiculo.plate}</span>
@@ -852,8 +920,12 @@ export default function CVPlanejamentoCargas() {
             Etapa {idxEtapa + 1} de {ETAPAS_WIZARD.length} ·{" "}
             {etapa === "volumes"
               ? "Selecione os pedidos ou produtos, confira quantidades, ordem de entrega e regras de orientação."
+              : etapa === "origem"
+                ? "Informe se a carga vai em veículo da frota ou de terceiros."
               : etapa === "veiculo"
-                ? "Use o veículo sugerido pelo sistema ou escolha manualmente outro veículo da frota."
+                ? usaTerceiro
+                  ? "Informe os dados do caminhão de terceiros e confira o desenho em 3D."
+                  : "Use o veículo sugerido pelo sistema ou escolha manualmente outro veículo da frota."
                 : "Confira o carregamento em 3D, exporte a sequência ou salve o planejamento."}
           </p>
         </nav>
@@ -915,10 +987,14 @@ export default function CVPlanejamentoCargas() {
             setAgrupando(true);
           }}
         />
+      ) : etapa === "origem" ? (
+        <EtapaOrigemVeiculo origem={origemVeiculo} totalFrota={veiculos.length} onEscolher={escolherOrigem} />
+      ) : etapa === "veiculo" && usaTerceiro ? (
+        <EtapaVeiculoTerceiro dados={terceiro} onChange={alterarTerceiro} />
       ) : etapa === "veiculo" ? (
         <EtapaVeiculoWizard
           sugestoes={sugestoesVeiculos}
-          vehicleId={vehicleId}
+          vehicleId={idVeiculoPrincipal}
           progressoCalculo={progressoSugestoes}
           onSelecionarVeiculo={(s) => selecionarSugestaoVeiculo(s, false)}
           onUsarRecomendado={usarRecomendadoEAvancar}
@@ -1393,18 +1469,24 @@ export default function CVPlanejamentoCargas() {
                 variant="outline"
                 size="sm"
                 className="border-sim-border bg-sim-bg text-sim-text hover:bg-sim-border"
-                onClick={() => setEtapa(etapa === "simulacao" ? "veiculo" : "volumes")}
+                onClick={() => setEtapa(etapa === "simulacao" ? "veiculo" : etapa === "veiculo" ? "origem" : "volumes")}
               >
                 <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
-                {etapa === "simulacao" ? "Voltar para veículo" : "Voltar para volumes"}
+                {etapa === "simulacao" ? "Voltar para veículo" : etapa === "veiculo" ? "Voltar para frota ou terceiros" : "Voltar para volumes"}
               </Button>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 max-lg:w-full max-lg:justify-end">
             {etapa === "volumes" && (
-              <Button type="button" size="sm" onClick={() => irParaEtapa("veiculo")}>
+              <Button type="button" size="sm" onClick={() => irParaEtapa("origem")}>
+                Próxima etapa: Frota ou terceiros
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            )}
+            {etapa === "origem" && (
+              <Button type="button" size="sm" disabled={!origemVeiculo} onClick={() => irParaEtapa("veiculo")}>
                 <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                Próxima etapa: Escolher ou sugerir veículo
+                {usaTerceiro ? "Próxima etapa: Dados do caminhão" : "Próxima etapa: Escolher ou sugerir veículo"}
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
             )}

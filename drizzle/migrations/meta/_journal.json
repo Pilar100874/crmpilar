@@ -722,6 +722,20 @@
       "when": 1796830458676,
       "tag": "0102_combustiveis_cadastro",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796833284496,
+      "tag": "0103_cargo_plans_veiculo_terceiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796833761457,
+      "tag": "0104_cargo_plans_validar_terceiro",
+      "breakpoints": true
     }
   ]
 }

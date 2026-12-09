@@ -7074,7 +7074,8 @@ export type Database = {
           separacao: string
           unidade_id: string | null
           updated_at: string
-          vehicle_id: string
+          vehicle_id: string | null
+          veiculo_terceiro: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -7088,7 +7089,8 @@ export type Database = {
           separacao?: string
           unidade_id?: string | null
           updated_at?: string
-          vehicle_id: string
+          vehicle_id?: string | null
+          veiculo_terceiro?: Json | null
         }
         Update: {
           created_at?: string
@@ -7101,7 +7103,8 @@ export type Database = {
           separacao?: string
           unidade_id?: string | null
           updated_at?: string
-          vehicle_id?: string
+          vehicle_id?: string | null
+          veiculo_terceiro?: Json | null
         }
         Relationships: [
           {
