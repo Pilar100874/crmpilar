@@ -510,6 +510,7 @@ export function FluxoAtendimentoPanel({
               <Button 
                 size="icon" 
                 variant="ghost" 
+                data-toggle-detalhes-cliente
                 onClick={onToggleDetails}
                 className="h-8 w-8 rounded-full"
               >

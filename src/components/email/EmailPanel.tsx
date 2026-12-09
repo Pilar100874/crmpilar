@@ -208,6 +208,7 @@ export function EmailPanel({
                 <Button 
                   variant="ghost" 
                   size="icon" 
+                  data-toggle-detalhes-cliente
                   onClick={onToggleDetails}
                   className="h-9 w-9 hover:bg-orange-50 dark:hover:bg-orange-950/30"
                 >

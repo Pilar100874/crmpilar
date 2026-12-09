@@ -2051,6 +2051,7 @@ export default function POSView({
               <Button
                 size="sm"
                 variant="ghost"
+                data-toggle-detalhes-cliente
                 onClick={onToggleClientDetails}
                 className="h-8 w-8 p-0 ml-1"
                 title={showClientDetails ? "Ocultar detalhes" : "Mostrar detalhes"}
