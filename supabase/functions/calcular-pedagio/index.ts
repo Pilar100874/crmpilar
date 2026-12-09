@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { lerRotaGoogle, montarRotaGoogle } from './googleRoutes.ts';
+import { lerPracasTollGuru, mensagemErroTollGuru, type PracaPedagio } from './tollguru.ts';
 
 const cacheGoogle = new Map<string, { expires: number; result: ReturnType<typeof lerRotaGoogle> }>();
 
@@ -214,6 +215,7 @@ interface TollGuruResult {
   tempoIdaMin: number;
   tempoVoltaMin: number;
   error: string | null;
+  pracas?: PracaPedagio[];
 }
 
 async function calculateTollGuru(
@@ -252,7 +254,7 @@ async function calculateTollGuru(
         ida: 0, volta: 0, 
         distanciaIdaKm: 0, distanciaVoltaKm: 0,
         tempoIdaMin: 0, tempoVoltaMin: 0,
-        error: `Erro TollGuru: ${errorData.message || errorData.error || idaResponse.statusText}` 
+        error: mensagemErroTollGuru(idaResponse.status, errorData) 
       };
     }
 
@@ -265,6 +267,7 @@ async function calculateTollGuru(
     const idaDistanceMeters = idaRoute?.distance?.value || idaRoute?.summary?.distance?.value || idaRoute?.distance || 0;
     const idaDurationSeconds = idaRoute?.duration?.value || idaRoute?.summary?.duration?.value || idaRoute?.duration || 0;
     
+    const pracas: PracaPedagio[] = lerPracasTollGuru(idaRoute, 'ida');
     const distanciaIdaKm = idaDistanceMeters / 1000;
     const tempoIdaMin = idaDurationSeconds / 60;
 
@@ -302,6 +305,7 @@ async function calculateTollGuru(
       const voltaDistanceMeters = voltaRoute?.distance?.value || voltaRoute?.summary?.distance?.value || voltaRoute?.distance || idaDistanceMeters;
       const voltaDurationSeconds = voltaRoute?.duration?.value || voltaRoute?.summary?.duration?.value || voltaRoute?.duration || idaDurationSeconds;
       
+      pracas.push(...lerPracasTollGuru(voltaRoute, 'volta'));
       distanciaVoltaKm = voltaDistanceMeters / 1000;
       tempoVoltaMin = voltaDurationSeconds / 60;
       
@@ -317,6 +321,7 @@ async function calculateTollGuru(
       distanciaVoltaKm,
       tempoIdaMin,
       tempoVoltaMin,
+      pracas,
       error: null 
     };
   } catch (error: any) {
@@ -461,6 +466,7 @@ serve(async (req) => {
         tempoTotalMin: result.tempoIdaMin + result.tempoVoltaMin,
         error: result.error,
         eixos_aplicados: eixosAplicados,
+        pracas: result.pracas ?? [],
         origem_coords: origemCoords,
         destino_coords: destinoCoords,
         origem_endereco: origem_endereco,

@@ -11,7 +11,23 @@ interface RouteMapEmbedProps {
   origemCep?: string | null;
   destinoCep?: string | null;
   onRouteCalculated?: (routeInfo: { distance: number; duration: number } | null) => void;
+  /** Praças de pedágio da rota, marcadas no mapa com nome e valor. */
+  pracas?: PracaNoMapa[];
 }
+
+export interface PracaNoMapa {
+  nome: string;
+  rodovia?: string | null;
+  lat: number;
+  lng: number;
+  valor: number;
+  sentido: 'ida' | 'volta';
+}
+
+// Referência estável: uma lista nova a cada desenho refaria o mapa sem parar.
+const SEM_PRACAS: PracaNoMapa[] = [];
+const escaparHtml = (texto: string) => texto.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+const moedaPraca = (valor: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
 
 // Decode polyline from OSRM (uses polyline encoding algorithm)
 function decodePolyline(encoded: string): [number, number][] {
@@ -139,7 +155,8 @@ export function RouteMapEmbed({
   destinoEndereco,
   origemCep,
   destinoCep,
-  onRouteCalculated
+  onRouteCalculated,
+  pracas = SEM_PRACAS
 }: RouteMapEmbedProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -246,6 +263,20 @@ export function RouteMapEmbed({
         .addTo(map)
         .bindPopup(`<b>Destino</b><br/>${destinoEndereco || 'Coordenadas: ' + resolvedDestinoCoords.lat.toFixed(4) + ', ' + resolvedDestinoCoords.lng.toFixed(4)}`);
 
+      // Praças de pedágio: ida em laranja, volta em roxo
+      pracas.forEach((praca) => {
+        const cor = praca.sentido === 'ida' ? '#f97316' : '#8b5cf6';
+        const icone = L.divIcon({
+          className: 'custom-marker-pedagio',
+          html: `<div style="background-color: ${cor}; width: 20px; height: 20px; border-radius: 4px; border: 2px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; color: white; font-size: 10px; font-weight: bold;">$</div>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+        });
+        L.marker([praca.lat, praca.lng], { icon: icone })
+          .addTo(map)
+          .bindPopup(`<b>${escaparHtml(praca.nome)}</b>${praca.rodovia ? `<br/>${escaparHtml(praca.rodovia)}` : ''}<br/>${praca.sentido === 'ida' ? 'Ida' : 'Volta'}: ${moedaPraca(praca.valor)}`);
+      });
+
       // Fetch real route from OSRM
       try {
         const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${resolvedOrigemCoords.lng},${resolvedOrigemCoords.lat};${resolvedDestinoCoords.lng},${resolvedDestinoCoords.lat}?overview=full&geometries=polyline`;
@@ -328,7 +359,7 @@ export function RouteMapEmbed({
         mapInstanceRef.current = null;
       }
     };
-  }, [resolvedOrigemCoords, resolvedDestinoCoords, origemEndereco, destinoEndereco]);
+  }, [resolvedOrigemCoords, resolvedDestinoCoords, origemEndereco, destinoEndereco, pracas]);
 
   // Show geocoding state
   if (geocoding) {
@@ -397,6 +428,18 @@ export function RouteMapEmbed({
           <div className="w-4 h-4 rounded-full bg-red-500 border-2 border-white shadow-sm flex items-center justify-center text-[8px] text-white font-bold">B</div>
           <span className="truncate max-w-[200px]">Destino{destinoEndereco ? `: ${destinoEndereco}` : ''}</span>
         </div>
+        {pracas.length > 0 && (
+          <>
+            <div className="flex items-center gap-1">
+              <div className="w-4 h-4 rounded-sm bg-orange-500 border-2 border-white shadow-sm flex items-center justify-center text-[8px] text-white font-bold">$</div>
+              <span>Pedágio na ida</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <div className="w-4 h-4 rounded-sm bg-violet-500 border-2 border-white shadow-sm flex items-center justify-center text-[8px] text-white font-bold">$</div>
+              <span>Pedágio na volta</span>
+            </div>
+          </>
+        )}
         {routeInfo && (
           <div className="flex items-center gap-2 ml-auto text-muted-foreground">
             <span>{routeInfo.distance.toFixed(1)} km</span>

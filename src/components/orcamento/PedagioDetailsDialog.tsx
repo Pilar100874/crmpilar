@@ -17,9 +17,9 @@ import {
   Tag,
   CheckCircle2
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { RouteMapEmbed } from "./RouteMapEmbed";
+import { RouteMapEmbed, type PracaNoMapa } from "./RouteMapEmbed";
 
 interface PedagioDetailsDialogProps {
   open: boolean;
@@ -48,6 +48,13 @@ interface PedagioDetailsDialogProps {
 
 export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicadas = [], defaultTab = "map" }: PedagioDetailsDialogProps) {
   const [copied, setCopied] = useState(false);
+  // Praças devolvidas pelo serviço de pedágio (só os que informam praça a praça, como o TollGuru).
+  const pracas = useMemo<PracaNoMapa[]>(() => {
+    const lista = pedagioData.rawResponse?.pracas;
+    return Array.isArray(lista) ? lista.filter((p: any) => p && typeof p.lat === "number" && typeof p.lng === "number") : [];
+  }, [pedagioData.rawResponse]);
+  const pracasIda = pracas.filter((p) => p.sentido === "ida");
+  const pracasVolta = pracas.filter((p) => p.sentido === "volta");
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -105,10 +112,14 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
         </DialogHeader>
 
         <Tabs defaultValue={defaultTab} className="w-full">
-          <TabsList className={`grid w-full ${regrasAplicadas.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <TabsList className={`grid w-full ${regrasAplicadas.length > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
             <TabsTrigger value="map" className="gap-1">
               <Map className="w-3 h-3" />
               Mapa
+            </TabsTrigger>
+            <TabsTrigger value="pracas" className="gap-1">
+              <MapPin className="w-3 h-3" />
+              Praças{pracas.length > 0 ? ` (${pracas.length})` : ""}
             </TabsTrigger>
             <TabsTrigger value="details" className="gap-1">
               <Info className="w-3 h-3" />
@@ -130,6 +141,7 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
               destinoEndereco={pedagioData.destinoEndereco}
               origemCep={pedagioData.origemCep}
               destinoCep={pedagioData.destinoCep}
+              pracas={pracas}
             />
             {googleMapsUrl && (
               <div className="flex flex-col gap-2 mt-4">
@@ -147,6 +159,52 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
                 </p>
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="pracas" className="mt-4">
+            <ScrollArea className="max-h-[calc(85vh-200px)]">
+              <div className="space-y-4 pr-4" data-testid="lista-pracas-pedagio">
+                {pracas.length === 0 ? (
+                  <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
+                    O serviço de pedágio em uso informa apenas o valor total da rota ({formatCurrency(pedagioData.total)}), sem a lista das praças. Com o TollGuru ativo em API de Pedágio, cada praça aparece aqui com o valor e a posição no mapa.
+                  </p>
+                ) : (
+                  [{ titulo: "Ida", lista: pracasIda, total: pedagioData.ida }, { titulo: "Volta", lista: pracasVolta, total: pedagioData.volta }].map((grupo) => (
+                    <div key={grupo.titulo}>
+                      <div className="mb-2 flex items-center justify-between gap-2 text-sm font-medium">
+                        <span>{grupo.titulo} — {grupo.lista.length} {grupo.lista.length === 1 ? "praça" : "praças"}</span>
+                        <span>{formatCurrency(grupo.total)}</span>
+                      </div>
+                      {grupo.lista.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Nenhuma praça informada neste sentido.</p>
+                      ) : (
+                        <ul className="divide-y divide-border rounded-lg border">
+                          {grupo.lista.map((praca, i) => (
+                            <li key={`${praca.lat}-${praca.lng}-${i}`} className="flex items-start justify-between gap-3 p-2.5 text-sm">
+                              <div className="min-w-0">
+                                <p className="font-medium break-words">{i + 1}. {praca.nome}</p>
+                                <p className="text-xs text-muted-foreground break-words">
+                                  {praca.rodovia ? `${praca.rodovia} · ` : ""}
+                                  <a
+                                    className="text-primary hover:underline"
+                                    href={`https://www.google.com/maps/search/?api=1&query=${praca.lat},${praca.lng}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {praca.lat.toFixed(4)}, {praca.lng.toFixed(4)}
+                                  </a>
+                                </p>
+                              </div>
+                              <span className="shrink-0 font-semibold">{formatCurrency(praca.valor)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
           </TabsContent>
 
           <TabsContent value="details" className="mt-4">
