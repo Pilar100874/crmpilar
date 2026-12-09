@@ -99,17 +99,20 @@ Deno.serve(async (req) => {
   }
 
   const [{ data: precos }, { data: paradas }, motoristas] = await Promise.all([
-    sb.from("combustiveis_precos").select("*").eq("estabelecimento_id", auth.estabelecimentoId).maybeSingle(),
+    sb.from("combustiveis").select("codigo,preco").eq("estabelecimento_id", auth.estabelecimentoId),
     sb.from("logistica_paradas_marcadas").select("*, veiculo:veiculos(placa, descricao)").eq("estabelecimento_id", auth.estabelecimentoId).eq("ativa", true).order("created_at", { ascending: false }),
     motoristasAtuais(sb, ids),
   ]);
 
+  // Preços do cadastro de combustíveis da empresa
+  const precoCombustivel = (codigo: string) => Number((precos ?? []).find((c: any) => c.codigo === codigo)?.preco) || 0;
+
   return json({
     estabelecimento_id: auth.estabelecimentoId,
     precosCombustivel: {
-      gasolina: precos?.preco_gasolina || 5.5,
-      diesel: precos?.preco_diesel || 5.8,
-      etanol: precos?.preco_etanol || 4.2,
+      gasolina: precoCombustivel("gasolina") || 5.5,
+      diesel: precoCombustivel("diesel") || 5.8,
+      etanol: precoCombustivel("etanol") || 4.2,
     },
     kmRodadosHoje,
     paradasMarcadas: paradas || [],

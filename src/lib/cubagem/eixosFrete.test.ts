@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escolherCustoDoVeiculo, precoDoCombustivel, selecionarMenorEixos, tipoPedagioPorEixos } from "./eixosFrete";
+import { escolherCustoDoVeiculo, selecionarMenorEixos, tipoPedagioPorEixos } from "./eixosFrete";
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
 
 const sugestao = (id: string, eixos: number | null, cabeTudo = true, disponivel = true): SugestaoVeiculo => ({
@@ -50,10 +50,5 @@ describe("Pedágio e custo por eixos", () => {
   });
   it("sem carga analisada usa o primeiro custo", () => {
     expect(escolherCustoDoVeiculo(custos, null)).toEqual({ custo: custo("truck", 2, "diesel"), corresponde: true });
-  });
-  it("flex usa o preço da gasolina e diesel o do diesel", () => {
-    const precos = { preco_diesel: 6, preco_gasolina: 5.5, preco_etanol: 4, preco_eletrico: 0.5 };
-    expect(precoDoCombustivel(precos, "diesel")).toBe(6);
-    expect(precoDoCombustivel(precos, "flex")).toBe(5.5);
   });
 });

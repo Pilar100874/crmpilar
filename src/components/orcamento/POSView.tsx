@@ -6,7 +6,9 @@ import { SentidoCargaItem } from "./SentidoCargaItem";
 import { lerSentidoCarga } from "@/lib/cubagem/sentidoCargaPedido";
 import type { SentidoObrigatorioCarga } from "@/lib/cubagem/planejamentoCarga";
 import { analisarEixosMinimosPedido, calcularVeiculoPadraoPedido, type SugestaoVeiculoPedido } from "@/lib/cubagem/veiculoPadraoOrcamento";
-import { analiseSemVeiculo, rotuloCombustivel, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, precoDoCombustivel, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
+import { analiseSemVeiculo, chaveDoCusto, descreverChaveCusto, escolherCustoDoVeiculo, type ResultadoAnaliseEixos } from "@/lib/cubagem/eixosFrete";
+import { buscarCombustiveis, precoDoCombustivel, rotuloCombustivel } from "@/lib/cubagem/combustiveis";
+import { useCombustiveis } from "@/hooks/useCombustiveis";
 import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { PainelFreteOrcamento } from "./PainelFreteOrcamento";
 import { SeletorTipoFrete } from "./SeletorTipoFrete";
@@ -415,6 +417,7 @@ export default function POSView({
   
   // Hook para cálculo de pedágio (manual - só quando clicar no botão)
   const pedagioResult = usePedagioCalculation(estabelecimentoId, selectedEmpresa);
+  const { combustiveis: combustiveisCadastro } = useCombustiveis(estabelecimentoId);
 
   // Hook para regras promocionais de frete (mesmas regras do e-commerce)
   const fretePromoTotal = Array.from(cartItems.values()).reduce((s, i) => s + i.quantity * i.preco, 0);
@@ -659,19 +662,13 @@ export default function POSView({
           return;
         }
         const veiculoCusto = escolha.custo;
-        setCustoFreteEixos({ rotulo: descreverChaveCusto(chave ?? chaveDoCusto(veiculoCusto)), corresponde: escolha.corresponde });
-        const rotuloUsado = descreverChaveCusto(chaveDoCusto(veiculoCusto));
-        if (!escolha.corresponde) setCustoFreteEixos({ rotulo: `${descreverChaveCusto(chave)}|${rotuloUsado}`, corresponde: false });
+        // Nomes e preço vêm do cadastro de combustíveis da empresa
+        const cadastroCombustiveis = await buscarCombustiveis(estabelecimentoId).catch(() => []);
+        setCustoFreteEixos({ rotulo: descreverChaveCusto(chave ?? chaveDoCusto(veiculoCusto), cadastroCombustiveis), corresponde: escolha.corresponde });
+        const rotuloUsado = descreverChaveCusto(chaveDoCusto(veiculoCusto), cadastroCombustiveis);
+        if (!escolha.corresponde) setCustoFreteEixos({ rotulo: `${descreverChaveCusto(chave, cadastroCombustiveis)}|${rotuloUsado}`, corresponde: false });
 
-        // Buscar preço do combustível
-        const { data: precosCombustivel } = await supabase
-          .from('combustiveis_precos')
-          .select('*')
-          .eq('estabelecimento_id', estabelecimentoId)
-          .single();
-
-        // Determinar preço do combustível baseado no tipo
-        const valorCombustivel = precoDoCombustivel(precosCombustivel, veiculoCusto.tipo_combustivel) || 6.0;
+        const valorCombustivel = precoDoCombustivel(cadastroCombustiveis, veiculoCusto.tipo_combustivel) || 6.0;
 
         setFormulaCustoVeiculo(((veiculoCusto.formula_frete as any)?.tokens as TokenFormulaFrete[] | undefined) ?? null);
         setVeiculoConfig({
@@ -2438,7 +2435,7 @@ export default function POSView({
                     aoMudarAjudantes={setNumAjudantes}
                     rotaCarregando={routeAddresses.loading || routeLoading}
                     rota={autoRouteInfo}
-                    veiculo={analiseEixos?.analise ? { ...analiseEixos.analise, combustivel: rotuloCombustivel(analiseEixos.analise.combustivel).toLowerCase() } : null}
+                    veiculo={analiseEixos?.analise ? { ...analiseEixos.analise, combustivel: rotuloCombustivel(analiseEixos.analise.combustivel, combustiveisCadastro).toLowerCase() } : null}
                     motivoSemVeiculo={analiseEixos && !analiseEixos.analise ? analiseEixos.motivo : null}
                     pedagio={{ calculado: pedagioCalculado, total: pedagioResult.total, erro: pedagioResult.calculated ? pedagioResult.error ?? null : null, semEixos: pedagioResult.eixosAplicados === null }}
                     custoVeiculo={custoVeiculo}

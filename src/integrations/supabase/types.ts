@@ -5885,6 +5885,45 @@ export type Database = {
           },
         ]
       }
+      combustiveis: {
+        Row: {
+          codigo: string
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          nome: string
+          preco: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          nome: string
+          preco?: number
+          updated_at?: string
+        }
+        Update: {
+          codigo?: string
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          nome?: string
+          preco?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "combustiveis_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       combustiveis_precos: {
         Row: {
           created_at: string

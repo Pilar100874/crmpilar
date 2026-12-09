@@ -715,6 +715,13 @@
       "when": 1796829135086,
       "tag": "0101_veiculos_formulas_frete",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796830458676,
+      "tag": "0102_combustiveis_cadastro",
+      "breakpoints": true
     }
   ]
 }

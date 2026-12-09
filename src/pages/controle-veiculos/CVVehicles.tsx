@@ -1,5 +1,8 @@
-import { COMBUSTIVEIS_VEICULO } from "@/lib/cubagem/eixosFrete";
+import { opcoesCombustivel } from "@/lib/cubagem/combustiveis";
+import { useCombustiveis } from "@/hooks/useCombustiveis";
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,6 +75,9 @@ export default function CVVehicles() {
   const [lastMaintByVehicle, setLastMaintByVehicle] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(empty);
+  // Tipos de combustível vêm do cadastro da empresa (Custos de Veículos → Preço do combustível)
+  const { data: estabelecimentoCombustiveis } = useQuery({ queryKey: ["user-estabelecimento-vendas"], queryFn: () => getEstabelecimentoId() });
+  const { combustiveis } = useCombustiveis(estabelecimentoCombustiveis);
   const [editing, setEditing] = useState<string | null>(null);
   const [abaVeiculo, setAbaVeiculo] = useState("dados");
   const [veiculoExcluir, setVeiculoExcluir] = useState<Vehicle | null>(null);
@@ -672,7 +678,7 @@ export default function CVVehicles() {
               >
                 <SelectTrigger><SelectValue placeholder="Selecione o combustível" /></SelectTrigger>
                 <SelectContent>
-                  {COMBUSTIVEIS_VEICULO.map(c => (
+                  {opcoesCombustivel(combustiveis, form.tipo_combustivel || "diesel").map(c => (
                     <SelectItem key={c.valor} value={c.valor}>{c.rotulo}</SelectItem>
                   ))}
                 </SelectContent>

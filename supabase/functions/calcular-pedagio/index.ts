@@ -350,7 +350,8 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    if (combustivel != null && !(combustivel in EMISSAO_POR_COMBUSTIVEL)) {
+    // O combustível vem do cadastro da empresa, que aceita tipos novos; só o formato é conferido aqui.
+    if (combustivel != null && (typeof combustivel !== 'string' || !/^[a-z0-9_]{1,60}$/.test(combustivel))) {
       return new Response(JSON.stringify({ error: 'Tipo de combustível inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
@@ -363,7 +364,7 @@ serve(async (req) => {
       const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
       if (!gatewayKey || !mapsKey) return new Response(JSON.stringify({ error: 'Conecte Google Maps nas conexões do projeto' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       // O combustível vem sempre do cadastro do veículo escolhido pela análise de carga; sem veículo, diesel (padrão da frota).
-      const emission = combustivel ? EMISSAO_POR_COMBUSTIVEL[combustivel] : 'DIESEL';
+      const emission = (combustivel && EMISSAO_POR_COMBUSTIVEL[combustivel]) || 'DIESEL'; // combustível criado pelo usuário: diesel, o padrão da frota
       const origem = `${origem_endereco || ''}, CEP ${origem_cep}, Brasil`;
       const destino = `${destino_endereco || ''}, CEP ${destino_cep}, Brasil`;
       const routes = [];

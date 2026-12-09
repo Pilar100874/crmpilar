@@ -1,4 +1,5 @@
 import type { SugestaoVeiculo } from "./sugerirVeiculoCarga";
+import { rotuloCombustivel, type Combustivel } from "./combustiveis";
 
 /** Menor veículo, em número de eixos, que leva a carga inteira segundo o planejamento de carga. */
 export interface AnaliseEixosCarga {
@@ -64,19 +65,6 @@ export function selecionarMenorEixos(sugestoes: SugestaoVeiculo[]): ResultadoAna
   };
 }
 
-export const COMBUSTIVEIS_VEICULO = [
-  { valor: "diesel", rotulo: "Diesel" },
-  { valor: "gasolina", rotulo: "Gasolina" },
-  { valor: "etanol", rotulo: "Etanol" },
-  { valor: "flex", rotulo: "Flex" },
-  { valor: "gnv", rotulo: "GNV" },
-  { valor: "eletrico", rotulo: "Elétrico" },
-  { valor: "hibrido", rotulo: "Híbrido" },
-] as const;
-
-export const rotuloCombustivel = (valor: string | null | undefined) =>
-  COMBUSTIVEIS_VEICULO.find(c => c.valor === valor)?.rotulo ?? "Diesel";
-
 /** Tipo de veículo aceito pela consulta de pedágio (TollGuru vai de 2 a 9 eixos para caminhão). */
 export function tipoPedagioPorEixos(eixos: number): string {
   return `${Math.min(9, Math.max(2, Math.round(eixos)))}AxlesTruck`;
@@ -112,8 +100,9 @@ export interface CustoVinculavel {
   tipo_combustivel: string | null;
 }
 
-export const descreverChaveCusto = (c: ChaveCustoVeiculo) =>
-  `${rotuloTipoVeiculo(c.tipo)} · ${c.eixos ?? "?"} eixos · ${rotuloCombustivel(c.combustivel)}`;
+/** Com o cadastro de combustíveis informado, mostra o nome que o usuário deu ao combustível. */
+export const descreverChaveCusto = (c: ChaveCustoVeiculo, combustiveis?: readonly Combustivel[] | null) =>
+  `${rotuloTipoVeiculo(c.tipo)} · ${c.eixos ?? "?"} eixos · ${rotuloCombustivel(c.combustivel, combustiveis)}`;
 
 export const chaveDoCusto = (c: CustoVinculavel): ChaveCustoVeiculo =>
   ({ tipo: c.categoria_veiculo, eixos: c.numero_eixos, combustivel: c.tipo_combustivel });
@@ -140,18 +129,4 @@ export function escolherCustoDoVeiculo<T extends CustoVinculavel>(
     ?? custos.find(c => c.numero_eixos === chave.eixos)
     ?? custos[0];
   return { custo: proximo, corresponde: false };
-}
-
-/** Preço do litro (ou kWh) para o combustível; flex, híbrido e GNV usam o preço da gasolina. */
-export function precoDoCombustivel(
-  precos: { preco_diesel?: number | null; preco_gasolina?: number | null; preco_etanol?: number | null; preco_eletrico?: number | null } | null | undefined,
-  combustivel: string | null | undefined,
-): number {
-  if (!precos) return 0;
-  switch (combustivel) {
-    case "diesel": return Number(precos.preco_diesel) || 0;
-    case "etanol": return Number(precos.preco_etanol) || 0;
-    case "eletrico": return Number(precos.preco_eletrico) || 0;
-    default: return Number(precos.preco_gasolina) || 0;
-  }
 }

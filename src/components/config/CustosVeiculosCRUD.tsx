@@ -16,7 +16,10 @@ import { Separator } from "@/components/ui/separator";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
 import { avaliarFormulaFrete, variaveisFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
-import { COMBUSTIVEIS_VEICULO, TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto, precoDoCombustivel } from "@/lib/cubagem/eixosFrete";
+import { TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto } from "@/lib/cubagem/eixosFrete";
+import { buscarCombustiveis, codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, type Combustivel } from "@/lib/cubagem/combustiveis";
+import { chaveCombustiveis } from "@/hooks/useCombustiveis";
+import { useQueryClient } from "@tanstack/react-query";
 import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
 
 const FORMULA_PADRAO_ID = "default_frete_completo";
@@ -45,14 +48,6 @@ interface CustosVeiculosCRUDProps {
   estabelecimentoId: string;
 }
 
-interface CombustiveisPrecos {
-  id?: string;
-  preco_diesel: number;
-  preco_etanol: number;
-  preco_gasolina: number;
-  preco_eletrico: number;
-}
-
 interface VeiculoCusto {
   id?: string;
   categoria_veiculo: string;
@@ -74,12 +69,13 @@ interface VeiculoCusto {
 }
 
 export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProps) {
-  const [combustiveis, setCombustiveis] = useState<CombustiveisPrecos>({
-    preco_diesel: 0,
-    preco_etanol: 0,
-    preco_gasolina: 0,
-    preco_eletrico: 0,
-  });
+  const queryClient = useQueryClient();
+  // Cadastro de combustíveis da empresa: a lista é editada na tela e só vai ao banco em Salvar
+  const [combustiveis, setCombustiveis] = useState<Combustivel[]>([]);
+  const [combustiveisAlterados, setCombustiveisAlterados] = useState<Set<string>>(new Set());
+  const [novoCombustivel, setNovoCombustivel] = useState({ nome: "", preco: "" });
+  const [adicionandoCombustivel, setAdicionandoCombustivel] = useState(false);
+  const [excluirCombustivel, setExcluirCombustivel] = useState<Combustivel | null>(null);
   const [veiculos, setVeiculos] = useState<VeiculoCusto[]>([]);
   const [frota, setFrota] = useState<{ id: string; name: string; plate: string; vehicle_type: string; numero_eixos: number | null; tipo_combustivel: string | null }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,21 +133,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const fetchData = async () => {
     setLoading(true);
     try {
-      const { data: combData } = await supabase
-        .from("combustiveis_precos")
-        .select("*")
-        .eq("estabelecimento_id", estabelecimentoId)
-        .single();
-
-      if (combData) {
-        setCombustiveis({
-          id: combData.id,
-          preco_diesel: Number(combData.preco_diesel) || 0,
-          preco_etanol: Number(combData.preco_etanol) || 0,
-          preco_gasolina: Number(combData.preco_gasolina) || 0,
-          preco_eletrico: Number(combData.preco_eletrico) || 0,
-        });
-      }
+      await carregarCombustiveis();
 
       const { data: veicData } = await supabase
         .from("veiculos_custos")
@@ -198,41 +180,99 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     }
   };
 
+  const carregarCombustiveis = async () => {
+    try {
+      setCombustiveis(await buscarCombustiveis(estabelecimentoId));
+      setCombustiveisAlterados(new Set());
+      // Avisa as outras telas (cadastro de veículo, orçamento) que o cadastro mudou
+      queryClient.invalidateQueries({ queryKey: chaveCombustiveis(estabelecimentoId) });
+    } catch (error) {
+      console.error("Erro ao carregar combustíveis:", error);
+      toast.error("Erro ao carregar os combustíveis");
+    }
+  };
+
+  const alterarCombustivel = (id: string, campos: Partial<Pick<Combustivel, "nome" | "preco">>) => {
+    setCombustiveis(prev => prev.map(c => c.id === id ? { ...c, ...campos } : c));
+    setCombustiveisAlterados(prev => new Set(prev).add(id));
+  };
+
   const saveCombustiveis = async () => {
+    const alterados = combustiveis.filter(c => combustiveisAlterados.has(c.id));
+    for (const c of alterados) {
+      const erro = erroNomeCombustivel(c.nome, combustiveis, c.id);
+      if (erro) { toast.error(erro); return; }
+    }
     setSavingCombustiveis(true);
     try {
-      if (combustiveis.id) {
-        await supabase
-          .from("combustiveis_precos")
-          .update({
-            preco_diesel: combustiveis.preco_diesel,
-            preco_etanol: combustiveis.preco_etanol,
-            preco_gasolina: combustiveis.preco_gasolina,
-            preco_eletrico: combustiveis.preco_eletrico,
-          })
-          .eq("id", combustiveis.id);
-      } else {
-        const { data } = await supabase
-          .from("combustiveis_precos")
-          .insert({
-            estabelecimento_id: estabelecimentoId,
-            preco_diesel: combustiveis.preco_diesel,
-            preco_etanol: combustiveis.preco_etanol,
-            preco_gasolina: combustiveis.preco_gasolina,
-            preco_eletrico: combustiveis.preco_eletrico,
-          })
-          .select()
-          .single();
-        if (data) {
-          setCombustiveis(prev => ({ ...prev, id: data.id }));
-        }
+      for (const c of alterados) {
+        const { error } = await supabase
+          .from("combustiveis")
+          .update({ nome: c.nome.trim(), preco: c.preco, updated_at: new Date().toISOString() })
+          .eq("id", c.id);
+        if (error) throw error;
       }
-      toast.success("Preços salvos!");
-    } catch (error) {
-      toast.error("Erro ao salvar preços");
+      toast.success("Combustíveis salvos!");
+      await carregarCombustiveis();
+    } catch (error: any) {
+      toast.error(error?.code === "23505" ? "Já existe um combustível com este nome" : "Erro ao salvar os combustíveis");
     } finally {
       setSavingCombustiveis(false);
     }
+  };
+
+  const adicionarCombustivel = async () => {
+    const erro = erroNomeCombustivel(novoCombustivel.nome, combustiveis);
+    if (erro) { toast.error(erro); return; }
+    const preco = Number(novoCombustivel.preco.replace(",", ".")) || 0;
+    if (preco < 0) { toast.error("O preço não pode ser negativo"); return; }
+    setAdicionandoCombustivel(true);
+    const { error } = await supabase.from("combustiveis").insert({
+      estabelecimento_id: estabelecimentoId,
+      codigo: codigoDoCombustivel(novoCombustivel.nome, combustiveis.map(c => c.codigo)),
+      nome: novoCombustivel.nome.trim(),
+      preco,
+    });
+    setAdicionandoCombustivel(false);
+    if (error) {
+      toast.error(error.code === "23505" ? "Já existe um combustível com este nome" : "Erro ao adicionar o combustível");
+      return;
+    }
+    toast.success("Combustível adicionado!");
+    setNovoCombustivel({ nome: "", preco: "" });
+    // Mantém o que já foi digitado nos outros combustíveis e ainda não foi salvo
+    const pendentes = combustiveis.filter(c => combustiveisAlterados.has(c.id));
+    const lista = await buscarCombustiveis(estabelecimentoId).catch(() => null);
+    if (lista) setCombustiveis(lista.map(c => pendentes.find(p => p.id === c.id) ?? c));
+    queryClient.invalidateQueries({ queryKey: chaveCombustiveis(estabelecimentoId) });
+  };
+
+  /** Só exclui combustível que nenhum veículo da frota nem custo de veículo usa. */
+  const pedirExclusaoCombustivel = async (c: Combustivel) => {
+    const custos = veiculos.filter(v => v.tipo_combustivel === c.codigo).length;
+    const { count, error } = await supabase
+      .from("cv_vehicles")
+      .select("id", { count: "exact", head: true })
+      .eq("estabelecimento_id", estabelecimentoId)
+      .eq("tipo_combustivel", c.codigo);
+    if (error) { toast.error("Não foi possível conferir se o combustível está em uso"); return; }
+    if (custos || count) {
+      toast.error(`${c.nome} está em uso (${count ?? 0} veículo(s) da frota e ${custos} custo(s) de veículo). Troque o combustível deles antes de excluir.`);
+      return;
+    }
+    setExcluirCombustivel(c);
+  };
+
+  const removerCombustivel = async () => {
+    const c = excluirCombustivel;
+    if (!c) return;
+    const { error } = await supabase.from("combustiveis").delete().eq("id", c.id);
+    if (error) { toast.error("Erro ao excluir o combustível"); return; }
+    setCombustiveis(prev => prev.filter(x => x.id !== c.id));
+    setCombustiveisAlterados(prev => { const n = new Set(prev); n.delete(c.id); return n; });
+    setExcluirCombustivel(null);
+    queryClient.invalidateQueries({ queryKey: chaveCombustiveis(estabelecimentoId) });
+    toast.success("Combustível excluído!");
   };
 
   const saveVeiculo = async () => {
@@ -410,7 +450,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   } as VeiculoConfig);
 
   const rotuloCusto = (v: VeiculoCusto) =>
-    descreverChaveCusto({ tipo: v.categoria_veiculo, eixos: v.numero_eixos, combustivel: v.tipo_combustivel });
+    descreverChaveCusto({ tipo: v.categoria_veiculo, eixos: v.numero_eixos, combustivel: v.tipo_combustivel }, combustiveis);
   // Veículos da frota ligados a cada custo pela mesma combinação de tipo, eixos e combustível
   const frotaDoCusto = (v: VeiculoCusto) => frota.filter(f => custoCorresponde(
     { categoria_veiculo: v.categoria_veiculo, numero_eixos: v.numero_eixos, tipo_combustivel: v.tipo_combustivel },
@@ -460,36 +500,92 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 <Fuel className="h-4 w-4" />
                 Preço do combustível
               </CardTitle>
-              <CardDescription className="text-xs">Valores por litro (R$/L)</CardDescription>
+              <CardDescription className="text-xs">
+                Cadastre os combustíveis e o valor por litro (ou kWh). O cadastro de veículos e os custos usam esta lista.
+              </CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[
-                  { key: "preco_diesel", label: "Diesel", color: "bg-yellow-500" },
-                  { key: "preco_etanol", label: "Etanol", color: "bg-green-500" },
-                  { key: "preco_gasolina", label: "Gasolina", color: "bg-red-500" },
-                  { key: "preco_eletrico", label: "Elétrico (kWh)", color: "bg-blue-500" },
-                ].map(item => (
-                  <div key={item.key} className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className={`w-2 h-2 rounded-full ${item.color}`} />
-                      <Label className="text-xs font-medium">{item.label}</Label>
+            <CardContent className="space-y-4">
+              {combustiveis.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {combustiveis.map(c => (
+                    <div key={c.id} className="flex items-end gap-2 rounded-lg border border-border p-3">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <Label htmlFor={`combustivel-nome-${c.id}`} className="text-xs">Combustível</Label>
+                        <Input
+                          id={`combustivel-nome-${c.id}`}
+                          value={c.nome}
+                          maxLength={60}
+                          onChange={e => alterarCombustivel(c.id, { nome: e.target.value })}
+                          className="h-10"
+                        />
+                      </div>
+                      <div className="w-24 shrink-0 space-y-1.5 sm:w-28">
+                        <Label htmlFor={`combustivel-preco-${c.id}`} className="text-xs">Preço (R$)</Label>
+                        <Input
+                          id={`combustivel-preco-${c.id}`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={c.preco}
+                          onChange={e => alterarCombustivel(c.id, { preco: Math.max(0, Number(e.target.value) || 0) })}
+                          className="h-10"
+                        />
+                      </div>
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        className="h-10 w-10 shrink-0 text-destructive hover:bg-destructive/10"
+                        title="Excluir combustível"
+                        aria-label={`Excluir o combustível ${c.nome}`}
+                        onClick={() => pedirExclusaoCombustivel(c)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={combustiveis[item.key as keyof CombustiveisPrecos] || 0}
-                      onChange={e => setCombustiveis(prev => ({ ...prev, [item.key]: Number(e.target.value) }))}
-                      placeholder="0.00"
-                      className="h-10"
-                    />
-                  </div>
-                ))}
-              </div>
-              <Button onClick={saveCombustiveis} disabled={savingCombustiveis} className="mt-4" size="sm">
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                  Nenhum combustível cadastrado. Adicione o primeiro abaixo.
+                </p>
+              )}
+              <Button onClick={saveCombustiveis} disabled={savingCombustiveis || combustiveisAlterados.size === 0} size="sm">
                 <Save className="h-4 w-4 mr-2" />
                 Salvar Preços
               </Button>
+
+              <Separator />
+
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 flex-1 basis-48 space-y-1.5">
+                  <Label htmlFor="novo-combustivel-nome" className="text-xs font-medium">Novo combustível</Label>
+                  <Input
+                    id="novo-combustivel-nome"
+                    value={novoCombustivel.nome}
+                    maxLength={60}
+                    onChange={e => setNovoCombustivel(prev => ({ ...prev, nome: e.target.value }))}
+                    placeholder="Ex.: Diesel S10"
+                    className="h-10"
+                  />
+                </div>
+                <div className="w-28 space-y-1.5">
+                  <Label htmlFor="novo-combustivel-preco" className="text-xs font-medium">Preço (R$)</Label>
+                  <Input
+                    id="novo-combustivel-preco"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={novoCombustivel.preco}
+                    onChange={e => setNovoCombustivel(prev => ({ ...prev, preco: e.target.value }))}
+                    placeholder="0,00"
+                    className="h-10"
+                  />
+                </div>
+                <Button size="sm" variant="outline" className="h-10" onClick={adicionarCombustivel} disabled={adicionandoCombustivel}>
+                  <Plus className="h-4 w-4 mr-1" />
+                  Adicionar combustível
+                </Button>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -788,7 +884,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {COMBUSTIVEIS_VEICULO.map(t => (
+                        {opcoesCombustivel(combustiveis, editingVeiculo?.tipo_combustivel || "diesel").map(t => (
                           <SelectItem key={t.valor} value={t.valor}>{t.rotulo}</SelectItem>
                         ))}
                       </SelectContent>
@@ -914,7 +1010,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
               </p>
               <p className="mt-1 text-muted-foreground break-words">
                 O vínculo é feito pelo mesmo tipo de veículo, número de eixos e combustível do cadastro do veículo.{" "}
-                {frotaSemCusto.slice(0, 8).map(f => `${f.plate} (${f.numero_eixos ? descreverChaveCusto({ tipo: f.vehicle_type, eixos: f.numero_eixos, combustivel: f.tipo_combustivel }) : "sem eixos cadastrados"})`).join("; ")}
+                {frotaSemCusto.slice(0, 8).map(f => `${f.plate} (${f.numero_eixos ? descreverChaveCusto({ tipo: f.vehicle_type, eixos: f.numero_eixos, combustivel: f.tipo_combustivel }, combustiveis) : "sem eixos cadastrados"})`).join("; ")}
                 {frotaSemCusto.length > 8 ? `; e mais ${frotaSemCusto.length - 8}` : ""}
               </p>
             </div>
@@ -1010,6 +1106,14 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
         onConfirm={deleteVeiculo}
         title="Remover Veículo"
         description="Tem certeza que deseja remover este veículo?"
+      />
+
+      <DeleteConfirmDialog
+        open={!!excluirCombustivel}
+        onOpenChange={open => !open && setExcluirCombustivel(null)}
+        onConfirm={removerCombustivel}
+        title="Excluir combustível"
+        description={excluirCombustivel ? `Tem certeza que deseja excluir o combustível "${excluirCombustivel.nome}"?` : ""}
       />
 
       <DeleteConfirmDialog

@@ -158,17 +158,18 @@ export default function TvDashboardVeiculos() {
   const fetchPrecosCombustivel = useCallback(async () => {
     if (!estabelecimentoId) return;
     
+    // Preços do cadastro de combustíveis (Custos de Veículos → Preço do combustível)
     const { data, error } = await supabase
-      .from('combustiveis_precos')
-      .select('*')
-      .eq('estabelecimento_id', estabelecimentoId)
-      .maybeSingle();
+      .from('combustiveis')
+      .select('codigo,preco')
+      .eq('estabelecimento_id', estabelecimentoId);
 
-    if (!error && data) {
+    if (!error && data?.length) {
+      const preco = (codigo: string) => Number(data.find(c => c.codigo === codigo)?.preco) || 0;
       setPrecosCombustivel({
-        gasolina: data.preco_gasolina || 5.50,
-        diesel: data.preco_diesel || 5.80,
-        etanol: data.preco_etanol || 4.20,
+        gasolina: preco('gasolina') || 5.50,
+        diesel: preco('diesel') || 5.80,
+        etanol: preco('etanol') || 4.20,
       });
     }
   }, [estabelecimentoId]);
