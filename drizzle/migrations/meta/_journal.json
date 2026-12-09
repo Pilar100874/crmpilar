@@ -743,6 +743,13 @@
       "when": 1796833958632,
       "tag": "0105_formulas_frete_padrao_editavel",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796834972170,
+      "tag": "0106_marketplaces_leitura_so_usuarios_do_sistema",
+      "breakpoints": true
     }
   ]
 }
