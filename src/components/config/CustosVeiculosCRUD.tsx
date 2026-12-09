@@ -941,16 +941,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       className="h-10"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-medium">Peso Máx. (kg)</Label>
-                    <Input
-                      type="number"
-                      step="1"
-                      value={editingVeiculo?.peso_maximo_kg || 0}
-                      onChange={e => setEditingVeiculo(prev => prev ? { ...prev, peso_maximo_kg: Number(e.target.value) } : null)}
-                      className="h-10"
-                    />
-                  </div>
                 </div>
 
                 <Separator />
