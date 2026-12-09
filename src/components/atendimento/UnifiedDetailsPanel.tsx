@@ -11,11 +11,11 @@ import { abrirChatDoContato, novoEmailParaContato, abrirExtrasDaEmpresa } from "
 
 import { lazy, Suspense } from "react";
 const EmpresasLazy = lazy(() => import("@/pages/Empresas"));
-import { pendenciasCadastro } from "@/lib/atendimento/pendenciasCadastro";
+import { pendenciasCadastro, camposPendentes, type CampoPendente } from "@/lib/atendimento/pendenciasCadastro";
 import { VincularEmpresaDialog } from "./VincularEmpresaDialog";
 import { VincularContatoDialog } from "./VincularContatoDialog";
 import { EditEmpresaDialog } from "./EditEmpresaDialog";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { GlobalFilter } from "./GlobalClientFilter";
 import { toast } from "@/lib/toast-config";
 import { supabase } from "@/integrations/supabase/client";
@@ -57,6 +57,10 @@ interface UnifiedDetailsPanelProps {
   onCreateContato?: () => void;
   onCreateEmpresa?: (customerId?: string) => void;
   onCompanyCardClick?: (empresa: any) => void;
+  /** Muda a cada pedido para abrir, destacar e focar os campos que faltam (ex.: antes de um orçamento). */
+  focoPendencias?: number;
+  /** Pendências a destacar; sem ela, usa as do próprio cadastro exibido. */
+  pendenciasFoco?: string[];
 }
 
 export function UnifiedDetailsPanel({ 
@@ -82,7 +86,9 @@ export function UnifiedDetailsPanel({
   onEditEmpresa,
   onCreateContato,
   onCreateEmpresa,
-  onCompanyCardClick
+  onCompanyCardClick,
+  focoPendencias,
+  pendenciasFoco
 }: UnifiedDetailsPanelProps) {
   const [empresasOpen, setEmpresasOpen] = useState(true);
   const [extrasPicker, setExtrasPicker] = useState<{ tipo: "localizacao" | "qualificacao"; empresas: any[] } | null>(null);
@@ -136,6 +142,27 @@ export function UnifiedDetailsPanel({
       cargo: primaryCompanyData?.cargo || ''
     });
   }, [nome, whatsapp, telefone, email, companies]);
+
+  // Pendências pedidas de fora (orçamento): abre as seções, entra em edição e foca o primeiro ponto a corrigir.
+  const raizRef = useRef<HTMLDivElement>(null);
+  const faltasCadastro = pendenciasFoco ?? pendenciasCadastro({ nome, telefone, whatsapp, email, companies });
+  const camposFoco: CampoPendente[] = focoPendencias ? camposPendentes(faltasCadastro) : [];
+  const chaveFoco = camposFoco.join(",");
+  const pendente = (campo: CampoPendente) => camposFoco.includes(campo);
+  const marca = (ativo: boolean) => (ativo ? { "data-campo-pendente": "", "aria-invalid": true } : {});
+  const destaque = "border-destructive ring-1 ring-destructive";
+  useEffect(() => {
+    if (!focoPendencias || !chaveFoco) return;
+    setEmpresasOpen(true);
+    setContatoOpen(true);
+    if (customerId && /nome|whatsapp|email/.test(chaveFoco)) setIsEditingContato(true);
+    const espera = window.setTimeout(() => {
+      const alvo = raizRef.current?.querySelector<HTMLElement>("[data-campo-pendente]");
+      alvo?.scrollIntoView({ block: "center" });
+      alvo?.focus();
+    }, 200);
+    return () => window.clearTimeout(espera);
+  }, [focoPendencias, chaveFoco, customerId]);
 
   // Aplicar máscara de telefone
   const formatPhone = (value: string) => {
@@ -304,20 +331,20 @@ export function UnifiedDetailsPanel({
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-card">
+    <div ref={raizRef} className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain bg-card">
       {/* PARTE 1 - Nome da Empresa/Cliente */}
       <PainelAtendimentoHeader title="Detalhes do cliente" subtitle={getTitle()} icon={User} onClose={onOcultar} closeLabel="Fechar detalhes do cliente" />
 
       {/* Conteúdo Principal */}
       <div className="flex-1 p-4 sm:p-6 space-y-4">
         {(() => {
-          const faltas = pendenciasCadastro({ nome, telefone, whatsapp, email, companies });
+          const faltas = faltasCadastro;
           if (!faltas.length) return null;
           return (
             <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs">
               <p className="font-semibold text-destructive">Cadastro incompleto</p>
               <p className="mt-1 text-foreground">Falta: {faltas.join(", ")}.</p>
-              <p className="mt-1 text-muted-foreground">Corrija em Contato / Empresa vinculada abaixo.</p>
+              <p className="mt-1 text-muted-foreground">{focoPendencias ? "Corrija os campos destacados abaixo para começar o orçamento." : "Corrija em Contato / Empresa vinculada abaixo."}</p>
             </div>
           );
         })()}
@@ -349,7 +376,8 @@ export function UnifiedDetailsPanel({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-xs text-primary mt-2"
+                    className={`text-xs text-primary mt-2 ${pendente("vincularEmpresa") ? destaque : ""}`}
+                    {...marca(pendente("vincularEmpresa"))}
                     onClick={() => setShowVincularDialog(true)}
                   >
                     <Plus className="w-3 h-3 mr-1" />
@@ -398,8 +426,9 @@ export function UnifiedDetailsPanel({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 w-7 p-0 text-orange-600 hover:bg-orange-50"
-                              title="Editar empresa"
+                              className={`h-7 w-7 p-0 text-orange-600 hover:bg-orange-50 ${pendente("documentoEmpresa") && !empresa?.cnpj ? destaque : ""}`}
+                              {...marca(pendente("documentoEmpresa") && !empresa?.cnpj)}
+                              title={pendente("documentoEmpresa") && !empresa?.cnpj ? "Editar empresa: falta o CNPJ/CPF" : "Editar empresa"}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 onEditEmpresa(empresa.id, company.id);
@@ -443,7 +472,8 @@ export function UnifiedDetailsPanel({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-full text-xs text-primary"
+                    className={`w-full text-xs text-primary ${pendente("vincularEmpresa") ? destaque : ""}`}
+                    {...marca(pendente("vincularEmpresa"))}
                     onClick={() => setShowVincularDialog(true)}
                   >
                     <Plus className="w-3 h-3 mr-1" />
@@ -562,7 +592,8 @@ export function UnifiedDetailsPanel({
                   <Input
                     value={editFormData.nome}
                     onChange={(e) => setEditFormData(prev => ({ ...prev, nome: e.target.value }))}
-                    className="h-7 text-xs flex-1 max-w-[140px]"
+                    className={`h-7 text-xs flex-1 max-w-[140px] ${pendente("nome") && !editFormData.nome.trim() ? destaque : ""}`}
+                    {...marca(pendente("nome") && !editFormData.nome.trim())}
                     placeholder="Nome"
                   />
                 ) : (
@@ -579,7 +610,8 @@ export function UnifiedDetailsPanel({
                   <Input
                     value={editFormData.whatsapp}
                     onChange={(e) => handlePhoneChange('whatsapp', e.target.value)}
-                    className="h-7 text-xs flex-1 max-w-[140px]"
+                    className={`h-7 text-xs flex-1 max-w-[140px] ${pendente("whatsapp") && !editFormData.whatsapp.trim() && !editFormData.telefone.trim() ? destaque : ""}`}
+                    {...marca(pendente("whatsapp") && !editFormData.whatsapp.trim() && !editFormData.telefone.trim())}
                     placeholder="+55 (00) 00000-0000"
                   />
                 ) : whatsapp ? (
@@ -640,7 +672,8 @@ export function UnifiedDetailsPanel({
                   <Input
                     value={editFormData.email}
                     onChange={(e) => setEditFormData(prev => ({ ...prev, email: e.target.value }))}
-                    className="h-7 text-xs flex-1 max-w-[140px]"
+                    className={`h-7 text-xs flex-1 max-w-[140px] ${pendente("email") && !editFormData.email.trim() ? destaque : ""}`}
+                    {...marca(pendente("email") && !editFormData.email.trim())}
                     placeholder="email@exemplo.com"
                     type="email"
                   />

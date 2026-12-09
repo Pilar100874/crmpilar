@@ -29,3 +29,16 @@ describe("cadastro obrigatório para orçamento", () => {
     expect(pendenciasOrcamento(completo)).toEqual([]);
   });
 });
+import { camposPendentes } from "./pendenciasCadastro";
+describe("campos a corrigir nos detalhes do cliente antes do orçamento", () => {
+  it("aponta o campo de cada dado faltante", () => {
+    const faltas = pendenciasOrcamento({ contato: { id: "c", nome: "", telefone: null, tel: null, email: "" }, empresa: null, vinculado: false, responsavel: true });
+    expect(camposPendentes(faltas)).toEqual(["nome", "whatsapp", "email", "vincularEmpresa"]);
+  });
+  it("aponta a empresa sem documento", () => {
+    expect(camposPendentes(pendenciasOrcamento({ ...completo, empresa: { id: "e", nome: "E", cnpj: null } }))).toEqual(["documentoEmpresa"]);
+  });
+  it("não aponta campo para pendência que só o cadastro completo resolve", () => {
+    expect(camposPendentes(pendenciasOrcamento({ ...completo, responsavel: false }))).toEqual([]);
+  });
+});

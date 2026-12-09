@@ -5,6 +5,8 @@ export interface CadastroOrcamento {
   contato?: { id: string; nome: string | null; telefone: string | null; tel: string | null; email: string | null; custom_fields?: unknown } | null;
   empresa?: { id: string; nome: string | null; cnpj: string | null } | null;
   vinculado: boolean;
+  /** Todos os vínculos do contato com empresas, no formato usado pelos Detalhes do cliente. */
+  vinculos?: any[];
   responsavel: boolean;
 }
 
@@ -34,12 +36,12 @@ export async function carregarCadastroOrcamento(contatoId?: string | null, empre
   if (!id) return { contato: null, empresa: null, vinculado: false, responsavel: false };
   const [contato, empresas, responsaveis] = await Promise.all([
     supabase.from("customers").select("id,nome,telefone,tel,email,custom_fields").eq("id", id).maybeSingle(),
-    supabase.from("customer_empresas").select("empresa_id,is_primary,empresas(id,nome,cnpj)").eq("customer_id", id).order("is_primary", { ascending: false }),
+    supabase.from("customer_empresas").select("id,empresa_id,is_primary,cargo,departamento,empresas(id,nome,nome_fantasia,cnpj)").eq("customer_id", id).order("is_primary", { ascending: false }),
     supabase.from("customer_vinculos").select("usuario_id").eq("customer_id", id).not("usuario_id", "is", null).limit(1),
   ]);
   if (contato.error) throw contato.error;
   if (empresas.error) throw empresas.error;
   if (responsaveis.error) throw responsaveis.error;
   const vinculo = empresaId ? empresas.data?.find((v) => v.empresa_id === empresaId) : empresas.data?.[0];
-  return { contato: contato.data, empresa: vinculo?.empresas || null, vinculado: !!vinculo, responsavel: !!responsaveis.data?.length };
+  return { contato: contato.data, empresa: vinculo?.empresas || null, vinculado: !!vinculo, vinculos: empresas.data || [], responsavel: !!responsaveis.data?.length };
 }

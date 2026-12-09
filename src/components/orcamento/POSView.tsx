@@ -53,6 +53,7 @@ import {
   ChevronsUpDown,
   ChevronRight,
   ChevronLeft,
+  UserRound,
   Package,
   Maximize2,
   Eye,
@@ -2054,9 +2055,10 @@ export default function POSView({
                 data-toggle-detalhes-cliente
                 onClick={onToggleClientDetails}
                 className="h-8 w-8 p-0 ml-1"
-                title={showClientDetails ? "Ocultar detalhes" : "Mostrar detalhes"}
+                title={showClientDetails ? "Reduzir cadastro e vínculos" : "Ampliar cadastro e vínculos"}
+                aria-label={showClientDetails ? "Reduzir cadastro e vínculos" : "Ampliar cadastro e vínculos"}
               >
-                {showClientDetails ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                <UserRound className={cn("h-5 w-5", showClientDetails ? "text-orange-600" : "text-orange-600/70")} />
               </Button>
             )}
           </div>

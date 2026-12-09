@@ -97,7 +97,8 @@ import { usePendenciasAtendimento, ordenarPendentesPrimeiro } from "@/hooks/useP
 import { useContatosPendentes } from "@/hooks/useContatosPendentes";
 import { useEnderecosVisita } from "@/hooks/useEnderecosVisita";
 import { useRegistrosContato } from "@/hooks/useRegistrosContato";
-import { carregarCadastroOrcamento, pendenciasOrcamento } from "@/lib/atendimento/cadastroOrcamento";
+import { carregarCadastroOrcamento, pendenciasOrcamento, type CadastroOrcamento } from "@/lib/atendimento/cadastroOrcamento";
+import { camposPendentes } from "@/lib/atendimento/pendenciasCadastro";
 import { possuiAgenda, possuiHistorico, possuiOrcamento, possuiTarefa, type RegistrosContato } from "@/lib/atendimento/registrosContato";
 import { canalDaAba, marcarPendencia, lerPendencias, EVENTO_FINALIZAR, pedirFinalizacao } from "@/lib/atendimento/finalizarAtendimento";
 import { contatoDaBarraFinalizacao } from "@/lib/atendimento/barraFinalizacao";
@@ -664,15 +665,20 @@ export default function Atendimento() {
   const confirmarSaidaEtapas = useConfirmarSaidaEtapas();
   const protegerTrocaCentral = (acao: () => void) => confirmarSaidaEtapas(acao, ["envio-massa-panel", "envio-massa-content", "agenda-envio-panel", "agenda-envio-dialog"]);
   type ConteudoCentral = 'historico' | 'orcamentos' | 'agendaContato' | 'extras' | 'disparo' | 'envio' | 'buscaTarefa' | 'buscaChat' | 'buscaEmail' | 'buscaOrcamento' | 'orcamento' | 'recado' | 'jornada' | 'vendas' | 'pedidos';
+  // Cadastro incompleto ao criar orçamento: os Detalhes do cliente abrem com os campos a corrigir em foco.
+  const [cadastroOrcamentoPendente, setCadastroOrcamentoPendente] = useState<{ cadastro: CadastroOrcamento; faltas: string[]; empresaId?: string | null; foco: number } | null>(null);
+  const orcamentoPendenteCadastroRef = useRef<{ type: 'customer' | 'empresa'; data: any } | null>(null);
   function fecharTodosDetalhesCliente() {
     setShowClientDetailsChat(false);
     setShowClientDetailsAgenda(false);
     setShowClientDetailsEmail(false);
     setShowClientDetailsOrcamento(false);
     setShowClientDetailsFluxo(false);
+    setCadastroOrcamentoPendente(null);
     setMobileView((v) => (v === "details" ? "main" : v));
   }
   const algumDetalheClienteAberto =
+    !!cadastroOrcamentoPendente ||
     showClientDetailsChat ||
     showClientDetailsAgenda ||
     showClientDetailsEmail ||
@@ -682,6 +688,8 @@ export default function Atendimento() {
     if (!algumDetalheClienteAberto) return;
     const aoClicarFora = (event: PointerEvent) => {
       if (deveFecharDetalhesNoClique(event.target)) {
+        // Dispensar os detalhes sem um cadastro aberto desiste do orçamento que aguardava a correção.
+        if (!formCadastroAbertoRef.current) orcamentoPendenteCadastroRef.current = null;
         fecharTodosDetalhesCliente();
       }
     };
@@ -2768,14 +2776,23 @@ export default function Atendimento() {
   }, [orcamentoSheetOpen]);
 
   // Criar orçamento a partir de um contato selecionado
-  const orcamentoPendenteCadastroRef = useRef<{ type: 'customer' | 'empresa'; data: any } | null>(null);
+  const formCadastroAbertoRef = useRef(false);
+  formCadastroAbertoRef.current = !!(editingContatoId || editingEmpresaId || creatingContato || creatingEmpresa);
   const exigirCadastroOrcamento = async (contatoId?: string | null, empresaId?: string | null, retomar?: { type: 'customer' | 'empresa'; data: any }) => {
     try {
       const cadastro = await carregarCadastroOrcamento(contatoId, empresaId);
       const faltas = pendenciasOrcamento(cadastro);
-      if (!faltas.length) return true;
+      if (!faltas.length) { setCadastroOrcamentoPendente(null); return true; }
       orcamentoPendenteCadastroRef.current = retomar || null;
       toast.error("Complete o cadastro antes de criar o orçamento", { description: `Falta: ${faltas.join(", ")}.` });
+      // O que dá para corrigir nos Detalhes do cliente abre ali, já em foco; o resto segue para o cadastro completo.
+      const corrigeNosDetalhes = !!cadastro.contato && !isMobile && camposPendentes(faltas).length > 0
+        && !faltas.includes("Dados do contato real") && !!document.querySelector("[data-quadro-central]");
+      if (corrigeNosDetalhes) {
+        setCadastroOrcamentoPendente({ cadastro, faltas, empresaId, foco: Date.now() });
+        return false;
+      }
+      setCadastroOrcamentoPendente(null);
       if (!cadastro.contato) {
         setCreatingContatoInitialData(null);
         setCreatingContato(true);
@@ -2795,6 +2812,13 @@ export default function Atendimento() {
     const pendente = orcamentoPendenteCadastroRef.current;
     orcamentoPendenteCadastroRef.current = null;
     if (pendente) window.setTimeout(() => void handleCreateOrcamentoFromContact(pendente.type, pendente.data), 300);
+  };
+
+  const revalidarCadastroOrcamento = async () => {
+    const pendente = cadastroOrcamentoPendente;
+    if (!pendente?.cadastro.contato) return retomarOrcamentoAposCadastro();
+    const liberado = await exigirCadastroOrcamento(pendente.cadastro.contato.id, pendente.empresaId, orcamentoPendenteCadastroRef.current || undefined);
+    if (liberado) retomarOrcamentoAposCadastro();
   };
 
   const handleCreateOrcamentoFromContact = async (type: 'customer' | 'empresa', data: any) => {
@@ -7395,7 +7419,7 @@ ${recentMessages}
               setHistoricoCliente(historicoCliente ? null : { customerId: id || undefined, nome: clienteCabecalho?.nome });
             }}
             painelAberto={painelDetalhesAtivo}
-            onTogglePainel={alternarPainelDetalhes}
+            onTogglePainel={orcamentoSheetOpen && activeTab === "orcamento" ? undefined : alternarPainelDetalhes}
             filaAberta={showConversationsList}
             onToggleFila={() => setShowConversationsList((valor) => !valor)}
             temHistorico={possuiHistorico(registrosDoCabecalho)}
@@ -8468,7 +8492,7 @@ ${recentMessages}
         onSuccess={() => {
           setEditingContatoId(null);
           recarregarEnderecosVisita();
-          retomarOrcamentoAposCadastro();
+          void revalidarCadastroOrcamento();
           if (activeTab === "chat" && selectedConversation) loadCustomerCompanies(selectedConversation);
           else if (activeTab === "agenda" && selectedTaskId) { loadSelectedTask(selectedTaskId); loadTodayTasks(); }
           else if (activeTab === "email" && selectedEmailId) loadSelectedEmail(selectedEmailId);
@@ -8505,7 +8529,7 @@ ${recentMessages}
         onSuccess={() => {
           setEditingEmpresaId(null);
           recarregarEnderecosVisita();
-          retomarOrcamentoAposCadastro();
+          void revalidarCadastroOrcamento();
           setEditingCustomerEmpresaId(null);
           if (activeTab === "chat" && selectedConversation) loadCustomerCompanies(selectedConversation);
           else if (activeTab === "agenda" && selectedTaskId) { loadSelectedTask(selectedTaskId); loadTodayTasks(); }
@@ -8563,6 +8587,35 @@ ${recentMessages}
           />
         </div>
       ) : null}
+
+      {/* Cadastro incompleto ao criar orçamento: detalhes do cliente com os campos a corrigir em foco */}
+      {cadastroOrcamentoPendente?.cadastro.contato && (
+        <PainelCentralDetalhes>
+          <UnifiedDetailsPanel
+            type="orcamento"
+            nome={cadastroOrcamentoPendente.cadastro.contato.nome || "Contato sem nome"}
+            telefone={cadastroOrcamentoPendente.cadastro.contato.tel || undefined}
+            whatsapp={cadastroOrcamentoPendente.cadastro.contato.telefone || undefined}
+            email={cadastroOrcamentoPendente.cadastro.contato.email || undefined}
+            customerId={cadastroOrcamentoPendente.cadastro.contato.id}
+            companies={cadastroOrcamentoPendente.cadastro.vinculos || []}
+            focoPendencias={cadastroOrcamentoPendente.foco}
+            pendenciasFoco={cadastroOrcamentoPendente.faltas}
+            onCompaniesUpdated={() => void revalidarCadastroOrcamento()}
+            onSetGlobalFilter={setGlobalFilter}
+            onEditContato={(id) => setEditingContatoId(id)}
+            onEditEmpresa={(empresaId, customerEmpresaId) => {
+              setEditingEmpresaId(empresaId);
+              setEditingCustomerEmpresaId(customerEmpresaId || null);
+            }}
+            onCreateEmpresa={(customerId) => {
+              setCreatingEmpresa(true);
+              setCreatingEmpresaForCustomerId(customerId || null);
+            }}
+            onOcultar={() => { orcamentoPendenteCadastroRef.current = null; setCadastroOrcamentoPendente(null); }}
+          />
+        </PainelCentralDetalhes>
+      )}
 
       {/* Detalhes do cliente ao clicar no card da empresa em Orçamentos */}
       {!orcamentoSheetOpen && activeTab === "orcamento" && contatoOrcamentoDetalhe && showClientDetailsOrcamento && (
