@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, rotuloCombustivel, type Combustivel } from "./combustiveis";
+import { codigoDoCombustivel, erroCombustivelObrigatorio, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, rotuloCombustivel, type Combustivel } from "./combustiveis";
 
 const lista: Combustivel[] = [
   { id: "1", codigo: "diesel", nome: "Diesel", preco: 6 },
@@ -31,6 +31,11 @@ describe("cadastro de combustíveis", () => {
     expect(erroNomeCombustivel(" diesel ", lista)).toBe("Já existe um combustível com este nome");
     expect(erroNomeCombustivel("Diesel", lista, "1")).toBeNull();
     expect(erroNomeCombustivel("Arla", lista)).toBeNull();
+  });
+  it("o tipo de combustível é obrigatório no veículo", () => {
+    expect(erroCombustivelObrigatorio("")).toBe("Selecione o tipo de combustível do veículo");
+    expect(erroCombustivelObrigatorio(null)).toBe("Selecione o tipo de combustível do veículo");
+    expect(erroCombustivelObrigatorio("diesel_s10")).toBeNull();
   });
   it("o seletor mantém o combustível já gravado mesmo fora do cadastro", () => {
     expect(opcoesCombustivel(lista, "diesel").map(o => o.valor)).toEqual(["diesel", "diesel_s10"]);

@@ -1,4 +1,4 @@
-import { opcoesCombustivel } from "@/lib/cubagem/combustiveis";
+import { erroCombustivelObrigatorio, opcoesCombustivel } from "@/lib/cubagem/combustiveis";
 import { useCombustiveis } from "@/hooks/useCombustiveis";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -51,7 +51,7 @@ const empty = {
   unidade_id: null as string | null,
   comprimento_interno_cm: "", largura_interna_cm: "", altura_interna_cm: "",
   capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
-  numero_eixos: "", tipo_carroceria: "", tipo_combustivel: "diesel",
+  numero_eixos: "", tipo_carroceria: "", tipo_combustivel: "",
 };
 
 
@@ -244,7 +244,7 @@ export default function CVVehicles() {
       peso_bruto_maximo_kg: (v as any).peso_bruto_maximo_kg?.toString() ?? "",
       numero_eixos: (v as any).numero_eixos?.toString() ?? "",
       tipo_carroceria: (v as any).tipo_carroceria ?? "",
-      tipo_combustivel: (v as any).tipo_combustivel || "diesel",
+      tipo_combustivel: (v as any).tipo_combustivel ?? "",
     });
 
     setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
@@ -271,6 +271,11 @@ export default function CVVehicles() {
     if (!nomeLimpo || !placaLimpa) {
       setAbaVeiculo("dados");
       return toast.error("Nome e placa são obrigatórios");
+    }
+    const erroCombustivel = erroCombustivelObrigatorio(form.tipo_combustivel);
+    if (erroCombustivel) {
+      setAbaVeiculo("dados");
+      return toast.error(erroCombustivel);
     }
     if (!form.tipo_carroceria || !form.numero_eixos) {
       setAbaVeiculo("dados");
@@ -306,7 +311,7 @@ export default function CVVehicles() {
       peso_bruto_maximo_kg: form.peso_bruto_maximo_kg !== "" ? Number(form.peso_bruto_maximo_kg) : null,
       numero_eixos: form.numero_eixos !== "" ? Number(form.numero_eixos) : null,
       tipo_carroceria: form.tipo_carroceria || null,
-      tipo_combustivel: form.tipo_combustivel || "diesel",
+      tipo_combustivel: form.tipo_combustivel,
 
     };
 
@@ -671,14 +676,14 @@ export default function CVVehicles() {
               </div>
             </div>
             <div>
-              <Label>Tipo de combustível</Label>
+              <Label>Tipo de combustível *</Label>
               <Select
-                value={form.tipo_combustivel || "diesel"}
+                value={form.tipo_combustivel || undefined}
                 onValueChange={v => setForm({ ...form, tipo_combustivel: v })}
               >
-                <SelectTrigger><SelectValue placeholder="Selecione o combustível" /></SelectTrigger>
+                <SelectTrigger aria-label="Tipo de combustível" aria-required="true"><SelectValue placeholder="Selecione o combustível" /></SelectTrigger>
                 <SelectContent>
-                  {opcoesCombustivel(combustiveis, form.tipo_combustivel || "diesel").map(c => (
+                  {opcoesCombustivel(combustiveis, form.tipo_combustivel).map(c => (
                     <SelectItem key={c.valor} value={c.valor}>{c.rotulo}</SelectItem>
                   ))}
                 </SelectContent>

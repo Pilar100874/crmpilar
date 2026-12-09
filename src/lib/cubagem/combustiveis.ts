@@ -37,6 +37,11 @@ export function erroNomeCombustivel(nome: string, lista: readonly Combustivel[],
   return null;
 }
 
+/** O veículo da frota precisa ter o tipo de combustível escolhido; devolve o aviso quando falta. */
+export function erroCombustivelObrigatorio(codigo: string | null | undefined): string | null {
+  return codigo && codigo.trim() ? null : "Selecione o tipo de combustível do veículo";
+}
+
 /** Preço do litro (ou kWh) do combustível no cadastro; 0 quando ele não está cadastrado. */
 export function precoDoCombustivel(lista: readonly Combustivel[] | null | undefined, codigo: string | null | undefined): number {
   const achado = lista?.find(c => c.codigo === (codigo || COMBUSTIVEL_PADRAO));
