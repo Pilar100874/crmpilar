@@ -1223,7 +1223,12 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
       if (faltas.length) {
         setFieldErrors(errors);
         toast.error(`Dados fiscais obrigatórios: ${faltas.join(", ")}`);
-        if (["regime tributário", "contribuinte de ICMS", "inscrição estadual (ou ISENTO)"].some(f => faltas.includes(f))) handleTabChange("fiscal");
+        // A validação pode levar o usuário à aba fiscal sem acionar o aviso de descarte:
+        // nenhum dado será perdido nessa navegação interna do formulário.
+        if (["regime tributário", "contribuinte de ICMS", "inscrição estadual (ou ISENTO)"].some(f => faltas.includes(f))) {
+          setActiveTab("fiscal");
+          setPendingTab(null);
+        }
         return;
       }
     }
