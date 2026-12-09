@@ -667,6 +667,8 @@ export default function Atendimento() {
   type ConteudoCentral = 'historico' | 'orcamentos' | 'agendaContato' | 'extras' | 'disparo' | 'envio' | 'buscaTarefa' | 'buscaChat' | 'buscaEmail' | 'buscaOrcamento' | 'orcamento' | 'recado' | 'jornada' | 'vendas' | 'pedidos';
   // Cadastro incompleto ao criar orçamento: os Detalhes do cliente abrem com os campos a corrigir em foco.
   const [cadastroOrcamentoPendente, setCadastroOrcamentoPendente] = useState<{ cadastro: CadastroOrcamento; faltas: string[]; empresaId?: string | null; foco: number } | null>(null);
+  // Contato para quem o orçamento novo foi iniciado: é dele o detalhe aberto pelo bonequinho do orçamento.
+  const [contatoOrcamentoNovoId, setContatoOrcamentoNovoId] = useState<string | null>(null);
   const orcamentoPendenteCadastroRef = useRef<{ type: 'customer' | 'empresa'; data: any } | null>(null);
   function fecharTodosDetalhesCliente() {
     setShowClientDetailsChat(false);
@@ -2826,6 +2828,7 @@ export default function Atendimento() {
     if (!liberado) return;
     setOrcamentoSheetOpen(false);
     setSelectedOrcamentoId(null);
+    setContatoOrcamentoNovoId(type === 'customer' ? data.id : null);
     if (type === 'empresa') {
       setInitialEmpresaForOrcamento(data.id);
     } else {
@@ -5979,11 +5982,16 @@ ${recentMessages}
     (fluxoPersistente ? activeTab === "tel" && !!fluxoCurrentTask : (activeTab === "tel" || activeTab === "visita") && !!selectedTelContato);
   const contatoDetalheGeral: any = (() => {
     const id = orcamentoSheetOpen
-      ? (selectedOrcamentoData as any)?.customers?.id || empresaContacts[0]?.customers?.id || (globalFilter?.type === "customer" ? globalFilter.id : null) || clienteCabecalho?.id
+      ? (selectedOrcamentoId
+          ? (selectedOrcamentoData as any)?.customers?.id || empresaContacts[0]?.customers?.id
+          : contatoOrcamentoNovoId
+            || (globalFilter?.type === "customer" ? globalFilter.id : null)
+            || (initialEmpresaForOrcamento ? (contatosBase as any[]).find((c: any) => (c.companies || []).some((v: any) => (v?.empresas?.id || v?.empresa_id) === initialEmpresaForOrcamento))?.id : null))
+        || clienteCabecalho?.id
       : clienteCabecalho?.id;
     if (!id) return null;
     const cad: any = (contatosBase as any[]).find((c: any) => c.id === id) || {};
-    const orc: any = orcamentoSheetOpen ? ((selectedOrcamentoData as any)?.customers || empresaContacts[0]?.customers || {}) : {};
+    const orc: any = orcamentoSheetOpen && selectedOrcamentoId ? ((selectedOrcamentoData as any)?.customers || empresaContacts[0]?.customers || {}) : {};
     const cab: any = clienteCabecalho?.id === id ? clienteCabecalho : {};
     return {
       id,
