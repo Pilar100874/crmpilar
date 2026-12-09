@@ -2892,41 +2892,61 @@ export default function Contatos({ hideAdminButtons = false, criarInicial = fals
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-background">
-      <div className="border-b bg-card/80 backdrop-blur-sm px-3 sm:px-6 md:px-8 py-4 sm:py-5 md:py-6">
-        <div className="flex items-center gap-2 sm:gap-3 md:gap-4">
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onMouseDown={() => {
-              setIsClosingForm(true);
-              isClosingRef.current = true;
-              setShouldCheckDuplicate(false);
-            }}
-            onClick={requestCloseForm}
-            className="hover:bg-accent/50 h-8 w-8 sm:h-9 sm:w-9"
-          >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
-          </Button>
-          <div className="flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-light tracking-tight text-foreground">
-                {editingContact ? "Editar Contato" : "Novo Contato"}
-              </h1>
-              {isFormDirty && (
-                <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1.5 px-2 py-0.5 text-[10px] sm:text-xs">
-                  <span className="relative flex h-1.5 w-1.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
-                  </span>
-                  <AlertCircle className="w-3 h-3" />
-                  Alterações não salvas
-                </Badge>
-              )}
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-background">
+      <div className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur-sm px-3 sm:px-6 md:px-8 py-4 sm:py-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 md:gap-4 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Voltar"
+              onMouseDown={() => {
+                setIsClosingForm(true);
+                isClosingRef.current = true;
+                setShouldCheckDuplicate(false);
+              }}
+              onClick={requestCloseForm}
+              className="hover:bg-accent/50 h-8 w-8 sm:h-9 sm:w-9 shrink-0"
+            >
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-light tracking-tight text-foreground">
+                  {editingContact ? "Editar Contato" : "Novo Contato"}
+                </h1>
+                {isFormDirty && (
+                  <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1.5 px-2 py-0.5 text-[10px] sm:text-xs">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500"></span>
+                    </span>
+                    <AlertCircle className="w-3 h-3" />
+                    Alterações não salvas
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                {editingContact ? "Atualize as informações do contato" : "Preencha os dados do novo contato"}
+              </p>
             </div>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              {editingContact ? "Atualize as informações do contato" : "Preencha os dados do novo contato"}
-            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onMouseDown={() => {
+                setIsClosingForm(true);
+                isClosingRef.current = true;
+                setShouldCheckDuplicate(false);
+              }}
+              onClick={requestCloseForm}
+            >
+              Cancelar
+            </Button>
+            <Button size="sm" onClick={handleSaveContact} className="shadow-sm">
+              Salvar
+            </Button>
           </div>
         </div>
       </div>

@@ -2613,7 +2613,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
               Cancelar
             </Button>
             <Button size="sm" onClick={handleSaveEmpresa} className="shadow-sm shadow-primary/20">
-              {editingEmpresa ? "Salvar Alterações" : `Criar ${entityConfig.singular}`}
+              {editingEmpresa ? "Salvar Alterações" : "Salvar"}
             </Button>
           </div>
         </div>
@@ -2990,7 +2990,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
 
               <div className={`flex justify-end gap-3 ${empresaIdInicial ? "hidden" : ""}`}>
                 <Button variant="outline" onClick={requestCloseForm}>Cancelar</Button>
-                <Button onClick={handleSaveEmpresa}>{editingEmpresa ? "Salvar Alterações" : `Criar ${entityConfig.singular}`}</Button>
+                <Button onClick={handleSaveEmpresa}>{editingEmpresa ? "Salvar Alterações" : "Salvar"}</Button>
               </div>
             </Card>
           </TabsContent>
