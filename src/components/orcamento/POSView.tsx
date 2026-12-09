@@ -520,6 +520,12 @@ export default function POSView({
     await pedagioResult.calculate(analise.analise?.eixos ?? null, analise.analise?.combustivel ?? null);
   };
 
+  // Pedágio não calculado no CIF: o vendedor vê o motivo na hora, em vez de só continuar no botão de calcular
+  useEffect(() => {
+    if (tipoFrete !== "cif" || !pedagioResult.calculated || !pedagioResult.error) return;
+    toast.error(`Custo do frete não calculado: ${pedagioResult.error}`);
+  }, [tipoFrete, pedagioResult.calculated, pedagioResult.error]);
+
   // A carga define os eixos: mudou o pedido, o pedágio calculado deixa de valer
   const assinaturaCarga = Array.from(cartItems.values()).map(i => `${i.produto.id}:${i.quantity}:${i.sentidoCarga ?? ""}`).join("|");
   useEffect(() => {
