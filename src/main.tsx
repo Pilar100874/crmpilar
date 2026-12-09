@@ -7,6 +7,7 @@ import "@fontsource/epilogue/400.css";
 import "@fontsource/epilogue/500.css";
 import "@fontsource/epilogue/600.css";
 import { installSonnerPatch } from "./lib/sonnerPatch";
+import { aceitarAtributosDoPreview } from "./lib/three/atributosPreview";
 
 installSonnerPatch();
 
@@ -27,5 +28,8 @@ window.addEventListener("unhandledrejection", (evento) => {
 
 // O app nativo (Capacitor) usa um bundle próprio (interfone.html) só com interfone + ramal SIP.
 
+
+// Só na pré-visualização: as cenas 3D precisam aceitar a marca de origem que o servidor põe em cada elemento.
+if (import.meta.env.DEV) aceitarAtributosDoPreview();
 
 createRoot(document.getElementById("root")!).render(<App />);

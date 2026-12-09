@@ -7,6 +7,7 @@ import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanva
 import { formatarCubagem, numeroPositivo, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
 import { OPCOES_NUMERO_EIXOS, TIPOS_CARROCERIA_VEICULO, inferirConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { TIPOS_VEICULO_FROTA } from "@/lib/cubagem/eixosFrete";
+import { cn } from "@/lib/utils";
 import { validarVeiculoTerceiro, type DadosVeiculoTerceiro } from "@/lib/cubagem/veiculoTerceiro";
 
 interface Props {
@@ -14,7 +15,9 @@ interface Props {
   onChange: (dados: DadosVeiculoTerceiro) => void;
 }
 
-const classeCampo = "h-9 border-sim-border bg-sim-bg text-xs text-sim-text placeholder:text-sim-muted";
+const classeCampo = "h-10 w-full border-sim-border bg-sim-bg text-sm text-sim-text placeholder:text-sim-muted";
+const classeRotulo = "block text-xs font-medium text-sim-text";
+const classeGrupo = "text-[11px] font-semibold uppercase tracking-wide text-sim-muted";
 
 /** Dados obrigatórios do caminhão de terceiros, com o mesmo caminhão desenhado em 3D ao lado. */
 export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
@@ -40,27 +43,36 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
       }),
     [medidas.comprimento_interno_cm, dados.transportadora, dados.tipoVeiculo, dados.numeroEixos, dados.tipoCarroceria],
   );
+  // O campo que ainda falta fica destacado, igual ao aviso no fim do quadro
+  const falta = (campo: keyof DadosVeiculoTerceiro) => falha?.campo === campo;
+  const destaque = (campo: keyof DadosVeiculoTerceiro) => (falta(campo) ? "border-warning" : "");
 
-  const numero = (campo: keyof DadosVeiculoTerceiro, rotulo: string, exemplo: string) => (
-    <div className="space-y-1.5">
-      <Label htmlFor={`terceiro-${campo}`} className="text-xs text-sim-text">{rotulo} *</Label>
-      <Input
-        id={`terceiro-${campo}`}
-        inputMode="decimal"
-        value={dados[campo]}
-        onChange={(e) => mudar(campo)(e.target.value)}
-        placeholder={exemplo}
-        aria-required
-        className={classeCampo}
-      />
+  const numero = (campo: keyof DadosVeiculoTerceiro, rotulo: string, unidade: string, exemplo: string) => (
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={`terceiro-${campo}`} className={classeRotulo}>{rotulo} *</Label>
+      <div className="relative">
+        <Input
+          id={`terceiro-${campo}`}
+          inputMode="decimal"
+          value={dados[campo]}
+          onChange={(e) => mudar(campo)(e.target.value.replace(/[^\d.,]/g, ""))}
+          placeholder={exemplo}
+          aria-required
+          aria-invalid={falta(campo) || undefined}
+          className={cn(classeCampo, "pr-10", destaque(campo))}
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-sim-muted" aria-hidden>
+          {unidade}
+        </span>
+      </div>
     </div>
   );
 
   const lista = (campo: keyof DadosVeiculoTerceiro, rotulo: string, opcoes: { valor: string; rotulo: string }[]) => (
-    <div className="space-y-1.5">
-      <Label className="text-xs text-sim-text">{rotulo} *</Label>
+    <div className="min-w-0 space-y-1.5">
+      <Label className={classeRotulo}>{rotulo} *</Label>
       <Select value={dados[campo] || undefined} onValueChange={mudar(campo)}>
-        <SelectTrigger className={classeCampo} aria-label={rotulo} aria-required>
+        <SelectTrigger className={cn(classeCampo, destaque(campo))} aria-label={rotulo} aria-required aria-invalid={falta(campo) || undefined}>
           <SelectValue placeholder="Selecione" />
         </SelectTrigger>
         <SelectContent>
@@ -71,58 +83,71 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
   );
 
   return (
-    <div className="grid min-w-0 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <section className="min-w-0 space-y-4 rounded-xl border border-sim-border bg-sim-panel p-4">
+    <div className="grid min-w-0 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+      <section className="min-w-0 space-y-5 rounded-xl border border-sim-border bg-sim-panel p-4 sm:p-5">
         <div>
           <h2 className="text-sm font-semibold text-sim-text">Dados do caminhão de terceiros</h2>
-          <p className="text-xs text-sim-muted">Todos os campos com * são obrigatórios para simular a carga.</p>
+          <p className="text-xs text-sim-muted">Os campos com * são obrigatórios para simular a carga.</p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="terceiro-transportadora" className="text-xs text-sim-text">Transportadora ou identificação *</Label>
-            <Input
-              id="terceiro-transportadora"
-              value={dados.transportadora}
-              onChange={(e) => mudar("transportadora")(e.target.value)}
-              placeholder="Ex.: Transportes Silva"
-              maxLength={80}
-              aria-required
-              className={classeCampo}
-            />
+        <div className="space-y-3">
+          <p className={classeGrupo}>Identificação</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="terceiro-transportadora" className={classeRotulo}>Transportadora ou identificação *</Label>
+              <Input
+                id="terceiro-transportadora"
+                value={dados.transportadora}
+                onChange={(e) => mudar("transportadora")(e.target.value)}
+                placeholder="Ex.: Transportes Silva"
+                maxLength={80}
+                aria-required
+                aria-invalid={falta("transportadora") || undefined}
+                className={cn(classeCampo, destaque("transportadora"))}
+              />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="terceiro-placa" className={classeRotulo}>Placa</Label>
+              <Input
+                id="terceiro-placa"
+                value={dados.placa}
+                onChange={(e) => mudar("placa")(e.target.value.toUpperCase())}
+                placeholder="Opcional"
+                maxLength={10}
+                className={classeCampo}
+              />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="terceiro-placa" className="text-xs text-sim-text">Placa</Label>
-            <Input
-              id="terceiro-placa"
-              value={dados.placa}
-              onChange={(e) => mudar("placa")(e.target.value.toUpperCase())}
-              placeholder="Opcional"
-              maxLength={10}
-              className={classeCampo}
-            />
-          </div>
-          {lista("tipoVeiculo", "Tipo de veículo", TIPOS_VEICULO_FROTA.map((t) => ({ valor: t.valor, rotulo: t.rotulo })))}
-          {lista("numeroEixos", "Número de eixos", OPCOES_NUMERO_EIXOS.map((n) => ({ valor: String(n), rotulo: `${n} eixos` })))}
-          {lista("tipoCarroceria", "Tipo de carroceria", TIPOS_CARROCERIA_VEICULO)}
         </div>
 
-        <div>
-          <p className="mb-2 text-xs font-medium text-sim-text">Medidas internas da carroceria</p>
+        <div className="space-y-3">
+          <p className={classeGrupo}>Caminhão</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {numero("comprimentoCm", "Comprimento (cm)", "Ex.: 850")}
-            {numero("larguraCm", "Largura (cm)", "Ex.: 245")}
-            {numero("alturaCm", "Altura (cm)", "Ex.: 260")}
+            {lista("tipoVeiculo", "Tipo de veículo", TIPOS_VEICULO_FROTA.map((t) => ({ valor: t.valor, rotulo: t.rotulo })))}
+            {lista("numeroEixos", "Número de eixos", OPCOES_NUMERO_EIXOS.map((n) => ({ valor: String(n), rotulo: `${n} eixos` })))}
+            {lista("tipoCarroceria", "Tipo de carroceria", TIPOS_CARROCERIA_VEICULO)}
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {numero("capacidadeKg", "Capacidade de carga (kg)", "Ex.: 14000")}
-          <div className="space-y-1.5">
-            <span className="block text-xs text-sim-text">Cubagem</span>
-            <span className="flex h-9 items-center rounded-md border border-sim-border bg-sim-bg px-3 text-xs font-medium text-sim-text">
-              {formatarCubagem(volumeVeiculoM3(medidas))}
-            </span>
+        <div className="space-y-3">
+          <p className={classeGrupo}>Medidas internas da carroceria</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {numero("comprimentoCm", "Comprimento", "cm", "850")}
+            {numero("larguraCm", "Largura", "cm", "245")}
+            {numero("alturaCm", "Altura", "cm", "260")}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <p className={classeGrupo}>Capacidade</p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {numero("capacidadeKg", "Capacidade de carga", "kg", "14000")}
+            <div className="min-w-0 space-y-1.5">
+              <span className={classeRotulo}>Cubagem calculada</span>
+              <span className="flex h-10 items-center rounded-md border border-dashed border-sim-border px-3 text-sm font-medium text-sim-text">
+                {formatarCubagem(volumeVeiculoM3(medidas))}
+              </span>
+            </div>
           </div>
         </div>
 

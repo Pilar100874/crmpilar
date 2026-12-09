@@ -52,3 +52,4 @@
 - Product editor layout uses a scoped width container for its grids and wrapping selectors, so embedded desktop panels and mobile tabs remain legible without horizontal clipping.
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
+- 3D scenes rely on `aceitarAtributosDoPreview` (src/lib/three/atributosPreview.ts, installed in main.tsx only in dev): the preview server tags every JSX element with a `data-…` source attribute that react-three-fiber would resolve as an object path and crash the scene; do not remove it or strip the attribute per component.
