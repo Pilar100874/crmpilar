@@ -1090,7 +1090,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-medium">Consumo (km/l)</Label>
+                    <Label className="text-xs font-medium">Consumo médio (km/l)</Label>
                     <Input
                       type="number"
                       step="0.1"
@@ -1098,6 +1098,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       onChange={e => setEditingVeiculo(prev => prev ? { ...prev, consumo_medio: Number(e.target.value) } : null)}
                       className="h-10"
                     />
+                    <p className="text-xs text-muted-foreground">Quilômetros percorridos com 1 litro de combustível.</p>
                   </div>
                 </div>
 
@@ -1105,54 +1106,62 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
 
                 {/* Linha 2: Custos Mensais */}
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-2 block">Custos Mensais (R$)</Label>
+                  <Label className="text-xs text-muted-foreground mb-2 block">Custos mensais e horas de trabalho</Label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Manutenção</Label>
+                      <Label className="text-xs">Manutenção mensal (R$/mês)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.custo_manutencao_mensal || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, custo_manutencao_mensal: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Média mensal de manutenção deste veículo, não o gasto de uma viagem.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Funcionário</Label>
+                      <Label className="text-xs">Motorista com encargos (R$/mês)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.custo_funcionario_mensal || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, custo_funcionario_mensal: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Salário mensal do motorista mais encargos. Não informe diária nem inclua ajudantes.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Extras</Label>
+                      <Label className="text-xs">Outros custos fixos (R$/mês)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.extras || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, extras: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Total mensal de outros custos, como seguro e taxas, sem repetir manutenção ou motorista.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Horas/Mês</Label>
+                      <Label className="text-xs">Horas de trabalho (h/mês)</Label>
                       <Input type="number" step="1" value={editingVeiculo?.horas_mensais || 220}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, horas_mensais: Number(e.target.value) || 220 } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Horas mensais usadas para converter os custos mensais em custo por hora. Ex.: 220 h.</p>
                     </div>
                   </div>
                 </div>
 
                 {/* Linha 3: Custos por Dia/Viagem */}
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-2 block">Custos por Dia/Viagem (R$)</Label>
+                  <Label className="text-xs text-muted-foreground mb-2 block">Diária, alimentação, hospedagem e jornada</Label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Ajudante/Dia</Label>
+                      <Label className="text-xs">Diária por ajudante (R$)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.valor_ajudante || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, valor_ajudante: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Valor de 1 diária de 1 ajudante. O cálculo multiplica pela quantidade de ajudantes, sem multiplicar pelos dias.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Refeição</Label>
+                      <Label className="text-xs">Refeição por pessoa (R$)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.valor_refeicao || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, valor_refeicao: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Preço de 1 refeição de 1 pessoa. Considera motorista e ajudantes, com 1 refeição a cada 8 h de viagem ou fração.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Pernoite/Pessoa</Label>
+                      <Label className="text-xs">Pernoite por pessoa (R$)</Label>
                       <Input type="number" step="0.01" value={editingVeiculo?.pernoite || 0}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, pernoite: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Preço de 1 noite por pessoa, para motorista e ajudantes. A fórmula define quando entra; não multiplica pelas noites.</p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs">Jornada Base (h)</Label>
+                      <Label className="text-xs">Jornada normal (h/dia)</Label>
                       <Input type="number" step="0.5" value={editingVeiculo?.jornada_base_dia || 8}
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, jornada_base_dia: Number(e.target.value) } : null)} className="h-10" />
+                      <p className="text-xs text-muted-foreground">Limite de horas normais do motorista. O tempo de viagem que ultrapassar esse limite conta como hora extra.</p>
                     </div>
                   </div>
                 </div>
@@ -1160,9 +1169,10 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 {/* Linha 4: Hora Extra */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs">Adicional H.E. (%)</Label>
+                    <Label className="text-xs">Adicional de hora extra (%)</Label>
                     <Input type="number" step="1" value={editingVeiculo?.adic_hora_extra_perc ?? 50}
                       onChange={e => setEditingVeiculo(prev => prev ? { ...prev, adic_hora_extra_perc: Number(e.target.value) } : null)} className="h-10" />
+                    <p className="text-xs text-muted-foreground">Percentual acrescentado ao valor da hora do motorista. Ex.: 50 significa hora normal + 50%, não R$ 50.</p>
                   </div>
                   <div className="space-y-1.5 col-span-2 md:col-span-3">
                     <Label className="text-xs">Observações</Label>
