@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/lib/toast-config";
-import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench, Download, Copy } from "lucide-react";
+import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench, Download, Copy, RotateCcw } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -22,12 +22,13 @@ import { chaveCombustiveis } from "@/hooks/useCombustiveis";
 import { FONTE_PRECOS_COMBUSTIVEIS, aplicarPrecosDaFonte, buscarPrecosDaFonte } from "@/lib/cubagem/precosCombustiveisFonte";
 import { useQueryClient } from "@tanstack/react-query";
 import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
+import { ID_FORMULA_PADRAO_FRETE, formulaParaGravarNoCusto, idFormulaDoCusto } from "@/lib/orcamento/formulaPadraoFrete";
 import { bloqueioExclusaoCusto, bloqueioExclusaoFormula, nomeDaCopia } from "@/lib/orcamento/exclusaoCustosVeiculo";
 
-const FORMULA_PADRAO_ID = "default_frete_completo";
+const FORMULA_PADRAO_ID = ID_FORMULA_PADRAO_FRETE;
 const ABAS = ["combustivel", "formulas", "simulacao", "veiculos"] as const;
 const PARAMETRO_ABA = "custo";
-const CAMPOS_FORMULA = "id,nome,tokens,created_at";
+const CAMPOS_FORMULA = "id,nome,tokens,created_at,padrao";
 const paraFormula = (linha: any): SavedFormula => ({
   id: linha.id,
   nome: linha.nome,
@@ -107,7 +108,10 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const [formulaEmEdicao, setFormulaEmEdicao] = useState<FormulaEmEdicao | null>(null);
   const [excluirFormula, setExcluirFormula] = useState<SavedFormula | null>(null);
   const [salvandoFormula, setSalvandoFormula] = useState(false);
-  const formulaPadrao = createDefaultFormula();
+  // Versão da empresa para a fórmula padrão (null = nunca editada, vale a original do sistema)
+  const [padraoSalva, setPadraoSalva] = useState<SavedFormula | null>(null);
+  const formulaOriginal = createDefaultFormula();
+  const formulaPadrao: SavedFormula = padraoSalva ? { ...formulaOriginal, tokens: padraoSalva.tokens } : formulaOriginal;
 
   const emptyVeiculo: VeiculoCusto = {
     categoria_veiculo: "",
@@ -338,7 +342,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
         jornada_base_dia: editingVeiculo.jornada_base_dia,
         horas_mensais: editingVeiculo.horas_mensais,
         observacoes: editingVeiculo.observacoes,
-        formula_frete: (editingVeiculo.formula_frete && editingVeiculo.formula_frete.id !== FORMULA_PADRAO_ID ? editingVeiculo.formula_frete : null) as any,
+        formula_frete: formulaParaGravarNoCusto(editingVeiculo.formula_frete, padraoSalva) as any,
       };
 
       if (editingVeiculo.id) {
@@ -406,7 +410,35 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
       .eq("estabelecimento_id", estabelecimentoId)
       .order("nome");
     if (error) { console.error("Erro ao carregar fórmulas:", error); return; }
-    setFormulas((data ?? []).map(paraFormula));
+    const linhas = (data ?? []) as any[];
+    const linhaPadrao = linhas.find(l => l.padrao);
+    setPadraoSalva(linhaPadrao ? paraFormula(linhaPadrao) : null);
+    setFormulas(linhas.filter(l => !l.padrao).map(paraFormula));
+  };
+
+  /** Grava a versão da empresa para a fórmula padrão e a copia para os custos que usam a padrão. */
+  const salvarFormulaPadrao = async (tokens: FormulaToken[]): Promise<boolean> => {
+    if (!tokens.length) { toast.error("A fórmula está vazia"); return false; }
+    if (avaliarFormulaFrete(tokens, VARIAVEIS_CONFERENCIA) === null) {
+      toast.error("A fórmula está incompleta. Confira os operadores e os parênteses.");
+      return false;
+    }
+    const tabela = (supabase as any).from("veiculos_formulas_frete");
+    const { data, error } = padraoSalva
+      ? await tabela.update({ tokens, updated_at: new Date().toISOString() }).eq("id", padraoSalva.id).select(CAMPOS_FORMULA).single()
+      : await tabela.insert({ estabelecimento_id: estabelecimentoId, nome: formulaOriginal.nome, tokens, padrao: true }).select(CAMPOS_FORMULA).single();
+    if (error || !data) { toast.error("Erro ao salvar a fórmula padrão"); return false; }
+    const salva = paraFormula(data);
+    const custos = () => supabase.from("veiculos_custos").update({ formula_frete: salva as any } as any).eq("estabelecimento_id", estabelecimentoId);
+    const [semFormula, comCopia] = await Promise.all([
+      custos().is("formula_frete", null),
+      custos().eq("formula_frete->>id", salva.id),
+    ]);
+    if (semFormula.error || comCopia.error) toast.error("Fórmula padrão salva, mas os veículos que a usam não foram atualizados. Salve cada veículo novamente.");
+    setVeiculos(prev => prev.map(v => idFormulaDoCusto(v.formula_frete, salva) === FORMULA_PADRAO_ID ? { ...v, formula_frete: salva } : v));
+    setEditingVeiculo(prev => prev && idFormulaDoCusto(prev.formula_frete, salva) === FORMULA_PADRAO_ID ? { ...prev, formula_frete: salva } : prev);
+    await carregarFormulas();
+    return true;
   };
 
   /** Cria ou atualiza uma fórmula da biblioteca; os custos que a usam guardam uma cópia e são atualizados junto. */
@@ -448,6 +480,16 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
 
   const confirmarFormula = async () => {
     if (!formulaEmEdicao || salvandoFormula) return;
+    if (formulaEmEdicao.id === FORMULA_PADRAO_ID) {
+      setSalvandoFormula(true);
+      const ok = await salvarFormulaPadrao(formulaEmEdicao.tokens);
+      setSalvandoFormula(false);
+      if (!ok) return;
+      setSimFormulaId(FORMULA_PADRAO_ID);
+      toast.success("Fórmula padrão atualizada!");
+      setFormulaEmEdicao(null);
+      return;
+    }
     const nova = !formulaEmEdicao.id;
     setSalvandoFormula(true);
     const salva = await salvarFormula(formulaEmEdicao);
@@ -458,7 +500,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     setFormulaEmEdicao(null);
   };
 
-  const usosDaFormula = (id: string) => veiculos.filter(v => (v.formula_frete?.id ?? FORMULA_PADRAO_ID) === id).length;
+  const usosDaFormula = (id: string) => veiculos.filter(v => idFormulaDoCusto(v.formula_frete, padraoSalva) === id).length;
 
   /** Quantos custos de veículo usam a fórmula, lido do banco na hora. null quando a consulta falha. */
   const usosSalvosDaFormula = async (id: string): Promise<number | null> => {
@@ -716,16 +758,33 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         onChange={e => setFormulaEmEdicao(prev => prev ? { ...prev, nome: e.target.value } : null)}
                         placeholder="Ex.: Frete sem refeição"
                         className="h-10"
+                        disabled={formulaEmEdicao.id === FORMULA_PADRAO_ID}
                       />
                     </div>
                     <Button size="sm" onClick={confirmarFormula} disabled={salvandoFormula}>
                       <Save className="h-4 w-4 mr-1" />
                       Salvar fórmula
                     </Button>
+                    {formulaEmEdicao.id === FORMULA_PADRAO_ID && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        title="Volta o editor para a fórmula original do sistema; só vale depois de salvar"
+                        onClick={() => setFormulaEmEdicao(prev => prev ? { ...prev, chave: Date.now(), tokens: formulaOriginal.tokens } : null)}
+                      >
+                        <RotateCcw className="h-4 w-4 mr-1" />
+                        Restaurar original
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => setFormulaEmEdicao(null)}>
                       Fechar
                     </Button>
                   </div>
+                  {formulaEmEdicao.id === FORMULA_PADRAO_ID && (
+                    <p className="text-xs text-muted-foreground">
+                      A fórmula padrão vale para todo custo de veículo sem fórmula própria. O nome dela não muda.
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     O resultado mostrado usa o custo do veículo e a viagem escolhidos na aba Simulação.
                   </p>
@@ -758,11 +817,11 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                               <Badge variant={usos ? "default" : "outline"} className="text-xs">
                                 {usos === 1 ? "1 veículo usa" : `${usos} veículos usam`}
                               </Badge>
-                              {ehPadrao && <Badge variant="secondary" className="text-xs">Padrão do sistema</Badge>}
+                              {ehPadrao && <Badge variant="secondary" className="text-xs">{padraoSalva ? "Padrão editada" : "Padrão do sistema"}</Badge>}
                             </div>
                           </div>
                           <div className="flex shrink-0 gap-1">
-                            {!ehPadrao && (
+                            {(
                               <Button
                                 size="icon"
                                 variant="outline"
@@ -1093,7 +1152,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">Fórmula de cálculo do frete</Label>
                   <Select
-                    value={editingVeiculo.formula_frete?.id ?? FORMULA_PADRAO_ID}
+                    value={idFormulaDoCusto(editingVeiculo.formula_frete, padraoSalva)}
                     onValueChange={id => setEditingVeiculo(prev => prev ? { ...prev, formula_frete: formulas.find(f => f.id === id) ?? null } : null)}
                   >
                     <SelectTrigger className="h-10" aria-label="Fórmula de cálculo do frete">

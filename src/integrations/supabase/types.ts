@@ -32844,6 +32844,7 @@ export type Database = {
           estabelecimento_id: string
           id: string
           nome: string
+          padrao: boolean
           tokens: NonNullable<Json>
           updated_at: string
         }
@@ -32853,6 +32854,7 @@ export type Database = {
           estabelecimento_id: string
           id?: string
           nome: string
+          padrao?: boolean
           tokens?: NonNullable<Json>
           updated_at?: string
         }
@@ -32861,6 +32863,7 @@ export type Database = {
           estabelecimento_id?: string
           id?: string
           nome?: string
+          padrao?: boolean
           tokens?: NonNullable<Json>
           updated_at?: string
         }

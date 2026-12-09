@@ -1,0 +1,3 @@
+ALTER TABLE public.veiculos_formulas_frete ADD COLUMN padrao boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX veiculos_formulas_frete_padrao_unico ON public.veiculos_formulas_frete (estabelecimento_id) WHERE padrao;
+COMMENT ON COLUMN public.veiculos_formulas_frete.padrao IS 'true = versão da empresa para a fórmula padrão do frete (uma por estabelecimento); usada pelos custos de veículo sem fórmula própria.';
