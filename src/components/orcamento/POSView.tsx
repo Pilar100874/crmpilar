@@ -1072,6 +1072,10 @@ export default function POSView({
     return true;
   });
 
+  useEffect(() => {
+    if (activeTab === "regras" && regrasAplicadas.length === 0) setActiveTab("cart");
+  }, [activeTab, regrasAplicadas.length]);
+
   // Sempre que entra item (ou quantidade) no pedido, a barra lateral volta para o Carrinho.
   const quantidadeNoCarrinhoRef = useRef(0);
   useEffect(() => {
@@ -2046,15 +2050,21 @@ export default function POSView({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
           <div className="border-b border-border flex items-center justify-between px-2 py-1">
             <TabsList className="bg-transparent h-10 rounded-none flex-1">
-              <TabsTrigger value="details" className="data-[state=active]:bg-muted text-xs flex-1">
+              <TabsTrigger value="details" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
                 <Tag className="w-3.5 h-3.5 mr-1.5" />
                 Detalhes
               </TabsTrigger>
-              <TabsTrigger value="frete" className="data-[state=active]:bg-muted text-xs flex-1">
+              {regrasAplicadas.length > 0 && (
+                <TabsTrigger value="regras" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5" title={`${regrasAplicadas.length} regra(s) aplicada(s)`}>
+                  <Tag className="w-3.5 h-3.5 mr-1 text-orange-600" />
+                  Regras
+                </TabsTrigger>
+              )}
+              <TabsTrigger value="frete" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
                 <Truck className="w-3.5 h-3.5 mr-1.5" />
                 Frete
               </TabsTrigger>
-              <TabsTrigger value="cart" className="data-[state=active]:bg-muted text-xs flex-1">
+              <TabsTrigger value="cart" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
                 <ShoppingCart className="w-3.5 h-3.5 mr-1.5" />
                 Carrinho
               </TabsTrigger>
@@ -2223,10 +2233,7 @@ export default function POSView({
                     size="sm"
                     className="h-6 text-[10px] px-2 flex-1"
                     onClick={() => {
-                      if (regrasAplicadas.length > 0) {
-                        setSelectedProduto(null);
-                        setShowRegrasInDetails(true);
-                      }
+                      if (regrasAplicadas.length > 0) setActiveTab("regras");
                     }}
                     disabled={regrasAplicadas.length === 0}
                   >
@@ -2248,50 +2255,7 @@ export default function POSView({
                 </div>
               )}
 
-              {showRegrasInDetails && regrasAplicadas.length > 0 ? (
-                <div className="space-y-2">
-                  {/* Header das Regras */}
-                  <div className="bg-orange-50 dark:bg-orange-950/30 rounded p-2.5 border border-orange-200 dark:border-orange-800">
-                    <h4 className="text-xs font-medium text-orange-700 dark:text-orange-300 mb-1 flex items-center gap-2">
-                      <Tag className="w-3.5 h-3.5" />
-                      Regras Aplicadas ({regrasAplicadas.length})
-                    </h4>
-                    <p className="text-[10px] text-orange-600 dark:text-orange-400">
-                      Economia total: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(getTotal() - valorComRegras)}
-                    </p>
-                  </div>
-                  
-                  {/* Lista de Regras - Expandível */}
-                  {regrasAplicadas.map((regra, index) => (
-                    <div 
-                      key={index} 
-                      className="bg-muted/50 rounded border border-border/50 overflow-hidden cursor-pointer transition-colors hover:bg-muted/70"
-                      onClick={() => setExpandedRegraIndex(expandedRegraIndex === index ? null : index)}
-                    >
-                      <div className="p-2.5 flex items-start gap-2">
-                        <div className="p-1 rounded-full bg-orange-500/10 mt-0.5">
-                          <Check className="w-3 h-3 text-orange-600" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs text-foreground font-medium">{regra.nome}</p>
-                          {expandedRegraIndex === index && (
-                            <div className="mt-2 pt-2 border-t border-border/50 space-y-1">
-                              <p className="text-xs text-muted-foreground">{regra.detalhes}</p>
-                              {regra.desconto !== undefined && regra.desconto > 0 && (
-                                <p className="text-xs text-orange-600 dark:text-orange-400">
-                                  Desconto: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(regra.desconto)}
-                                  {regra.percentual ? ` (${regra.percentual}%)` : ''}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${expandedRegraIndex === index ? 'rotate-90' : ''}`} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : selectedProduto ? (
+              {selectedProduto ? (
                 <div className="space-y-2">
                   {/* Imagem do Produto */}
                   {selectedProduto.foto_url && (
@@ -2416,6 +2380,54 @@ export default function POSView({
                   </div>
                 </div>
               )}
+            </div>
+          </TabsContent>
+
+          {/* Aba Regras aplicadas */}
+          <TabsContent value="regras" className="flex-1 min-h-0 m-0 flex flex-col overflow-hidden data-[state=inactive]:hidden">
+            <div className="rolagem-fina flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2" data-testid="aba-regras-aplicadas">
+                <div className="space-y-2">
+                  {/* Header das Regras */}
+                  <div className="bg-orange-50 dark:bg-orange-950/30 rounded p-2.5 border border-orange-200 dark:border-orange-800">
+                    <h4 className="text-xs font-medium text-orange-700 dark:text-orange-300 mb-1 flex items-center gap-2">
+                      <Tag className="w-3.5 h-3.5" />
+                      Regras Aplicadas ({regrasAplicadas.length})
+                    </h4>
+                    <p className="text-[10px] text-orange-600 dark:text-orange-400">
+                      Economia total: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(getTotal() - valorComRegras)}
+                    </p>
+                  </div>
+                  
+                  {/* Lista de Regras - Expandível */}
+                  {regrasAplicadas.map((regra, index) => (
+                    <div 
+                      key={index} 
+                      className="bg-muted/50 rounded border border-border/50 overflow-hidden cursor-pointer transition-colors hover:bg-muted/70"
+                      onClick={() => setExpandedRegraIndex(expandedRegraIndex === index ? null : index)}
+                    >
+                      <div className="p-2.5 flex items-start gap-2">
+                        <div className="p-1 rounded-full bg-orange-500/10 mt-0.5">
+                          <Check className="w-3 h-3 text-orange-600" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-xs text-foreground font-medium">{regra.nome}</p>
+                          {expandedRegraIndex === index && (
+                            <div className="mt-2 pt-2 border-t border-border/50 space-y-1">
+                              <p className="text-xs text-muted-foreground">{regra.detalhes}</p>
+                              {regra.desconto !== undefined && regra.desconto > 0 && (
+                                <p className="text-xs text-orange-600 dark:text-orange-400">
+                                  Desconto: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(regra.desconto)}
+                                  {regra.percentual ? ` (${regra.percentual}%)` : ''}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <ChevronRight className={`w-4 h-4 text-muted-foreground transition-transform ${expandedRegraIndex === index ? 'rotate-90' : ''}`} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
             </div>
           </TabsContent>
 
@@ -2861,8 +2873,8 @@ export default function POSView({
                 {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valorComRegras)}
                 <span 
                   className="w-6 h-6 rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-white text-[11px] font-bold flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
-                  onClick={() => setActiveTab("frete")}
-                  title={`${regrasAplicadas.length} regra(s) aplicada(s)`}
+                  onClick={() => setActiveTab("regras")}
+                  title={`${regrasAplicadas.length} regra(s) aplicada(s) — clique para ver`}
                 >
                   {regrasAplicadas.length}
                 </span>
