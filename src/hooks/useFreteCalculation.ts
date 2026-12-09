@@ -54,15 +54,16 @@ export function calculateFreteCost(
   const kmTotal = viagem.kmViagem * (viagem.consideraIdaVolta ? 2 : 1);
 
   // 2. Combustível
-  const custoCombustivel = (kmTotal / config.mediaConsumo) * config.valorCombustivel;
+  const custoCombustivel = config.mediaConsumo > 0 ? (kmTotal / config.mediaConsumo) * config.valorCombustivel : 0;
 
   // 3. Custos fixos rateados por tempo
   const custoFixoMensal = config.manutencaoMensal + config.extrasMensais;
-  const custoFixoHora = custoFixoMensal / config.horasMensais;
+  const horasMensais = config.horasMensais > 0 ? config.horasMensais : 220;
+  const custoFixoHora = custoFixoMensal / horasMensais;
   const custoFixosViagem = viagem.tempoViagem * custoFixoHora;
 
   // 4. Custo de motorista (por hora)
-  const custoHoraMotorista = config.salarioMotorista / config.horasMensais;
+  const custoHoraMotorista = config.salarioMotorista / horasMensais;
 
   // 5. Horas normais e extras
   const horasNormais = Math.min(viagem.tempoViagem, config.jornadaBaseDia);

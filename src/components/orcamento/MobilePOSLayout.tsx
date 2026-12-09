@@ -1161,14 +1161,14 @@ export default function MobilePOSLayout({
                             <Truck className="h-3.5 w-3.5" />
                             Rota ({freteIdaEVolta ? 'ida+volta' : 'só ida'})
                           </span>
-                          <span>{(autoRouteInfo.distance / 1000).toFixed(0)} km</span>
+                          <span>{autoRouteInfo.distance.toFixed(0)} km</span>
                         </div>
                       )}
                       
                       {freteResult && (
                         <div className="flex justify-between text-sm">
                           <span className="text-muted-foreground">Frete</span>
-                          <span>{formatCurrency(freteResult.totalCustoViagem)}</span>
+                          <span>{formatCurrency(freteResult.custoTotal)}</span>
                         </div>
                       )}
 
@@ -1226,7 +1226,7 @@ export default function MobilePOSLayout({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <p className="text-xs text-muted-foreground">Distância</p>
-                      <p className="text-lg font-bold">{(autoRouteInfo.distance / 1000).toFixed(0)} km</p>
+                      <p className="text-lg font-bold">{autoRouteInfo.distance.toFixed(0)} km</p>
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground">Tempo estimado</p>
@@ -1248,19 +1248,19 @@ export default function MobilePOSLayout({
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Combustível</span>
-                      <span>{formatCurrency(freteResult.custosCombustivel)}</span>
+                      <span>{formatCurrency(freteResult.custoCombustivel)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Custos Fixos</span>
-                      <span>{formatCurrency(freteResult.custosFixos)}</span>
+                      <span>{formatCurrency(freteResult.custoFixosViagem)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Mão de Obra</span>
-                      <span>{formatCurrency(freteResult.custosHorasNormais + freteResult.custosHorasExtras)}</span>
+                      <span>{formatCurrency(freteResult.custoHorasNormais + freteResult.custoHorasExtras)}</span>
                     </div>
                     <div className="border-t pt-2 flex justify-between font-bold">
                       <span>Total Frete</span>
-                      <span>{formatCurrency(freteResult.totalCustoViagem)}</span>
+                      <span>{formatCurrency(freteResult.custoTotal)}</span>
                     </div>
                   </div>
                 </Card>

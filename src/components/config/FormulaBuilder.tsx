@@ -60,30 +60,22 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
-// Variáveis disponíveis para a fórmula
+// Variáveis disponíveis para a fórmula. O pedágio fica de fora: é somado à parte, depois da fórmula.
+// Valores mensais e km só de ida também não entram: já estão nos itens por hora e no Km Total.
 const VARIAVEIS_DISPONIVEIS = [
-  { id: "manutencaoMensal", nome: "Manutenção Mensal", grupo: "Veículo", descricao: "Custo mensal de manutenção, pneus, óleo (R$)" },
-  { id: "extrasMensais", nome: "Extras Mensais", grupo: "Veículo", descricao: "Seguro, depreciação, licenciamento (R$)" },
-  { id: "salarioMotorista", nome: "Salário Motorista", grupo: "Veículo", descricao: "Salário mensal com encargos (R$)" },
   { id: "valorAjudanteDia", nome: "Valor Ajudante/Dia", grupo: "Veículo", descricao: "Custo por dia do ajudante (R$)" },
   { id: "valorRefeicao", nome: "Valor Refeição", grupo: "Veículo", descricao: "Valor por refeição por pessoa (R$)" },
   { id: "valorCombustivel", nome: "Valor Combustível", grupo: "Veículo", descricao: "Preço do combustível por litro (R$)" },
   { id: "mediaConsumo", nome: "Média Consumo", grupo: "Veículo", descricao: "Consumo médio do veículo (km/l)" },
   { id: "pernoite", nome: "Pernoite", grupo: "Veículo", descricao: "Valor da pernoite por pessoa (R$)" },
-  { id: "adicHoraExtraPerc", nome: "Adic. Hora Extra %", grupo: "Veículo", descricao: "Percentual adicional hora extra" },
-  { id: "jornadaBaseDia", nome: "Jornada Base/Dia", grupo: "Veículo", descricao: "Jornada normal antes de hora extra (h)" },
-  { id: "horasMensais", nome: "Horas Mensais", grupo: "Veículo", descricao: "Quantidade de horas mensais (padrão 220)" },
   { id: "tempoViagem", nome: "Tempo Viagem", grupo: "Viagem", descricao: "Tempo total da viagem (horas)" },
-  { id: "kmViagem", nome: "Km Viagem", grupo: "Viagem", descricao: "Distância da viagem só ida (km)" },
   { id: "numAjudantes", nome: "Nº Ajudantes", grupo: "Viagem", descricao: "Quantidade de ajudantes" },
-  { id: "pedagioTotal", nome: "Pedágio Total", grupo: "Viagem", descricao: "Valor total de pedágios (R$)" },
-  { id: "idaVolta", nome: "Ida/Volta", grupo: "Viagem", descricao: "Multiplicador: 2 se ida+volta, 1 se só ida" },
-  { id: "kmTotal", nome: "Km Total", grupo: "Calculado", descricao: "kmViagem × idaVolta" },
-  { id: "custoFixoHora", nome: "Custo Fixo/Hora", grupo: "Calculado", descricao: "(manutenção + extras) / horasMensais" },
-  { id: "custoHoraMotorista", nome: "Custo Hora Motorista", grupo: "Calculado", descricao: "salário / horasMensais" },
-  { id: "horasNormais", nome: "Horas Normais", grupo: "Calculado", descricao: "min(tempoViagem, jornadaBase)" },
-  { id: "horasExtras", nome: "Horas Extras", grupo: "Calculado", descricao: "max(0, tempoViagem - jornadaBase)" },
-  { id: "fatorExtra", nome: "Fator H.E.", grupo: "Calculado", descricao: "1 + (adicHoraExtraPerc / 100)" },
+  { id: "kmTotal", nome: "Km Total", grupo: "Viagem", descricao: "Distância da viagem, já em dobro quando é ida e volta (km)" },
+  { id: "custoFixoHora", nome: "Custo Fixo/Hora", grupo: "Calculado", descricao: "(manutenção + extras do mês) ÷ horas mensais" },
+  { id: "custoHoraMotorista", nome: "Custo Hora Motorista", grupo: "Calculado", descricao: "Salário do motorista ÷ horas mensais" },
+  { id: "horasNormais", nome: "Horas Normais", grupo: "Calculado", descricao: "Horas da viagem dentro da jornada" },
+  { id: "horasExtras", nome: "Horas Extras", grupo: "Calculado", descricao: "Horas da viagem além da jornada" },
+  { id: "fatorExtra", nome: "Fator H.E.", grupo: "Calculado", descricao: "1 + adicional de hora extra (50% = 1,5)" },
   { id: "numFuncionarios", nome: "Nº Funcionários", grupo: "Calculado", descricao: "1 + numAjudantes" },
   { id: "refeicoesPorPessoa", nome: "Refeições/Pessoa", grupo: "Calculado", descricao: "ceil(tempoViagem / 8)" },
   { id: "custoCombustivel", nome: "Custo Combustível", grupo: "Custos", descricao: "(kmTotal / mediaConsumo) × valorCombustivel" },
@@ -107,7 +99,7 @@ const OPERADORES = [
 const FORMULA_PADRAO_FRETE = [
   "custoCombustivel", "+", "custoFixosViagem", "+", "custoHorasNormais", "+", 
   "custoHorasExtras", "+", "custoAjudantes", "+", "custoPernoite", "+", 
-  "custoRefeicao", "+", "pedagioTotal"
+  "custoRefeicao"
 ];
 
 export interface FormulaToken {

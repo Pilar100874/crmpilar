@@ -15,7 +15,7 @@ import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { contatoDoOrcamento, empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif, freteCifSugerido } from "@/lib/orcamento/freteNoPreco";
-import { custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
+import { configDoCustoVeiculo, custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
@@ -677,19 +677,8 @@ export default function POSView({
         const valorCombustivel = precoDoCombustivel(cadastroCombustiveis, veiculoCusto.tipo_combustivel) || 6.0;
 
         setFormulaCustoVeiculo(((veiculoCusto.formula_frete as any)?.tokens as TokenFormulaFrete[] | undefined) ?? null);
-        setVeiculoConfig({
-          manutencaoMensal: veiculoCusto.custo_manutencao_mensal || 0,
-          extrasMensais: veiculoCusto.extras || 0,
-          salarioMotorista: veiculoCusto.custo_funcionario_mensal || 3000,
-          valorAjudanteDia: veiculoCusto.valor_ajudante || 150,
-          valorRefeicao: veiculoCusto.valor_refeicao || 30,
-          valorCombustivel,
-          mediaConsumo: veiculoCusto.consumo_estrada || 10,
-          pernoite: veiculoCusto.pernoite || 100,
-          adicHoraExtraPerc: veiculoCusto.adic_hora_extra_perc || 50,
-          jornadaBaseDia: veiculoCusto.jornada_base_dia || 8,
-          horasMensais: veiculoCusto.horas_mensais || 220,
-        });
+        // Mesmos dados da simulação de Custos de Veículos: valores como cadastrados e o consumo médio da tela
+        setVeiculoConfig(configDoCustoVeiculo(veiculoCusto, valorCombustivel));
       } catch (error) {
         console.error('Erro ao carregar config de veículo:', error);
       }
@@ -714,8 +703,10 @@ export default function POSView({
     };
 
     const result = calculateFreteCost(veiculoConfig, viagem);
-    setFreteResult(result);
-  }, [veiculoConfig, autoRouteInfo, freteIdaEVolta, numAjudantes, pedagioResult.total, pedagioResult.calculated]);
+    // O total segue a fórmula do cadastro (mais o pedágio), igual ao custo usado na regra do CIF
+    const custoTotal = custoVeiculoPelaFormula(formulaCustoVeiculo, veiculoConfig, viagem).valor + viagem.pedagioTotal;
+    setFreteResult({ ...result, custoTotal });
+  }, [veiculoConfig, formulaCustoVeiculo, autoRouteInfo, freteIdaEVolta, numAjudantes, pedagioResult.total, pedagioResult.calculated]);
 
   // Carregar ID do usuário logado
   useEffect(() => {

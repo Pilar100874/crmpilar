@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
-import { avaliarFormulaFrete, variaveisFormulaFrete } from "@/lib/orcamento/formulaFrete";
+import { avaliarFormulaFrete, configDoCustoVeiculo, variaveisFormulaFrete } from "@/lib/orcamento/formulaFrete";
 import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
 import { TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto } from "@/lib/cubagem/eixosFrete";
 import { buscarCombustiveis, codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, type Combustivel } from "@/lib/cubagem/combustiveis";
@@ -550,19 +550,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     setFormulaEmEdicao(null);
   };
 
-  const configDoCusto = (v: VeiculoCusto) => ({
-    manutencaoMensal: v.custo_manutencao_mensal,
-    extrasMensais: v.extras,
-    salarioMotorista: v.custo_funcionario_mensal,
-    valorAjudanteDia: v.valor_ajudante,
-    valorRefeicao: v.valor_refeicao,
-    valorCombustivel: precoDoCombustivel(combustiveis, v.tipo_combustivel),
-    mediaConsumo: v.consumo_medio || 1,
-    pernoite: v.pernoite,
-    adicHoraExtraPerc: v.adic_hora_extra_perc,
-    jornadaBaseDia: v.jornada_base_dia,
-    horasMensais: v.horas_mensais,
-  } as VeiculoConfig);
+  const configDoCusto = (v: VeiculoCusto) => configDoCustoVeiculo(v, precoDoCombustivel(combustiveis, v.tipo_combustivel));
 
   const rotuloCusto = (v: VeiculoCusto) =>
     descreverChaveCusto({ tipo: v.categoria_veiculo, eixos: v.numero_eixos, combustivel: v.tipo_combustivel }, combustiveis);
@@ -954,7 +942,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       ["Ajudantes", "custoAjudantes"],
                       ["Pernoite", "custoPernoite"],
                       ["Refeição", "custoRefeicao"],
-                      ["Pedágio", "pedagioTotal"],
                     ].map(([rotulo, chave]) => (
                       <div key={chave} className="rounded bg-muted/50 p-2">
                         <span className="block text-muted-foreground">{rotulo}</span>
@@ -963,14 +950,26 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/10 p-3">
-                    <div className="min-w-0">
-                      <span className="block text-sm font-medium text-foreground">Resultado da fórmula</span>
-                      <span className="block break-words text-xs text-muted-foreground">{simFormula.nome} · {rotuloCusto(simVeiculo)}</span>
+                  <div className="rounded-md border border-primary/20 bg-primary/10 p-3 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="min-w-0">
+                        <span className="block font-medium text-foreground">Custo do veículo pela fórmula</span>
+                        <span className="block break-words text-xs text-muted-foreground">{simFormula.nome} · {rotuloCusto(simVeiculo)}</span>
+                      </div>
+                      <span className="font-semibold text-foreground" data-testid="resultado-simulacao-formula">
+                        {simResultado === null ? "Fórmula inválida" : formatCurrency(simResultado)}
+                      </span>
                     </div>
-                    <span className="text-lg font-bold text-primary" data-testid="resultado-simulacao-formula">
-                      {simResultado === null ? "Fórmula inválida" : formatCurrency(simResultado)}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>Pedágio (somado à parte, como no orçamento)</span>
+                      <span>+ {formatCurrency(viagem.pedagioTotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-primary/20 pt-1.5">
+                      <span className="text-sm font-medium text-foreground">Custo do frete</span>
+                      <span className="text-lg font-bold text-primary" data-testid="resultado-simulacao-frete">
+                        {simResultado === null ? "—" : formatCurrency(simResultado + viagem.pedagioTotal)}
+                      </span>
+                    </div>
                   </div>
                 </>
               )}
