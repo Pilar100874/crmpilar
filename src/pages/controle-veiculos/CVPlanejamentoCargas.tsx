@@ -214,6 +214,7 @@ export default function CVPlanejamentoCargas() {
   const assinaturaSugestoesRef = useRef<string>("");
   const usaTerceiro = origemVeiculo === "terceiro";
   const veiculoTerceiro = useMemo(() => montarVeiculoTerceiro(terceiro), [terceiro]);
+  const falhaTerceiro = useMemo(() => validarVeiculoTerceiro(terceiro), [terceiro]);
   const idVeiculoPrincipal = usaTerceiro ? ID_VEICULO_TERCEIRO : vehicleId;
   const veiculo: Veiculo | undefined = usaTerceiro ? veiculoTerceiro ?? undefined : veiculos.find((v) => v.id === vehicleId);
   const veiculoComp = veiculos.find((v) => v.id === veiculoCompId && v.id !== idVeiculoPrincipal);
@@ -1490,7 +1491,29 @@ export default function CVPlanejamentoCargas() {
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Button>
             )}
-            {etapa === "veiculo" && (
+            {etapa === "veiculo" && usaTerceiro && falhaTerceiro && (
+              <p className="min-w-0 text-xs text-warning max-lg:w-full max-lg:text-right" data-testid="motivo-simular-bloqueado">
+                {falhaTerceiro.mensagem}
+              </p>
+            )}
+            {etapa === "veiculo" && usaTerceiro && (
+              // Com dado faltando o botão continua clicável: avisa o que falta e leva ao campo
+              <Button
+                type="button"
+                size="sm"
+                aria-disabled={falhaTerceiro ? true : undefined}
+                className={falhaTerceiro ? "opacity-50" : undefined}
+                onClick={() => {
+                  if (!falhaTerceiro) return irParaEtapa("simulacao");
+                  toast.error(falhaTerceiro.mensagem);
+                  document.getElementById(`terceiro-${falhaTerceiro.campo}`)?.focus();
+                }}
+              >
+                Simular em 3D
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            )}
+            {etapa === "veiculo" && !usaTerceiro && (
               <Button type="button" size="sm" disabled={!veiculo} onClick={() => irParaEtapa("simulacao")}>
                 Simular em 3D
                 <ArrowRight className="ml-1.5 h-3.5 w-3.5" />

@@ -4,11 +4,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SimuladorCargaCanvas3D } from "@/components/cubagem/SimuladorCargaCanvas3D";
-import { formatarCubagem, numeroPositivo, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
+import { formatarCubagem, volumeVeiculoM3 } from "@/lib/cubagem/calculosCubagem";
 import { OPCOES_NUMERO_EIXOS, TIPOS_CARROCERIA_VEICULO, inferirConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { TIPOS_VEICULO_FROTA } from "@/lib/cubagem/eixosFrete";
 import { cn } from "@/lib/utils";
-import { validarVeiculoTerceiro, type DadosVeiculoTerceiro } from "@/lib/cubagem/veiculoTerceiro";
+import { numeroTerceiro, validarVeiculoTerceiro, type DadosVeiculoTerceiro } from "@/lib/cubagem/veiculoTerceiro";
 
 interface Props {
   dados: DadosVeiculoTerceiro;
@@ -25,9 +25,9 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
   const mudar = (campo: keyof DadosVeiculoTerceiro) => (valor: string) => onChange({ ...dados, [campo]: valor });
   const medidas = useMemo(
     () => ({
-      comprimento_interno_cm: numeroPositivo(dados.comprimentoCm),
-      largura_interna_cm: numeroPositivo(dados.larguraCm),
-      altura_interna_cm: numeroPositivo(dados.alturaCm),
+      comprimento_interno_cm: numeroTerceiro(dados.comprimentoCm),
+      largura_interna_cm: numeroTerceiro(dados.larguraCm),
+      altura_interna_cm: numeroTerceiro(dados.alturaCm),
     }),
     [dados.comprimentoCm, dados.larguraCm, dados.alturaCm],
   );
@@ -72,7 +72,7 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
     <div className="min-w-0 space-y-1.5">
       <Label className={classeRotulo}>{rotulo} *</Label>
       <Select value={dados[campo] || undefined} onValueChange={mudar(campo)}>
-        <SelectTrigger className={cn(classeCampo, destaque(campo))} aria-label={rotulo} aria-required aria-invalid={falta(campo) || undefined}>
+        <SelectTrigger id={`terceiro-${campo}`} className={cn(classeCampo, destaque(campo))} aria-label={rotulo} aria-required aria-invalid={falta(campo) || undefined}>
           <SelectValue placeholder="Selecione" />
         </SelectTrigger>
         <SelectContent>

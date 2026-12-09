@@ -33,6 +33,21 @@ export const veiculoTerceiroVazio = (): DadosVeiculoTerceiro => ({
   capacidadeKg: "",
 });
 
+/**
+ * Número digitado no caminhão de terceiros, no jeito brasileiro: "14.000" e "14.000,5" usam o ponto
+ * como milhar e a vírgula como decimal; "8.5" continua valendo como decimal. Nulo quando não é maior que zero.
+ */
+export function numeroTerceiro(valor: string | number | null | undefined): number | null {
+  const texto = String(valor ?? "").replace(/\s/g, "");
+  if (!texto) return null;
+  const normal = texto.includes(",")
+    ? texto.replace(/\./g, "").replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(texto)
+      ? texto.replace(/\./g, "")
+      : texto;
+  return numeroPositivo(normal);
+}
+
 export interface FalhaVeiculoTerceiro {
   campo: keyof DadosVeiculoTerceiro;
   mensagem: string;
@@ -44,10 +59,10 @@ export function validarVeiculoTerceiro(d: DadosVeiculoTerceiro): FalhaVeiculoTer
   if (!TIPOS_VEICULO_FROTA.some((t) => t.valor === d.tipoVeiculo)) return { campo: "tipoVeiculo", mensagem: "Selecione o tipo de veículo do caminhão de terceiros." };
   if (!OPCOES_NUMERO_EIXOS.some((n) => String(n) === d.numeroEixos)) return { campo: "numeroEixos", mensagem: "Selecione o número de eixos do caminhão de terceiros." };
   if (!TIPOS_CARROCERIA_VEICULO.some((t) => t.valor === d.tipoCarroceria)) return { campo: "tipoCarroceria", mensagem: "Selecione o tipo de carroceria do caminhão de terceiros." };
-  if (numeroPositivo(d.comprimentoCm) === null) return { campo: "comprimentoCm", mensagem: "Informe o comprimento interno do caminhão de terceiros, maior que zero." };
-  if (numeroPositivo(d.larguraCm) === null) return { campo: "larguraCm", mensagem: "Informe a largura interna do caminhão de terceiros, maior que zero." };
-  if (numeroPositivo(d.alturaCm) === null) return { campo: "alturaCm", mensagem: "Informe a altura interna do caminhão de terceiros, maior que zero." };
-  if (numeroPositivo(d.capacidadeKg) === null) return { campo: "capacidadeKg", mensagem: "Informe a capacidade de carga do caminhão de terceiros, maior que zero." };
+  if (numeroTerceiro(d.comprimentoCm) === null) return { campo: "comprimentoCm", mensagem: "Informe o comprimento interno do caminhão de terceiros, maior que zero." };
+  if (numeroTerceiro(d.larguraCm) === null) return { campo: "larguraCm", mensagem: "Informe a largura interna do caminhão de terceiros, maior que zero." };
+  if (numeroTerceiro(d.alturaCm) === null) return { campo: "alturaCm", mensagem: "Informe a altura interna do caminhão de terceiros, maior que zero." };
+  if (numeroTerceiro(d.capacidadeKg) === null) return { campo: "capacidadeKg", mensagem: "Informe a capacidade de carga do caminhão de terceiros, maior que zero." };
   return null;
 }
 
@@ -75,10 +90,10 @@ export function montarVeiculoTerceiro(d: DadosVeiculoTerceiro): VeiculoTerceiroC
     modelo_3d_config: null,
     numero_eixos: Number(d.numeroEixos),
     tipo_carroceria: d.tipoCarroceria,
-    comprimento_interno_cm: numeroPositivo(d.comprimentoCm),
-    largura_interna_cm: numeroPositivo(d.larguraCm),
-    altura_interna_cm: numeroPositivo(d.alturaCm),
-    capacidade_peso_kg: numeroPositivo(d.capacidadeKg),
+    comprimento_interno_cm: numeroTerceiro(d.comprimentoCm),
+    largura_interna_cm: numeroTerceiro(d.larguraCm),
+    altura_interna_cm: numeroTerceiro(d.alturaCm),
+    capacidade_peso_kg: numeroTerceiro(d.capacidadeKg),
     tara_kg: null,
     peso_bruto_maximo_kg: null,
   };

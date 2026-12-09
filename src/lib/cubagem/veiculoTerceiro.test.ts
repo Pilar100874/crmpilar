@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ID_VEICULO_TERCEIRO, lerVeiculoTerceiro, montarVeiculoTerceiro, validarVeiculoTerceiro, veiculoTerceiroVazio, type DadosVeiculoTerceiro } from "./veiculoTerceiro";
+import { ID_VEICULO_TERCEIRO, lerVeiculoTerceiro, montarVeiculoTerceiro, validarVeiculoTerceiro, veiculoTerceiroVazio, type DadosVeiculoTerceiro, numeroTerceiro } from "./veiculoTerceiro";
 
 const completo: DadosVeiculoTerceiro = {
   transportadora: "Transportes Silva",
@@ -51,5 +51,16 @@ describe("veículo de terceiros no planejamento de carga", () => {
     expect(lerVeiculoTerceiro(JSON.parse(JSON.stringify(completo)))).toEqual(completo);
     expect(lerVeiculoTerceiro(null)).toBeNull();
     expect(lerVeiculoTerceiro({ transportadora: "X", comprimentoCm: 600 })).toMatchObject({ transportadora: "X", comprimentoCm: "600", placa: "" });
+  });
+
+  it("aceita números digitados no jeito brasileiro", () => {
+    expect(numeroTerceiro("14.000")).toBe(14000);
+    expect(numeroTerceiro("14.000,5")).toBe(14000.5);
+    expect(numeroTerceiro("1.234.567")).toBe(1234567);
+    expect(numeroTerceiro("8,5")).toBe(8.5);
+    expect(numeroTerceiro("8.5")).toBe(8.5);
+    expect(numeroTerceiro("850")).toBe(850);
+    expect(numeroTerceiro("0")).toBeNull();
+    expect(numeroTerceiro("")).toBeNull();
   });
 });
