@@ -31,7 +31,6 @@ export const TIPOS_CARROCERIA_VEICULO: { valor: TipoCarroceriaCadastro; rotulo: 
   { valor: "carroceria", rotulo: "Carroceria" },
   { valor: "conteiner", rotulo: "Contêiner" },
   { valor: "graneleiro", rotulo: "Graneleiro" },
-  { valor: "tanque", rotulo: "Tanque" },
 ];
 
 export const OPCOES_NUMERO_EIXOS = [2, 3, 4, 5, 6, 7, 8, 9] as const;

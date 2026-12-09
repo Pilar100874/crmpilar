@@ -3,11 +3,18 @@ import {
   BIBLIOTECA_VEICULOS_3D,
   CABINES_GLB,
   CAVALOS_MECANICOS,
+  TIPOS_CARROCERIA_VEICULO,
   inferirConfigVeiculo3D,
   obterModeloBiblioteca,
 } from "./bibliotecaVeiculos3D";
 
 describe("bibliotecaVeiculos3D", () => {
+  it("não oferece tanque entre os tipos disponíveis no cadastro de veículos", () => {
+    expect(TIPOS_CARROCERIA_VEICULO.map((tipo) => tipo.valor)).toEqual([
+      "bau", "bitrem", "carroceria", "conteiner", "graneleiro",
+    ]);
+  });
+
   it("contém todos os 9 modelos solicitados com créditos e licenças preenchidos", () => {
     const codigos = BIBLIOTECA_VEICULOS_3D.map((m) => m.codigo);
     expect(codigos).toEqual([
