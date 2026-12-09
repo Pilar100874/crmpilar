@@ -13,8 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { CondicoesTempoFormula } from "./CondicoesTempoFormula";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
-import { avaliarFormulaFrete, configDoCustoVeiculo, variaveisFormulaFrete } from "@/lib/orcamento/formulaFrete";
+import { avaliarFormulaComCondicoes, avaliarFormulaFrete, configDoCustoVeiculo, descreverCondicaoTempo, erroCondicoesTempo, normalizarCondicoesTempo, variaveisFormulaFrete, type CondicaoTempoFrete } from "@/lib/orcamento/formulaFrete";
 import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
 import { TIPOS_VEICULO_FROTA, custoCorresponde, descreverChaveCusto } from "@/lib/cubagem/eixosFrete";
 import { buscarCombustiveis, codigoDoCombustivel, erroNomeCombustivel, opcoesCombustivel, precoDoCombustivel, type Combustivel } from "@/lib/cubagem/combustiveis";
@@ -28,11 +29,12 @@ import { bloqueioExclusaoCusto, bloqueioExclusaoFormula, nomeDaCopia } from "@/l
 const FORMULA_PADRAO_ID = ID_FORMULA_PADRAO_FRETE;
 const ABAS = ["combustivel", "formulas", "simulacao", "veiculos"] as const;
 const PARAMETRO_ABA = "custo";
-const CAMPOS_FORMULA = "id,nome,tokens,created_at,padrao";
+const CAMPOS_FORMULA = "id,nome,tokens,condicoes,created_at,padrao";
 const paraFormula = (linha: any): SavedFormula => ({
   id: linha.id,
   nome: linha.nome,
   tokens: (linha.tokens ?? []) as FormulaToken[],
+  condicoes: normalizarCondicoesTempo(linha.condicoes),
   createdAt: linha.created_at,
 });
 // Valores só para conferir se a fórmula está completa (operadores e parênteses), sem depender dos custos digitados
@@ -45,6 +47,7 @@ interface FormulaEmEdicao {
   id?: string;
   nome: string;
   tokens: FormulaToken[];
+  condicoes: CondicaoTempoFrete[];
 }
 
 interface CustosVeiculosCRUDProps {
@@ -111,7 +114,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   // Versão da empresa para a fórmula padrão (null = nunca editada, vale a original do sistema)
   const [padraoSalva, setPadraoSalva] = useState<SavedFormula | null>(null);
   const formulaOriginal = createDefaultFormula();
-  const formulaPadrao: SavedFormula = padraoSalva ? { ...formulaOriginal, tokens: padraoSalva.tokens } : formulaOriginal;
+  const formulaPadrao: SavedFormula = padraoSalva ? { ...formulaOriginal, tokens: padraoSalva.tokens, condicoes: padraoSalva.condicoes ?? [] } : formulaOriginal;
 
   const emptyVeiculo: VeiculoCusto = {
     categoria_veiculo: "",
@@ -417,16 +420,19 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   };
 
   /** Grava a versão da empresa para a fórmula padrão e a copia para os custos que usam a padrão. */
-  const salvarFormulaPadrao = async (tokens: FormulaToken[]): Promise<boolean> => {
+  const salvarFormulaPadrao = async (tokens: FormulaToken[], condicoesEditadas: CondicaoTempoFrete[]): Promise<boolean> => {
     if (!tokens.length) { toast.error("A fórmula está vazia"); return false; }
+    const erroCondicoes = erroCondicoesTempo(condicoesEditadas);
+    if (erroCondicoes) { toast.error(erroCondicoes); return false; }
+    const condicoes = normalizarCondicoesTempo(condicoesEditadas);
     if (avaliarFormulaFrete(tokens, VARIAVEIS_CONFERENCIA) === null) {
       toast.error("A fórmula está incompleta. Confira os operadores e os parênteses.");
       return false;
     }
     const tabela = (supabase as any).from("veiculos_formulas_frete");
     const { data, error } = padraoSalva
-      ? await tabela.update({ tokens, updated_at: new Date().toISOString() }).eq("id", padraoSalva.id).select(CAMPOS_FORMULA).single()
-      : await tabela.insert({ estabelecimento_id: estabelecimentoId, nome: formulaOriginal.nome, tokens, padrao: true }).select(CAMPOS_FORMULA).single();
+      ? await tabela.update({ tokens, condicoes, updated_at: new Date().toISOString() }).eq("id", padraoSalva.id).select(CAMPOS_FORMULA).single()
+      : await tabela.insert({ estabelecimento_id: estabelecimentoId, nome: formulaOriginal.nome, tokens, condicoes, padrao: true }).select(CAMPOS_FORMULA).single();
     if (error || !data) { toast.error("Erro ao salvar a fórmula padrão"); return false; }
     const salva = paraFormula(data);
     const custos = () => supabase.from("veiculos_custos").update({ formula_frete: salva as any } as any).eq("estabelecimento_id", estabelecimentoId);
@@ -442,8 +448,11 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   };
 
   /** Cria ou atualiza uma fórmula da biblioteca; os custos que a usam guardam uma cópia e são atualizados junto. */
-  const salvarFormula = async (dados: { id?: string; nome: string; tokens: FormulaToken[] }): Promise<SavedFormula | null> => {
+  const salvarFormula = async (dados: { id?: string; nome: string; tokens: FormulaToken[]; condicoes?: CondicaoTempoFrete[] }): Promise<SavedFormula | null> => {
     const nome = dados.nome.trim();
+    const erroCondicoes = erroCondicoesTempo(dados.condicoes ?? []);
+    if (erroCondicoes) { toast.error(erroCondicoes); return null; }
+    const condicoes = normalizarCondicoesTempo(dados.condicoes);
     if (!nome) { toast.error("Informe o nome da fórmula"); return null; }
     if (!dados.tokens.length) { toast.error("A fórmula está vazia"); return null; }
     if (avaliarFormulaFrete(dados.tokens, VARIAVEIS_CONFERENCIA) === null) {
@@ -457,8 +466,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     }
     const tabela = (supabase as any).from("veiculos_formulas_frete");
     const { data, error } = dados.id
-      ? await tabela.update({ nome, tokens: dados.tokens, updated_at: new Date().toISOString() }).eq("id", dados.id).select(CAMPOS_FORMULA).single()
-      : await tabela.insert({ estabelecimento_id: estabelecimentoId, nome, tokens: dados.tokens }).select(CAMPOS_FORMULA).single();
+      ? await tabela.update({ nome, tokens: dados.tokens, condicoes, updated_at: new Date().toISOString() }).eq("id", dados.id).select(CAMPOS_FORMULA).single()
+      : await tabela.insert({ estabelecimento_id: estabelecimentoId, nome, tokens: dados.tokens, condicoes }).select(CAMPOS_FORMULA).single();
     if (error || !data) {
       toast.error(error?.code === "23505" ? "Já existe uma fórmula com este nome" : "Erro ao salvar a fórmula");
       return null;
@@ -482,7 +491,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     if (!formulaEmEdicao || salvandoFormula) return;
     if (formulaEmEdicao.id === FORMULA_PADRAO_ID) {
       setSalvandoFormula(true);
-      const ok = await salvarFormulaPadrao(formulaEmEdicao.tokens);
+      const ok = await salvarFormulaPadrao(formulaEmEdicao.tokens, formulaEmEdicao.condicoes);
       setSalvandoFormula(false);
       if (!ok) return;
       setSimFormulaId(FORMULA_PADRAO_ID);
@@ -539,7 +548,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const duplicarFormula = async (f: SavedFormula) => {
     if (salvandoFormula) return;
     setSalvandoFormula(true);
-    const copia = await salvarFormula({ nome: nomeDaCopia(f.nome, todasFormulas.map(x => x.nome)), tokens: f.tokens });
+    const copia = await salvarFormula({ nome: nomeDaCopia(f.nome, todasFormulas.map(x => x.nome)), tokens: f.tokens, condicoes: f.condicoes });
     setSalvandoFormula(false);
     if (copia) toast.success(`Fórmula "${copia.nome}" criada!`);
   };
@@ -568,7 +577,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const simFormula = todasFormulas.find(f => f.id === simFormulaId) ?? formulaPadrao;
   const simVeiculo = veiculos.find(v => v.id === simVeiculoId) ?? veiculos[0] ?? null;
   const simVariaveis = simVeiculo ? variaveisFormulaFrete(configDoCusto(simVeiculo), viagem) : undefined;
-  const simResultado = simVariaveis ? avaliarFormulaFrete(simFormula.tokens, simVariaveis) : null;
+  const simCompleto = simVariaveis ? avaliarFormulaComCondicoes(simFormula, simVariaveis) : null;
+  const simResultado = simCompleto?.valor ?? null;
   const numeroViagem = (campo: keyof ViagemInput) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setViagem(prev => ({ ...prev, [campo]: Math.max(0, Number(e.target.value) || 0) }));
 
@@ -725,7 +735,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 </div>
                 <Button
                   size="sm"
-                  onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens })}
+                  onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens, condicoes: formulaPadrao.condicoes ?? [] })}
                 >
                   <Plus className="h-4 w-4 mr-1" />
                   Nova fórmula
@@ -758,7 +768,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         size="sm"
                         variant="outline"
                         title="Volta o editor para a fórmula original do sistema; só vale depois de salvar"
-                        onClick={() => setFormulaEmEdicao(prev => prev ? { ...prev, chave: Date.now(), tokens: formulaOriginal.tokens } : null)}
+                        onClick={() => setFormulaEmEdicao(prev => prev ? { ...prev, chave: Date.now(), tokens: formulaOriginal.tokens, condicoes: formulaOriginal.condicoes ?? [] } : null)}
                       >
                         <RotateCcw className="h-4 w-4 mr-1" />
                         Restaurar original
@@ -783,6 +793,10 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                     valoresSimulacao={simVariaveis}
                     showDefaultFormula={false}
                     ocultarSalvar
+                  />
+                  <CondicoesTempoFormula
+                    condicoes={formulaEmEdicao.condicoes}
+                    aoMudar={condicoes => setFormulaEmEdicao(prev => prev ? { ...prev, condicoes } : null)}
                   />
                 </div>
               )}
@@ -816,7 +830,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                                 className="h-8 w-8"
                                 title="Editar fórmula"
                                 aria-label={`Editar a fórmula ${f.nome}`}
-                                onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens })}
+                                onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens, condicoes: f.condicoes ?? [] })}
                               >
                                 <Pencil className="h-4 w-4" />
                               </Button>
@@ -849,6 +863,11 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         <p className="break-words rounded bg-muted/50 p-2 text-xs text-muted-foreground">
                           {f.tokens.map(t => t.display).join(" ")}
                         </p>
+                        {(f.condicoes ?? []).map((c, i) => (
+                          <p key={i} className="break-words text-xs text-muted-foreground" data-testid="condicao-card-formula">
+                            {descreverCondicaoTempo(c)}
+                          </p>
+                        ))}
                       </CardContent>
                     </Card>
                   );
@@ -940,7 +959,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       ["Horas normais", "custoHorasNormais"],
                       ["Horas extras", "custoHorasExtras"],
                       ["Ajudantes", "custoAjudantes"],
-                      ["Pernoite", "custoPernoite"],
                       ["Refeição", "custoRefeicao"],
                     ].map(([rotulo, chave]) => (
                       <div key={chave} className="rounded bg-muted/50 p-2">
@@ -960,6 +978,12 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         {simResultado === null ? "Fórmula inválida" : formatCurrency(simResultado)}
                       </span>
                     </div>
+                    {(simCompleto?.aplicadas ?? []).map((c, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2 text-xs text-muted-foreground" data-testid="condicao-aplicada-simulacao">
+                        <span className="min-w-0 break-words">{descreverCondicaoTempo(c)} (já no custo do veículo)</span>
+                        <span>{formatCurrency(c.valor)}</span>
+                      </div>
+                    ))}
                     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>Pedágio (somado à parte, como no orçamento)</span>
                       <span>+ {formatCurrency(viagem.pedagioTotal)}</span>

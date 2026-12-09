@@ -1,0 +1,2 @@
+ALTER TABLE public.veiculos_formulas_frete ADD COLUMN IF NOT EXISTS condicoes jsonb NOT NULL DEFAULT '[]'::jsonb;
+COMMENT ON COLUMN public.veiculos_formulas_frete.condicoes IS 'Condições por tempo de viagem: [{horas, itens[]}] — itens somados ao custo quando a viagem passa das horas informadas';

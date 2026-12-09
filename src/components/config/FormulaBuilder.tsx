@@ -59,6 +59,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { CONDICOES_PADRAO_FRETE, type CondicaoTempoFrete } from "@/lib/orcamento/formulaFrete";
 
 // Variáveis disponíveis para a fórmula. O pedágio fica de fora: é somado à parte, depois da fórmula.
 // Valores mensais e km só de ida também não entram: já estão nos itens por hora e no Km Total.
@@ -83,7 +84,7 @@ const VARIAVEIS_DISPONIVEIS = [
   { id: "custoHorasNormais", nome: "Custo Horas Normais", grupo: "Custos", descricao: "horasNormais × custoHoraMotorista" },
   { id: "custoHorasExtras", nome: "Custo Horas Extras", grupo: "Custos", descricao: "horasExtras × custoHoraMotorista × fatorExtra" },
   { id: "custoAjudantes", nome: "Custo Ajudantes", grupo: "Custos", descricao: "valorAjudanteDia × numAjudantes" },
-  { id: "custoPernoite", nome: "Custo Pernoite", grupo: "Custos", descricao: "pernoite × numFuncionarios (se tempoViagem > 12h)" },
+  { id: "custoPernoite", nome: "Custo Pernoite", grupo: "Custos", descricao: "Pernoite × pessoas; use na condição por tempo de viagem para somar só em viagens longas" },
   { id: "custoRefeicao", nome: "Custo Refeição", grupo: "Custos", descricao: "numFuncionarios × refeicoesPorPessoa × valorRefeicao" },
 ];
 
@@ -98,8 +99,7 @@ const OPERADORES = [
 
 const FORMULA_PADRAO_FRETE = [
   "custoCombustivel", "+", "custoFixosViagem", "+", "custoHorasNormais", "+", 
-  "custoHorasExtras", "+", "custoAjudantes", "+", "custoPernoite", "+", 
-  "custoRefeicao"
+  "custoHorasExtras", "+", "custoAjudantes", "+", "custoRefeicao"
 ];
 
 export interface FormulaToken {
@@ -113,6 +113,8 @@ export interface SavedFormula {
   id: string;
   nome: string;
   tokens: FormulaToken[];
+  /** Itens somados quando a viagem passa de certas horas */
+  condicoes?: CondicaoTempoFrete[];
   createdAt: string;
 }
 
@@ -150,6 +152,7 @@ export function createDefaultFormula(): SavedFormula {
     id: "default_frete_completo",
     nome: "Frete Completo (Padrão)",
     tokens: stringArrayToTokens(FORMULA_PADRAO_FRETE),
+    condicoes: CONDICOES_PADRAO_FRETE,
     createdAt: new Date().toISOString()
   };
 }

@@ -750,6 +750,13 @@
       "when": 1796834972170,
       "tag": "0106_marketplaces_leitura_so_usuarios_do_sistema",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796836824965,
+      "tag": "0107_formulas_frete_condicoes_tempo",
+      "breakpoints": true
     }
   ]
 }

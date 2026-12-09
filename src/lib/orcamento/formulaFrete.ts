@@ -5,6 +5,71 @@ export interface TokenFormulaFrete {
   valor: string;
 }
 
+/** Condição por tempo: quando a viagem passa de `horas`, os itens de custo são somados ao resultado da fórmula. */
+export interface CondicaoTempoFrete {
+  horas: number;
+  itens: string[];
+}
+
+export interface FormulaFreteGravada {
+  tokens: TokenFormulaFrete[];
+  condicoes?: CondicaoTempoFrete[] | null;
+}
+
+/** Itens de custo que uma condição por tempo pode somar. */
+export const ITENS_CONDICAO_TEMPO = [
+  { id: "custoPernoite", nome: "Pernoite" },
+  { id: "custoRefeicao", nome: "Refeição" },
+  { id: "custoAjudantes", nome: "Ajudantes" },
+  { id: "custoHorasExtras", nome: "Horas extras" },
+  { id: "custoHorasNormais", nome: "Horas normais" },
+  { id: "custoFixosViagem", nome: "Custos fixos" },
+  { id: "custoCombustivel", nome: "Combustível" },
+] as const;
+
+/** Condição da fórmula padrão do sistema: pernoite só em viagem acima de 12 horas. */
+export const CONDICOES_PADRAO_FRETE: CondicaoTempoFrete[] = [{ horas: 12, itens: ["custoPernoite"] }];
+
+/** Mantém só condições utilizáveis (horas maiores que zero e ao menos um item conhecido), da menor para a maior. */
+export function normalizarCondicoesTempo(condicoes: CondicaoTempoFrete[] | null | undefined): CondicaoTempoFrete[] {
+  const conhecidos = new Set<string>(ITENS_CONDICAO_TEMPO.map(i => i.id));
+  return (Array.isArray(condicoes) ? condicoes : [])
+    .map(c => ({ horas: Number(c?.horas), itens: [...new Set((c?.itens ?? []).filter(i => conhecidos.has(i)))] }))
+    .filter(c => Number.isFinite(c.horas) && c.horas > 0 && c.itens.length > 0)
+    .sort((a, b) => a.horas - b.horas);
+}
+
+/** Motivo que impede salvar as condições, ou null quando estão completas. */
+export function erroCondicoesTempo(condicoes: CondicaoTempoFrete[]): string | null {
+  for (const c of condicoes) {
+    if (!(Number(c.horas) > 0)) return "Informe a partir de quantas horas de viagem cada condição vale.";
+    if (!c.itens.length) return "Escolha ao menos um item de custo em cada condição.";
+  }
+  return null;
+}
+
+/** Soma os itens das condições cujo tempo foi ultrapassado (a viagem precisa passar das horas, não igualar). */
+export function avaliarCondicoesTempo(condicoes: CondicaoTempoFrete[] | null | undefined, variaveis: Record<string, number>) {
+  const aplicadas = normalizarCondicoesTempo(condicoes)
+    .filter(c => (Number(variaveis.tempoViagem) || 0) > c.horas)
+    .map(c => ({ ...c, valor: c.itens.reduce((s, i) => s + (Number(variaveis[i]) || 0), 0) }));
+  return { valor: aplicadas.reduce((s, c) => s + c.valor, 0), aplicadas };
+}
+
+/** Texto de uma condição: "Acima de 12 h de viagem: Pernoite". */
+export function descreverCondicaoTempo(c: CondicaoTempoFrete): string {
+  const nomes = c.itens.map(i => ITENS_CONDICAO_TEMPO.find(x => x.id === i)?.nome ?? i).join(" + ");
+  return `Acima de ${String(c.horas).replace(".", ",")} h de viagem: ${nomes}`;
+}
+
+/** Resultado da fórmula com as condições por tempo; null quando a fórmula é inválida. */
+export function avaliarFormulaComCondicoes(formula: FormulaFreteGravada, variaveis: Record<string, number>) {
+  const base = avaliarFormulaFrete(formula.tokens, variaveis);
+  if (base === null) return null;
+  const condicoes = avaliarCondicoesTempo(formula.condicoes, variaveis);
+  return { valor: base + condicoes.valor, aplicadas: condicoes.aplicadas };
+}
+
 /** Linha do cadastro de custo de veículo, como está gravada (a tela chama o consumo de "consumo médio"). */
 export interface CustoVeiculoCadastro {
   custo_manutencao_mensal?: number | null;
@@ -68,7 +133,8 @@ export function variaveisFormulaFrete(config: VeiculoConfig, viagem: ViagemInput
     custoHorasNormais: r.custoHorasNormais,
     custoHorasExtras: r.custoHorasExtras,
     custoAjudantes: r.custoAjudantes,
-    custoPernoite: r.custoPernoite,
+    // Pernoite cheia (valor × pessoas): quando ela entra é decidido pela condição por tempo da fórmula
+    custoPernoite: config.pernoite * r.detalhes.numFuncionarios,
     custoRefeicao: r.custoRefeicao,
   };
 }
@@ -114,13 +180,15 @@ export function avaliarFormulaFrete(tokens: TokenFormulaFrete[], variaveis: Reco
  * Sem fórmula própria, ou com fórmula inválida, usa a fórmula padrão do frete completo.
  */
 export function custoVeiculoPelaFormula(
-  tokens: TokenFormulaFrete[] | null | undefined,
+  formula: FormulaFreteGravada | TokenFormulaFrete[] | null | undefined,
   config: VeiculoConfig,
   viagem: ViagemInput,
-): { valor: number; formulaPropria: boolean } {
+): { valor: number; formulaPropria: boolean; condicoesAplicadas: (CondicaoTempoFrete & { valor: number })[] } {
   const semPedagio = { ...viagem, pedagioTotal: 0 };
+  const variaveis = variaveisFormulaFrete(config, semPedagio);
+  const gravada: FormulaFreteGravada | null = Array.isArray(formula) ? { tokens: formula } : formula ?? null;
+  const proprio = gravada?.tokens?.length ? avaliarFormulaComCondicoes(gravada, variaveis) : null;
+  if (proprio) return { valor: Math.round(proprio.valor * 100) / 100, formulaPropria: true, condicoesAplicadas: proprio.aplicadas };
   const padrao = calculateFreteCost(config, semPedagio).custoTotal;
-  const proprio = tokens?.length ? avaliarFormulaFrete(tokens, variaveisFormulaFrete(config, semPedagio)) : null;
-  const valor = proprio ?? padrao;
-  return { valor: Math.round(valor * 100) / 100, formulaPropria: proprio !== null };
+  return { valor: Math.round(padrao * 100) / 100, formulaPropria: false, condicoesAplicadas: avaliarCondicoesTempo(CONDICOES_PADRAO_FRETE, variaveis).aplicadas };
 }

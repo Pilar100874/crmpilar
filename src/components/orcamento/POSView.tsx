@@ -15,7 +15,7 @@ import { SeletorTipoFrete } from "./SeletorTipoFrete";
 import { cubagemProdutoCompleta } from "@/lib/cubagem/calculosCubagem";
 import { contatoDoOrcamento, empresaFixaDoOrcamento } from "@/lib/orcamento/empresaOrcamento";
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif, freteCifSugerido } from "@/lib/orcamento/freteNoPreco";
-import { configDoCustoVeiculo, custoVeiculoPelaFormula, type TokenFormulaFrete } from "@/lib/orcamento/formulaFrete";
+import { configDoCustoVeiculo, custoVeiculoPelaFormula, type FormulaFreteGravada } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
@@ -274,7 +274,7 @@ export default function POSView({
   const [freteResult, setFreteResult] = useState<FreteResult | null>(null);
   const [numAjudantes, setNumAjudantes] = useState(0);
   const [veiculoConfig, setVeiculoConfig] = useState<VeiculoConfig | null>(null);
-  const [formulaCustoVeiculo, setFormulaCustoVeiculo] = useState<TokenFormulaFrete[] | null>(null);
+  const [formulaCustoVeiculo, setFormulaCustoVeiculo] = useState<FormulaFreteGravada | null>(null);
   // Análise de carga feita antes do pedágio: menor número de eixos que leva o pedido inteiro
   const [analiseEixos, setAnaliseEixos] = useState<ResultadoAnaliseEixos | null>(null);
   const [analisandoCarga, setAnalisandoCarga] = useState(false);
@@ -676,7 +676,8 @@ export default function POSView({
 
         const valorCombustivel = precoDoCombustivel(cadastroCombustiveis, veiculoCusto.tipo_combustivel) || 6.0;
 
-        setFormulaCustoVeiculo(((veiculoCusto.formula_frete as any)?.tokens as TokenFormulaFrete[] | undefined) ?? null);
+        const formulaGravada = veiculoCusto.formula_frete as unknown as FormulaFreteGravada | null;
+        setFormulaCustoVeiculo(formulaGravada?.tokens?.length ? { tokens: formulaGravada.tokens, condicoes: formulaGravada.condicoes ?? [] } : null);
         // Mesmos dados da simulação de Custos de Veículos: valores como cadastrados e o consumo médio da tela
         setVeiculoConfig(configDoCustoVeiculo(veiculoCusto, valorCombustivel));
       } catch (error) {

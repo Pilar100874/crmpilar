@@ -32840,6 +32840,7 @@ export type Database = {
       }
       veiculos_formulas_frete: {
         Row: {
+          condicoes: NonNullable<Json>
           created_at: string
           estabelecimento_id: string
           id: string
@@ -32850,6 +32851,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          condicoes?: NonNullable<Json>
           created_at?: string
           estabelecimento_id: string
           id?: string
@@ -32859,6 +32861,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          condicoes?: NonNullable<Json>
           created_at?: string
           estabelecimento_id?: string
           id?: string

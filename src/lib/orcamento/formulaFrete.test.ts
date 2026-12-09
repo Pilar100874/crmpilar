@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avaliarFormulaFrete, configDoCustoVeiculo, custoVeiculoPelaFormula, variaveisFormulaFrete } from "./formulaFrete";
+import { avaliarFormulaFrete, CONDICOES_PADRAO_FRETE, configDoCustoVeiculo, custoVeiculoPelaFormula, erroCondicoesTempo, variaveisFormulaFrete } from "./formulaFrete";
 
 const config = { manutencaoMensal: 1100, extrasMensais: 1100, salarioMotorista: 4400, valorAjudanteDia: 150, valorRefeicao: 30, valorCombustivel: 6, mediaConsumo: 3, pernoite: 100, adicHoraExtraPerc: 50, jornadaBaseDia: 8, horasMensais: 220 };
 const viagem = { tempoViagem: 4, kmViagem: 60, consideraIdaVolta: true, numAjudantes: 0, pedagioTotal: 80 };
@@ -17,11 +17,11 @@ describe("Custo do veículo pela fórmula do cadastro", () => {
   });
   it("sem fórmula própria usa o frete completo padrão, sem pedágio", () => {
     // combustível 240 + fixos 40 + horas 80 + refeição 30
-    expect(custoVeiculoPelaFormula(null, config, viagem)).toEqual({ valor: 390, formulaPropria: false });
+    expect(custoVeiculoPelaFormula(null, config, viagem)).toMatchObject({ valor: 390, formulaPropria: false });
   });
   it("usa a fórmula do cadastro e nunca soma o pedágio duas vezes", () => {
     const formula = [v("custoCombustivel"), op("+"), v("custoAjudantes"), op("+"), v("pedagioTotal")];
-    expect(custoVeiculoPelaFormula(formula, config, viagem)).toEqual({ valor: 240, formulaPropria: true });
+    expect(custoVeiculoPelaFormula(formula, config, viagem)).toMatchObject({ valor: 240, formulaPropria: true });
   });
   it("considera os ajudantes informados na viagem", () => {
     const formula = [v("custoCombustivel"), op("+"), v("custoAjudantes")];
@@ -45,5 +45,36 @@ describe("Custo do veículo pela fórmula do cadastro", () => {
     const c = configDoCustoVeiculo({}, 6);
     expect(c.horasMensais).toBe(220);
     expect(custoVeiculoPelaFormula(null, c, viagem).valor).toBe(0);
+  });
+  it("condição por tempo: só soma os itens quando a viagem passa das horas configuradas", () => {
+    const formula = { tokens: [v("custoCombustivel")], condicoes: [{ horas: 6, itens: ["custoRefeicao", "custoPernoite"] }] };
+    // 4 h de viagem: só o combustível
+    expect(custoVeiculoPelaFormula(formula, config, viagem).valor).toBe(240);
+    // exatamente 6 h ainda não passou
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 6 }).valor).toBe(240);
+    // 7 h: combustível 240 + refeição 30 + pernoite 100
+    const longa = custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 7 });
+    expect(longa.valor).toBe(370);
+    expect(longa.condicoesAplicadas).toEqual([{ horas: 6, itens: ["custoRefeicao", "custoPernoite"], valor: 130 }]);
+  });
+  it("várias condições somam cada uma a partir do seu tempo", () => {
+    const formula = { tokens: [v("custoCombustivel")], condicoes: [{ horas: 12, itens: ["custoPernoite"] }, { horas: 5, itens: ["custoRefeicao"] }] };
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 6 }).valor).toBe(270);
+    // 13 h: combustível 240 + 2 refeições 60 + pernoite 100
+    expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 13 }).valor).toBe(400);
+  });
+  it("fórmula padrão com a condição de pernoite acima de 12 h dá o mesmo que o cálculo do sistema", () => {
+    const tokens = ["custoCombustivel", "custoFixosViagem", "custoHorasNormais", "custoHorasExtras", "custoAjudantes", "custoRefeicao"]
+      .flatMap((id, i) => (i ? [op("+"), v(id)] : [v(id)]));
+    for (const tempoViagem of [4, 12, 14]) {
+      const longa = { ...viagem, tempoViagem, numAjudantes: 1 };
+      expect(custoVeiculoPelaFormula({ tokens, condicoes: CONDICOES_PADRAO_FRETE }, config, longa).valor)
+        .toBe(custoVeiculoPelaFormula(null, config, longa).valor);
+    }
+  });
+  it("condição sem horas ou sem item não pode ser salva", () => {
+    expect(erroCondicoesTempo([{ horas: 0, itens: ["custoPernoite"] }])).not.toBeNull();
+    expect(erroCondicoesTempo([{ horas: 8, itens: [] }])).not.toBeNull();
+    expect(erroCondicoesTempo([{ horas: 8, itens: ["custoPernoite"] }])).toBeNull();
   });
 });

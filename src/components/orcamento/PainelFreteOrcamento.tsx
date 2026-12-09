@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SeletorTipoFrete, type TipoFrete } from "./SeletorTipoFrete";
 import { CampoFreteCobrado } from "./CampoFreteCobrado";
+import { descreverCondicaoTempo } from "@/lib/orcamento/formulaFrete";
 
 const moeda = (valor: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
 
@@ -19,7 +20,7 @@ interface Props {
   veiculo: { placa: string; nome: string; eixos: number; volumes: number; pesoKg: number; ocupacaoPct: number; combustivel: string } | null;
   motivoSemVeiculo: string | null;
   pedagio: { calculado: boolean; total: number; erro: string | null; semEixos: boolean };
-  custoVeiculo: { valor: number; formulaPropria: boolean } | null;
+  custoVeiculo: { valor: number; formulaPropria: boolean; condicoesAplicadas?: { horas: number; itens: string[]; valor: number }[] } | null;
   temCustoCadastrado: boolean;
   avisoCusto: string | null;
   freteNoPreco: number;
@@ -203,11 +204,22 @@ export function PainelFreteOrcamento(p: Props) {
             rotulo={`Custo do veículo (${p.custoVeiculo?.formulaPropria ? "fórmula do cadastro" : "fórmula padrão"})`}
             valor={p.custoVeiculo ? moeda(p.custoVeiculo.valor) : p.temCustoCadastrado ? "Aguardando rota" : "Sem custo cadastrado"}
           />
+          {p.rota && (
+            <Linha
+              rotulo={`Tempo de viagem${p.idaEVolta ? " (ida e volta)" : " (só ida)"}`}
+              valor={`${Math.floor(p.rota.duration / 60)}h ${Math.round(p.rota.duration % 60)}min`}
+            />
+          )}
           <Linha rotulo="Ajudantes no cálculo" valor={p.ajudantes > 0 ? p.ajudantes : "Sem ajudante"} />
           <div className="border-t border-border pt-1.5">
             <Linha rotulo="Custo do frete com pedágio" valor={moeda(p.custoTotal)} forte />
           </div>
         </dl>
+        {(p.custoVeiculo?.condicoesAplicadas ?? []).map((c, i) => (
+          <p key={i} className="mt-2 text-[11px] text-muted-foreground break-words" data-testid="condicao-tempo-aplicada">
+            {descreverCondicaoTempo(c)} já {c.itens.length > 1 ? "somados" : "somado"} ao custo do veículo ({moeda(c.valor)}).
+          </p>
+        ))}
         {p.pedagio.erro && <p className="mt-2 text-[11px] text-destructive break-words">{p.pedagio.erro}</p>}
         {p.pedagio.calculado && p.pedagio.semEixos && (
           <p className="mt-2 text-[11px] text-muted-foreground break-words">
