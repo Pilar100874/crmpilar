@@ -479,6 +479,8 @@ export default function POSView({
 
   // Botão "Calcular custo do frete": reaproveita o pedágio já consultado quando a carga não mudou
   const calcularCustoFreteCif = async () => {
+    // Calcular sempre leva à aba Frete, onde aparecem a rota, o pedágio e o custo.
+    setActiveTab("frete");
     if (!autoRouteInfo) {
       toast.error("Selecione um cliente com endereço para calcular a rota e o custo do frete.");
       setActiveTab("frete");
@@ -495,6 +497,7 @@ export default function POSView({
   };
   // Refaz a análise da carga e a consulta de pedágio mesmo já calculados
   const recalcularCustoFrete = async () => {
+    setActiveTab("frete");
     if (!autoRouteInfo) {
       toast.error("Selecione um cliente com endereço para calcular a rota e o custo do frete.");
       return;
