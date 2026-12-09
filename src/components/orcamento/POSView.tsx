@@ -1069,6 +1069,14 @@ export default function POSView({
     return true;
   });
 
+  // Sempre que entra item (ou quantidade) no pedido, a barra lateral volta para o Carrinho.
+  const quantidadeNoCarrinhoRef = useRef(0);
+  useEffect(() => {
+    const total = Array.from(cartItems.values()).reduce((soma, item) => soma + (Number(item.quantity) || 0), 0);
+    if (total > quantidadeNoCarrinhoRef.current) setActiveTab("cart");
+    quantidadeNoCarrinhoRef.current = total;
+  }, [cartItems]);
+
   const addToCart = (produto: Produto) => {
     if (!podeComercializar(produto)) { toast.error('Produto não disponível para comercialização'); return; }
     setCartItems(prev => {
