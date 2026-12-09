@@ -32796,6 +32796,42 @@ export type Database = {
           },
         ]
       }
+      veiculos_formulas_frete: {
+        Row: {
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          nome: string
+          tokens: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          nome: string
+          tokens?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          nome?: string
+          tokens?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "veiculos_formulas_frete_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       veiculos_modelos_3d: {
         Row: {
           altura_cm: number

@@ -20,9 +20,12 @@ import {
 interface FreteSimulatorProps {
   veiculoConfig: Partial<VeiculoConfig>;
   valorCombustivel: number;
+  /** Fórmulas salvas no cadastro; quando informadas, o simulador usa e grava nelas em vez de uma lista só da tela. */
+  bibliotecaFormulas?: SavedFormula[];
+  onSalvarFormula?: (formula: SavedFormula) => void;
 }
 
-export function FreteSimulator({ veiculoConfig, valorCombustivel }: FreteSimulatorProps) {
+export function FreteSimulator({ veiculoConfig, valorCombustivel, bibliotecaFormulas, onSalvarFormula }: FreteSimulatorProps) {
   const [config, setConfig] = useState<VeiculoConfig>({
     manutencaoMensal: veiculoConfig.manutencaoMensal || 0,
     extrasMensais: veiculoConfig.extrasMensais || 0,
@@ -50,6 +53,7 @@ export function FreteSimulator({ veiculoConfig, valorCombustivel }: FreteSimulat
   const [selectedFormulaId, setSelectedFormulaId] = useState<string>("default_frete_completo");
 
   const handleSaveFormula = (formula: SavedFormula) => {
+    if (onSalvarFormula) { onSalvarFormula(formula); return; }
     setSavedFormulas(prev => [...prev, formula]);
     setSelectedFormulaId(formula.id);
   };
@@ -471,10 +475,10 @@ export function FreteSimulator({ veiculoConfig, valorCombustivel }: FreteSimulat
           <TabsContent value="formula">
             <FormulaBuilder 
               valoresSimulacao={valoresSimulacao}
-              savedFormulas={savedFormulas}
+              savedFormulas={bibliotecaFormulas ? [createDefaultFormula(), ...bibliotecaFormulas] : savedFormulas}
               selectedFormulaId={selectedFormulaId}
               onSaveFormula={handleSaveFormula}
-              onDeleteFormula={handleDeleteFormula}
+              onDeleteFormula={bibliotecaFormulas ? undefined : handleDeleteFormula}
               onSelectFormula={handleSelectFormula}
             />
           </TabsContent>

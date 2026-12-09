@@ -134,6 +134,8 @@ interface FormulaBuilderProps {
   onDeleteFormula?: (id: string) => void;
   onSelectFormula?: (formula: SavedFormula) => void;
   selectedFormulaId?: string;
+  /** Esconde o botão interno de salvar quando a tela que usa o editor salva por conta própria. */
+  ocultarSalvar?: boolean;
 }
 
 export function stringArrayToTokens(formulaArray: string[]): FormulaToken[] {
@@ -269,7 +271,8 @@ export function FormulaBuilder({
   onSaveFormula,
   onDeleteFormula,
   onSelectFormula,
-  selectedFormulaId
+  selectedFormulaId,
+  ocultarSalvar = false
 }: FormulaBuilderProps) {
   const defaultFormula = showDefaultFormula ? stringArrayToTokens(FORMULA_PADRAO_FRETE) : [];
   const [formula, setFormula] = useState<FormulaToken[]>(initialFormula || defaultFormula);
@@ -587,7 +590,7 @@ export function FormulaBuilder({
             </Button>
           )}
           
-          <Dialog open={showSaveDialog} onOpenChange={setShowSaveDialog}>
+          {!ocultarSalvar && <Dialog open={showSaveDialog} onOpenChange={setShowSaveDialog}>
             <DialogTrigger asChild>
               <Button size="sm" variant="default" disabled={formula.length === 0}>
                 <Save className="h-4 w-4 mr-1" />
@@ -629,7 +632,7 @@ export function FormulaBuilder({
                 <Button onClick={handleSaveFormula}><Save className="h-4 w-4 mr-1" />Salvar</Button>
               </DialogFooter>
             </DialogContent>
-          </Dialog>
+          </Dialog>}
         </div>
 
         <Separator />

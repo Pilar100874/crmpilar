@@ -708,6 +708,13 @@
       "when": 1796766230668,
       "tag": "0100_orcamentos_frete_cobrado",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796829135086,
+      "tag": "0101_veiculos_formulas_frete",
+      "breakpoints": true
     }
   ]
 }
