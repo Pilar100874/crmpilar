@@ -1,11 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { lerRotaGoogle, montarRotaGoogle } from './googleRoutes.ts';
 import { lerPracasTollGuru, mensagemErroTollGuru, type PracaPedagio } from './tollguru.ts';
 import { lerRotaSimplesApi, mensagemErroSimplesApi, montarConsultaSimplesApi, veiculoSimplesApi } from './simplesapi.ts';
 
-const cacheGoogle = new Map<string, { expires: number; result: ReturnType<typeof lerRotaGoogle> }>();
 // Mesma rota e mesmo veículo em até 5 minutos não paga outra consulta na SimplesAPI.
 const cacheSimples = new Map<string, { expires: number; result: ReturnType<typeof lerRotaSimplesApi> }>();
 
@@ -20,16 +18,11 @@ interface TollRequest {
   estabelecimento_id?: string;
   /** Eixos do veículo que leva a carga; substitui o tipo padrão da configuração. */
   eixos?: number | null;
-  /** Combustível cadastrado no veículo que leva a carga; no Google substitui o da configuração. */
+  /** Combustível cadastrado no veículo que leva a carga. */
   combustivel?: string | null;
   /** Veículo da carga com TAG de pedágio (cadastro do veículo). */
   tag?: boolean | null;
 }
-
-// Combustível do cadastro do veículo → tipo de emissão aceito pelo Google Routes.
-const EMISSAO_POR_COMBUSTIVEL: Record<string, string> = {
-  diesel: 'DIESEL', gasolina: 'GASOLINE', etanol: 'GASOLINE', flex: 'GASOLINE', gnv: 'GASOLINE', eletrico: 'ELECTRIC', hibrido: 'HYBRID',
-};
 
 interface Coords {
   lat: number;
@@ -356,59 +349,13 @@ serve(async (req) => {
     if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
       return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
-    if (!['tollguru', 'google_routes', 'simplesapi'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
+    if (!['tollguru', 'simplesapi'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // O combustível vem do cadastro da empresa, que aceita tipos novos; só o formato é conferido aqui.
     if (combustivel != null && (typeof combustivel !== 'string' || !/^[a-z0-9_]{1,60}$/.test(combustivel))) {
       return new Response(JSON.stringify({ error: 'Tipo de combustível inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
-
-    if (provider === 'google_routes') {
-      const { data: usuario } = await client.from('usuarios').select('id,estabelecimento_id').eq('auth_user_id', auth.user.id).maybeSingle();
-      if (!usuario || (estabelecimento_id && estabelecimento_id !== usuario.estabelecimento_id)) return new Response(JSON.stringify({ error: 'Usuário sem acesso à empresa informada' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-      const { data: config, error: configError } = await client.from('pedagio_api_config').select('configuracoes').eq('estabelecimento_id', usuario.estabelecimento_id).eq('provider', 'google_routes').eq('ativo', true).maybeSingle();
-      if (configError || !config) return new Response(JSON.stringify({ error: 'Ative Google Routes na API de Pedágio desta empresa' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-      const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
-      const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
-      if (!gatewayKey || !mapsKey) return new Response(JSON.stringify({ error: 'Conecte Google Maps nas conexões do projeto' }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-      // O combustível vem sempre do cadastro do veículo escolhido pela análise de carga; sem veículo, diesel (padrão da frota).
-      const emission = (combustivel && EMISSAO_POR_COMBUSTIVEL[combustivel]) || 'DIESEL'; // combustível criado pelo usuário: diesel, o padrão da frota
-      const origem = `${origem_endereco || ''}, CEP ${origem_cep}, Brasil`;
-      const destino = `${destino_endereco || ''}, CEP ${destino_cep}, Brasil`;
-      const routes = [];
-      // Duas consultas limitadas por cálculo: ida e volta, sem repetir em falhas.
-      for (const [from, to] of [[origem, destino], [destino, origem]]) {
-        const cacheKey = JSON.stringify([usuario.estabelecimento_id, from, to, emission]);
-        const cached = cacheGoogle.get(cacheKey);
-        if (cached && cached.expires > Date.now()) { routes.push(cached.result); continue; }
-        const response = await fetch('https://connector-gateway.lovable.dev/google_maps/routes/directions/v2:computeRoutes', {
-          method: 'POST', headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': mapsKey, 'Content-Type': 'application/json', 'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.travelAdvisory.tollInfo' },
-          body: JSON.stringify(montarRotaGoogle(from, to, emission)), signal: AbortSignal.timeout(25000),
-        });
-        if (!response.ok) {
-          const details = await response.text();
-          console.error(`Google Routes [${response.status}]: ${details}`);
-          let message = 'Google Routes recusou o cálculo';
-          if (response.status === 403) {
-            const reason = (() => { try { return JSON.parse(details)?.error?.details?.find((d: { reason?: string }) => d.reason)?.reason; } catch { return null; } })();
-            message = reason === 'API_KEY_HTTP_REFERRER_BLOCKED' ? 'A chave de servidor do Google está restrita por site; use restrição por IP ou Nenhuma na chave de servidor, mantendo a chave do navegador restrita' : reason === 'API_KEY_SERVICE_BLOCKED' ? 'Habilite Routes API e inclua essa API nas permissões da chave de servidor no Google Cloud' : 'Google recusou o acesso (403); verifique as permissões e restrições da chave de servidor';
-          }
-          return new Response(JSON.stringify({ error: message, status: response.status, details }), { status: response.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-        }
-        try {
-          const parsedRoute = lerRotaGoogle(await response.json());
-          if (cacheGoogle.size >= 200) cacheGoogle.clear();
-          cacheGoogle.set(cacheKey, { expires: Date.now() + 300000, result: parsedRoute });
-          routes.push(parsedRoute);
-        } catch (error) {
-          return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Resposta inválida do Google Routes' }), { status: 422, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-        }
-      }
-      const [ida, volta] = routes;
-      if (!ida || !volta) throw new Error('Não foi possível calcular ida e volta');
-      return new Response(JSON.stringify({ eixos_aplicados: null, ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio, distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm, tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin, origem_coords: null, destino_coords: null, origem_endereco, destino_endereco, provider, estimativa: true, error: null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     if (provider === 'simplesapi') {

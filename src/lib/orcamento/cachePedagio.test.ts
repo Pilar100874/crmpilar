@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chaveConsultaPedagio, criarCachePedagio } from "./cachePedagio";
 
 const base = {
-  estabelecimentoId: "e1", provider: "google_routes", configuracoes: { a: 1 },
+  estabelecimentoId: "e1", provider: "simplesapi", configuracoes: { a: 1 },
   origemCep: "06800-000", destinoCep: "74000000", origemEndereco: "Rua A, Embu", destinoEndereco: "Rua B, Goiânia",
   eixos: 3, combustivel: "diesel",
 };
