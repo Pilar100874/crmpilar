@@ -48,10 +48,12 @@ interface PedagioDetailsDialogProps {
 
 export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicadas = [], defaultTab = "map" }: PedagioDetailsDialogProps) {
   const [copied, setCopied] = useState(false);
-  // Praças devolvidas pelo serviço de pedágio (só os que informam praça a praça, como o TollGuru).
+  // Praças devolvidas pelo serviço de pedágio (só os que informam praça a praça, como a SimplesAPI e o TollGuru).
+  // Cobrança sem posição (free flow por trecho) continua na lista para a soma bater com o total.
   const pracas = useMemo<PracaNoMapa[]>(() => {
     const lista = pedagioData.rawResponse?.pracas;
-    return Array.isArray(lista) ? lista.filter((p: any) => p && typeof p.lat === "number" && typeof p.lng === "number") : [];
+    const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+    return Array.isArray(lista) ? lista.filter((p: any) => p && typeof p.valor === "number").map((p: any) => ({ ...p, lat: coord(p.lat), lng: coord(p.lng) })) : [];
   }, [pedagioData.rawResponse]);
   const pracasIda = pracas.filter((p) => p.sentido === "ida");
   const pracasVolta = pracas.filter((p) => p.sentido === "volta");
@@ -166,7 +168,7 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
               <div className="space-y-4 pr-4" data-testid="lista-pracas-pedagio">
                 {pracas.length === 0 ? (
                   <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                    O serviço de pedágio em uso informa apenas o valor total da rota ({formatCurrency(pedagioData.total)}), sem a lista das praças. Com o TollGuru ativo em API de Pedágio, cada praça aparece aqui com o valor e a posição no mapa.
+                    O serviço de pedágio em uso informa apenas o valor total da rota ({formatCurrency(pedagioData.total)}), sem a lista das praças. Com a SimplesAPI ativa em API de Pedágio, cada praça aparece aqui com o valor e a posição no mapa.
                   </p>
                 ) : (
                   [{ titulo: "Ida", lista: pracasIda, total: pedagioData.ida }, { titulo: "Volta", lista: pracasVolta, total: pedagioData.volta }].map((grupo) => (
@@ -184,15 +186,20 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
                               <div className="min-w-0">
                                 <p className="font-medium break-words">{i + 1}. {praca.nome}</p>
                                 <p className="text-xs text-muted-foreground break-words">
-                                  {praca.rodovia ? `${praca.rodovia} · ` : ""}
-                                  <a
-                                    className="text-primary hover:underline"
-                                    href={`https://www.google.com/maps/search/?api=1&query=${praca.lat},${praca.lng}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    {praca.lat.toFixed(4)}, {praca.lng.toFixed(4)}
-                                  </a>
+                                  {[praca.concessionaria, praca.rodovia, praca.eixos ? `${praca.eixos} eixos` : null].filter(Boolean).join(" · ")}
+                                  {praca.lat != null && praca.lng != null && (
+                                    <>
+                                      {(praca.concessionaria || praca.rodovia || praca.eixos) ? " · " : ""}
+                                      <a
+                                        className="text-primary hover:underline"
+                                        href={`https://www.google.com/maps/search/?api=1&query=${praca.lat},${praca.lng}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        {praca.lat.toFixed(4)}, {praca.lng.toFixed(4)}
+                                      </a>
+                                    </>
+                                  )}
                                 </p>
                               </div>
                               <span className="shrink-0 font-semibold">{formatCurrency(praca.valor)}</span>

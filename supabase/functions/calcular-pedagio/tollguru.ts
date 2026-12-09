@@ -2,9 +2,13 @@
 export type PracaPedagio = {
   nome: string;
   rodovia: string | null;
-  lat: number;
-  lng: number;
+  /** Posição no mapa; nula quando o serviço cobra por trecho sem ponto único (free flow). */
+  lat: number | null;
+  lng: number | null;
   valor: number;
+  concessionaria?: string | null;
+  /** Eixos cobrados nesta praça, quando o serviço informa. */
+  eixos?: number | null;
   sentido: 'ida' | 'volta';
 };
 

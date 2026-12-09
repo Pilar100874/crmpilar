@@ -61,6 +61,32 @@ interface PedagioConfig {
 
 const PROVIDERS = [
   {
+    id: "simplesapi",
+    name: "SimplesAPI",
+    description: "Tarifa oficial de cada praça no Brasil, por tipo de veículo e eixos, com rota de caminhão",
+    url: "https://simplesapi.com.br/api-pedagio",
+    apiKeyPlaceholder: "sk_live_...",
+    docsUrl: "https://simplesapi.com.br/docs",
+    fields: [
+      { key: "vehicle_type", label: "Veículo quando a carga não define o caminhão", type: "select", options: [
+        { value: "truck", label: "Caminhão" },
+        { value: "bus", label: "Ônibus" },
+        { value: "car", label: "Carro" },
+      ]},
+      { key: "axles", label: "Eixos desse veículo", type: "select", options: [
+        { value: "2", label: "2 eixos" },
+        { value: "3", label: "3 eixos" },
+        { value: "4", label: "4 eixos" },
+        { value: "5", label: "5 eixos" },
+        { value: "6", label: "6 eixos" },
+        { value: "7", label: "7 eixos" },
+        { value: "8", label: "8 eixos" },
+        { value: "9", label: "9 eixos" },
+      ]},
+      { key: "tag", label: "Veículos com TAG de pagamento automático", type: "boolean" },
+    ],
+  },
+  {
     id: "google_routes",
     name: "Google Routes API",
     description: "Estimativas de pedágio, distância e tempo de ida e volta",
@@ -449,6 +475,11 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
                       </li>
                       <li>Gere uma nova API Key e copie aqui</li>
                     </ol>
+                    {selectedProvider === 'simplesapi' && (
+                      <p className="text-xs">
+                        Cada cálculo de frete consulta a ida e a volta (2 rotas, R$ 0,10 cada no avulso). No orçamento, os eixos vêm do caminhão escolhido pela carga; os campos abaixo valem só quando não há caminhão definido.
+                      </p>
+                    )}
                   </AlertDescription>
                 </Alert>
 

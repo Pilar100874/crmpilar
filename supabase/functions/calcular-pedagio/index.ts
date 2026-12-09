@@ -3,8 +3,11 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { lerRotaGoogle, montarRotaGoogle } from './googleRoutes.ts';
 import { lerPracasTollGuru, mensagemErroTollGuru, type PracaPedagio } from './tollguru.ts';
+import { lerRotaSimplesApi, mensagemErroSimplesApi, montarConsultaSimplesApi, veiculoSimplesApi } from './simplesapi.ts';
 
 const cacheGoogle = new Map<string, { expires: number; result: ReturnType<typeof lerRotaGoogle> }>();
+// Mesma rota e mesmo veículo em até 5 minutos não paga outra consulta na SimplesAPI.
+const cacheSimples = new Map<string, { expires: number; result: ReturnType<typeof lerRotaSimplesApi> }>();
 
 interface TollRequest {
   provider: string;
@@ -351,7 +354,7 @@ serve(async (req) => {
     if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
       return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
-    if (!['tollguru', 'google_routes'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
+    if (!['tollguru', 'google_routes', 'simplesapi'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
@@ -404,6 +407,56 @@ serve(async (req) => {
       const [ida, volta] = routes;
       if (!ida || !volta) throw new Error('Não foi possível calcular ida e volta');
       return new Response(JSON.stringify({ eixos_aplicados: null, ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio, distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm, tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin, origem_coords: null, destino_coords: null, origem_endereco, destino_endereco, provider, estimativa: true, error: null }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (provider === 'simplesapi') {
+      const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const { data: usuario } = await client.from('usuarios').select('id,estabelecimento_id').eq('auth_user_id', auth.user.id).maybeSingle();
+      if (!usuario || (estabelecimento_id && estabelecimento_id !== usuario.estabelecimento_id)) return json({ error: 'Usuário sem acesso à empresa informada' }, 403);
+      // A chave vem sempre do cadastro salvo da empresa, nunca do que a tela enviou.
+      const { data: config, error: configError } = await client.from('pedagio_api_config').select('api_key,configuracoes').eq('estabelecimento_id', usuario.estabelecimento_id).eq('provider', 'simplesapi').eq('ativo', true).maybeSingle();
+      if (configError || !config) return json({ error: 'Ative a SimplesAPI na API de Pedágio desta empresa' }, 400);
+      const chave = String(config.api_key || '').trim();
+      if (!chave) return json({ error: 'Informe a chave da SimplesAPI em API de Pedágio' }, 400);
+      const origemCoords = await getCoordsFromAddress(origem_endereco || '', origem_cep);
+      if (!origemCoords) return json({ error: 'Não foi possível localizar o endereço de origem no mapa; confira o endereço da unidade' }, 400);
+      const destinoCoords = await getCoordsFromAddress(destino_endereco || '', destino_cep);
+      if (!destinoCoords) return json({ error: 'Não foi possível localizar o endereço do cliente no mapa; confira o cadastro' }, 400);
+      const veiculo = veiculoSimplesApi(eixos, config.configuracoes);
+      const tag = config.configuracoes?.tag === true;
+      const rotas: ReturnType<typeof lerRotaSimplesApi>[] = [];
+      // Duas consultas por cálculo (ida e volta), sem repetir em falhas: cada rota completa é cobrada.
+      for (const [de, para, sentido] of [[origemCoords, destinoCoords, 'ida'], [destinoCoords, origemCoords, 'volta']] as const) {
+        const cacheKey = JSON.stringify([usuario.estabelecimento_id, de, para, veiculo, tag]);
+        const emCache = cacheSimples.get(cacheKey);
+        if (emCache && emCache.expires > Date.now()) { rotas.push(emCache.result); continue; }
+        const resposta = await fetch('https://api.simplesapi.com.br/v1/toll/route', {
+          method: 'POST', headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(montarConsultaSimplesApi(de, para, veiculo, tag)), signal: AbortSignal.timeout(40000),
+        });
+        if (!resposta.ok) {
+          const corpo = await resposta.json().catch(() => null);
+          console.error(`SimplesAPI [${resposta.status}] ${sentido}: ${corpo?.code || ''} ${corpo?.message || ''}`);
+          return json({ error: mensagemErroSimplesApi(resposta.status, corpo) }, resposta.status === 401 ? 400 : resposta.status);
+        }
+        try {
+          const rota = lerRotaSimplesApi(await resposta.json(), sentido);
+          if (cacheSimples.size >= 200) cacheSimples.clear();
+          cacheSimples.set(cacheKey, { expires: Date.now() + 300000, result: rota });
+          rotas.push(rota);
+        } catch (erro) {
+          return json({ error: erro instanceof Error ? erro.message : 'Resposta inválida da SimplesAPI' }, 422);
+        }
+      }
+      const [ida, volta] = rotas;
+      return json({
+        eixos_aplicados: veiculo.type === 'car' ? null : veiculo.axles,
+        ida: ida.pedagio, volta: volta.pedagio, total: ida.pedagio + volta.pedagio,
+        distanciaIdaKm: ida.distanciaKm, distanciaVoltaKm: volta.distanciaKm, distanciaTotalKm: ida.distanciaKm + volta.distanciaKm,
+        tempoIdaMin: ida.tempoMin, tempoVoltaMin: volta.tempoMin, tempoTotalMin: ida.tempoMin + volta.tempoMin,
+        pracas: [...ida.pracas, ...volta.pracas],
+        origem_coords: origemCoords, destino_coords: destinoCoords, origem_endereco, destino_endereco, provider, error: null,
+      });
     }
 
     console.log('Calculating toll:', { provider, origem_cep, destino_cep, origem_endereco, destino_endereco });

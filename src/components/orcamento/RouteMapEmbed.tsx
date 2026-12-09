@@ -18,9 +18,12 @@ interface RouteMapEmbedProps {
 export interface PracaNoMapa {
   nome: string;
   rodovia?: string | null;
-  lat: number;
-  lng: number;
+  concessionaria?: string | null;
+  /** Sem posição quando a cobrança é por trecho (free flow): aparece na lista, não no mapa. */
+  lat: number | null;
+  lng: number | null;
   valor: number;
+  eixos?: number | null;
   sentido: 'ida' | 'volta';
 }
 
@@ -265,6 +268,7 @@ export function RouteMapEmbed({
 
       // Praças de pedágio: ida em laranja, volta em roxo
       pracas.forEach((praca) => {
+        if (praca.lat == null || praca.lng == null) return;
         const cor = praca.sentido === 'ida' ? '#f97316' : '#8b5cf6';
         const icone = L.divIcon({
           className: 'custom-marker-pedagio',
