@@ -4507,14 +4507,15 @@ ${recentMessages}
       const c: any = contatoEmailSelecionado;
       return { id: c.id, nome: c.nome, email: c.email, telefone: c.telefone, tel: c.tel };
     }
-    // Lista de orçamentos do cliente aberta (ex.: ao voltar do editor): mantém a barra de abas do contato.
-    if (orcamentosCliente?.id || vendasCliente?.id) {
-      const alvo = (orcamentosCliente || vendasCliente)!;
-      const c: any = contatosBase.find((contato: any) => contato.id === alvo.id) || {};
-      return { id: alvo.id, nome: c.nome || alvo.nome || "Cliente", empresa: empresaDe(c.companies), telefone: c.telefone || c.whatsapp, tel: c.tel, email: c.email };
+    // Painel central aberto direto pelo atalho do cartão (agenda, histórico, orçamentos ou vendas): mantém a barra de menus do cliente.
+    if (agendaContato?.id || orcamentosCliente?.id || vendasCliente?.id || historicoCliente?.customerId) {
+      const id = agendaContato?.id || orcamentosCliente?.id || vendasCliente?.id || historicoCliente?.customerId;
+      const nomeFallback = agendaContato?.nome || orcamentosCliente?.nome || vendasCliente?.nome || historicoCliente?.nome;
+      const c: any = contatosBase.find((contato: any) => contato.id === id) || {};
+      return { id, nome: c.nome || nomeFallback || "Cliente", empresa: empresaDe(c.companies), telefone: c.telefone || c.whatsapp, tel: c.tel, email: c.email };
     }
     return null;
-  }, [orcamentosCliente, vendasCliente, activeTab, selectedTaskData, selectedAgendaContato, selectedConv, selectedTelContato, contatoEmailSelecionado, agendaViewMode, discadorModo, fluxoCurrentTask, contatosBase]);
+  }, [agendaContato, orcamentosCliente, vendasCliente, historicoCliente, activeTab, selectedTaskData, selectedAgendaContato, selectedConv, selectedTelContato, contatoEmailSelecionado, agendaViewMode, discadorModo, fluxoCurrentTask, contatosBase]);
 
   const clienteCabecalho = useMemo(() => {
     const base: any = clienteCabecalhoBase;
@@ -4793,9 +4794,14 @@ ${recentMessages}
             setHistoricoCliente({ customerId: contato.id, nome: contato.nome });
           },
           onAgendaCentro: (contatoId: string, contatoNome: string) => {
+            setActiveTabState("agenda");
+            setSelectedTaskId(null);
+            setSelectedTaskData(null);
+            setSelectedAgendaContato(contato);
             setHistoricoCliente(null);
             setOrcamentosCliente(null);
             setAgendaContato({ id: contatoId, nome: contatoNome });
+            if (isMobile) setMobileView("main");
           },
           onOrcamentosCentro: (contatoId: string, contatoNome: string) => {
             setHistoricoCliente(null);
@@ -4873,9 +4879,13 @@ ${recentMessages}
           setHistoricoCliente({ customerId: task.contact_id, nome });
         },
         onAgendaCentro: (contatoId: string, contatoNome: string) => {
+          setActiveTabState("agenda");
+          setSelectedTaskId(task.id);
+          setSelectedTaskData(task);
           setHistoricoCliente(null);
           setOrcamentosCliente(null);
           setAgendaContato({ id: contatoId, nome: contatoNome });
+          if (isMobile) setMobileView("main");
         },
         onOrcamentosCentro: (contatoId: string, contatoNome: string) => {
           setHistoricoCliente(null);
