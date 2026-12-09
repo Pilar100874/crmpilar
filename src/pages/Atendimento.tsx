@@ -118,6 +118,7 @@ import { EmpresaExtrasOverlay } from "@/components/atendimento/EmpresaExtrasOver
 
 import { EnvioMassaWizardContent, EnvioMassaWizardPanel, ContactForBulkSend, ConfigCampanhaIa } from "@/components/envio-massa";
 import { ConsultaEstoqueDialog } from "@/components/atendimento/ConsultaEstoqueDialog";
+import { deveFecharDetalhesNoClique } from "@/lib/atendimento/fecharDetalhesAoClicarFora";
 
 
 /** Painel de detalhes do cliente em tela central inteira, igual ao painel de tarefas da agenda. */
@@ -125,7 +126,7 @@ function PainelCentralDetalhes({ children }: { children: ReactNode }) {
   const quadro = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-quadro-central]") : null;
   if (!quadro) return null;
   return createPortal(
-    <div data-painel-centro className="absolute inset-x-0 top-0 bottom-[var(--barra-proximo,0px)] z-[650] flex flex-col bg-card">
+    <div data-painel-centro data-painel-detalhes-cliente className="absolute inset-x-0 top-0 bottom-[var(--barra-proximo,0px)] z-[650] flex flex-col bg-card">
       {children}
     </div>,
     quadro
@@ -663,7 +664,32 @@ export default function Atendimento() {
   const confirmarSaidaEtapas = useConfirmarSaidaEtapas();
   const protegerTrocaCentral = (acao: () => void) => confirmarSaidaEtapas(acao, ["envio-massa-panel", "envio-massa-content", "agenda-envio-panel", "agenda-envio-dialog"]);
   type ConteudoCentral = 'historico' | 'orcamentos' | 'agendaContato' | 'extras' | 'disparo' | 'envio' | 'buscaTarefa' | 'buscaChat' | 'buscaEmail' | 'buscaOrcamento' | 'orcamento' | 'recado' | 'jornada' | 'vendas' | 'pedidos';
+  function fecharTodosDetalhesCliente() {
+    setShowClientDetailsChat(false);
+    setShowClientDetailsAgenda(false);
+    setShowClientDetailsEmail(false);
+    setShowClientDetailsOrcamento(false);
+    setShowClientDetailsFluxo(false);
+    setMobileView((v) => (v === "details" ? "main" : v));
+  }
+  const algumDetalheClienteAberto =
+    showClientDetailsChat ||
+    showClientDetailsAgenda ||
+    showClientDetailsEmail ||
+    showClientDetailsOrcamento ||
+    showClientDetailsFluxo;
+  useEffect(() => {
+    if (!algumDetalheClienteAberto) return;
+    const aoClicarFora = (event: PointerEvent) => {
+      if (deveFecharDetalhesNoClique(event.target)) {
+        fecharTodosDetalhesCliente();
+      }
+    };
+    document.addEventListener("pointerdown", aoClicarFora, true);
+    return () => document.removeEventListener("pointerdown", aoClicarFora, true);
+  }, [algumDetalheClienteAberto]);
   function fecharConteudoCentral(destino?: ConteudoCentral) {
+    fecharTodosDetalhesCliente();
     if (destino !== 'jornada') setJornadaAberta(false);
     if (destino !== 'pedidos') setPedidosAberto(false);
     if (destino !== 'vendas') setVendasClienteState(null);
@@ -6587,6 +6613,7 @@ ${recentMessages}
                 
                 {/* Details Panel - Mobile Fluxo */}
                 <div 
+                  data-painel-detalhes-cliente
                   className={`absolute inset-0 transition-transform duration-300 ease-out bg-card flex flex-col ${
                     showClientDetailsFluxo ? 'translate-x-0' : 'translate-x-full'
                   }`}
@@ -6882,6 +6909,7 @@ ${recentMessages}
 
             {/* Detalhes */}
             <div
+              data-painel-detalhes-cliente
               className={`absolute inset-0 transition-transform duration-300 ease-out bg-card overflow-y-auto ${
                 mobileView === "details" ? "translate-x-0" : "translate-x-full"
               }`}
@@ -8020,6 +8048,7 @@ ${recentMessages}
                 <Button
                   size="sm"
                   variant="ghost"
+                  data-toggle-detalhes-cliente
                   onClick={() => setShowClientDetailsFluxo(!showClientDetailsFluxo)}
                   className="h-8 w-8 p-0"
                   title={showClientDetailsFluxo ? "Ocultar detalhes" : "Mostrar detalhes"}
@@ -8555,7 +8584,7 @@ ${recentMessages}
 
       {/* Client Details Panel - Orçamento */}
       {orcamentoSheetOpen && showClientDetailsOrcamento && selectedOrcamentoData && (
-        <div className={`${isSmallTablet ? 'w-36' : isTablet ? 'w-44' : 'w-72 lg:w-80'} bg-card flex flex-col h-full min-h-0 overflow-hidden border-l border-border lg:w-[400px] flex-shrink-0`}>
+        <div data-painel-detalhes-cliente className={`${isSmallTablet ? 'w-36' : isTablet ? 'w-44' : 'w-72 lg:w-80'} bg-card flex flex-col h-full min-h-0 overflow-hidden border-l border-border lg:w-[400px] flex-shrink-0`}>
           <UnifiedDetailsPanel
             type="orcamento"
             nome={selectedOrcamentoData.customers?.nome || empresaContacts[0]?.customers?.nome || "Contato Desconhecido"}

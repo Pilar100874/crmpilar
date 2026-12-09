@@ -85,6 +85,7 @@ export function CabecalhoClienteAtendimento({ cliente, abaAtiva, onTrocarCanal, 
             variant="ghost"
             size="icon"
             className="h-8 w-8"
+            data-toggle-detalhes-cliente
             onClick={onTogglePainel}
             title={painelAberto ? "Reduzir cadastro e vínculos" : "Ampliar cadastro e vínculos"}
             aria-label={painelAberto ? "Reduzir cadastro e vínculos" : "Ampliar cadastro e vínculos"}
