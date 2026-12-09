@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/lib/toast-config";
-import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench, Download } from "lucide-react";
+import { Fuel, Truck, Save, Plus, Pencil, Trash2, X, Calculator, Wrench, Download, Copy } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -22,9 +22,10 @@ import { chaveCombustiveis } from "@/hooks/useCombustiveis";
 import { FONTE_PRECOS_COMBUSTIVEIS, aplicarPrecosDaFonte, buscarPrecosDaFonte } from "@/lib/cubagem/precosCombustiveisFonte";
 import { useQueryClient } from "@tanstack/react-query";
 import { OPCOES_NUMERO_EIXOS } from "@/lib/cubagem/bibliotecaVeiculos3D";
+import { bloqueioExclusaoCusto, bloqueioExclusaoFormula, nomeDaCopia } from "@/lib/orcamento/exclusaoCustosVeiculo";
 
 const FORMULA_PADRAO_ID = "default_frete_completo";
-const ABAS = ["combustivel", "formulas", "veiculos"] as const;
+const ABAS = ["combustivel", "formulas", "simulacao", "veiculos"] as const;
 const PARAMETRO_ABA = "custo";
 const CAMPOS_FORMULA = "id,nome,tokens,created_at";
 const paraFormula = (linha: any): SavedFormula => ({
@@ -366,10 +367,30 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     }
   };
 
+  /** Um custo amarrado a veículos da frota não pode ser excluído. */
+  const pedirExclusaoCusto = (v: VeiculoCusto) => {
+    const bloqueio = bloqueioExclusaoCusto(frotaDoCusto(v).map(f => f.plate));
+    if (bloqueio) { toast.error(bloqueio); return; }
+    setDeleteVeiculoId(v.id!);
+  };
+
   const deleteVeiculo = async () => {
-    if (!deleteVeiculoId) return;
+    const custo = veiculos.find(v => v.id === deleteVeiculoId);
+    if (!custo) { setDeleteVeiculoId(null); return; }
     try {
-      await supabase.from("veiculos_custos").delete().eq("id", deleteVeiculoId);
+      // Confere de novo no cadastro de veículos, caso alguém tenha vinculado um veículo enquanto a tela estava aberta
+      const { data: frotaAtual, error: erroFrota } = await supabase
+        .from("cv_vehicles")
+        .select("id,name,plate,vehicle_type,numero_eixos,tipo_combustivel")
+        .eq("estabelecimento_id", estabelecimentoId)
+        .eq("active", true)
+        .order("name");
+      if (erroFrota) throw erroFrota;
+      setFrota((frotaAtual ?? []) as any);
+      const bloqueio = bloqueioExclusaoCusto(frotaDoCusto(custo, (frotaAtual ?? []) as any).map(f => f.plate));
+      if (bloqueio) { toast.error(bloqueio); setDeleteVeiculoId(null); return; }
+      const { error } = await supabase.from("veiculos_custos").delete().eq("id", custo.id!);
+      if (error) throw error;
       toast.success("Veículo removido!");
       setDeleteVeiculoId(null);
       fetchData();
@@ -439,23 +460,46 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
 
   const usosDaFormula = (id: string) => veiculos.filter(v => (v.formula_frete?.id ?? FORMULA_PADRAO_ID) === id).length;
 
+  /** Quantos custos de veículo usam a fórmula, lido do banco na hora. null quando a consulta falha. */
+  const usosSalvosDaFormula = async (id: string): Promise<number | null> => {
+    const { count, error } = await supabase
+      .from("veiculos_custos")
+      .select("id", { count: "exact", head: true })
+      .eq("estabelecimento_id", estabelecimentoId)
+      .eq("formula_frete->>id", id);
+    return error ? null : (count ?? 0);
+  };
+
+  /** Uma fórmula vinculada a algum custo de veículo não pode ser excluída. */
+  const pedirExclusaoFormula = (f: SavedFormula) => {
+    const bloqueio = bloqueioExclusaoFormula(f.nome, usosDaFormula(f.id));
+    if (bloqueio) { toast.error(bloqueio); return; }
+    setExcluirFormula(f);
+  };
+
   const removerFormula = async () => {
     const f = excluirFormula;
     if (!f) return;
+    const usos = await usosSalvosDaFormula(f.id);
+    if (usos === null) { toast.error("Não foi possível conferir se a fórmula está em uso. Tente novamente."); return; }
+    const bloqueio = bloqueioExclusaoFormula(f.nome, usos);
+    if (bloqueio) { toast.error(bloqueio); setExcluirFormula(null); fetchData(); return; }
     const { error } = await (supabase as any).from("veiculos_formulas_frete").delete().eq("id", f.id);
     if (error) { toast.error("Erro ao excluir a fórmula"); return; }
-    // Quem usava a fórmula excluída volta para a fórmula padrão
-    await supabase
-      .from("veiculos_custos")
-      .update({ formula_frete: null } as any)
-      .eq("estabelecimento_id", estabelecimentoId)
-      .eq("formula_frete->>id", f.id);
-    setVeiculos(prev => prev.map(v => v.formula_frete?.id === f.id ? { ...v, formula_frete: null } : v));
-    setEditingVeiculo(prev => prev && prev.formula_frete?.id === f.id ? { ...prev, formula_frete: null } : prev);
     setFormulaEmEdicao(prev => prev?.id === f.id ? null : prev);
+    setSimFormulaId(prev => prev === f.id ? FORMULA_PADRAO_ID : prev);
     setExcluirFormula(null);
     toast.success("Fórmula excluída!");
     carregarFormulas();
+  };
+
+  /** Cria na hora uma cópia da fórmula, com um nome que ainda não existe. */
+  const duplicarFormula = async (f: SavedFormula) => {
+    if (salvandoFormula) return;
+    setSalvandoFormula(true);
+    const copia = await salvarFormula({ nome: nomeDaCopia(f.nome, todasFormulas.map(x => x.nome)), tokens: f.tokens });
+    setSalvandoFormula(false);
+    if (copia) toast.success(`Fórmula "${copia.nome}" criada!`);
   };
 
   const fecharEditor = () => {
@@ -481,7 +525,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
   const rotuloCusto = (v: VeiculoCusto) =>
     descreverChaveCusto({ tipo: v.categoria_veiculo, eixos: v.numero_eixos, combustivel: v.tipo_combustivel }, combustiveis);
   // Veículos da frota ligados a cada custo pela mesma combinação de tipo, eixos e combustível
-  const frotaDoCusto = (v: VeiculoCusto) => frota.filter(f => custoCorresponde(
+  const frotaDoCusto = (v: VeiculoCusto, lista = frota) => lista.filter(f => custoCorresponde(
     { categoria_veiculo: v.categoria_veiculo, numero_eixos: v.numero_eixos, tipo_combustivel: v.tipo_combustivel },
     { tipo: f.vehicle_type, eixos: f.numero_eixos, combustivel: f.tipo_combustivel },
   ));
@@ -513,7 +557,11 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
           </TabsTrigger>
           <TabsTrigger value="formulas" className="flex items-center gap-1.5">
             <Wrench className="h-4 w-4" />
-            Editor de fórmula
+            Fórmulas
+          </TabsTrigger>
+          <TabsTrigger value="simulacao" className="flex items-center gap-1.5">
+            <Calculator className="h-4 w-4" />
+            Simulação
           </TabsTrigger>
           <TabsTrigger value="veiculos" className="flex items-center gap-1.5">
             <Truck className="h-4 w-4" />
@@ -631,7 +679,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
           </Card>
         </TabsContent>
 
-        {/* 2) Editor de fórmula, com a simulação dentro */}
+        {/* 2) Fórmulas em cards: editar, duplicar e excluir */}
         <TabsContent value="formulas" className="mt-0 space-y-4">
           <Card className="min-w-0">
             <CardHeader className="pb-3">
@@ -647,7 +695,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
                   onClick={() => setFormulaEmEdicao({ chave: Date.now(), nome: "", tokens: formulaPadrao.tokens })}
                 >
                   <Plus className="h-4 w-4 mr-1" />
@@ -655,88 +702,117 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                 </Button>
               </div>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-2">
+            <CardContent className="space-y-4">
+              {formulaEmEdicao && (
+                <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3" data-testid="editor-formula-frete">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-0 flex-1 basis-56 space-y-1.5">
+                      <Label htmlFor="nome-formula-frete" className="text-xs font-medium">
+                        {formulaEmEdicao.id ? "Nome da fórmula *" : "Nome da nova fórmula *"}
+                      </Label>
+                      <Input
+                        id="nome-formula-frete"
+                        value={formulaEmEdicao.nome}
+                        onChange={e => setFormulaEmEdicao(prev => prev ? { ...prev, nome: e.target.value } : null)}
+                        placeholder="Ex.: Frete sem refeição"
+                        className="h-10"
+                      />
+                    </div>
+                    <Button size="sm" onClick={confirmarFormula} disabled={salvandoFormula}>
+                      <Save className="h-4 w-4 mr-1" />
+                      Salvar fórmula
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setFormulaEmEdicao(null)}>
+                      Fechar
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    O resultado mostrado usa o custo do veículo e a viagem escolhidos na aba Simulação.
+                  </p>
+                  <FormulaBuilder
+                    key={formulaEmEdicao.chave}
+                    formula={formulaEmEdicao.tokens}
+                    onChange={tokens => setFormulaEmEdicao(prev => prev ? { ...prev, tokens } : null)}
+                    valoresSimulacao={simVariaveis}
+                    showDefaultFormula={false}
+                    ocultarSalvar
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {todasFormulas.map(f => {
                   const ehPadrao = f.id === FORMULA_PADRAO_ID;
                   const usos = usosDaFormula(f.id);
                   return (
-                    <div key={f.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3">
-                      <div className="min-w-0 flex-1 basis-56">
-                        <span className="block truncate text-sm font-medium text-foreground">{f.nome}</span>
-                        <span className="block break-words text-xs text-muted-foreground">{f.tokens.map(t => t.display).join(" ")}</span>
-                      </div>
-                      <Badge variant={usos ? "default" : "outline"} className="text-xs">
-                        {usos === 1 ? "1 veículo usa" : `${usos} veículos usam`}
-                      </Badge>
-                      {!ehPadrao && (
-                        <>
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            className="h-8 w-8"
-                            title="Editar fórmula"
-                            aria-label={`Editar a fórmula ${f.nome}`}
-                            onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens })}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            title="Excluir fórmula"
-                            aria-label={`Excluir a fórmula ${f.nome}`}
-                            onClick={() => setExcluirFormula(f)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
+                    <Card
+                      key={f.id}
+                      data-testid="card-formula-frete"
+                      className={`min-w-0 transition-all hover:shadow-md ${formulaEmEdicao?.id === f.id ? "border-primary" : ""}`}
+                    >
+                      <CardContent className="space-y-3 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h4 className="break-words text-sm font-semibold text-foreground">{f.nome}</h4>
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              <Badge variant={usos ? "default" : "outline"} className="text-xs">
+                                {usos === 1 ? "1 veículo usa" : `${usos} veículos usam`}
+                              </Badge>
+                              {ehPadrao && <Badge variant="secondary" className="text-xs">Padrão do sistema</Badge>}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 gap-1">
+                            {!ehPadrao && (
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                className="h-8 w-8"
+                                title="Editar fórmula"
+                                aria-label={`Editar a fórmula ${f.nome}`}
+                                onClick={() => setFormulaEmEdicao({ chave: Date.now(), id: f.id, nome: f.nome, tokens: f.tokens })}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            )}
+                            <Button
+                              size="icon"
+                              variant="outline"
+                              className="h-8 w-8"
+                              title="Duplicar fórmula"
+                              aria-label={`Duplicar a fórmula ${f.nome}`}
+                              disabled={salvandoFormula}
+                              onClick={() => duplicarFormula(f)}
+                            >
+                              <Copy className="h-4 w-4" />
+                            </Button>
+                            {!ehPadrao && (
+                              <Button
+                                size="icon"
+                                variant="outline"
+                                className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                                title={usos ? "Fórmula em uso por custo de veículo: não pode ser excluída" : "Excluir fórmula"}
+                                aria-label={`Excluir a fórmula ${f.nome}`}
+                                onClick={() => pedirExclusaoFormula(f)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="break-words rounded bg-muted/50 p-2 text-xs text-muted-foreground">
+                          {f.tokens.map(t => t.display).join(" ")}
+                        </p>
+                      </CardContent>
+                    </Card>
                   );
                 })}
               </div>
-
-                {formulaEmEdicao && (
-                  <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
-                    <div className="flex flex-wrap items-end gap-2">
-                      <div className="min-w-0 flex-1 basis-56 space-y-1.5">
-                        <Label htmlFor="nome-formula-frete" className="text-xs font-medium">
-                          {formulaEmEdicao.id ? "Nome da fórmula *" : "Nome da nova fórmula *"}
-                        </Label>
-                        <Input
-                          id="nome-formula-frete"
-                          value={formulaEmEdicao.nome}
-                          onChange={e => setFormulaEmEdicao(prev => prev ? { ...prev, nome: e.target.value } : null)}
-                          placeholder="Ex.: Frete sem refeição"
-                          className="h-10"
-                        />
-                      </div>
-                      <Button size="sm" onClick={confirmarFormula} disabled={salvandoFormula}>
-                        <Save className="h-4 w-4 mr-1" />
-                        Salvar fórmula
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => setFormulaEmEdicao(null)}>
-                        Fechar
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      O resultado mostrado usa o custo do veículo e a viagem escolhidos na simulação abaixo.
-                    </p>
-                    <FormulaBuilder
-                      key={formulaEmEdicao.chave}
-                      formula={formulaEmEdicao.tokens}
-                      onChange={tokens => setFormulaEmEdicao(prev => prev ? { ...prev, tokens } : null)}
-                      valoresSimulacao={simVariaveis}
-                      showDefaultFormula={false}
-                      ocultarSalvar
-                    />
-                  </div>
-                )}
             </CardContent>
           </Card>
+        </TabsContent>
 
+        {/* 3) Simulação: sempre com uma fórmula e um custo de veículo escolhidos */}
+        <TabsContent value="simulacao" className="mt-0">
           <Card className="min-w-0">
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
@@ -843,7 +919,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
           </Card>
         </TabsContent>
 
-        {/* 3) Custo por tipo de veículo */}
+        {/* 4) Custo por tipo de veículo */}
         <TabsContent value="veiculos" className="mt-0">
           <Card>
             <CardHeader className="pb-3">
@@ -1029,7 +1105,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">As fórmulas são criadas e simuladas na aba Editor de fórmula.</p>
+                  <p className="text-xs text-muted-foreground">As fórmulas são criadas na aba Fórmulas e conferidas na aba Simulação.</p>
                 </div>
                 </>
               ) : (
@@ -1075,7 +1151,9 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                           <Pencil className="h-4 w-4" />
                         </Button>
                         <Button size="icon" variant="outline" className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                          onClick={() => setDeleteVeiculoId(v.id!)}>
+                          title={frotaDoCusto(v).length ? "Custo vinculado a veículo da frota: não pode ser excluído" : "Excluir"}
+                          aria-label={`Excluir ${rotuloCusto(v)}`}
+                          onClick={() => pedirExclusaoCusto(v)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
@@ -1152,9 +1230,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
         onOpenChange={open => !open && setExcluirFormula(null)}
         onConfirm={removerFormula}
         title="Excluir fórmula"
-        description={excluirFormula
-          ? `Tem certeza que deseja excluir a fórmula "${excluirFormula.nome}"?${usosDaFormula(excluirFormula.id) ? ` ${usosDaFormula(excluirFormula.id)} veículo(s) que a usam voltam para a fórmula padrão.` : ""}`
-          : ""}
+        description={excluirFormula ? `Tem certeza que deseja excluir a fórmula "${excluirFormula.nome}"?` : ""}
       />
     </div>
   );
