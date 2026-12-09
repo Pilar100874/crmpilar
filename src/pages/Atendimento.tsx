@@ -124,7 +124,7 @@ import { deveFecharDetalhesNoClique } from "@/lib/atendimento/fecharDetalhesAoCl
 
 /** Painel de detalhes do cliente em tela central inteira, igual ao painel de tarefas da agenda. */
 function PainelCentralDetalhes({ children }: { children: ReactNode }) {
-  const quadro = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-quadro-central]") : null;
+  const quadro = typeof document !== "undefined" ? document.querySelector<HTMLElement>("[data-quadro-central], [data-quadro-orcamento]") : null;
   if (!quadro) return null;
   return createPortal(
     <div data-painel-centro data-painel-detalhes-cliente className="absolute inset-x-0 top-0 bottom-[var(--barra-proximo,0px)] z-[650] flex flex-col bg-card">
@@ -5969,6 +5969,33 @@ ${recentMessages}
     activeTab === "orcamento" ? showClientDetailsOrcamento :
     showClientDetailsFluxo;
 
+  // Bonequinho sem painel específico da aba (ex.: atalho do cartão aberto no centro, ou orçamento novo):
+  // os detalhes vêm do cliente do cabeçalho, para o clique nunca ficar sem resposta.
+  const detalheEspecificoDisponivel =
+    activeTab === "chat" ? !!(selectedConversation && selectedConv) :
+    activeTab === "agenda" ? agendaViewMode === "default" && !!((selectedTaskId && selectedTaskData) || selectedAgendaContato) :
+    activeTab === "email" ? !!(selectedEmailId ? selectedEmailData : contatoEmailDetalhe) :
+    activeTab === "orcamento" ? !!contatoOrcamentoDetalhe :
+    (fluxoPersistente ? activeTab === "tel" && !!fluxoCurrentTask : (activeTab === "tel" || activeTab === "visita") && !!selectedTelContato);
+  const contatoDetalheGeral: any = (() => {
+    const id = orcamentoSheetOpen
+      ? (selectedOrcamentoData as any)?.customers?.id || empresaContacts[0]?.customers?.id || (globalFilter?.type === "customer" ? globalFilter.id : null) || clienteCabecalho?.id
+      : clienteCabecalho?.id;
+    if (!id) return null;
+    const cad: any = (contatosBase as any[]).find((c: any) => c.id === id) || {};
+    const orc: any = orcamentoSheetOpen ? ((selectedOrcamentoData as any)?.customers || empresaContacts[0]?.customers || {}) : {};
+    const cab: any = clienteCabecalho?.id === id ? clienteCabecalho : {};
+    return {
+      id,
+      nome: orc.nome || cad.nome || cab.nome || "Contato Desconhecido",
+      tel: orc.tel || cad.tel || cab.tel,
+      telefone: orc.telefone || cad.telefone || cad.whatsapp || cab.telefone,
+      email: orc.email || cad.email || cab.email,
+      companies: cad.companies || cad.customer_empresas || [],
+    };
+  })();
+  const mostrarDetalheGeral = !orcamentoSheetOpen && painelDetalhesAtivo && !detalheEspecificoDisponivel && !cadastroOrcamentoPendente && !!contatoDetalheGeral;
+
   const alternarPainelDetalhes = () => {
     if (activeTab === "chat") setShowClientDetailsChat((v) => !v);
     else if (activeTab === "agenda") setShowClientDetailsAgenda((v) => !v);
@@ -8539,7 +8566,7 @@ ${recentMessages}
 
       {/* Orçamento Panel Lateral - Ao lado do painel */}
       {orcamentoSheetOpen && estabelecimentoId ? (
-        <div className="relative flex-1 flex flex-col min-w-0 min-h-0 h-full bg-background">
+        <div data-quadro-orcamento className="relative flex-1 flex flex-col min-w-0 min-h-0 h-full bg-background">
           {extrasEmpresa && (
             <EmpresaExtrasOverlay
               tipo={extrasEmpresa.tipo}
@@ -8571,12 +8598,7 @@ ${recentMessages}
             }}
             showClientDetails={showClientDetailsOrcamento}
             onToggleClientDetails={() => {
-              const newState = !showClientDetailsOrcamento;
-              setShowClientDetailsOrcamento(newState);
-              // Em tablets, coordenar com o painel de conversas
-              if (isTablet && newState && showConversationsList) {
-                setShowConversationsList(false);
-              }
+              setShowClientDetailsOrcamento((v) => !v);
             }}
             showPanelToggle={!showConversationsList}
             onTogglePanel={() => setShowConversationsList(true)}
@@ -8645,27 +8667,27 @@ ${recentMessages}
       </PainelCentralDetalhes>
       )}
 
-      {/* Client Details Panel - Orçamento */}
-      {orcamentoSheetOpen && showClientDetailsOrcamento && selectedOrcamentoData && (
-        <div data-painel-detalhes-cliente className={`${isSmallTablet ? 'w-36' : isTablet ? 'w-44' : 'w-72 lg:w-80'} bg-card flex flex-col h-full min-h-0 overflow-hidden border-l border-border lg:w-[400px] flex-shrink-0`}>
+      {/* Detalhes do cliente com o orçamento aberto: tela central inteira, por cima do orçamento */}
+      {orcamentoSheetOpen && showClientDetailsOrcamento && contatoDetalheGeral && (
+        <PainelCentralDetalhes>
           <UnifiedDetailsPanel
             type="orcamento"
-            nome={selectedOrcamentoData.customers?.nome || empresaContacts[0]?.customers?.nome || "Contato Desconhecido"}
-            telefone={selectedOrcamentoData.customers?.tel || empresaContacts[0]?.customers?.tel}
-            whatsapp={selectedOrcamentoData.customers?.telefone || empresaContacts[0]?.customers?.telefone}
-            email={selectedOrcamentoData.customers?.email || empresaContacts[0]?.customers?.email}
-            customerId={selectedOrcamentoData.customers?.id || empresaContacts[0]?.customers?.id}
-            protocolo={selectedOrcamentoData.id?.slice(0, 8).toUpperCase()}
-            status={selectedOrcamentoData.etapa || selectedOrcamentoData.status}
-            valorTotal={selectedOrcamentoData.valor_total || 0}
+            nome={contatoDetalheGeral.nome}
+            telefone={contatoDetalheGeral.tel}
+            whatsapp={contatoDetalheGeral.telefone}
+            email={contatoDetalheGeral.email}
+            customerId={contatoDetalheGeral.id}
+            protocolo={selectedOrcamentoData?.id?.slice(0, 8).toUpperCase()}
+            status={selectedOrcamentoData?.etapa || selectedOrcamentoData?.status}
+            valorTotal={selectedOrcamentoData?.valor_total || 0}
             companies={
-              selectedOrcamentoData.empresas 
-                ? [{ 
-                    empresas: selectedOrcamentoData.empresas, 
+              selectedOrcamentoData?.empresas
+                ? [{
+                    empresas: selectedOrcamentoData.empresas,
                     is_primary: true,
                     cargo: empresaContacts[0]?.cargo
                   }]
-                : (selectedOrcamentoData.customers?.id ? customerCompanies : [])
+                : (selectedOrcamentoData?.customers?.id ? customerCompanies : contatoDetalheGeral.companies)
             }
             onSetGlobalFilter={setGlobalFilter}
             onEditContato={(id) => setEditingContatoId(id)}
@@ -8681,7 +8703,34 @@ ${recentMessages}
             onCompanyCardClick={() => openDetailsPanel(setShowClientDetailsOrcamento)}
             onOcultar={() => setShowClientDetailsOrcamento(false)}
           />
-        </div>
+        </PainelCentralDetalhes>
+      )}
+
+      {/* Detalhes do cliente do cabeçalho quando a aba não tem um painel próprio para mostrar */}
+      {mostrarDetalheGeral && (
+        <PainelCentralDetalhes>
+          <UnifiedDetailsPanel
+            type="orcamento"
+            nome={contatoDetalheGeral.nome}
+            telefone={contatoDetalheGeral.tel}
+            whatsapp={contatoDetalheGeral.telefone}
+            email={contatoDetalheGeral.email}
+            customerId={contatoDetalheGeral.id}
+            companies={contatoDetalheGeral.companies}
+            onSetGlobalFilter={setGlobalFilter}
+            onEditContato={(id) => setEditingContatoId(id)}
+            onEditEmpresa={(empresaId, customerEmpresaId) => {
+              setEditingEmpresaId(empresaId);
+              setEditingCustomerEmpresaId(customerEmpresaId || null);
+            }}
+            onCreateContato={() => setCreatingContato(true)}
+            onCreateEmpresa={(customerId) => {
+              setCreatingEmpresa(true);
+              setCreatingEmpresaForCustomerId(customerId || null);
+            }}
+            onOcultar={fecharTodosDetalhesCliente}
+          />
+        </PainelCentralDetalhes>
       )}
 
       <SoftphoneDialog 
