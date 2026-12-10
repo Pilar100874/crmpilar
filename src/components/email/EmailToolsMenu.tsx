@@ -323,7 +323,6 @@ export function EmailToolsMenu({ estabelecimentoId, onInsertText, onAddAttachmen
         .from("orcamentos")
         .select(`
           id,
-          numero,
           created_at,
           valor_total,
           cliente_id,
@@ -567,12 +566,12 @@ export function EmailToolsMenu({ estabelecimentoId, onInsertText, onAddAttachmen
     const clientName = orcamento.customers?.nome || orcamento.empresas?.nome_fantasia || 'Cliente';
     onAddAttachment?.({
       id: `orcamento-${orcamento.id}`,
-      name: `Orçamento #${orcamento.numero || orcamento.id.slice(0, 8)} - ${clientName}`,
+      name: `Orçamento #${orcamento.id.slice(0, 8)} - ${clientName}`,
       type: 'pdf',
       url: `/orcamento/${orcamento.id}`,
       size: 'PDF'
     });
-    toast({ title: "Orçamento anexado", description: `Orçamento #${orcamento.numero || orcamento.id.slice(0, 8)}` });
+    toast({ title: "Orçamento anexado", description: `Orçamento #${orcamento.id.slice(0, 8)}` });
     setActiveToolId(null);
     setShowToolsMenu(false);
   };
@@ -777,7 +776,7 @@ export function EmailToolsMenu({ estabelecimentoId, onInsertText, onAddAttachmen
   const filteredOrcamentos = orcamentos.filter(o => {
     const search = orcamentoSearch.toLowerCase();
     return (
-      o.numero?.toString().includes(search) ||
+      o.id?.toString().toLowerCase().startsWith(search.toLowerCase()) ||
       o.customers?.nome?.toLowerCase().includes(search) ||
       o.empresas?.nome_fantasia?.toLowerCase().includes(search)
     );
@@ -895,7 +894,7 @@ export function EmailToolsMenu({ estabelecimentoId, onInsertText, onAddAttachmen
                       className="w-full text-left p-2 rounded-lg hover:bg-muted transition-colors"
                     >
                       <p className="text-sm font-medium">
-                        #{orc.numero || orc.id.slice(0, 8)}
+                        #{orc.id.slice(0, 8)}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {orc.customers?.nome || orc.empresas?.nome_fantasia || 'Sem cliente'}

@@ -39,7 +39,7 @@ export default function MeusPedidosPanel({ onClose, onAbrirPedido }: Props) {
       if (!equipe) { if (ativo) { setLinhas([]); setCarregando(false); } return; }
       const ids = equipe.papel === "gerente" ? [equipe.usuarioId, ...equipe.membros.map((m) => m.id)] : [equipe.usuarioId];
       const { data } = await (supabase as any).from("orcamentos")
-        .select("id, numero, etapa, valor_total, created_at, cliente_id, empresa_id, customers:cliente_id(nome), empresas:empresa_id(nome_fantasia, nome), condicoes_pagamento:condicao_pagamento_id(nome), vendedor:vendedor_id(nome)")
+        .select("id, etapa, valor_total, created_at, cliente_id, empresa_id, customers:cliente_id(nome), empresas:empresa_id(nome_fantasia, nome), condicoes_pagamento:condicao_pagamento_id(nome), vendedor:vendedor_id(nome)")
         .in("vendedor_id", ids)
         .gte("created_at", `${inicio}T00:00:00`).lte("created_at", `${fim}T23:59:59`)
         .order("created_at", { ascending: false }).limit(5000);
@@ -122,7 +122,7 @@ export default function MeusPedidosPanel({ onClose, onAbrirPedido }: Props) {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{o.empresas?.nome_fantasia || o.empresas?.nome || o.customers?.nome || "Sem cliente"}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {o.numero ? `#${o.numero} • ` : ""}{format(new Date(o.created_at), "dd/MM/yyyy")}{o.customers?.nome ? ` • ${o.customers.nome}` : ""}{o.vendedor?.nome ? ` • ${o.vendedor.nome}` : ""}
+                      #{String(o.id).slice(0, 8)} • {format(new Date(o.created_at), "dd/MM/yyyy")}{o.customers?.nome ? ` • ${o.customers.nome}` : ""}{o.vendedor?.nome ? ` • ${o.vendedor.nome}` : ""}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">

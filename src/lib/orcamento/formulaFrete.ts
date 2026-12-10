@@ -78,7 +78,8 @@ export function descreverCondicaoTempo(c: CondicaoTempoFrete): string {
 
 /** Resultado da fórmula com as condições por tempo; null quando a fórmula é inválida. */
 export function avaliarFormulaComCondicoes(formula: FormulaFreteGravada, variaveis: Record<string, number>) {
-  const base = avaliarFormulaFrete(formula.tokens, variaveis);
+  // A pernoite só entra pela condição por tempo: fórmulas antigas que ainda a citam nos itens leem zero
+  const base = avaliarFormulaFrete(formula.tokens, { ...variaveis, custoPernoite: 0 });
   if (base === null) return null;
   const condicoes = avaliarCondicoesTempo(formula.condicoes, variaveis);
   return { valor: base + condicoes.valor, aplicadas: condicoes.aplicadas };

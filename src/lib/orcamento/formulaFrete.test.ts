@@ -83,6 +83,14 @@ describe("Custo do veículo pela fórmula do cadastro", () => {
     expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 6 }).valor).toBe(240);
     expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 7, numAjudantes: 3 }).valor).toBe(420);
   });
+  it("fórmula antiga com pernoite nos itens não cobra pernoite em viagem curta", () => {
+    const formula = { tokens: [v("custoCombustivel"), { tipo: "operador" as const, valor: "+" }, v("custoPernoite")], condicoes: [{ horas: 12, itens: ["custoPernoite"], valorPernoite: 100 }] };
+    const curta = custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 1 });
+    const soCombustivel = custoVeiculoPelaFormula([v("custoCombustivel")], config, { ...viagem, tempoViagem: 1 });
+    expect(curta.valor).toBe(soCombustivel.valor);
+    const longa = custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 13 });
+    expect(longa.valor).toBe(custoVeiculoPelaFormula([v("custoCombustivel")], config, { ...viagem, tempoViagem: 13 }).valor + 100);
+  });
   it("valor de pernoite zero não usa o antigo custo de pernoite do veículo", () => {
     const formula = { tokens: [v("custoCombustivel")], condicoes: [{ horas: 6, itens: ["custoPernoite"], valorPernoite: 0 }] };
     expect(custoVeiculoPelaFormula(formula, config, { ...viagem, tempoViagem: 14 }).valor).toBe(240);

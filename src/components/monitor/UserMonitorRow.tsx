@@ -279,9 +279,9 @@ export function UserMonitorRow({
       // @ts-ignore - tipo muito complexo para inferir
       const result = await (supabase as any)
         .from('orcamentos')
-        .select('id, numero, status, total, created_at, cliente_nome')
+        .select('id, status, valor_total, created_at, customers:cliente_id(nome), empresas:empresa_id(nome_fantasia, nome)')
         .eq('estabelecimento_id', estabelecimentoId)
-        .eq('usuario_id', usuarioId)
+        .eq('vendedor_id', usuarioId)
         .gte('created_at', hoje.toISOString())
         .order('created_at', { ascending: false })
         .limit(20);
@@ -295,11 +295,11 @@ export function UserMonitorRow({
 
       const formatted: PedidoDetail[] = filtered.map((p) => ({
         id: p.id,
-        numero: p.numero || '-',
+        numero: String(p.id).slice(0, 8),
         status: p.status,
-        total: p.total || 0,
+        total: Number(p.valor_total) || 0,
         created_at: p.created_at,
-        cliente_nome: p.cliente_nome || 'Cliente'
+        cliente_nome: p.empresas?.nome_fantasia || p.empresas?.nome || p.customers?.nome || 'Cliente'
       }));
 
       setPedidosDetail(formatted);

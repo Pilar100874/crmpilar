@@ -436,11 +436,12 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
     if (error || !data) { toast.error("Erro ao salvar a fórmula padrão"); return false; }
     const salva = paraFormula(data);
     const custos = () => supabase.from("veiculos_custos").update({ formula_frete: salva as any } as any).eq("estabelecimento_id", estabelecimentoId);
-    const [semFormula, comCopia] = await Promise.all([
+    const [semFormula, comCopia, comCopiaAntiga] = await Promise.all([
       custos().is("formula_frete", null),
       custos().eq("formula_frete->>id", salva.id),
+      custos().eq("formula_frete->>id", FORMULA_PADRAO_ID),
     ]);
-    if (semFormula.error || comCopia.error) toast.error("Fórmula padrão salva, mas os veículos que a usam não foram atualizados. Salve cada veículo novamente.");
+    if (semFormula.error || comCopia.error || comCopiaAntiga.error) toast.error("Fórmula padrão salva, mas os veículos que a usam não foram atualizados. Salve cada veículo novamente.");
     setVeiculos(prev => prev.map(v => idFormulaDoCusto(v.formula_frete, salva) === FORMULA_PADRAO_ID ? { ...v, formula_frete: salva } : v));
     setEditingVeiculo(prev => prev && idFormulaDoCusto(prev.formula_frete, salva) === FORMULA_PADRAO_ID ? { ...prev, formula_frete: salva } : prev);
     await carregarFormulas();

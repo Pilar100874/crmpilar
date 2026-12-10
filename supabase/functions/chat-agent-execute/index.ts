@@ -562,7 +562,7 @@ serve(async (req) => {
           // Buscar orçamentos anteriores do cliente
           const { data: orcamentos } = await supabase
             .from("orcamentos")
-            .select("id, numero, created_at, status, valor_total")
+            .select("id, created_at, status, valor_total")
             .eq("cliente_id", customer.id)
             .order("created_at", { ascending: false })
             .limit(10);
@@ -570,7 +570,7 @@ serve(async (req) => {
           if (orcamentos?.length) {
             let orcContext = "\n--- ÚLTIMOS ORÇAMENTOS/PEDIDOS DO CLIENTE ---\n";
             for (const orc of orcamentos) {
-              orcContext += `Orçamento #${orc.numero} | Status: ${orc.status} | Valor: R$ ${orc.valor_total || 0} | Data: ${orc.created_at}\n`;
+              orcContext += `Orçamento #${String(orc.id).slice(0, 8)} | Status: ${orc.status} | Valor: R$ ${orc.valor_total || 0} | Data: ${orc.created_at}\n`;
               
               // Buscar itens do orçamento
               const { data: itens } = await supabase
