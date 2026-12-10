@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { CondicoesTempoFormula } from "./CondicoesTempoFormula";
+import { CustosComunsVeiculos } from "./CustosComunsVeiculos";
 import { FormulaBuilder, FormulaToken, SavedFormula, VARIAVEIS_DISPONIVEIS, createDefaultFormula } from "./FormulaBuilder";
 import { avaliarFormulaComCondicoes, avaliarFormulaFrete, condicoesPernoiteParaEditar, configDoCustoVeiculo, descreverCondicaoTempo, erroCondicoesTempo, normalizarCondicoesTempo, variaveisFormulaFrete, type CondicaoTempoFrete } from "@/lib/orcamento/formulaFrete";
 import type { VeiculoConfig, ViagemInput } from "@/hooks/useFreteCalculation";
@@ -1003,7 +1004,8 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
         </TabsContent>
 
         {/* 4) Custo por tipo de veículo */}
-        <TabsContent value="veiculos" className="mt-0">
+        <TabsContent value="veiculos" className="mt-0 space-y-4">
+          <CustosComunsVeiculos estabelecimentoId={estabelecimentoId} onSaved={() => { fecharEditor(); void fetchData(); }} />
           <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1107,7 +1109,7 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
 
                 {/* Linha 2: Custos Mensais */}
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-2 block">Custos mensais e horas de trabalho</Label>
+                  <Label className="text-xs text-muted-foreground mb-2 block">Custos mensais do veículo</Label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1.5">
                       <Label className="text-xs">Manutenção mensal (R$/mês)</Label>
@@ -1127,54 +1129,15 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                         onChange={e => setEditingVeiculo(prev => prev ? { ...prev, extras: Number(e.target.value) } : null)} className="h-10" />
                       <p className="text-xs text-muted-foreground">Total mensal de outros custos, como seguro e taxas, sem repetir manutenção ou motorista.</p>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Horas de trabalho (h/mês)</Label>
-                      <Input type="number" step="1" value={editingVeiculo?.horas_mensais || 220}
-                        onChange={e => setEditingVeiculo(prev => prev ? { ...prev, horas_mensais: Number(e.target.value) || 220 } : null)} className="h-10" />
-                      <p className="text-xs text-muted-foreground">Horas mensais usadas para converter os custos mensais em custo por hora. Ex.: 220 h.</p>
-                    </div>
+
                   </div>
                 </div>
 
-                {/* Linha 3: Custos por Dia/Viagem */}
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-2 block">Diária, alimentação e jornada</Label>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Diária por ajudante (R$)</Label>
-                      <Input type="number" step="0.01" value={editingVeiculo?.valor_ajudante || 0}
-                        onChange={e => setEditingVeiculo(prev => prev ? { ...prev, valor_ajudante: Number(e.target.value) } : null)} className="h-10" />
-                      <p className="text-xs text-muted-foreground">Valor de 1 diária de 1 ajudante. O cálculo multiplica pela quantidade de ajudantes, sem multiplicar pelos dias.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Refeição por pessoa (R$)</Label>
-                      <Input type="number" step="0.01" value={editingVeiculo?.valor_refeicao || 0}
-                        onChange={e => setEditingVeiculo(prev => prev ? { ...prev, valor_refeicao: Number(e.target.value) } : null)} className="h-10" />
-                      <p className="text-xs text-muted-foreground">Preço de 1 refeição de 1 pessoa. Considera motorista e ajudantes, com 1 refeição a cada 8 h de viagem ou fração.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Jornada normal (h/dia)</Label>
-                      <Input type="number" step="0.5" value={editingVeiculo?.jornada_base_dia || 8}
-                        onChange={e => setEditingVeiculo(prev => prev ? { ...prev, jornada_base_dia: Number(e.target.value) } : null)} className="h-10" />
-                      <p className="text-xs text-muted-foreground">Limite de horas normais do motorista. O tempo de viagem que ultrapassar esse limite conta como hora extra.</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Linha 4: Hora Extra */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Adicional de hora extra (%)</Label>
-                    <Input type="number" step="1" value={editingVeiculo?.adic_hora_extra_perc ?? 50}
-                      onChange={e => setEditingVeiculo(prev => prev ? { ...prev, adic_hora_extra_perc: Number(e.target.value) } : null)} className="h-10" />
-                    <p className="text-xs text-muted-foreground">Percentual acrescentado ao valor da hora do motorista. Ex.: 50 significa hora normal + 50%, não R$ 50.</p>
-                  </div>
-                  <div className="space-y-1.5 col-span-2 md:col-span-3">
-                    <Label className="text-xs">Observações</Label>
-                    <Input value={editingVeiculo?.observacoes || ""} 
-                      onChange={e => setEditingVeiculo(prev => prev ? { ...prev, observacoes: e.target.value } : null)} 
-                      placeholder="Observações adicionais" className="h-10" />
-                  </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Observações</Label>
+                  <Input value={editingVeiculo?.observacoes || ""}
+                    onChange={e => setEditingVeiculo(prev => prev ? { ...prev, observacoes: e.target.value } : null)}
+                    placeholder="Observações adicionais" className="h-10" />
                 </div>
 
                 <div className="space-y-1.5">
@@ -1258,14 +1221,6 @@ export function CustosVeiculosCRUD({ estabelecimentoId }: CustosVeiculosCRUDProp
                       <div className="bg-muted/50 rounded p-2">
                         <span className="text-muted-foreground block">Extras</span>
                         <span className="font-medium">{formatCurrency(v.extras)}</span>
-                      </div>
-                      <div className="bg-muted/50 rounded p-2">
-                        <span className="text-muted-foreground block">Ajudante</span>
-                        <span className="font-medium">{formatCurrency(v.valor_ajudante)}</span>
-                      </div>
-                      <div className="bg-muted/50 rounded p-2">
-                        <span className="text-muted-foreground block">H.E.</span>
-                        <span className="font-medium">{v.adic_hora_extra_perc}%</span>
                       </div>
                     </div>
 

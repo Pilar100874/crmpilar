@@ -778,6 +778,13 @@
       "when": 1796922579687,
       "tag": "0110_veiculos_distancia_eixos",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796928482927,
+      "tag": "0111_custos_comuns_veiculos",
+      "breakpoints": true
     }
   ]
 }

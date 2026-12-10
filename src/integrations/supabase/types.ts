@@ -32847,6 +32847,42 @@ export type Database = {
           },
         ]
       }
+      veiculos_custos_comuns: {
+        Row: {
+          adic_hora_extra_perc: number
+          estabelecimento_id: string
+          horas_mensais: number
+          jornada_base_dia: number
+          valor_ajudante: number
+          valor_refeicao: number
+        }
+        ComputedFields: never
+        Insert: {
+          adic_hora_extra_perc: number
+          estabelecimento_id: string
+          horas_mensais: number
+          jornada_base_dia: number
+          valor_ajudante: number
+          valor_refeicao: number
+        }
+        Update: {
+          adic_hora_extra_perc?: number
+          estabelecimento_id?: string
+          horas_mensais?: number
+          jornada_base_dia?: number
+          valor_ajudante?: number
+          valor_refeicao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "veiculos_custos_comuns_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: true
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       veiculos_formulas_frete: {
         Row: {
           condicoes: NonNullable<Json>

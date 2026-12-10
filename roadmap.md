@@ -71,3 +71,9 @@
 
 ## Excluir todos os orçamentos
 - [x] Excluídos os 6 orçamentos em aberto (com itens e histórico), a pedido do usuário; contagem conferida em zero.
+
+## Custos comuns da frota
+- [x] Reunir os cinco valores em configuração comum por empresa.
+- [x] Aplicar valores a custos atuais e futuros; 25 testes passaram e os dois custos salvos foram conferidos iguais. Conferência visual bloqueada pelo acesso da sessão disponível.
+
+- [x] Aplicar refeição comum de R$ 60 por pessoa, conforme resposta do usuário.
