@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { useSimulador3DStore, type VelocidadeAnimacao } from "@/lib/cubagem/simuladorStore";
 import type { EquilibrioCarga, PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
+import type { AnalisePesoEixos } from "@/lib/cubagem/pesoPorEixo";
 import { calcularMetricasCarregamentoAoVivo, montarResumoSimulacao } from "@/lib/cubagem/coresModos";
 import { qtd } from "@/lib/estoque/contexto";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ interface BarraAnimacaoCargaProps {
   simulado: boolean;
   nomeCompartimento?: string;
   equilibrio?: EquilibrioCarga | null;
+  pesoEixos?: AnalisePesoEixos | null;
 }
 
 const VELOCIDADES: VelocidadeAnimacao[] = [0.5, 1, 2, 4];
@@ -45,6 +47,7 @@ export function BarraAnimacaoCarga({
   simulado,
   nomeCompartimento = "no veículo",
   equilibrio,
+  pesoEixos = null,
 }: BarraAnimacaoCargaProps) {
   const reproduzindo = useSimulador3DStore((s) => s.reproduzindo);
   const velocidade = useSimulador3DStore((s) => s.velocidade);
@@ -323,6 +326,51 @@ export function BarraAnimacaoCarga({
               ))}
             </div>
           </div>
+
+          {/* Peso por eixo */}
+          {pesoEixos && (
+            <div className="space-y-1.5 rounded-md border border-sim-border/70 bg-sim-bg/70 p-2.5 lg:col-span-2" data-testid="peso-por-eixo">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-sim-text">
+                  <Scale className="h-3.5 w-3.5 text-primary" />
+                  Peso por eixo
+                </span>
+                <Badge
+                  variant={pesoEixos.status === "excedido" ? "destructive" : pesoEixos.status === "tolerancia" ? "secondary" : "default"}
+                  className="h-5 text-[10px]"
+                >
+                  {pesoEixos.status === "ok" ? "Dentro do limite" : pesoEixos.status === "tolerancia" ? "Na tolerância" : "Excesso de peso"}
+                </Badge>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {pesoEixos.grupos.map((g) => (
+                  <div key={g.chave} className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-[11px] text-sim-muted">
+                      <span className="break-words">{g.nome}</span>
+                      <span>
+                        <strong className={cn("text-sim-text", g.status === "excedido" && "text-destructive")}>{qtd(Math.round(g.totalKg))} kg</strong>
+                        {" "}de {qtd(g.limiteKg)} kg
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-sim-border">
+                      <div
+                        className={cn("h-full transition-all", g.status === "excedido" ? "bg-destructive" : g.status === "tolerancia" ? "bg-warning" : "bg-primary")}
+                        style={{ width: `${Math.min(100, Math.max(0, g.usoPct))}%` }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-sim-muted">
+                      Carga {qtd(Math.round(g.cargaKg))} kg{pesoEixos.semTara ? "" : ` + veículo ${qtd(Math.round(g.taraKg))} kg`} · {Math.round(g.usoPct)}%
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <p className="border-t border-sim-border/60 pt-1.5 text-[11px] text-sim-text">{pesoEixos.mensagem}</p>
+              <p className="text-[10px] text-sim-muted">
+                Estimativa pela posição dos volumes e pela distância típica entre eixos deste tipo de caminhão.
+                {pesoEixos.semTara ? " Tara do veículo não cadastrada: os pesos mostram só a carga." : ""}
+              </p>
+            </div>
+          )}
         </div>
       ) : (
         <p className="mt-2 text-[11px] text-sim-muted">

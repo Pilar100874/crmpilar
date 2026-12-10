@@ -45,6 +45,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+import ValorFixoPedagioCard from "./ValorFixoPedagioCard";
+import { PROVIDER_VALOR_FIXO } from "@/lib/orcamento/pedagioValorFixo";
+
 interface PedagioAPIConfigCRUDProps {
   estabelecimentoId: string;
 }
@@ -100,6 +103,7 @@ const PROVIDERS = [
 
 export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPIConfigCRUDProps) {
   const [configs, setConfigs] = useState<PedagioConfig[]>([]);
+  const [configValorFixo, setConfigValorFixo] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showApiKey, setShowApiKey] = useState<Record<string, boolean>>({});
@@ -127,7 +131,10 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      setConfigs(data || []);
+      // O valor fixo fica na mesma tabela, mas não é um provedor: tem o seu próprio quadro
+      const linhas: PedagioConfig[] = data || [];
+      setConfigs(linhas.filter((l) => l.provider !== PROVIDER_VALOR_FIXO));
+      setConfigValorFixo(linhas.find((l) => l.provider === PROVIDER_VALOR_FIXO)?.configuracoes ?? null);
     } catch (error) {
       console.error("Erro ao carregar configurações:", error);
       toast.error("Erro ao carregar configurações de pedágio");
@@ -279,6 +286,16 @@ export default function PedagioAPIConfigCRUD({ estabelecimentoId }: PedagioAPICo
 
   return (
     <div className="space-y-6">
+      <ValorFixoPedagioCard
+        estabelecimentoId={estabelecimentoId}
+        configuracoes={configValorFixo}
+        provedorAtivo={(() => {
+          const ativo = configs.find((c) => c.ativo);
+          return ativo ? getProviderInfo(ativo.provider)?.name || ativo.provider : null;
+        })()}
+        aoSalvar={loadConfigs}
+      />
+
       {/* Lista de Configurações Existentes */}
       {configs.length > 0 && (
         <Card>

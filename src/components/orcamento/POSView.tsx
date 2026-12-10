@@ -2461,7 +2461,7 @@ export default function POSView({
                     rota={autoRouteInfo}
                     veiculo={analiseEixos?.analise ? { ...analiseEixos.analise, combustivel: rotuloCombustivel(analiseEixos.analise.combustivel, combustiveisCadastro).toLowerCase() } : null}
                     motivoSemVeiculo={analiseEixos && !analiseEixos.analise ? analiseEixos.motivo : null}
-                    pedagio={{ calculado: pedagioCalculado, total: pedagioResult.total, erro: pedagioResult.calculated ? pedagioResult.error ?? null : null, semEixos: pedagioResult.eixosAplicados === null }}
+                    pedagio={{ calculado: pedagioCalculado, total: pedagioResult.total, erro: pedagioResult.calculated ? pedagioResult.error ?? null : null, semEixos: pedagioResult.eixosAplicados === null && !pedagioResult.valorFixo, valorFixo: pedagioResult.valorFixo === true }}
                     custoVeiculo={custoVeiculo}
                     temCustoCadastrado={!!veiculoConfig}
                     avisoCusto={custoFreteEixos && !custoFreteEixos.corresponde

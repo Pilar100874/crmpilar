@@ -27,6 +27,7 @@ import {
   type VelocidadeAnimacao,
 } from "@/lib/cubagem/simuladorStore";
 import type { EquilibrioCarga, PosicaoCarga } from "@/lib/cubagem/planejamentoCarga";
+import type { AnalisePesoEixos } from "@/lib/cubagem/pesoPorEixo";
 import { calcularMetricasCarregamentoAoVivo, montarResumoSimulacao } from "@/lib/cubagem/coresModos";
 import type { ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import type { MetricasColunaComparacao, OpcaoVeiculoComparacao } from "@/lib/cubagem/analiseSimulacao3D";
@@ -63,6 +64,7 @@ export interface HudSimulacao3DProps {
   onRecalcular: () => void;
   nomeCompartimento?: string;
   equilibrio?: EquilibrioCarga | null;
+  pesoEixos?: AnalisePesoEixos | null;
   maximizado?: boolean;
   onAlternarMaximizar?: () => void;
   veiculoDim?: { comprimento: number; largura: number; altura: number } | null;
@@ -102,6 +104,7 @@ export function HudSimulacao3DOverlay({
   onRecalcular,
   nomeCompartimento = "no veículo",
   equilibrio,
+  pesoEixos = null,
   maximizado = false,
   onAlternarMaximizar,
   veiculoDim = null,
@@ -258,6 +261,19 @@ export function HudSimulacao3DOverlay({
                 : `${equilibrio.seguranca.travados}/${alocados} travados`}
             </span>
           </div>
+          {pesoEixos && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sim-hudMuted">Peso por eixo</span>
+              <span
+                className={cn(
+                  "font-semibold",
+                  pesoEixos.status === "ok" ? "text-emerald-400" : pesoEixos.status === "tolerancia" ? "text-amber-400" : "text-destructive",
+                )}
+              >
+                {pesoEixos.status === "ok" ? "dentro do limite" : pesoEixos.status === "tolerancia" ? "na tolerância" : "excesso"}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <span className="text-sim-hudMuted">Não alocadas</span>
             <span className={cn("font-semibold", pendentes > 0 ? "text-destructive" : "text-sim-hudText")}>

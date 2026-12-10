@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { analisarPesoPorEixo, conjuntosDeEixos } from "./pesoPorEixo";
+
+const soma = (a: { cargaKg: number }[]) => a.reduce((t, g) => t + g.cargaKg, 0);
+
+describe("peso por eixo", () => {
+  it("usa os limites legais por conjunto de eixos", () => {
+    expect(conjuntosDeEixos(2)!.conjuntos.map((c) => c.limiteKg)).toEqual([6000, 10000]);
+    expect(conjuntosDeEixos(3)!.conjuntos.map((c) => c.limiteKg)).toEqual([6000, 17000]);
+    expect(conjuntosDeEixos(4)!.conjuntos.map((c) => c.limiteKg)).toEqual([12000, 17000]);
+    expect(conjuntosDeEixos(5)!.conjuntos.map((c) => c.limiteKg)).toEqual([6000, 10000, 25500]);
+    expect(conjuntosDeEixos(6)!.conjuntos.map((c) => c.limiteKg)).toEqual([6000, 17000, 25500]);
+    expect(conjuntosDeEixos(null)).toBeNull();
+  });
+
+  it("reparte toda a carga entre os eixos, sem perder peso", () => {
+    const a = analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: 2 }, [{ z: 0, comprimento: 300, peso: 2000 }, { z: 300, comprimento: 200, peso: 1000 }])!;
+    expect(soma(a.grupos)).toBeCloseTo(3000, 5);
+    expect(a.semTara).toBe(true);
+  });
+
+  it("carga na traseira pesa mais no eixo traseiro do que a mesma carga na frente", () => {
+    const v = { comprimento_interno_cm: 600, numero_eixos: 2 };
+    const frente = analisarPesoPorEixo(v, [{ z: 0, comprimento: 100, peso: 4000 }])!;
+    const tras = analisarPesoPorEixo(v, [{ z: 500, comprimento: 100, peso: 4000 }])!;
+    const traseiro = (a: typeof frente) => a.grupos.find((g) => g.chave === "traseiro")!.cargaKg;
+    expect(traseiro(tras)).toBeGreaterThan(traseiro(frente));
+  });
+
+  it("separa dentro do limite, tolerância de 12,5% e excesso", () => {
+    const v = { comprimento_interno_cm: 600, numero_eixos: 2 };
+    // Volume centrado sobre o eixo traseiro (62% de 600 = 372 cm): todo o peso fica nele.
+    const sobreEixo = (peso: number) => analisarPesoPorEixo(v, [{ z: 322, comprimento: 100, peso }])!;
+    expect(sobreEixo(10000).status).toBe("ok");
+    expect(sobreEixo(11000).status).toBe("tolerancia");
+    expect(sobreEixo(11300).status).toBe("excedido");
+  });
+
+  it("soma a tara do veículo quando cadastrada", () => {
+    const a = analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: 2, tara_kg: 4000 }, [])!;
+    expect(a.semTara).toBe(false);
+    expect(a.grupos[0].totalKg).toBeCloseTo(2200, 5);
+    expect(a.grupos[1].totalKg).toBeCloseTo(1800, 5);
+  });
+
+  it("não analisa veículo sem eixos ou sem comprimento", () => {
+    expect(analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: null }, [])).toBeNull();
+    expect(analisarPesoPorEixo({ comprimento_interno_cm: 0, numero_eixos: 3 }, [])).toBeNull();
+  });
+});

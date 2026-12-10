@@ -51,6 +51,7 @@ import {
   type DadosVeiculoTerceiro,
   type OrigemVeiculoCarga,
 } from "@/lib/cubagem/veiculoTerceiro";
+import { analisarPesoPorEixo } from "@/lib/cubagem/pesoPorEixo";
 import { CatalogoVeiculos3D } from "@/components/cubagem/CatalogoVeiculos3D";
 import {
   capacidadeEfetivaPesoKg,
@@ -217,6 +218,13 @@ export default function CVPlanejamentoCargas() {
   const falhaTerceiro = useMemo(() => validarVeiculoTerceiro(terceiro), [terceiro]);
   const idVeiculoPrincipal = usaTerceiro ? ID_VEICULO_TERCEIRO : vehicleId;
   const veiculo: Veiculo | undefined = usaTerceiro ? veiculoTerceiro ?? undefined : veiculos.find((v) => v.id === vehicleId);
+  // Peso por eixo da carga simulada (estimativa pela posição dos volumes ao longo do compartimento)
+  const pesoEixos = useMemo(
+    () => (resultado && veiculo
+      ? analisarPesoPorEixo({ comprimento_interno_cm: resultado.veiculo.comprimento_interno_cm, numero_eixos: veiculo.numero_eixos, tara_kg: veiculo.tara_kg }, resultado.posicoes)
+      : null),
+    [resultado, veiculo],
+  );
   const veiculoComp = veiculos.find((v) => v.id === veiculoCompId && v.id !== idVeiculoPrincipal);
   const atual = linhas.find((l) => l.id === selecionado);
 
@@ -1165,6 +1173,7 @@ export default function CVPlanejamentoCargas() {
                   onRecalcular={simular}
                   nomeCompartimento={nomeCompartimento}
                   equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+                  pesoEixos={pesoEixos}
                   maximizado={maximizado}
                   onAlternarMaximizar={() => setMaximizado((v) => !v)}
                   veiculoDim={
@@ -1449,6 +1458,7 @@ export default function CVPlanejamentoCargas() {
               simulado={Boolean(resultado)}
               nomeCompartimento={nomeCompartimento}
               equilibrio={resultado ? (resultado.equilibrio ?? calcularEquilibrioCarga(resultado.veiculo, resultado.posicoes)) : null}
+                  pesoEixos={pesoEixos}
             />
           </div>
           )}

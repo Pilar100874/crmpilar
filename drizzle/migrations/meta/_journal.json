@@ -764,6 +764,13 @@
       "when": 1796847288517,
       "tag": "0108_veiculos_tag_pedagio",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796921671380,
+      "tag": "0109_pedagio_valor_fixo_vigente",
+      "breakpoints": true
     }
   ]
 }

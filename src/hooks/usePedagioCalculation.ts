@@ -25,6 +25,8 @@ interface PedagioResult {
   calculated: boolean;
   /** Eixos usados na consulta; null quando o provedor não diferencia eixos ou usou o tipo padrão. */
   eixosAplicados: number | null;
+  /** true = pedágio por valor fixo definido em API de Pedágio (nenhum provedor ativo). */
+  valorFixo?: boolean;
 }
 
 // Consultas de pedágio já feitas nesta sessão: a mesma rota com os mesmos eixos não chama a API de novo
@@ -168,7 +170,18 @@ export const usePedagioCalculation = (
         .eq('ativo', true)
         .maybeSingle();
 
+      // Sem provedor ativo: usa o valor fixo definido em API de Pedágio, quando houver
+      let valorFixo: number | null = null;
       if (configError || !pedagioConfig) {
+        const { data: fixo } = await (supabase as any).rpc('pedagio_valor_fixo_vigente', { p_estabelecimento_id: estabelecimentoId });
+        const lido = fixo === null || fixo === undefined ? NaN : Number(fixo);
+        valorFixo = Number.isFinite(lido) && lido >= 0 ? lido : null;
+      }
+      const consulta = pedagioConfig
+        ? { provider: pedagioConfig.provider, api_key: pedagioConfig.api_key, configuracoes: pedagioConfig.configuracoes }
+        : valorFixo !== null ? { provider: 'valor_fixo', api_key: '', configuracoes: { valor: valorFixo } } : null;
+
+      if (!consulta) {
         setResult(prev => ({ 
           ...prev, 
           loading: false, 
@@ -184,8 +197,8 @@ export const usePedagioCalculation = (
 
       const chaveConsulta = chaveConsultaPedagio({
         estabelecimentoId,
-        provider: pedagioConfig.provider,
-        configuracoes: pedagioConfig.configuracoes,
+        provider: consulta.provider,
+        configuracoes: consulta.configuracoes,
         origemCep, destinoCep, origemEndereco, destinoEndereco,
         eixos, combustivel, tag,
       });
@@ -198,9 +211,9 @@ export const usePedagioCalculation = (
       // 6. Call Edge Function to calculate toll with full addresses
       const { data: tollData, error: tollError } = await supabase.functions.invoke('calcular-pedagio', {
         body: {
-          provider: pedagioConfig.provider,
-          api_key: pedagioConfig.api_key,
-          configuracoes: pedagioConfig.configuracoes,
+          provider: consulta.provider,
+          api_key: consulta.api_key,
+          configuracoes: consulta.configuracoes,
           estabelecimento_id: estabelecimentoId,
           origem_cep: origemCep,
           destino_cep: destinoCep,
@@ -277,7 +290,8 @@ export const usePedagioCalculation = (
         destinoCoords: tollData?.destino_coords || null,
         rawResponse: tollData,
         calculated: true,
-        eixosAplicados: typeof tollData?.eixos_aplicados === 'number' ? tollData.eixos_aplicados : null
+        eixosAplicados: typeof tollData?.eixos_aplicados === 'number' ? tollData.eixos_aplicados : null,
+        valorFixo: tollData?.valor_fixo === true
       };
       cachePedagio.guardar(chaveConsulta, resultadoConsulta);
       setResult(resultadoConsulta);

@@ -35359,6 +35359,10 @@ export type Database = {
       }
       op_is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
       op_is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      pedagio_valor_fixo_vigente: {
+        Args: { p_estabelecimento_id: string }
+        Returns: number
+      }
       pode_acessar_unidade: { Args: { _unidade_id: string }; Returns: boolean }
       ponto_aprovador_2fa_valido: {
         Args: { _user_id: string }

@@ -333,6 +333,37 @@ async function calculateTollGuru(
   }
 }
 
+/** Distância (km) e tempo (min) de carro entre dois pontos: Google Maps pela conexão; rota pública como reserva. */
+async function distanciaDaRota(de: Coords, para: Coords): Promise<{ km: number; min: number } | null> {
+  const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
+  const mapsKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
+  if (gatewayKey && mapsKey) {
+    try {
+      const resposta = await fetch(`https://connector-gateway.lovable.dev/google_maps/maps/api/directions/json?origin=${de.lat},${de.lng}&destination=${para.lat},${para.lng}&region=br&language=pt-BR`, {
+        headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': mapsKey }, signal: AbortSignal.timeout(20000),
+      });
+      const dados = await resposta.json().catch(() => null);
+      const trecho = dados?.routes?.[0]?.legs?.[0];
+      if (resposta.ok && typeof trecho?.distance?.value === 'number' && trecho.distance.value > 0) {
+        return { km: trecho.distance.value / 1000, min: (trecho.duration?.value ?? 0) / 60 };
+      }
+      console.error(`Rota Google recusada [${resposta.status}]: ${dados?.status || ''}`);
+    } catch (erro) {
+      console.error('Rota Google falhou:', erro);
+    }
+  }
+  try {
+    const resposta = await fetch(`https://router.project-osrm.org/route/v1/driving/${de.lng},${de.lat};${para.lng},${para.lat}?overview=false`, { signal: AbortSignal.timeout(20000) });
+    const dados = await resposta.json().catch(() => null);
+    const rota = dados?.routes?.[0];
+    if (resposta.ok && typeof rota?.distance === 'number' && rota.distance > 0) return { km: rota.distance / 1000, min: (rota.duration ?? 0) / 60 };
+    console.error(`Rota de reserva recusada [${resposta.status}]`);
+  } catch (erro) {
+    console.error('Rota de reserva falhou:', erro);
+  }
+  return null;
+}
+
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
@@ -349,13 +380,39 @@ serve(async (req) => {
     if (eixos != null && (!Number.isInteger(eixos) || eixos < 2 || eixos > 20)) {
       return new Response(JSON.stringify({ error: 'Número de eixos inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
-    if (!['tollguru', 'simplesapi'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
+    if (!['tollguru', 'simplesapi', 'valor_fixo'].includes(provider) || typeof origem_cep !== 'string' || typeof destino_cep !== 'string' || origem_cep.replace(/\D/g, '').length !== 8 || destino_cep.replace(/\D/g, '').length !== 8 || [origem_endereco, destino_endereco].some(a => a !== undefined && (typeof a !== 'string' || a.length > 500))) {
       return new Response(JSON.stringify({ error: 'Informe um provedor válido e CEPs de origem e destino com 8 dígitos' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // O combustível vem do cadastro da empresa, que aceita tipos novos; só o formato é conferido aqui.
     if (combustivel != null && (typeof combustivel !== 'string' || !/^[a-z0-9_]{1,60}$/.test(combustivel))) {
       return new Response(JSON.stringify({ error: 'Tipo de combustível inválido' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (provider === 'valor_fixo') {
+      const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const { data: usuario } = await client.from('usuarios').select('id,estabelecimento_id').eq('auth_user_id', auth.user.id).maybeSingle();
+      if (!usuario || (estabelecimento_id && estabelecimento_id !== usuario.estabelecimento_id)) return json({ error: 'Usuário sem acesso à empresa informada' }, 403);
+      // O valor vem sempre do cadastro salvo e só existe quando nenhum provedor está ativo.
+      const { data: fixo, error: fixoError } = await client.rpc('pedagio_valor_fixo_vigente', { p_estabelecimento_id: usuario.estabelecimento_id });
+      const valor = fixo === null || fixo === undefined ? NaN : Number(fixo);
+      if (fixoError || !Number.isFinite(valor) || valor < 0) return json({ error: 'API de pedágio não configurada' }, 400);
+      const origemCoords = await getCoordsFromAddress(origem_endereco || '', origem_cep);
+      if (!origemCoords) return json({ error: 'Não foi possível localizar o endereço de origem no mapa; confira o endereço da unidade' }, 400);
+      const destinoCoords = await getCoordsFromAddress(destino_endereco || '', destino_cep);
+      if (!destinoCoords) return json({ error: 'Não foi possível localizar o endereço do cliente no mapa; confira o cadastro' }, 400);
+      // Distância e tempo continuam vindo da rota real: o custo do veículo depende deles.
+      const ida = await distanciaDaRota(origemCoords, destinoCoords);
+      const volta = ida && await distanciaDaRota(destinoCoords, origemCoords);
+      if (!ida || !volta) return json({ error: 'Não foi possível calcular a distância da rota para o custo do frete; tente novamente' }, 502);
+      return json({
+        valor_fixo: true, eixos_aplicados: null,
+        ida: valor, volta: 0, total: valor,
+        distanciaIdaKm: ida.km, distanciaVoltaKm: volta.km, distanciaTotalKm: ida.km + volta.km,
+        tempoIdaMin: ida.min, tempoVoltaMin: volta.min, tempoTotalMin: ida.min + volta.min,
+        pracas: [],
+        origem_coords: origemCoords, destino_coords: destinoCoords, origem_endereco, destino_endereco, provider, error: null,
+      });
     }
 
     if (provider === 'simplesapi') {

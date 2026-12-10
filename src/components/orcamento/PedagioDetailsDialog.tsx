@@ -168,7 +168,9 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
               <div className="space-y-4 pr-4" data-testid="lista-pracas-pedagio">
                 {pracas.length === 0 ? (
                   <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                    O serviço de pedágio em uso informa apenas o valor total da rota ({formatCurrency(pedagioData.total)}), sem a lista das praças. Com a SimplesAPI ativa em API de Pedágio, cada praça aparece aqui com o valor e a posição no mapa.
+                    {pedagioData.rawResponse?.valor_fixo === true
+                      ? `Pedágio por valor fixo (${formatCurrency(pedagioData.total)} na viagem), definido em API de Pedágio porque nenhum provedor está ativo. Não há lista de praças.`
+                      : <>O serviço de pedágio em uso informa apenas o valor total da rota ({formatCurrency(pedagioData.total)}), sem a lista das praças. Com a SimplesAPI ativa em API de Pedágio, cada praça aparece aqui com o valor e a posição no mapa.</>}
                   </p>
                 ) : (
                   [{ titulo: "Ida", lista: pracasIda, total: pedagioData.ida }, { titulo: "Volta", lista: pracasVolta, total: pedagioData.volta }].map((grupo) => (
@@ -273,7 +275,7 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Pedágio</span>
                         <span className="font-semibold text-blue-700 dark:text-blue-300">
-                          {formatCurrency(pedagioData.ida)}
+                          {pedagioData.rawResponse?.valor_fixo === true ? "valor fixo na viagem" : formatCurrency(pedagioData.ida)}
                         </span>
                       </div>
                     </div>
@@ -298,7 +300,7 @@ export function PedagioDetailsDialog({ open, onClose, pedagioData, regrasAplicad
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Pedágio</span>
                         <span className="font-semibold text-green-700 dark:text-green-300">
-                          {formatCurrency(pedagioData.volta)}
+                          {pedagioData.rawResponse?.valor_fixo === true ? "valor fixo na viagem" : formatCurrency(pedagioData.volta)}
                         </span>
                       </div>
                     </div>

@@ -19,7 +19,7 @@ interface Props {
   rota: { distance: number; duration: number } | null;
   veiculo: { placa: string; nome: string; eixos: number; volumes: number; pesoKg: number; ocupacaoPct: number; combustivel: string } | null;
   motivoSemVeiculo: string | null;
-  pedagio: { calculado: boolean; total: number; erro: string | null; semEixos: boolean };
+  pedagio: { calculado: boolean; total: number; erro: string | null; semEixos: boolean; valorFixo?: boolean };
   custoVeiculo: { valor: number; formulaPropria: boolean; condicoesAplicadas?: { horas: number; itens: string[]; valor: number }[] } | null;
   temCustoCadastrado: boolean;
   avisoCusto: string | null;
@@ -224,6 +224,11 @@ export function PainelFreteOrcamento(p: Props) {
         {p.pedagio.calculado && p.pedagio.semEixos && (
           <p className="mt-2 text-[11px] text-muted-foreground break-words">
             Este serviço de pedágio não diferencia eixos; o valor é uma estimativa para veículo de passeio.
+          </p>
+        )}
+        {p.pedagio.calculado && p.pedagio.valorFixo && (
+          <p className="mt-2 text-[11px] text-muted-foreground break-words" data-testid="pedagio-valor-fixo">
+            Pedágio por valor fixo definido em API de Pedágio (nenhum provedor ativo).
           </p>
         )}
         {p.avisoCusto && <p className="mt-2 text-[11px] text-muted-foreground break-words">{p.avisoCusto}</p>}
