@@ -54,7 +54,7 @@ const TV_URL = "https://github.com/Pilar100874/crmpilar/releases/download/androi
 const baixar = (file: string, url: string) => baixarArquivo(file, url);
 
 // Colunas de recurso da tabela, na ordem em que aparecem. Os nomes são escritos na vertical no cabeçalho.
-const RECURSOS = ["Ponto", "Câmeras", "Automação", "Voz", "SMS", "Interfone", "TV / Mídia"];
+const RECURSOS = ["Ponto", "Câmeras", "Automação", "Voz", "NF-e", "SMS", "Interfone", "TV / Mídia"];
 
 type Ajuda = { titulo: string; passos: string[]; observacao?: string };
 
@@ -275,10 +275,10 @@ export default function AdminApps() {
     },
     {
       nome: "Coletor",
-      descricao: "Ponto, câmeras, automação e Pilar Voz num PC Windows ligado 24/7.",
+      descricao: "Ponto, câmeras, automação, Pilar Voz e emissão de NF-e num PC Windows.",
       icone: "windows",
       sistemas: ["Windows"],
-      recursos: ["Ponto", "Câmeras", "Automação", "Voz"],
+      recursos: ["Ponto", "Câmeras", "Automação", "Voz", "NF-e"],
       arquivo: coletorFileName,
       url: coletorUrl,
       versao: versaoColetor(coletorUrl),
@@ -289,6 +289,7 @@ export default function AdminApps() {
           `Baixe e execute o ${coletorFileName} em um PC Windows que fique ligado 24/7 na mesma rede das câmeras e relógios de ponto.`,
           "Faça login com sua conta do CRM Pilar. O Coletor vincula ao seu tenant automaticamente.",
           "Ative os módulos Câmeras, Ponto, Automação e/ou Pilar Voz na tela principal. O ícone deve ficar verde (online).",
+          "Para emitir NF-e, ative Emissor NF-e no Coletor e cadastre o certificado A1 da unidade no CRM. Mantenha o computador ligado e conectado durante as transmissões à SEFAZ.",
         ],
         observacao: coletorInfo?.notas ? `Novidades: ${coletorInfo.notas}` : undefined,
       },
@@ -298,7 +299,7 @@ export default function AdminApps() {
       descricao: "Mesmo Coletor para Macs com chip M1, M2, M3 ou M4.",
       icone: "mac",
       sistemas: ["macOS"],
-      recursos: ["Ponto", "Câmeras", "Automação", "Voz"],
+      recursos: ["Ponto", "Câmeras", "Automação", "Voz", "NF-e"],
       arquivo: "ColetorPilar-Mac-AppleSilicon.zip",
       url: coletorMacAsUrl,
       versao: versaoColetor(coletorMacAsUrl),
@@ -309,6 +310,7 @@ export default function AdminApps() {
           "Dê dois cliques no .zip baixado e arraste o Coletor Pilar para a pasta Aplicativos.",
           "Na primeira vez, abra com clique direito → Abrir e confirme em Abrir. Depois abre normal.",
           "Entre com sua conta do CRM e ligue só os módulos que este computador deve rodar.",
+          "Para emitir NF-e, ative Emissor NF-e e cadastre o certificado A1 da unidade no CRM. Mantenha o Mac ligado e conectado durante as transmissões à SEFAZ.",
         ],
         observacao: "Não sabe o processador? Menu da maçã → Sobre Este Mac: Chip Apple M… = Apple Silicon; Processador Intel = versão Intel.",
       },
@@ -318,7 +320,7 @@ export default function AdminApps() {
       descricao: "Mesmo Coletor para Macs com processador Intel.",
       icone: "mac",
       sistemas: ["macOS"],
-      recursos: ["Ponto", "Câmeras", "Automação", "Voz"],
+      recursos: ["Ponto", "Câmeras", "Automação", "Voz", "NF-e"],
       arquivo: "ColetorPilar-Mac-Intel.zip",
       url: coletorMacIntelUrl,
       versao: versaoColetor(coletorMacIntelUrl),
@@ -329,6 +331,7 @@ export default function AdminApps() {
           "Dê dois cliques no .zip baixado e arraste o Coletor Pilar para a pasta Aplicativos.",
           "Na primeira vez, abra com clique direito → Abrir e confirme em Abrir. Depois abre normal.",
           "Entre com sua conta do CRM e ligue só os módulos que este computador deve rodar.",
+          "Para emitir NF-e, ative Emissor NF-e e cadastre o certificado A1 da unidade no CRM. Mantenha o Mac ligado e conectado durante as transmissões à SEFAZ.",
         ],
         observacao: "Não sabe o processador? Menu da maçã → Sobre Este Mac: Chip Apple M… = Apple Silicon; Processador Intel = versão Intel.",
       },
@@ -338,7 +341,7 @@ export default function AdminApps() {
       descricao: "AppImage x64 para Debian, Ubuntu, Mint etc.",
       icone: "linux",
       sistemas: ["Linux"],
-      recursos: ["Ponto", "Câmeras", "Automação", "Voz"],
+      recursos: ["Ponto", "Câmeras", "Automação", "Voz", "NF-e"],
       arquivo: "ColetorPilar-Linux.AppImage",
       url: coletorLinuxUrl,
       versao: versaoColetor(coletorLinuxUrl),
@@ -349,6 +352,7 @@ export default function AdminApps() {
           "Baixe o AppImage e dê permissão: chmod +x ColetorPilar-Linux.AppImage",
           "Execute ./ColetorPilar-Linux.AppImage e faça login com sua conta do CRM.",
           "Ative os módulos desejados na tela principal.",
+          "Para emitir NF-e, ative Emissor NF-e e cadastre o certificado A1 da unidade no CRM. Mantenha o computador ligado e conectado durante as transmissões à SEFAZ.",
         ],
       },
     },
@@ -357,7 +361,7 @@ export default function AdminApps() {
       descricao: "Instala Linux + Coletor em modo kiosk num mini-PC, com SSH e Cockpit.",
       icone: "linux",
       sistemas: ["Linux"],
-      recursos: ["Ponto", "Câmeras", "Automação", "Voz"],
+      recursos: ["Ponto", "Câmeras", "Automação", "Voz", "NF-e"],
       arquivo: "coletor-pilar-appliance-amd64.iso",
       url: APPLIANCE_ISO_URL,
       versao: coletorInfo?.version ? `v${coletorInfo.version}` : undefined,
@@ -367,6 +371,7 @@ export default function AdminApps() {
         passos: [
           "Grave a ISO num pendrive (Rufus, Balena Etcher) e dê boot pelo mini-PC.",
           "A instalação é automática: Linux + Coletor em modo kiosk.",
+          "Para emitir NF-e, ative Emissor NF-e e cadastre o certificado A1 da unidade no CRM. Mantenha o mini-PC ligado e conectado durante as transmissões à SEFAZ.",
           "Atualização remota: abra Chaves e clique em Atualizar na chave do equipamento (ou rode sudo /opt/coletor/update.sh).",
         ],
       },
