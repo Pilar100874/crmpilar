@@ -27,6 +27,7 @@ import {
   Plus, Pencil, Trash2, Car, Gauge,
   ToggleLeft, ToggleRight, Search, Truck, Wrench, Loader2, History, CheckCircle2, X, Filter,
   ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle,
+  Download,
 } from "lucide-react";
 
 import { CVPageHeader } from "./CVPageHeader";
@@ -539,6 +540,12 @@ export default function CVVehicles() {
         subtitle={`${rows.length} cadastrados • ${rows.filter(r => r.active).length} ativos • use o ícone 🔧 no card para os planos de manutenção`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <a href="/downloads/ficha-cadastro-veiculo.pdf" download="ficha-cadastro-veiculo.pdf" data-testid="baixar-ficha-veiculo"
+                title="Ficha em PDF para anotar os dados e as medidas do veículo antes de lançar no sistema">
+                <Download className="h-4 w-4 mr-1" />Baixar ficha de cadastro
+              </a>
+            </Button>
             <Button onClick={openNew}>
               <Plus className="h-4 w-4 mr-1" />Novo Veículo
             </Button>
