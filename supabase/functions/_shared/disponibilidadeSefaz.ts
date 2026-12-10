@@ -16,7 +16,14 @@ export const SERVICOS_SEFAZ = [
 export type StatusSefaz = 'online' | 'instavel' | 'offline' | 'desconhecido';
 export type ServicoSefaz = {nome:string; status:StatusSefaz};
 export type EstadoSefaz = {uf:string; nome:string; autorizador:string; status:StatusSefaz; servicos:ServicoSefaz[]};
-export type DisponibilidadeSefaz = {fonte:string; ambiente:'producao'; verificadoEm:string | null; consultadoEm:string; estados:EstadoSefaz[]};
+export type DisponibilidadeSefaz = {fonte:string; ambiente:'producao'; verificadoEm:string | null; consultadoEm:string; estados:EstadoSefaz[]; aviso?:string};
+export function disponibilidadeNaoConfirmada(agora=new Date()):DisponibilidadeSefaz {
+  return {
+    fonte:FONTE_SEFAZ, ambiente:'producao', verificadoEm:null, consultadoEm:agora.toISOString(),
+    aviso:'O Portal Nacional da NF-e não respondeu à consulta. A disponibilidade dos estados não foi confirmada. Consulte o link oficial ou tente novamente mais tarde.',
+    estados:ESTADOS_SEFAZ.map(([uf,nome,autorizador])=>({uf,nome,autorizador,status:'desconhecido',servicos:SERVICOS_SEFAZ.map(s=>({nome:s.nome,status:'desconhecido'}))})),
+  };
+}
 export function statusDoIndicador(html:string):StatusSefaz {
   const imagens = [...html.matchAll(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m=>m[1]);
   if(imagens.some(i=>/bola_vermelha/i.test(i))) return 'offline';

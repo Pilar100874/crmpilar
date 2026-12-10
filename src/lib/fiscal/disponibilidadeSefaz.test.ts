@@ -1,9 +1,18 @@
 import {describe,it,expect} from 'vitest';
-import {lerDisponibilidadeSefaz, statusDoIndicador, disponibilidadeAntiga} from '../../../supabase/functions/_shared/disponibilidadeSefaz';
+import {lerDisponibilidadeSefaz, statusDoIndicador, disponibilidadeAntiga, disponibilidadeNaoConfirmada} from '../../../supabase/functions/_shared/disponibilidadeSefaz';
 const celula=(cor:string)=>`<td><img src="imagens/bola_${cor}_P.png"></td>`;
 const linha=(autor:string,cor='verde')=>`<tr><td>${autor}</td>${Array.from({length:5},()=>celula(cor)).join('')}<td>-</td>${celula('verde')}${celula(cor)}</tr>`;
 const tabela=(linhas:string)=>`<table><caption>Última Verificação: 10/12/2026 15:59:04</caption><tr><th>Autorizador</th><th>Autorização4</th></tr>${linhas}</table>`;
 describe('Disponibilidade nacional SEFAZ',()=>{
+  it('falha do portal mantém todos os estados e serviços não confirmados, sem inventar verificação',()=>{
+    const d=disponibilidadeNaoConfirmada(new Date('2026-12-10T19:34:00Z'));
+    expect(d.estados).toHaveLength(27);
+    expect(d.estados.every(e=>e.status==='desconhecido'&&e.servicos.every(s=>s.status==='desconhecido'))).toBe(true);
+    expect(d.verificadoEm).toBeNull();
+    expect(d.consultadoEm).toBe('2026-12-10T19:34:00.000Z');
+    expect(d.aviso).toBeTruthy();
+    expect(d).not.toHaveProperty('error');
+  });
   it('inclui os 26 estados e o DF e resolve autorizadores compartilhados',()=>{
     const d=lerDisponibilidadeSefaz(tabela(linha('SP')+linha('SVRS')+linha('SVAN','vermelha')));
     expect(d.estados).toHaveLength(27);

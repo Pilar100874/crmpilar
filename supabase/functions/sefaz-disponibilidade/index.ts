@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
 import {corsHeaders} from 'npm:@supabase/supabase-js@2/cors';
-import {FONTE_SEFAZ, lerDisponibilidadeSefaz, type DisponibilidadeSefaz} from '../_shared/disponibilidadeSefaz.ts';
+import {FONTE_SEFAZ, lerDisponibilidadeSefaz, disponibilidadeNaoConfirmada, type DisponibilidadeSefaz} from '../_shared/disponibilidadeSefaz.ts';
 let cache:{data:DisponibilidadeSefaz; expira:number} | null=null;
 let consulta:Promise<DisponibilidadeSefaz> | null=null;
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
@@ -56,10 +56,16 @@ Deno.serve(async req=>{
     const sb=createClient(url,key,{global:{headers:{Authorization:authorization}}});
     const {data,error}=await sb.auth.getClaims(authorization.replace(/^Bearer /i,''));
     if(error||!data?.claims?.sub) return json({error:'Não autenticado'},401);
-    const body=await req.json();
+    let body:unknown;
+    try {body=await req.json();} catch {return json({error:'Corpo da consulta deve ser um objeto JSON vazio'},400);}
     if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length) return json({error:'Consulta não aceita parâmetros'},400);
     if(cache&&cache.expira>Date.now()) return json(cache.data);
-    if(!consulta) consulta=consultarPortal().finally(()=>{consulta=null;});
+    if(!consulta) consulta=consultarPortal().catch(()=>{
+      // A falha da fonte não comprova indisponibilidade da SEFAZ nem é falha do aplicativo.
+      const data=disponibilidadeNaoConfirmada();
+      cache={data,expira:Date.now()+60000};
+      return data;
+    }).finally(()=>{consulta=null;});
     return json(await consulta);
-  } catch(e) { console.error('Consulta pública SEFAZ:',e instanceof Error?e.message:'Falha de consulta');return json({error:'Não foi possível consultar o Portal Nacional da NF-e. A disponibilidade dos estados não foi confirmada.'},502); }
+  } catch {return json({error:'Não foi possível iniciar a consulta fiscal. Tente novamente.'},500);}
 });

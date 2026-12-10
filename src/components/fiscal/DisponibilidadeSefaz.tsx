@@ -9,7 +9,7 @@ export function DisponibilidadeSefaz() {
   const [dados,setDados]=useState<Dados|null>(null),[erro,setErro]=useState(''),[busy,setBusy]=useState(false);
   const carregar=useCallback(async()=>{
     setBusy(true);
-    try {const r=await chamarFiscal('sefaz-disponibilidade',{});setDados(r);setErro('');}
+    try {const r:Dados=await chamarFiscal('sefaz-disponibilidade',{});setDados(r);setErro(r.aviso??'');}
     catch(e){setErro(e instanceof Error?e.message:'Não foi possível consultar o Portal Nacional da NF-e.');}
     finally {setBusy(false);}
   },[]);
@@ -24,10 +24,10 @@ export function DisponibilidadeSefaz() {
       <Button className="ml-auto" variant="outline" size="sm" disabled={busy} onClick={carregar}><RefreshCw className={`mr-2 h-4 w-4 ${busy?'animate-spin motion-reduce:animate-none':''}`}/>Atualizar SEFAZ</Button>
       <Button size="icon" variant="ghost" asChild><a href={FONTE_SEFAZ} target="_blank" rel="noopener noreferrer" title="Abrir disponibilidade no Portal Nacional da NF-e" aria-label="Abrir Portal Nacional da NF-e"><ExternalLink className="h-4 w-4"/></a></Button>
     </div>
-    {erro&&<p role="alert" className="break-words text-sm text-destructive">{erro} Isso não confirma que a SEFAZ esteja fora do ar.</p>}
-    {antiga&&<p className="text-sm text-warning">A verificação oficial está desatualizada. A disponibilidade atual não foi confirmada.</p>}
+    {erro&&<p role="status" className="break-words text-sm text-warning">{erro} Isso não confirma que a SEFAZ esteja fora do ar.</p>}
+    {antiga&&!erro&&<p className="text-sm text-warning">A verificação oficial está desatualizada. A disponibilidade atual não foi confirmada.</p>}
     {!dados&&busy&&<p className="text-sm text-muted-foreground">Consultando o Portal Nacional da NF-e…</p>}
-    {dados&&<p className="text-xs text-muted-foreground">Verificação oficial: {dados.verificadoEm?new Date(dados.verificadoEm).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):'Não informada'} · Horário de Brasília{naoConfirmado?' · Último resultado conhecido':''}</p>}
+    {dados?.verificadoEm&&<p className="text-xs text-muted-foreground">Verificação oficial: {new Date(dados.verificadoEm).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} · Horário de Brasília{naoConfirmado?' · Último resultado conhecido':''}</p>}
     <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
       {estados.map(e=><details key={e.uf} className="min-w-0 border-b border-border py-2">
         <summary className="cursor-pointer text-sm marker:text-muted-foreground"><span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 align-middle"><strong>{e.uf}</strong><span className="break-words">{e.nome}</span><span className={`text-xs font-medium ${cores[naoConfirmado?'desconhecido':e.status]}`}>{nomes[naoConfirmado?'desconhecido':e.status]}</span></span></summary>

@@ -79,6 +79,7 @@
 - [x] Aplicar refeição comum de R$ 60 por pessoa, conforme resposta do usuário.
 
 ## Disponibilidade SEFAZ no Faturamento
+- [x] Tratar falha da fonte como consulta não confirmada sem erro 502; função publicada, cinco testes passaram e consulta/Atualizar autenticados retornaram HTTP 200 com os 27 estados não confirmados.
 - [x] Exibir os 26 estados e o DF com serviços e horário da fonte oficial; quatro testes passaram e a tabela oficial capturada foi interpretada e exibida corretamente.
 - [x] Conferir atualização, detalhes e ausência de rolagem horizontal em computador/celular; falha real mostra Não confirmado, nunca Offline.
 - [ ] Obter disponibilidade automaticamente no Cloud: o Portal Nacional encerra a conexão (Connection reset by peer). Depende de acesso aceito pela fonte ou de um serviço de leitura autorizado; há link direto para consulta oficial.
