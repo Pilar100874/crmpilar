@@ -28,6 +28,9 @@ export interface Vehicle {
   tipo_combustivel?: string | null;
   /** TAG de pagamento automático de pedágio. */
   possui_tag?: boolean | null;
+  /** Medidas dos eixos para o peso por eixo (ver pesoPorEixo.ts). */
+  distancia_entre_eixos_cm?: number | null;
+  distancia_apoio_dianteiro_cm?: number | null;
 }
 
 export interface Driver {

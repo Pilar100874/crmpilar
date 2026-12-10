@@ -38,6 +38,8 @@ import { FilteredCheckboxList } from "@/components/common/FilteredCheckboxList";
 import { CVGrupoFilter } from "@/components/cv/CVGrupoFilter";
 import { useCvGrupoFilter, filtrarPorGrupo, CV_GRUPO_ALL } from "@/lib/cv/grupoFilter";
 import { normalizarPlaca } from "@/lib/logistica/veiculoCadastroRule";
+import { numeroTerceiro } from "@/lib/cubagem/veiculoTerceiro";
+import { rotulosDistanciaEixos } from "@/lib/cubagem/pesoPorEixo";
 
 
 const TYPES: { value: VehicleType; label: string }[] = [
@@ -55,6 +57,7 @@ const empty = {
   capacidade_peso_kg: "", tara_kg: "", peso_bruto_maximo_kg: "",
   numero_eixos: "", tipo_carroceria: "", tipo_combustivel: "",
   possui_tag: false,
+  distancia_entre_eixos_cm: "", distancia_apoio_dianteiro_cm: "",
 };
 
 
@@ -262,6 +265,8 @@ export default function CVVehicles() {
       tipo_carroceria: (v as any).tipo_carroceria ?? "",
       tipo_combustivel: (v as any).tipo_combustivel ?? "",
       possui_tag: (v as any).possui_tag === true,
+      distancia_entre_eixos_cm: (v as any).distancia_entre_eixos_cm?.toString() ?? "",
+      distancia_apoio_dianteiro_cm: (v as any).distancia_apoio_dianteiro_cm?.toString() ?? "",
     });
 
     setEditing(v.id); setAbaVeiculo(abaInicial); setOpen(true);
@@ -298,6 +303,18 @@ export default function CVVehicles() {
       setAbaVeiculo("dados");
       return toast.error("Informe o tipo de carroceria e o número de eixos");
     }
+    const entreEixos = numeroTerceiro(form.distancia_entre_eixos_cm);
+    const apoioEixo = numeroTerceiro(form.distancia_apoio_dianteiro_cm);
+    const temEntreEixos = String(form.distancia_entre_eixos_cm).trim() !== "";
+    const temApoioEixo = String(form.distancia_apoio_dianteiro_cm).trim() !== "";
+    if ((temEntreEixos && !(entreEixos > 0)) || (temApoioEixo && !(apoioEixo > 0))) {
+      setAbaVeiculo("dados");
+      return toast.error("Informe as distâncias dos eixos em centímetros, com valores válidos");
+    }
+    if (temEntreEixos !== temApoioEixo) {
+      setAbaVeiculo("dados");
+      return toast.error("Informe as duas distâncias dos eixos, ou deixe as duas em branco");
+    }
     const placaNorm = normalizarPlaca(placaLimpa);
     if (!placaNorm) {
       setAbaVeiculo("dados");
@@ -330,7 +347,8 @@ export default function CVVehicles() {
       tipo_carroceria: form.tipo_carroceria || null,
       tipo_combustivel: form.tipo_combustivel,
       possui_tag: form.possui_tag === true,
-
+      distancia_entre_eixos_cm: temEntreEixos ? entreEixos : null,
+      distancia_apoio_dianteiro_cm: temApoioEixo ? apoioEixo : null,
     };
 
     if (!editing) {
@@ -703,6 +721,25 @@ export default function CVVehicles() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div data-testid="distancias-eixos">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="veiculo-entre-eixos">{rotulosDistanciaEixos(form.numero_eixos).entreEixos}</Label>
+                  <Input id="veiculo-entre-eixos" inputMode="decimal" placeholder="Ex: 480"
+                    value={form.distancia_entre_eixos_cm}
+                    onChange={e => setForm({ ...form, distancia_entre_eixos_cm: e.target.value })} />
+                </div>
+                <div>
+                  <Label htmlFor="veiculo-apoio-eixo">{rotulosDistanciaEixos(form.numero_eixos).apoio}</Label>
+                  <Input id="veiculo-apoio-eixo" inputMode="decimal" placeholder="Ex: 110"
+                    value={form.distancia_apoio_dianteiro_cm}
+                    onChange={e => setForm({ ...form, distancia_apoio_dianteiro_cm: e.target.value })} />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Opcional. Com as duas medidas, o peso por eixo do planejamento de carga usa este veículo; sem elas, usa a distância típica do tipo de caminhão. Com dois eixos juntos, meça até o centro do conjunto.
+              </p>
             </div>
             <div>
               <Label>Tipo de combustível *</Label>

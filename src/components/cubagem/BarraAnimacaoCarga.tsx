@@ -366,7 +366,9 @@ export function BarraAnimacaoCarga({
               </div>
               <p className="border-t border-sim-border/60 pt-1.5 text-[11px] text-sim-text">{pesoEixos.mensagem}</p>
               <p className="text-[10px] text-sim-muted">
-                Estimativa pela posição dos volumes e pela distância típica entre eixos deste tipo de caminhão.
+                {pesoEixos.medidasCadastradas
+                  ? "Calculado pela posição dos volumes e pelas distâncias dos eixos do cadastro do veículo."
+                  : "Estimativa pela posição dos volumes e pela distância típica entre eixos deste tipo de caminhão. Informe as distâncias dos eixos no cadastro do veículo para usar as medidas reais."}
                 {pesoEixos.semTara ? " Tara do veículo não cadastrada: os pesos mostram só a carga." : ""}
               </p>
             </div>

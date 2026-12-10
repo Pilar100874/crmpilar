@@ -7987,6 +7987,8 @@ export type Database = {
           comprimento_interno_cm: number | null
           created_at: string
           current_km: number
+          distancia_apoio_dianteiro_cm: number | null
+          distancia_entre_eixos_cm: number | null
           estabelecimento_id: string | null
           fleet_type: string | null
           id: string
@@ -8017,6 +8019,8 @@ export type Database = {
           comprimento_interno_cm?: number | null
           created_at?: string
           current_km?: number
+          distancia_apoio_dianteiro_cm?: number | null
+          distancia_entre_eixos_cm?: number | null
           estabelecimento_id?: string | null
           fleet_type?: string | null
           id?: string
@@ -8046,6 +8050,8 @@ export type Database = {
           comprimento_interno_cm?: number | null
           created_at?: string
           current_km?: number
+          distancia_apoio_dianteiro_cm?: number | null
+          distancia_entre_eixos_cm?: number | null
           estabelecimento_id?: string | null
           fleet_type?: string | null
           id?: string

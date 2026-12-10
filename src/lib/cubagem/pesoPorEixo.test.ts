@@ -43,6 +43,33 @@ describe("peso por eixo", () => {
     expect(a.grupos[1].totalKg).toBeCloseTo(1800, 5);
   });
 
+  it("usa as distâncias dos eixos do cadastro quando as duas estão informadas", () => {
+    // Eixo dianteiro 100 cm à frente da carroceria e traseiro 400 cm atrás dele (z = 300)
+    const v = { comprimento_interno_cm: 600, numero_eixos: 2, distancia_entre_eixos_cm: 400, distancia_apoio_dianteiro_cm: 100 };
+    const sobreTraseiro = analisarPesoPorEixo(v, [{ z: 250, comprimento: 100, peso: 4000 }])!;
+    expect(sobreTraseiro.medidasCadastradas).toBe(true);
+    expect(sobreTraseiro.grupos[1].cargaKg).toBeCloseTo(4000, 5);
+    expect(sobreTraseiro.grupos[0].cargaKg).toBeCloseTo(0, 5);
+    // Centro da carga em z = 100: metade da distância entre eixos, metade em cada um
+    const meio = analisarPesoPorEixo(v, [{ z: 50, comprimento: 100, peso: 4000 }])!;
+    expect(meio.grupos[0].cargaKg).toBeCloseTo(2000, 5);
+    expect(meio.grupos[1].cargaKg).toBeCloseTo(2000, 5);
+  });
+
+  it("carreta usa o pino-rei e os eixos da carreta do cadastro", () => {
+    // Pino-rei a 100 cm do início e eixos da carreta 800 cm atrás dele (z = 900)
+    const v = { comprimento_interno_cm: 1200, numero_eixos: 6, distancia_entre_eixos_cm: 800, distancia_apoio_dianteiro_cm: 100 };
+    const a = analisarPesoPorEixo(v, [{ z: 850, comprimento: 100, peso: 10000 }])!;
+    expect(a.grupos.find((g) => g.chave === "carreta")!.cargaKg).toBeCloseTo(10000, 5);
+  });
+
+  it("com só uma distância informada continua na geometria típica", () => {
+    const tipico = analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: 2 }, [{ z: 0, comprimento: 100, peso: 1000 }])!;
+    const parcial = analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: 2, distancia_entre_eixos_cm: 400 }, [{ z: 0, comprimento: 100, peso: 1000 }])!;
+    expect(parcial.medidasCadastradas).toBe(false);
+    expect(parcial.grupos[1].cargaKg).toBeCloseTo(tipico.grupos[1].cargaKg, 5);
+  });
+
   it("não analisa veículo sem eixos ou sem comprimento", () => {
     expect(analisarPesoPorEixo({ comprimento_interno_cm: 600, numero_eixos: null }, [])).toBeNull();
     expect(analisarPesoPorEixo({ comprimento_interno_cm: 0, numero_eixos: 3 }, [])).toBeNull();

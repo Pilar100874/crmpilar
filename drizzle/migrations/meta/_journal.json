@@ -771,6 +771,13 @@
       "when": 1796921671380,
       "tag": "0109_pedagio_valor_fixo_vigente",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796922579687,
+      "tag": "0110_veiculos_distancia_eixos",
+      "breakpoints": true
     }
   ]
 }

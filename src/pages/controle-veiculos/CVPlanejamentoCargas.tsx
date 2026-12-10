@@ -221,7 +221,8 @@ export default function CVPlanejamentoCargas() {
   // Peso por eixo da carga simulada (estimativa pela posição dos volumes ao longo do compartimento)
   const pesoEixos = useMemo(
     () => (resultado && veiculo
-      ? analisarPesoPorEixo({ comprimento_interno_cm: resultado.veiculo.comprimento_interno_cm, numero_eixos: veiculo.numero_eixos, tara_kg: veiculo.tara_kg }, resultado.posicoes)
+      ? analisarPesoPorEixo({ comprimento_interno_cm: resultado.veiculo.comprimento_interno_cm, numero_eixos: veiculo.numero_eixos, tara_kg: veiculo.tara_kg,
+          distancia_entre_eixos_cm: (veiculo as any).distancia_entre_eixos_cm, distancia_apoio_dianteiro_cm: (veiculo as any).distancia_apoio_dianteiro_cm }, resultado.posicoes)
       : null),
     [resultado, veiculo],
   );
@@ -391,7 +392,7 @@ export default function CVPlanejamentoCargas() {
         const [v, p] = await Promise.all([
           supabase
             .from("cv_vehicles")
-            .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config,numero_eixos,tipo_carroceria")
+            .select("id,name,plate,vehicle_type,unidade_id,comprimento_interno_cm,largura_interna_cm,altura_interna_cm,capacidade_peso_kg,tara_kg,peso_bruto_maximo_kg,modelo_3d_config,numero_eixos,tipo_carroceria,distancia_entre_eixos_cm,distancia_apoio_dianteiro_cm")
             .eq("estabelecimento_id", estabelecimentoId)
             .eq("active", true)
             .order("name"),
