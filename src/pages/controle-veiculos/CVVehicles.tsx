@@ -40,6 +40,7 @@ import { useCvGrupoFilter, filtrarPorGrupo, CV_GRUPO_ALL } from "@/lib/cv/grupoF
 import { normalizarPlaca } from "@/lib/logistica/veiculoCadastroRule";
 import { numeroTerceiro } from "@/lib/cubagem/veiculoTerceiro";
 import { rotulosDistanciaEixos } from "@/lib/cubagem/pesoPorEixo";
+import { DesenhoDistanciaEixos } from "@/components/cubagem/DesenhoDistanciaEixos";
 
 
 const TYPES: { value: VehicleType; label: string }[] = [
@@ -723,15 +724,16 @@ export default function CVVehicles() {
               </div>
             </div>
             <div data-testid="distancias-eixos">
+              <div className="mb-2"><DesenhoDistanciaEixos numeroEixos={form.numero_eixos} /></div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="veiculo-entre-eixos">{rotulosDistanciaEixos(form.numero_eixos).entreEixos}</Label>
+                  <Label htmlFor="veiculo-entre-eixos"><strong className="text-primary">A</strong> · {rotulosDistanciaEixos(form.numero_eixos).entreEixos}</Label>
                   <Input id="veiculo-entre-eixos" inputMode="decimal" placeholder="Ex: 480"
                     value={form.distancia_entre_eixos_cm}
                     onChange={e => setForm({ ...form, distancia_entre_eixos_cm: e.target.value })} />
                 </div>
                 <div>
-                  <Label htmlFor="veiculo-apoio-eixo">{rotulosDistanciaEixos(form.numero_eixos).apoio}</Label>
+                  <Label htmlFor="veiculo-apoio-eixo"><strong className="text-primary">B</strong> · {rotulosDistanciaEixos(form.numero_eixos).apoio}</Label>
                   <Input id="veiculo-apoio-eixo" inputMode="decimal" placeholder="Ex: 110"
                     value={form.distancia_apoio_dianteiro_cm}
                     onChange={e => setForm({ ...form, distancia_apoio_dianteiro_cm: e.target.value })} />
