@@ -312,9 +312,9 @@ export default function CVVehicles() {
       setAbaVeiculo("dados");
       return toast.error("Informe as distâncias dos eixos em centímetros, com valores válidos");
     }
-    if (temEntreEixos !== temApoioEixo) {
+    if (!temEntreEixos || !temApoioEixo) {
       setAbaVeiculo("dados");
-      return toast.error("Informe as duas distâncias dos eixos, ou deixe as duas em branco");
+      return toast.error("Informe as duas distâncias dos eixos (A e B)");
     }
     const placaNorm = normalizarPlaca(placaLimpa);
     if (!placaNorm) {
@@ -727,20 +727,20 @@ export default function CVVehicles() {
               <div className="mb-2"><DesenhoDistanciaEixos numeroEixos={form.numero_eixos} /></div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label htmlFor="veiculo-entre-eixos"><strong className="text-primary">A</strong> · {rotulosDistanciaEixos(form.numero_eixos).entreEixos}</Label>
-                  <Input id="veiculo-entre-eixos" inputMode="decimal" placeholder="Ex: 480"
+                  <Label htmlFor="veiculo-entre-eixos"><strong className="text-primary">A</strong> · {rotulosDistanciaEixos(form.numero_eixos).entreEixos} <span className="text-destructive">*</span></Label>
+                  <Input id="veiculo-entre-eixos" aria-required="true" inputMode="decimal" placeholder="Ex: 480"
                     value={form.distancia_entre_eixos_cm}
                     onChange={e => setForm({ ...form, distancia_entre_eixos_cm: e.target.value })} />
                 </div>
                 <div>
-                  <Label htmlFor="veiculo-apoio-eixo"><strong className="text-primary">B</strong> · {rotulosDistanciaEixos(form.numero_eixos).apoio}</Label>
-                  <Input id="veiculo-apoio-eixo" inputMode="decimal" placeholder="Ex: 110"
+                  <Label htmlFor="veiculo-apoio-eixo"><strong className="text-primary">B</strong> · {rotulosDistanciaEixos(form.numero_eixos).apoio} <span className="text-destructive">*</span></Label>
+                  <Input id="veiculo-apoio-eixo" aria-required="true" inputMode="decimal" placeholder="Ex: 110"
                     value={form.distancia_apoio_dianteiro_cm}
                     onChange={e => setForm({ ...form, distancia_apoio_dianteiro_cm: e.target.value })} />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                Opcional. Com as duas medidas, o peso por eixo do planejamento de carga usa este veículo; sem elas, usa a distância típica do tipo de caminhão. Com dois eixos juntos, meça até o centro do conjunto.
+                Obrigatório. O peso por eixo do planejamento de carga usa estas medidas do veículo.
               </p>
             </div>
             <div>
