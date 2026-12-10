@@ -7,6 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { brl, useContextoInterno } from "@/lib/estoque/contexto";
 import { porMes, resumoFaturamento } from "@/lib/fiscal/situacaoNfe";
+import { DisponibilidadeSefaz } from "@/components/fiscal/DisponibilidadeSefaz";
 
 import {TituloFiscal,CardIndicador,PainelFiscal} from '@/components/fiscal/TituloFiscal';
 const sb = supabase as any;
@@ -38,6 +39,7 @@ export default function PainelFaturamento() {
   return (
     <div className="space-y-4 p-3 sm:p-6">
       <div className="flex items-center gap-2"><TituloFiscal icone={BarChart3} titulo="Painel de Faturamento" descricao="Resumo do faturamento e das notas do período"/></div>
+      <DisponibilidadeSefaz />
       <PainelFiscal className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5"><Label>De</Label><Input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} /></div>
         <div className="space-y-1.5"><Label>Até</Label><Input type="date" value={fim} onChange={(e) => setFim(e.target.value)} /></div>
