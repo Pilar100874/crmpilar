@@ -2752,10 +2752,10 @@ export default function POSView({
 
                   {/* Custo do Frete */}
                   {freteResult && tipoFrete !== "fob" && (
-                    <div className="bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 rounded-lg p-3 border border-orange-200/50 dark:border-orange-800/50">
-                      <h4 className="text-xs font-semibold text-orange-700 dark:text-orange-300 mb-2">Custo do Frete</h4>
+                    <div className="rounded-lg border border-border bg-card p-3">
+                      <h4 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custo pela tabela de frete</h4>
                       {eixosMinimos !== null && custoFreteEixos && (
-                        <p className={`text-[11px] mb-2 break-words ${custoFreteEixos.corresponde ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
+                        <p className={`text-[11px] mb-2 break-words ${custoFreteEixos.corresponde ? 'text-muted-foreground' : 'text-warning'}`}>
                           {custoFreteEixos.corresponde
                             ? `Custo cadastrado para ${custoFreteEixos.rotulo}${pedagioResult.calculated && !pedagioResult.error ? ', com pedágio incluído' : ''}.`
                             : `Não há custo cadastrado para ${custoFreteEixos.rotulo.split('|')[0]}; usando o de ${custoFreteEixos.rotulo.split('|')[1]}.`}
@@ -2763,7 +2763,7 @@ export default function POSView({
                       )}
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs text-muted-foreground">Total</span>
-                        <span className="text-xl font-bold text-orange-600 dark:text-orange-400">
+                        <span className="text-base font-bold text-foreground">
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(freteResult.custoTotal)}
                         </span>
                       </div>
