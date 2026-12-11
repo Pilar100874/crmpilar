@@ -25,12 +25,19 @@ export interface OpcoesRelatorioFds {
   onProgresso?: (texto: string) => void;
 }
 
-export interface ResultadoRelatorioFds {
+export interface ArquivoUnidadeFds {
+  unidade: string;
   blob: Blob;
   filename: string;
-  kmTotal: number;
+  veiculos: number;
   veiculosComUso: number;
-  unidades: number;
+  kmTotal: number;
+}
+
+/** Um PDF para cada unidade dos veículos escolhidos. */
+export interface ResultadoRelatorioFds {
+  arquivos: ArquivoUnidadeFds[];
+  periodoArquivo: string;
 }
 
 interface LinhaUso {
@@ -49,15 +56,13 @@ const CORES = [
 
 const km = (n: number) => `${n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
 const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const hora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '—';
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const mesBr = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]}/${m.slice(0, 4)}`;
 const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const diaSemana = (iso: string) => SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()];
 const soLetras = (t: string) => t.replace(/[^a-z0-9]/gi, '').toUpperCase();
 /** Placa e descrição, sem repetir a placa quando a descrição já começa por ela. */
-const nomeVeiculo = (v: VeiculoRelatorioFds) => {
+export const nomeVeiculo = (v: VeiculoRelatorioFds) => {
   const desc = (v.descricao || '').trim();
   if (!desc) return v.placa;
   return soLetras(desc).startsWith(soLetras(v.placa)) ? desc : `${v.placa} – ${desc}`;
@@ -67,6 +72,9 @@ const alinharCabecalho = (c: any) => {
   const h = c.column?.index != null ? c.table.styles?.columnStyles?.[c.column.index]?.halign : undefined;
   if (h && c.section !== 'body') c.cell.styles.halign = h;
 };
+/** Nome da unidade em formato seguro para nome de arquivo. */
+const nomeArquivo = (t: string) =>
+  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'unidade';
 const rgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16),
 ];
@@ -150,85 +158,42 @@ export async function gerarRelatorioFimDeSemanaPDF(opts: OpcoesRelatorioFds): Pr
 
   const estabelecimentoId = await getEstabelecimentoId().catch(() => null);
   const logo = estabelecimentoId ? await carregarLogo(estabelecimentoId) : null;
-
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  const largura = doc.internal.pageSize.getWidth();
-  const alturaPagina = doc.internal.pageSize.getHeight();
-  const margem = 12;
-  const util = largura - 2 * margem;
   const periodo = opts.mesInicio === opts.mesFim ? mesBr(opts.mesInicio) : `${mesBr(opts.mesInicio)} a ${mesBr(opts.mesFim)}`;
-  const fimTabela = () => ((doc as any).lastAutoTable?.finalY ?? margem) as number;
+  const feriados = dias.filter((d) => d.tipo === 'feriado');
   const estilos = { fontSize: 8, cellPadding: 1.6, overflow: 'linebreak' as const };
   const cabecalho = { fillColor: [30, 64, 175] as [number, number, number], textColor: 255 };
+  const margem = 12;
 
-  // ---------- Capa / resumo geral ----------
-  let y = 14;
-  if (logo) {
-    try {
-      const escala = Math.min(32 / logo.largura, 18 / logo.altura);
-      const formato = logo.dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
-      doc.addImage(logo.dataUrl, formato, margem, y - 4, logo.largura * escala, logo.altura * escala, undefined, 'FAST');
-    } catch { /* logo inválido */ }
-  }
-  doc.setFont('helvetica', 'bold').setFontSize(14);
-  doc.text('Uso de veículos em finais de semana e feriados', largura / 2, y + 4, { align: 'center' });
-  doc.setFont('helvetica', 'normal').setFontSize(9);
-  doc.text(`Período: ${periodo}  ·  ${opts.veiculos.length} veículo(s)  ·  ${dias.length} dia(s) considerados`, largura / 2, y + 10, { align: 'center' });
-  doc.text(`Gerado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, largura / 2, y + 15, { align: 'center' });
-  y += 24;
-
-  const geral = grupos.reduce((t, g) => ({
-    sab: t.sab + g.total.kmSabado, dom: t.dom + g.total.kmDomingo, fer: t.fer + g.total.kmFeriado, tot: t.tot + g.total.kmTotal, uso: t.uso + g.comUso,
-  }), { sab: 0, dom: 0, fer: 0, tot: 0, uso: 0 });
-
-  autoTable(doc, {
-    startY: y,
-    margin: { left: margem, right: margem },
-    head: [['Unidade', 'Veículos', 'Com uso', 'Sábados', 'Domingos', 'Feriados', 'Total']],
-    body: grupos.map((g) => [
-      g.unidade, String(g.veiculos.length), String(g.comUso),
-      km(g.total.kmSabado), km(g.total.kmDomingo), km(g.total.kmFeriado), km(g.total.kmTotal),
-    ]),
-    foot: [['Total geral', String(opts.veiculos.length), String(geral.uso), km(geral.sab), km(geral.dom), km(geral.fer), km(geral.tot)]],
-    styles: estilos,
-    didParseCell: alinharCabecalho,
-    headStyles: cabecalho,
-    footStyles: { fillColor: [226, 232, 240], textColor: 20, fontStyle: 'bold' },
-    columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
-  });
-  y = fimTabela() + 7;
-
-  const feriados = dias.filter((d) => d.tipo === 'feriado');
-  doc.setFont('helvetica', 'bold').setFontSize(9);
-  doc.text('Feriados considerados no período', margem, y);
-  doc.setFont('helvetica', 'normal').setFontSize(8);
-  const textoFeriados = feriados.length
-    ? feriados.map((f) => `${dataBr(f.data)} (${diaSemana(f.data)}) – ${f.nome}`).join('   ·   ')
-    : 'Nenhum feriado no período.';
-  const linhasFeriados = doc.splitTextToSize(textoFeriados, util);
-  doc.text(linhasFeriados, margem, y + 4.5);
-  y += 4.5 + linhasFeriados.length * 3.6 + 3;
-  doc.setTextColor(100);
-  doc.text(
-    doc.splitTextToSize(
-      `Entram no relatório todos os sábados, domingos e feriados do período. Os km são calculados pelo rastreamento, contando apenas trechos em movimento; dias com menos de ${KM_MINIMO_DIA} km são tratados como veículo parado.`,
-      util,
-    ),
-    margem, y,
-  );
-  doc.setTextColor(0);
-
-  // ---------- Uma seção por unidade ----------
+  // ---------- Um PDF para cada unidade ----------
+  const arquivos: ArquivoUnidadeFds[] = [];
   for (let gi = 0; gi < grupos.length; gi++) {
     const g = grupos[gi];
-    opts.onProgresso?.(`Montando o mapa da unidade ${g.unidade} (${gi + 1} de ${grupos.length})`);
-    doc.addPage();
-    y = 16;
-    doc.setFont('helvetica', 'bold').setFontSize(13);
-    doc.text(`Unidade: ${g.unidade}`, margem, y);
+    opts.onProgresso?.(`Montando o PDF da unidade ${g.unidade} (${gi + 1} de ${grupos.length})`);
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const largura = doc.internal.pageSize.getWidth();
+    const alturaPagina = doc.internal.pageSize.getHeight();
+    const util = largura - 2 * margem;
+    const fimTabela = () => ((doc as any).lastAutoTable?.finalY ?? margem) as number;
+
+    let y = 14;
+    if (logo) {
+      try {
+        const escala = Math.min(32 / logo.largura, 18 / logo.altura);
+        const formato = logo.dataUrl.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+        doc.addImage(logo.dataUrl, formato, margem, y - 4, logo.largura * escala, logo.altura * escala, undefined, 'FAST');
+      } catch { /* logo inválido */ }
+    }
+    doc.setFont('helvetica', 'bold').setFontSize(14);
+    doc.text('Uso de veículos em finais de semana e feriados', largura / 2, y + 3, { align: 'center' });
+    doc.setFontSize(12);
+    doc.text(`Unidade: ${g.unidade}`, largura / 2, y + 9.5, { align: 'center' });
     doc.setFont('helvetica', 'normal').setFontSize(9);
-    doc.text(`${periodo}  ·  ${g.comUso} de ${g.veiculos.length} veículo(s) com uso  ·  ${km(g.total.kmTotal)} no total`, margem, y + 5.5);
-    y += 10;
+    doc.text(
+      `${periodo}  ·  ${g.comUso} de ${g.veiculos.length} veículo(s) com uso  ·  ${km(g.total.kmTotal)} no total`,
+      largura / 2, y + 15, { align: 'center' },
+    );
+    y += 22;
 
     const trilhas: TrilhaMapa[] = g.veiculos
       .filter((v) => v.linhas.length)
@@ -257,7 +222,7 @@ export async function gerarRelatorioFimDeSemanaPDF(opts: OpcoesRelatorioFds): Pr
       ]),
       foot: [['', 'Total da unidade', String(g.total.diasComUso), km(g.total.kmSabado), km(g.total.kmDomingo), km(g.total.kmFeriado), km(g.total.kmTotal)]],
       styles: estilos,
-    didParseCell: alinharCabecalho,
+      didParseCell: alinharCabecalho,
       headStyles: cabecalho,
       footStyles: { fillColor: [226, 232, 240], textColor: 20, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 7 }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
@@ -281,37 +246,61 @@ export async function gerarRelatorioFimDeSemanaPDF(opts: OpcoesRelatorioFds): Pr
       autoTable(doc, {
         startY: y + 2.5,
         margin: { left: margem, right: margem },
-        head: [['Data', 'Dia', 'Veículo', 'Primeiro movimento', 'Último movimento', 'Km rodados']],
+        head: [['Data', 'Dia', 'Veículo', 'Km rodados']],
         body: detalhes.map(({ v, l }) => {
           const d = diaPorData.get(l.data);
           return [
             dataBr(l.data),
             d?.tipo === 'feriado' ? `Feriado – ${d.nome} (${diaSemana(l.data)})` : d?.nome ?? diaSemana(l.data),
-            v.veiculo.placa, hora(l.primeira), hora(l.ultima), km(Math.round(l.km * 10) / 10),
+            nomeVeiculo(v.veiculo), km(Math.round(l.km * 10) / 10),
           ];
         }),
         styles: estilos,
-    didParseCell: alinharCabecalho,
+        didParseCell: alinharCabecalho,
         headStyles: cabecalho,
         alternateRowStyles: { fillColor: [246, 247, 250] },
-        columnStyles: { 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'right' } },
+        columnStyles: { 3: { halign: 'right' } },
       });
+      y = fimTabela() + 7;
     }
-  }
 
-  const paginas = doc.getNumberOfPages();
-  for (let p = 1; p <= paginas; p++) {
-    doc.setPage(p);
-    doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(120);
-    doc.text(`Página ${p} de ${paginas}`, largura - margem, alturaPagina - 6, { align: 'right' });
+    const textoFeriados = feriados.length
+      ? feriados.map((f) => `${dataBr(f.data)} (${diaSemana(f.data)}) – ${f.nome}`).join('   ·   ')
+      : 'Nenhum feriado no período.';
+    doc.setFont('helvetica', 'normal').setFontSize(8);
+    const linhasFeriados = doc.splitTextToSize(textoFeriados, util) as string[];
+    const nota = doc.splitTextToSize(
+      `Entram no relatório todos os sábados, domingos e feriados do período (${dias.length} dias). Os km são calculados pelo rastreamento, contando apenas trechos em movimento; dias com menos de ${KM_MINIMO_DIA} km são tratados como veículo parado.`,
+      util,
+    ) as string[];
+    if (y + 8 + (linhasFeriados.length + nota.length) * 3.6 > alturaPagina - 12) { doc.addPage(); y = 16; }
+    doc.setFont('helvetica', 'bold').setFontSize(9);
+    doc.text('Feriados considerados no período', margem, y);
+    doc.setFont('helvetica', 'normal').setFontSize(8);
+    doc.text(linhasFeriados, margem, y + 4.5);
+    y += 4.5 + linhasFeriados.length * 3.6 + 3;
+    doc.setTextColor(100);
+    doc.text(nota, margem, y);
     doc.setTextColor(0);
+
+    const paginas = doc.getNumberOfPages();
+    for (let p = 1; p <= paginas; p++) {
+      doc.setPage(p);
+      doc.setFont('helvetica', 'normal').setFontSize(7).setTextColor(120);
+      doc.text(`Gerado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, margem, alturaPagina - 6);
+      doc.text(`Página ${p} de ${paginas}`, largura - margem, alturaPagina - 6, { align: 'right' });
+      doc.setTextColor(0);
+    }
+
+    arquivos.push({
+      unidade: g.unidade,
+      blob: doc.output('blob'),
+      filename: `fim-de-semana-feriados_${nomeArquivo(g.unidade)}_${opts.mesInicio}_${opts.mesFim}.pdf`,
+      veiculos: g.veiculos.length,
+      veiculosComUso: g.comUso,
+      kmTotal: Math.round(g.total.kmTotal * 10) / 10,
+    });
   }
 
-  return {
-    blob: doc.output('blob'),
-    filename: `uso-fim-de-semana-feriados_${opts.mesInicio}_${opts.mesFim}.pdf`,
-    kmTotal: Math.round(geral.tot * 10) / 10,
-    veiculosComUso: geral.uso,
-    unidades: grupos.length,
-  };
+  return { arquivos, periodoArquivo: `${opts.mesInicio}_${opts.mesFim}` };
 }

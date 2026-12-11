@@ -78,19 +78,22 @@ const LogisticaHistorico: React.FC<LogisticaHistoricoProps> = ({ embedded = fals
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false); // Mobile stats panel collapsed by default
   const [relatorioFdsOpen, setRelatorioFdsOpen] = useState(false);
-  // Relatório de fim de semana/feriados: usa os veículos selecionados; sem seleção, todos os do filtro de unidade.
+  // Relatório de fim de semana/feriados: a escolha dos veículos é feita dentro da janela, por unidade.
   const veiculosRelatorioFds = React.useMemo(() => {
-    const base = selectedVeiculoIds.length
-      ? veiculos.filter(v => selectedVeiculoIds.includes(v.id))
-      : (filterByGrupo(veiculos as any[], grupoId) as Veiculo[]);
     const nomeUnidade = new Map(unidades.map(u => [u.id, u.nome]));
-    return base.map(v => ({
+    return veiculos.map(v => ({
       id: v.id,
       placa: v.placa,
       descricao: v.descricao,
       unidadeNome: nomeUnidade.get((v as any).unidade_id) ?? null,
     }));
-  }, [selectedVeiculoIds, veiculos, grupoId, unidades]);
+  }, [veiculos, unidades]);
+  // Já vêm marcados os veículos selecionados na tela ou, sem seleção, os da unidade filtrada.
+  const selecaoInicialFds = React.useMemo(() => {
+    if (selectedVeiculoIds.length) return selectedVeiculoIds;
+    if (!grupoId || grupoId === 'all') return [];
+    return (filterByGrupo(veiculos as any[], grupoId) as Veiculo[]).map(v => v.id);
+  }, [selectedVeiculoIds, veiculos, grupoId]);
 
   // Helper to combine date and time
   const combineDateAndTime = (date: Date, time: string): Date => {
@@ -888,7 +891,7 @@ const LogisticaHistorico: React.FC<LogisticaHistoricoProps> = ({ embedded = fals
         open={relatorioFdsOpen}
         onOpenChange={setRelatorioFdsOpen}
         veiculos={veiculosRelatorioFds}
-        selecaoManual={selectedVeiculoIds.length > 0}
+        selecaoInicial={selecaoInicialFds}
       />
     </div>
   );
