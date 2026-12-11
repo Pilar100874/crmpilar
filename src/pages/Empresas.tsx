@@ -52,7 +52,8 @@ import { ConvertProspectDialog } from "@/components/empresas/ConvertProspectDial
 import { EmpresaLocalizacaoTab } from "@/components/empresas/EmpresaLocalizacaoTab";
 import { EmpresaAlertsBadge } from "@/components/empresas/EmpresaAlertsBadge";
 
-import { UserCheck } from "lucide-react";
+import { UserCheck, Wallet } from "lucide-react";
+import { EmpresaFinanceiroTab } from "@/components/empresas/EmpresaFinanceiroTab";
 
 
 
@@ -2651,6 +2652,15 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
                     Inf. fiscal
                   </TabsTrigger>
                 )}
+                {variant === "empresa" && (
+                  <TabsTrigger
+                    value="financeiro"
+                    className="gap-2 py-3 sm:py-4 px-2 sm:px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none text-muted-foreground font-medium text-sm whitespace-nowrap"
+                  >
+                    <Wallet className="w-4 h-4" />
+                    Financeiro
+                  </TabsTrigger>
+                )}
                 <TabsTrigger
                   value="localizacao"
                   className="gap-2 py-3 sm:py-4 px-2 sm:px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none text-muted-foreground font-medium text-sm whitespace-nowrap"
@@ -2889,13 +2899,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
                 </Select>
               </label>
             </div>
-            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="min-w-0 space-y-1">
-                <Label htmlFor="empresa-limite-credito" className="text-xs">Limite de crédito (R$)</Label>
-                <Input id="empresa-limite-credito" className="h-8" inputMode="decimal" placeholder="Não informado" disabled={!podeDefinirCredito}
-                  title={podeDefinirCredito ? "Títulos em aberto mais o pedido acima deste valor mandam o pedido para aprovação" : "Somente administrador ou gestor altera o limite"}
-                  value={(formData as any).limite_credito ?? ""} onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value } as any)} />
-              </div>
+            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="min-w-0 space-y-1"><Label className="text-xs">Inscrição estadual *</Label><Input className="h-8" value={formData.inscricao_estadual || ""} onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })} placeholder="Ou ISENTO" /></div>
               <div className="min-w-0 space-y-1"><Label className="text-xs">Contribuinte de ICMS *</Label>
                 <Select value={formData.contribuinte_icms || "auto"} onValueChange={(v) => setFormData({ ...formData, contribuinte_icms: v === "auto" ? "" : v })}>
@@ -2906,6 +2910,15 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
               <div className="min-w-0 space-y-1"><Label className="text-xs">CNAE principal</Label><Input className="h-8" value={formData.cnae_fiscal || ""} onChange={(e) => setFormData({ ...formData, cnae_fiscal: e.target.value })} /></div>
               <label className="flex items-center gap-2 text-sm lg:mt-5"><Checkbox checked={!!formData.consumidor_final} onCheckedChange={(v) => setFormData({ ...formData, consumidor_final: v === true })} />Consumidor final</label>
             </div>
+          </TabsContent>
+
+          <TabsContent value="financeiro" className="p-4 sm:p-8 mt-0">
+            <EmpresaFinanceiroTab
+              empresaId={editingEmpresa?.id}
+              limiteDigitado={(formData as any).limite_credito ?? ""}
+              onLimiteChange={(valor) => setFormData({ ...formData, limite_credito: valor } as any)}
+              podeDefinirCredito={podeDefinirCredito}
+            />
           </TabsContent>
 
           <TabsContent value="localizacao" className="p-6">
