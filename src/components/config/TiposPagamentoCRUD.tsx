@@ -34,7 +34,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
   const [editingTipo, setEditingTipo] = useState<TipoPagamento | null>(null);
   const [formData, setFormData] = useState({
     nome: "",
-    taxa_percentual: "",
     ativo: true,
   });
 
@@ -73,7 +72,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
       const tipoData = {
         estabelecimento_id: estabelecimentoId,
         nome: formData.nome,
-        taxa_percentual: formData.taxa_percentual ? parseFloat(formData.taxa_percentual) : 0,
         ativo: formData.ativo,
       };
 
@@ -106,8 +104,7 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
       setEditingTipo(null);
       setFormData({
         nome: "",
-        taxa_percentual: "",
-        ativo: true,
+            ativo: true,
       });
       loadTipos();
     } catch (error: any) {
@@ -120,7 +117,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
     setEditingTipo(tipo);
     setFormData({
       nome: tipo.nome,
-      taxa_percentual: tipo.taxa_percentual.toString(),
       ativo: tipo.ativo,
     });
     setShowDialog(true);
@@ -156,8 +152,7 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
           setEditingTipo(null);
           setFormData({
             nome: "",
-            taxa_percentual: "",
-            ativo: true,
+                    ativo: true,
           });
           setShowDialog(true);
         }}>
@@ -170,7 +165,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
         <TableHeader>
           <TableRow>
             <TableHead>Nome</TableHead>
-            <TableHead>Taxa (%)</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -179,7 +173,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
           {tipos.map((tipo) => (
             <TableRow key={tipo.id}>
               <TableCell className="font-medium">{tipo.nome}</TableCell>
-              <TableCell>{tipo.taxa_percentual}%</TableCell>
               <TableCell>
                 <span className={`px-2 py-1 rounded-full text-xs ${tipo.ativo ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
                   {tipo.ativo ? 'Ativo' : 'Inativo'}
@@ -228,17 +221,6 @@ export function TiposPagamentoCRUD({ estabelecimentoId }: TiposPagamentoCRUDProp
                 value={formData.nome}
                 onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
                 placeholder="Ex: Cartão de Crédito, PIX, Boleto"
-              />
-            </div>
-
-            <div>
-              <Label>Taxa (%)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={formData.taxa_percentual}
-                onChange={(e) => setFormData({ ...formData, taxa_percentual: e.target.value })}
-                placeholder="0.00"
               />
             </div>
 

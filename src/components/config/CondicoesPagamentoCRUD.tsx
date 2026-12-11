@@ -367,7 +367,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                 <SelectContent>
                   {tiposPagamento.map((tipo) => (
                     <SelectItem key={tipo.id} value={tipo.id}>
-                      {tipo.nome} ({tipo.taxa_percentual}%)
+                      {tipo.nome}
                     </SelectItem>
                   ))}
                 </SelectContent>

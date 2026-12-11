@@ -82,7 +82,7 @@ export default function AgentGlobalSettings({ estabelecimentoId }: Props) {
     try {
       // Build auto-generated values for sistema_auto fields
       const formasAutoText = tiposPagamento.length > 0
-        ? tiposPagamento.map(t => `${t.nome}${t.taxa_percentual ? ` (juros: ${t.taxa_percentual}%)` : ''}`).join(', ')
+        ? tiposPagamento.map(t => t.nome).join(', ')
         : '';
       const prazosAutoText = condicoesPagamento.length > 0
         ? condicoesPagamento.map(c => {
@@ -174,9 +174,6 @@ export default function AgentGlobalSettings({ estabelecimentoId }: Props) {
               {tiposPagamento.map(t => (
                 <div key={t.id} className="flex items-center justify-between text-sm">
                   <span className="font-medium">{t.nome}</span>
-                  {t.taxa_percentual != null && t.taxa_percentual > 0 && (
-                    <Badge variant="outline" className="text-xs">Juros: {t.taxa_percentual}%</Badge>
-                  )}
                 </div>
               ))}
             </div>
