@@ -51,7 +51,7 @@ import {
   User,
   DollarSign,
   X,
-  Layers,
+  LockOpen,
   Share2,
   Camera,
   Lightbulb,
@@ -1095,6 +1095,15 @@ export default function POSView({
     }
   };
 
+  const conjuntoAberto = !!conjuntoSelecionado && conjuntoItens.length > 0;
+  const destravarConjunto = () => { setConjuntoSelecionado(null); setConjuntoItens([]); };
+  const adicionarTodosDoConjunto = () => {
+    const prontos = conjuntoItens.filter(item => item.quantidade > 0 && produtos.some(p => p.id === item.produto_id));
+    if (prontos.length === 0) { toast.error("Nenhum item do conjunto pode ser adicionado"); return; }
+    prontos.forEach(item => lancarItemDoConjunto({ ...item, preco: cartItems.get(item.produto_id)?.preco ?? item.preco }));
+    toast.success(`${prontos.length} item(ns) adicionado(s) ao carrinho`);
+    destravarConjunto();
+  };
   const filteredProdutos = produtos.filter(p => {
     // Filtro por nome, EAN ou código
     if (searchQuery) {
@@ -1901,16 +1910,41 @@ export default function POSView({
                   </span>
                 )}
               </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-9 w-9 bg-background border-border hover:bg-muted"
-                onClick={() => setShowConjuntoDialog(true)}
-                title="Conjuntos de produtos"
-                aria-label="Conjuntos de produtos"
-              >
-                <Package className="h-3.5 w-3.5" />
-              </Button>
+              {conjuntoAberto ? (
+                <>
+                  <Button
+                    size="sm"
+                    className="h-9 gap-1.5 px-2.5"
+                    onClick={destravarConjunto}
+                    title="Destravar: sair do conjunto e voltar para todos os produtos"
+                    aria-label="Destravar conjunto de produtos"
+                  >
+                    <LockOpen className="h-3.5 w-3.5" />
+                    <span className="text-xs">Destravar</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 gap-1.5 px-2.5 bg-background border-border hover:bg-muted"
+                    onClick={adicionarTodosDoConjunto}
+                    title="Adicionar todos os itens do conjunto ao carrinho"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    <span className="text-xs">Adicionar todos</span>
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 bg-background border-border hover:bg-muted"
+                  onClick={() => setShowConjuntoDialog(true)}
+                  title="Conjuntos de produtos"
+                  aria-label="Conjuntos de produtos"
+                >
+                  <Package className="h-3.5 w-3.5" />
+                </Button>
+              )}
               {orcamentoId && (
                 <Button 
                   variant="outline" 
@@ -2125,98 +2159,51 @@ export default function POSView({
           )}
         </div>
 
-        {/* Itens do Conjunto Selecionado */}
-        {conjuntoSelecionado && conjuntoItens.length > 0 && (() => {
-          const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-          const prontos = conjuntoItens.filter(item => item.quantidade > 0 && item.preco > 0);
-          const totalConjunto = prontos.reduce((soma, item) => soma + item.quantidade * item.preco, 0);
-          const fecharConjunto = () => { setConjuntoSelecionado(null); setConjuntoItens([]); };
-          const mudarItem = (id: string, campo: "quantidade", valor: number) =>
-            setConjuntoItens(conjuntoItens.map(i => (i.id === id ? { ...i, [campo]: valor } : i)));
-          return (
-          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
-            <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card" aria-label="Itens do Conjunto">
-              <header className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-3 py-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <Layers className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-sm font-semibold text-foreground">Itens do Conjunto</h3>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {conjuntoItens.length} {conjuntoItens.length === 1 ? "item" : "itens"} · preços da tabela; o preço pode ser alterado no carrinho
-                  </p>
-                </div>
-                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={fecharConjunto} title="Fechar conjunto" aria-label="Fechar conjunto">
-                  <X className="h-4 w-4" />
-                </Button>
-              </header>
-
-              {/* Mesma linha da lista de produtos, para o conjunto ter as mesmas informações e o mesmo layout. */}
-              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
-                {conjuntoItens.map((item) => {
-                  const produto = produtos.find(p => p.id === item.produto_id);
-                  if (!produto) return null;
-                  const cartItem = cartItems.get(produto.id);
-                  return (
-                    <ProdutoListaRow
-                      key={item.id}
-                      produto={produto}
-                      quantity={item.quantidade}
-                      inCart={cartItem !== undefined}
-                      cartQty={cartItem?.quantity}
-                      precoUnitario={cartItem?.preco ?? item.preco}
-                      onAdicionar={() => {
-                        if (item.quantidade > 0 && lancarItemDoConjunto({ ...item, preco: cartItem?.preco ?? item.preco })) {
-                          toast.success(`${produto.nome} adicionado ao carrinho`);
-                        }
-                      }}
-                      onAlterarQuantidade={(novaQuantidade) => mudarItem(item.id, "quantidade", novaQuantidade)}
-                      onAbrirDetalhes={() => {
-                        setShowRegrasInDetails(false);
-                        setShowFreteInDetails(false);
-                        setSelectedProduto(produto);
-                        setActiveTab("details");
-                      }}
-                    />
-                  );
-                })}
-              </div>
-
-              <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/40 px-3 py-2">
-                <p className="text-xs text-muted-foreground">
-                  {prontos.length} de {conjuntoItens.length} {conjuntoItens.length === 1 ? "item pronto" : "itens prontos"} ·{" "}
-                  <span className="text-sm font-semibold tabular-nums text-foreground">{moeda(totalConjunto)}</span>
-                </p>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={fecharConjunto}>
-                    Fechar
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      if (prontos.length === 0) {
-                        toast.error("Nenhum item com quantidade e preço preenchidos");
-                        return;
-                      }
-                      prontos.forEach(item => lancarItemDoConjunto({ ...item, preco: cartItems.get(item.produto_id)?.preco ?? item.preco }));
-                      toast.success(`${prontos.length} item(ns) adicionado(s) ao carrinho`);
-                      fecharConjunto();
-                    }}
-                  >
-                    <ShoppingCart className="mr-2 h-4 w-4" />
-                    Adicionar Todos
-                  </Button>
-                </div>
-              </footer>
-            </section>
-          </div>
-          );
-        })()}
-
-        {/* Grade/Lista de Produtos - Oculto quando conjunto está selecionado */}
-        {conjuntoItens.length === 0 && (
+        {/* Grade/Lista de Produtos; com um conjunto aberto, a mesma lista mostra só os itens dele */}
+        {(
         <ScrollArea className="flex-1 p-4">
-          {viewMode === 'grid' ? (
+          {conjuntoAberto ? (
+            <div className="space-y-2.5">
+              {conjuntoItens.map((item) => {
+                const produto = produtos.find(p => p.id === item.produto_id);
+                if (!produto) {
+                  return (
+                    <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-foreground">{item.produto?.nome ?? "Produto"}</p>
+                        <p className="text-xs text-muted-foreground">Não pode entrar no orçamento: falta cubagem ou peso no cadastro do produto.</p>
+                      </div>
+                    </div>
+                  );
+                }
+                const cartItem = cartItems.get(produto.id);
+                const preco = cartItem?.preco ?? item.preco;
+                return (
+                  <ProdutoListaRow
+                    key={item.id}
+                    produto={produto}
+                    quantity={item.quantidade}
+                    inCart={cartItem !== undefined}
+                    cartQty={cartItem?.quantity}
+                    precoUnitario={preco}
+                    onAdicionar={() => {
+                      if (item.quantidade > 0 && lancarItemDoConjunto({ ...item, preco })) {
+                        toast.success(`${produto.nome} adicionado ao carrinho`);
+                      }
+                    }}
+                    onAlterarQuantidade={(novaQuantidade) =>
+                      setConjuntoItens(conjuntoItens.map(i => (i.id === item.id ? { ...i, quantidade: novaQuantidade } : i)))}
+                    onAbrirDetalhes={() => {
+                      setShowRegrasInDetails(false);
+                      setShowFreteInDetails(false);
+                      setSelectedProduto(produto);
+                      setActiveTab("details");
+                    }}
+                  />
+                );
+              })}
+            </div>
+          ) : viewMode === 'grid' ? (
             <div className={`grid gap-4 ${isCompact ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'}`}>
               {filteredProdutos.map((produto) => {
                 const quantity = gruposQuantities.get(produto.id) || 1;
@@ -2299,7 +2286,7 @@ export default function POSView({
             </div>
           )}
 
-          {filteredProdutos.length === 0 && (
+          {!conjuntoAberto && filteredProdutos.length === 0 && (
             <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
               <Search className="w-16 h-16 mb-4 opacity-20" />
               <p className="text-sm">Nenhum produto encontrado</p>
