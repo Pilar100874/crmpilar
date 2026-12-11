@@ -78,6 +78,9 @@
 
 - [x] Aplicar refeição comum de R$ 60 por pessoa, conforme resposta do usuário.
 
+## Orçamentos somente no Atendimento
+- [x] Remover o módulo independente de Vendas, redirecionar acessos antigos e validar menu, redirecionamento e orçamento pelo Atendimento; seis testes passaram, submenu conferido sem Orçamento e `/orcamentos` abriu `/atendimento`.
+
 ## Sessão nas chamadas fiscais
 - [x] Renovar a sessão antes das chamadas fiscais e tentar uma única vez após 401; 64 testes fiscais passaram e a verificação do Coletor foi conferida autenticada, inclusive com 401 seguido de renovação e resposta 200.
 

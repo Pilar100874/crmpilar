@@ -88,7 +88,6 @@ const ChatWebhook = React.lazy(() => import("./pages/ChatWebhook"));
 const JornadaEquipe = React.lazy(() => import("./pages/JornadaEquipe"));
 const MeusTextosProntos = React.lazy(() => import("./pages/MeusTextosProntos"));
 const MeusAnexos = React.lazy(() => import("./pages/MeusAnexos"));
-const Orcamentos = React.lazy(() => import("./pages/Orcamentos"));
 const PedidosPerdidos = React.lazy(() => import("./pages/PedidosPerdidos"));
 const OrcamentoPublico = React.lazy(() => import("./pages/OrcamentoPublico"));
 const NotFound = React.lazy(() => import("./pages/NotFound"));
@@ -549,7 +548,7 @@ const App = () => (
               <Route path="/calendario" element={<Calendario />} />
               <Route path="/calendario/configuracoes" element={<CalendarioConfig />} />
               <Route path="/funil" element={<Funil />} />
-              <Route path="/orcamentos" element={<Orcamentos />} />
+              <Route path="/orcamentos" element={<Navigate to="/atendimento" replace />} />
               <Route path="/conteudos" element={<Conteudos />} />
               <Route path="/contatos" element={<Contatos />} />
               <Route path="/empresas" element={<Empresas />} />

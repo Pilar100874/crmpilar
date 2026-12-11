@@ -36,7 +36,6 @@ const AVAILABLE_ROUTES = [
   { value: '/clientes', label: 'Clientes' },
   { value: '/empresas', label: 'Empresas' },
   { value: '/produtos', label: 'Produtos' },
-  { value: '/orcamentos', label: 'Orçamentos' },
   { value: '/relatorios', label: 'Relatórios' },
   { value: '/configuracoes', label: 'Configurações' },
   { value: '/macros', label: 'Macros' },

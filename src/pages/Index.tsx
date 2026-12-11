@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Users, Calendar, FileText, Settings, MessageSquare } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, Settings, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import logo from "@/assets/logo.jpg";
@@ -35,7 +35,6 @@ const Index = () => {
     { icon: MessageSquare, label: "Atendimento", path: "/atendimento" },
     { icon: Users, label: "Contatos", path: "/contatos" },
     { icon: Calendar, label: "Calendário", path: "/campanhas" },
-    { icon: FileText, label: "Orçamentos", path: "/orcamentos" },
     { icon: Settings, label: "Configurações", path: "/config" },
   ];
 

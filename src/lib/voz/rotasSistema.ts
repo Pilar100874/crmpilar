@@ -63,6 +63,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
 
   // ============ Menu Principal - Chats ============
   { path: "/atendimento", titulo: "Painel de Chats", aliases: ["chats", "atendimento", "painel de atendimento", "painel dos chats"] },
+  { path: "/atendimento", titulo: "Orçamento no Atendimento", aliases: ["orcamento", "orcamentos", "pedidos de venda", "novo orcamento"] },
   { path: "/jornada-equipe", titulo: "Jornada da equipe", aliases: ["produtividade", "dashboard de atividades", "comparar usuarios", "desempenho da equipe"] },
   { path: "/agentes-chat", titulo: "Agentes IA", aliases: ["agentes de ia", "agentes de inteligencia artificial", "agentes do chat"] },
   { path: "/monitor-filas", titulo: "Monitor de Filas", aliases: ["monitor das filas", "filas de atendimento"] },
@@ -75,7 +76,6 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/calendario/configuracoes", titulo: "Regras do CRM", aliases: ["regras do crm", "regras crm", "configuracao do calendario", "config do calendario", "config calendario"] },
 
   // ============ Menu Principal - Vendas ============
-  { path: "/orcamentos", titulo: "Orçamento", aliases: ["orcamentos", "pedidos de venda", "novo orcamento"] },
   { path: "/pedidos-recebidos", titulo: "Pedidos Recebidos", aliases: ["pedidos"] },
   { path: "/roteirizador-visitas", titulo: "Roteirizador de Visitas", aliases: ["roteirizador", "roteirizacao de visitas"] },
   { path: "/vendas/programacao-visitas", titulo: "Programação de Visitas", aliases: ["programar visitas", "programacao das visitas"] },

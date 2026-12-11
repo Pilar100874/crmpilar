@@ -180,7 +180,6 @@ export const menuItems: MenuItem[] = [
     title: "Vendas", 
     icon: FileBarChart,
     subItems: [
-      { id: "Orçamento", title: "Orçamento", url: "/orcamentos", icon: FileBarChart },
       { id: "Pedidos Recebidos", title: "Pedidos Recebidos", url: "/pedidos-recebidos", icon: LucideIcons.Package },
       { id: "Roteirizador Visitas", title: "Roteirizador de Visitas", url: "/roteirizador-visitas", icon: LucideIcons.MapPin },
       { id: "Programação Visitas", title: "Programação de Visitas", url: "/vendas/programacao-visitas", icon: LucideIcons.CalendarClock },

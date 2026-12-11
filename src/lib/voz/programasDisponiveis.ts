@@ -24,7 +24,6 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   { path: "/agentes-chat", label: "Agentes de Chat", categoria: "Chats" },
 
   // Vendas
-  { path: "/orcamentos", label: "Orçamentos", categoria: "Vendas" },
   { path: "/vendas-config", label: "Configuração de Vendas", categoria: "Vendas" },
   { path: "/roteirizador-visitas", label: "Roteirizador de Visitas", categoria: "Vendas" },
   { path: "/vendas/programacao-visitas", label: "Programação de Visitas", categoria: "Vendas" },

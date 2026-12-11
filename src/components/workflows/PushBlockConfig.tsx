@@ -26,7 +26,6 @@ const APP_SCREENS: Array<{ grupo: string; telas: Array<{ path: string; nome: str
     grupo: "Vendas / CRM",
     telas: [
       { path: "/funil", nome: "Funil de vendas" },
-      { path: "/orcamentos", nome: "Orçamentos" },
       { path: "/pedidos-recebidos", nome: "Pedidos recebidos" },
       { path: "/pedido-tracking", nome: "Rastreio de pedidos" },
       { path: "/contatos", nome: "Contatos" },

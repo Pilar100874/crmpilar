@@ -22,7 +22,6 @@ const routeTitles: Record<string, string> = {
   '/test-roteamento': 'Teste de Roteamento',
   '/atendimento-config': 'Config. Atendimento',
   '/calendario': 'Calendário',
-  '/orcamentos': 'Orçamentos',
   '/vendas-config': 'Config. Vendas',
   '/listas': 'Listas',
   '/email': 'E-mail',

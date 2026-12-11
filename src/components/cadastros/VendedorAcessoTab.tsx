@@ -64,7 +64,7 @@ export function VendedorAcessoTab({ vendedorEmpresaId, vendedorNome, vendedorEma
     if (existente) { set("grupo_acesso_id", existente.id); return; }
     const { data, error } = await supabase.from("grupos_acesso").insert({
       nome: GRUPO_ATENDIMENTO, perfil: "vendedor", estabelecimento_id: estabelecimentoId,
-      menus_permitidos: { Atendimento: PERM, Orçamentos: PERM, Orçamento: PERM, Email: PERM, Softphone: PERM },
+      menus_permitidos: { Atendimento: PERM, Email: PERM, Softphone: PERM },
     } as any).select("id, nome").single();
     if (error) { toast.error("Não foi possível criar o grupo: " + error.message); return; }
     setGrupos((g) => [...g, data]);

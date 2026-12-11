@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BarChart3, MessageSquare } from "lucide-react";
 import type { MenuItem } from "@/components/Layout";
-import { getEffectiveMainCustomization, type MenuCustomization } from "./menuCustomization";
+import { applyMenuCustomization, getEffectiveMainCustomization, type MenuCustomization } from "./menuCustomization";
 import {MENUS_OPERACIONAIS} from './menusOperacionais';
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -47,5 +47,23 @@ describe("novos programas no menu personalizado", () => {
     expect(effective.roots[0]).toEqual({ kind: "program", programId: "Jornada Equipe" });
     const chats = effective.roots.find(n => n.kind === "container" && n.id === "c-Atendimento");
     expect(chats?.kind === "container" ? chats.children : []).not.toContainEqual({ kind: "program", programId: "Jornada Equipe" });
+  });
+  it("não reexibe o Orçamento independente salvo em uma personalização antiga", () => {
+    const baseComVendas: MenuItem[] = [...base, { id: "Vendas", title: "Vendas", icon: BarChart3, subItems: [
+      { id: "Pedidos Recebidos", title: "Pedidos Recebidos", url: "/pedidos-recebidos", icon: BarChart3 },
+    ] }];
+    const antigo: MenuCustomization = { version: 1, roots: [{ kind: "container", id: "c-Vendas", title: "Vendas", children: [
+      { kind: "program", programId: "Orçamento" },
+      { kind: "program", programId: "Pedidos Recebidos" },
+    ] }] };
+    localStorage.setItem("menu_customization_v1", JSON.stringify(antigo));
+    try {
+      const aplicado = applyMenuCustomization(baseComVendas);
+      expect(JSON.stringify(aplicado)).not.toContain("Orçamento");
+      expect(JSON.stringify(aplicado)).not.toContain("/orcamentos");
+      expect(JSON.stringify(aplicado)).toContain("Pedidos Recebidos");
+    } finally {
+      localStorage.removeItem("menu_customization_v1");
+    }
   });
 });

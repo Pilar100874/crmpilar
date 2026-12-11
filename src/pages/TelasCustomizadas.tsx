@@ -88,7 +88,6 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Videochamada", value: "/videocall", grupo: "Atendimento & Chats" },
 
   // Vendas
-  { label: "Orçamento", value: "/orcamentos", grupo: "Vendas" },
   { label: "Configuração de Vendas", value: "/vendas-config", grupo: "Vendas" },
   { label: "Automações de Vendas", value: "/automacoes-vendas", grupo: "Vendas" },
   { label: "Programação de Visitas", value: "/vendas/programacao-visitas", grupo: "Vendas" },
