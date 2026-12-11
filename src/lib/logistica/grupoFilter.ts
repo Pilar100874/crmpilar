@@ -36,6 +36,12 @@ export function filterByGrupo<T extends { unidade_id?: string | null; grupo_id?:
   });
 }
 
+/** Um filtro salvo que não está na relação carregada (unidade de outra empresa) vale como "todas". */
+export function grupoValido(grupoId: string, unidades: UnidadeOpt[]): string {
+  if (!grupoId || grupoId === GRUPO_ALL || unidades.length === 0) return grupoId || GRUPO_ALL;
+  return unidades.some(u => u.id === grupoId) ? grupoId : GRUPO_ALL;
+}
+
 const LOGIN_APLICADO_KEY = 'logistica.grupoFilter.loginAplicado';
 
 /** Ao entrar no sistema, o filtro padrão passa a ser a unidade do usuário logado. */
@@ -58,11 +64,15 @@ export function useGrupoFilter(_estabelecimentoId?: string | null) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from('unidades')
-        .select('id, nome')
-        .order('nome');
-      if (!cancelled) setUnidades((data || []) as UnidadeOpt[]);
+      // Unidades da empresa dona dos veículos que o usuário enxerga (um administrador pode
+      // acompanhar veículos de outra empresa do grupo); se a consulta falhar, usa as da própria empresa.
+      const visiveis = await (supabase as any).rpc('logistica_unidades_visiveis');
+      let lista = (visiveis.data || []) as UnidadeOpt[];
+      if (visiveis.error) {
+        const { data } = await supabase.from('unidades').select('id, nome').order('nome');
+        lista = (data || []) as UnidadeOpt[];
+      }
+      if (!cancelled) setUnidades(lista);
     })();
     return () => {
       cancelled = true;
@@ -104,5 +114,5 @@ export function useGrupoFilter(_estabelecimentoId?: string | null) {
     saveGrupo(v);
   }, []);
 
-  return { grupoId, setGrupoId, unidades };
+  return { grupoId: grupoValido(grupoId, unidades), setGrupoId, unidades };
 }

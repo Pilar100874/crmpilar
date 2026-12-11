@@ -35355,6 +35355,13 @@ export type Database = {
           veiculo_id: string
         }[]
       }
+      logistica_unidades_visiveis: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          nome: string
+        }[]
+      }
       loja_anuncios_publicos: {
         Args: { p_estabelecimento_id: string; p_posicao?: string }
         Returns: {
