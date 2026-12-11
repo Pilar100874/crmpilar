@@ -785,6 +785,13 @@
       "when": 1796928482927,
       "tag": "0111_custos_comuns_veiculos",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796988683771,
+      "tag": "0112_pedidos_estagios_alcada_compras_producao",
+      "breakpoints": true
     }
   ]
 }

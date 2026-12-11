@@ -6066,6 +6066,121 @@ export type Database = {
           },
         ]
       }
+      compras_pedido_itens: {
+        Row: {
+          created_at: string
+          data_prevista: string
+          estabelecimento_id: string
+          id: string
+          pedido_id: string
+          produto_id: string
+          quantidade: number
+          quantidade_recebida: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data_prevista: string
+          estabelecimento_id: string
+          id?: string
+          pedido_id: string
+          produto_id: string
+          quantidade: number
+          quantidade_recebida?: number
+        }
+        Update: {
+          created_at?: string
+          data_prevista?: string
+          estabelecimento_id?: string
+          id?: string
+          pedido_id?: string
+          produto_id?: string
+          quantidade?: number
+          quantidade_recebida?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compras_pedido_itens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compras_pedido_itens_pedido_id_fkey"
+            columns: ["pedido_id"]
+            isOneToOne: false
+            referencedRelation: "compras_pedidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compras_pedido_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      compras_pedidos: {
+        Row: {
+          created_at: string
+          estabelecimento_id: string
+          fornecedor_id: string | null
+          id: string
+          numero: number
+          observacoes: string | null
+          status: string
+          updated_at: string
+          usuario_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          estabelecimento_id: string
+          fornecedor_id?: string | null
+          id?: string
+          numero?: number
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          usuario_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          estabelecimento_id?: string
+          fornecedor_id?: string | null
+          id?: string
+          numero?: number
+          observacoes?: string | null
+          status?: string
+          updated_at?: string
+          usuario_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compras_pedidos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compras_pedidos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compras_pedidos_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       condicoes_pagamento: {
         Row: {
           ativo: boolean | null
@@ -9568,6 +9683,7 @@ export type Database = {
           inscricao_suframa: string | null
           ja_respondeu_whatsapp: boolean
           latitude: number | null
+          limite_credito: number | null
           longitude: number | null
           natureza_juridica: string | null
           nome: string | null
@@ -9641,6 +9757,7 @@ export type Database = {
           inscricao_suframa?: string | null
           ja_respondeu_whatsapp?: boolean
           latitude?: number | null
+          limite_credito?: number | null
           longitude?: number | null
           natureza_juridica?: string | null
           nome?: string | null
@@ -9713,6 +9830,7 @@ export type Database = {
           inscricao_suframa?: string | null
           ja_respondeu_whatsapp?: boolean
           latitude?: number | null
+          limite_credito?: number | null
           longitude?: number | null
           natureza_juridica?: string | null
           nome?: string | null
@@ -12191,6 +12309,7 @@ export type Database = {
           id: string
           nota_id: string
           parcela: string
+          recebido_em: string | null
           situacao: string
           tipo: string
           usuario_id: string | null
@@ -12205,6 +12324,7 @@ export type Database = {
           id?: string
           nota_id: string
           parcela: string
+          recebido_em?: string | null
           situacao?: string
           tipo: string
           usuario_id?: string | null
@@ -12218,6 +12338,7 @@ export type Database = {
           id?: string
           nota_id?: string
           parcela?: string
+          recebido_em?: string | null
           situacao?: string
           tipo?: string
           usuario_id?: string | null
@@ -18571,10 +18692,13 @@ export type Database = {
       }
       orcamentos: {
         Row: {
+          aprovado_em: string | null
+          aprovado_por: string | null
           cliente_id: string | null
           condicao_pagamento_id: string | null
           consumidor_final_venda: boolean | null
           created_at: string | null
+          data_entrega_cliente: string | null
           data_envio: string | null
           data_modificacao_cliente: string | null
           data_visualizacao: string | null
@@ -18585,9 +18709,12 @@ export type Database = {
           frete_cobrado: number
           id: string
           motivo_perda: string | null
+          observacao_aprovacao: string | null
           observacoes: string | null
           orcamento_origem_id: string | null
+          ordem_compra_cliente: string | null
           origem: string | null
+          pendencias_aprovacao: NonNullable<Json>
           percentual_desconto: number | null
           presenca_comprador: string | null
           status: string
@@ -18603,10 +18730,13 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           cliente_id?: string | null
           condicao_pagamento_id?: string | null
           consumidor_final_venda?: boolean | null
           created_at?: string | null
+          data_entrega_cliente?: string | null
           data_envio?: string | null
           data_modificacao_cliente?: string | null
           data_visualizacao?: string | null
@@ -18617,9 +18747,12 @@ export type Database = {
           frete_cobrado?: number
           id?: string
           motivo_perda?: string | null
+          observacao_aprovacao?: string | null
           observacoes?: string | null
           orcamento_origem_id?: string | null
+          ordem_compra_cliente?: string | null
           origem?: string | null
+          pendencias_aprovacao?: NonNullable<Json>
           percentual_desconto?: number | null
           presenca_comprador?: string | null
           status?: string
@@ -18634,10 +18767,13 @@ export type Database = {
           vendedor_id?: string | null
         }
         Update: {
+          aprovado_em?: string | null
+          aprovado_por?: string | null
           cliente_id?: string | null
           condicao_pagamento_id?: string | null
           consumidor_final_venda?: boolean | null
           created_at?: string | null
+          data_entrega_cliente?: string | null
           data_envio?: string | null
           data_modificacao_cliente?: string | null
           data_visualizacao?: string | null
@@ -18648,9 +18784,12 @@ export type Database = {
           frete_cobrado?: number
           id?: string
           motivo_perda?: string | null
+          observacao_aprovacao?: string | null
           observacoes?: string | null
           orcamento_origem_id?: string | null
+          ordem_compra_cliente?: string | null
           origem?: string | null
+          pendencias_aprovacao?: NonNullable<Json>
           percentual_desconto?: number | null
           presenca_comprador?: string | null
           status?: string
@@ -18665,6 +18804,13 @@ export type Database = {
           vendedor_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "orcamentos_aprovado_por_fkey"
+            columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "orcamentos_cliente_id_fkey"
             columns: ["cliente_id"]
@@ -25608,6 +25754,81 @@ export type Database = {
           },
         ]
       }
+      producao_ordens: {
+        Row: {
+          created_at: string
+          data_prevista: string
+          estabelecimento_id: string
+          id: string
+          numero: number
+          observacoes: string | null
+          orcamento_id: string | null
+          produto_id: string
+          quantidade: number
+          status: string
+          updated_at: string
+          usuario_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data_prevista: string
+          estabelecimento_id: string
+          id?: string
+          numero?: number
+          observacoes?: string | null
+          orcamento_id?: string | null
+          produto_id: string
+          quantidade: number
+          status?: string
+          updated_at?: string
+          usuario_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          data_prevista?: string
+          estabelecimento_id?: string
+          id?: string
+          numero?: number
+          observacoes?: string | null
+          orcamento_id?: string | null
+          produto_id?: string
+          quantidade?: number
+          status?: string
+          updated_at?: string
+          usuario_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_ordens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ordens_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ordens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ordens_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       produto_campos_customizados: {
         Row: {
           ativo: boolean | null
@@ -32335,6 +32556,7 @@ export type Database = {
           bot_atendimento_id: string | null
           comando_voz_habilitado: boolean
           created_at: string | null
+          desconto_maximo_percentual: number
           email: string | null
           estabelecimento_id: string | null
           grupo_acesso_id: string | null
@@ -32387,6 +32609,7 @@ export type Database = {
           bot_atendimento_id?: string | null
           comando_voz_habilitado?: boolean
           created_at?: string | null
+          desconto_maximo_percentual?: number
           email?: string | null
           estabelecimento_id?: string | null
           grupo_acesso_id?: string | null
@@ -32438,6 +32661,7 @@ export type Database = {
           bot_atendimento_id?: string | null
           comando_voz_habilitado?: boolean
           created_at?: string | null
+          desconto_maximo_percentual?: number
           email?: string | null
           estabelecimento_id?: string | null
           grupo_acesso_id?: string | null
@@ -35401,9 +35625,22 @@ export type Database = {
       }
       op_is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
       op_is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      orcamento_pendencias_servidor: {
+        Args: {
+          p_empresa: string
+          p_orcamento: string
+          p_usuario: string
+          p_valor: number
+        }
+        Returns: Json
+      }
       pedagio_valor_fixo_vigente: {
         Args: { p_estabelecimento_id: string }
         Returns: number
+      }
+      pedido_usuario_aprovador: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       pode_acessar_unidade: { Args: { _unidade_id: string }; Returns: boolean }
       ponto_aprovador_2fa_valido: {
