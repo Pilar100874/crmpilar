@@ -36,8 +36,7 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
   
   const [newItem, setNewItem] = useState({
     produto_id: "",
-    quantidade_padrao: 1,
-    preco_padrao: 0
+    quantidade_padrao: 1
   });
 
   useEffect(() => {
@@ -123,14 +122,14 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
           conjunto_id: conjuntoId,
           produto_id: newItem.produto_id,
           quantidade_padrao: newItem.quantidade_padrao,
-          preco_padrao: newItem.preco_padrao || null,
+          preco_padrao: null,
           ordem: maxOrdem + 1
         });
 
       if (error) throw error;
       
       toast.success("Item adicionado com sucesso!");
-      setNewItem({ produto_id: "", quantidade_padrao: 1, preco_padrao: 0 });
+      setNewItem({ produto_id: "", quantidade_padrao: 1 });
       loadData();
     } catch (error: any) {
       console.error("Erro ao adicionar item:", error);
@@ -175,10 +174,8 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
     }
   };
 
-  const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const jaNoConjunto = new Set(items.map((i) => i.produto_id));
   const produtoEscolhido = produtos.find((p) => p.id === newItem.produto_id);
-  const total = items.reduce((soma, i) => soma + (i.quantidade_padrao || 0) * (i.preco_padrao || 0), 0);
 
   // Conteúdo da tela "Gerenciar itens", mostrado dentro da janela de conjuntos (sem abrir outra janela por cima).
   return (
@@ -247,18 +244,6 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
                 onChange={(e) => setNewItem({ ...newItem, quantidade_padrao: parseFloat(e.target.value) || 0 })}
               />
             </div>
-            <div className="w-32 space-y-1.5">
-              <Label htmlFor="conjunto-preco">Preço (opcional)</Label>
-              <Input
-                id="conjunto-preco"
-                type="number"
-                min="0"
-                step="0.01"
-                value={newItem.preco_padrao}
-                onChange={(e) => setNewItem({ ...newItem, preco_padrao: parseFloat(e.target.value) || 0 })}
-                placeholder="0,00"
-              />
-            </div>
             <Button onClick={handleAddItem} className="ml-auto">
               <Plus className="mr-1.5 h-4 w-4" />
               Adicionar Item
@@ -302,18 +287,6 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
                       className="h-8"
                     />
                   </label>
-                  <label className="w-28 space-y-0.5">
-                    <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Preço padrão</span>
-                    <Input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={item.preco_padrao || 0}
-                      onChange={(e) => handleUpdateItem(item.id, "preco_padrao", parseFloat(e.target.value) || 0)}
-                      className="h-8"
-                      placeholder="0,00"
-                    />
-                  </label>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -333,7 +306,7 @@ export function ConjuntoItensEditor({ conjuntoId, onClose }: ConjuntoItensEditor
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-3">
         <p className="text-xs text-muted-foreground">
-          Total com os preços padrão: <span className="font-semibold text-foreground">{moeda(total)}</span>
+          O preço de cada item vem da tabela ao lançar no orçamento.
         </p>
         <Button onClick={onClose}>Concluir</Button>
       </div>

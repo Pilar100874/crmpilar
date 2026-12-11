@@ -92,6 +92,7 @@ interface ConjuntoItem {
   preco_padrao?: number;
   quantidade: number;
   preco: number;
+  precoTabela?: number;
   produto?: { id: string; nome: string };
 }
 
@@ -818,7 +819,8 @@ export default function MobilePOSLayout({
                                     newCart.set(produto.id, {
                                       produto,
                                       quantity: item.quantidade,
-                                      preco: item.preco
+                                      preco: item.preco,
+                                      precoTabela: item.precoTabela,
                                     });
                                   }
                                   return newCart;

@@ -220,6 +220,7 @@ export default function POSView({
     preco_padrao?: number;
     quantidade: number;
     preco: number;
+    precoTabela?: number;
     produto?: { id: string; nome: string };
   }>>([]);
   
@@ -1646,6 +1647,23 @@ export default function POSView({
     setActiveTab("cart");
   };
 
+  /** Lança um item do conjunto no carrinho com a quantidade e o preço mostrados no quadro do conjunto. */
+  const lancarItemDoConjunto = (item: { produto_id: string; quantidade: number; preco: number }) => {
+    const produto = produtos.find(p => p.id === item.produto_id);
+    if (!produto) return false;
+    setCartItems(prev => {
+      const newCart = new Map(prev);
+      const existing = newCart.get(produto.id);
+      if (existing) {
+        newCart.set(produto.id, { ...existing, produto, quantity: existing.quantity + item.quantidade, preco: item.preco });
+      } else {
+        newCart.set(produto.id, { ...novoItemCarrinho(produto, item.quantidade), preco: item.preco });
+      }
+      return newCart;
+    });
+    return true;
+  };
+
   const handleConjuntoConfirm = async (conjuntoId: string) => {
     try {
       const { data, error } = await supabase
@@ -1660,11 +1678,17 @@ export default function POSView({
       if (error) throw error;
 
       // Inicializar itens com valores padrão
-      const itemsPreenchidos = data?.filter(item => podeComercializar(item.produto)).map(item => ({
-        ...item,
-        quantidade: item.quantidade_padrao || 0,
-        preco: item.preco_padrao || 0
-      })) || [];
+      // O preço vem sempre da tabela, como no lançamento manual; o vendedor ainda pode alterá-lo.
+      const itemsPreenchidos = data?.filter(item => podeComercializar(item.produto)).map(item => {
+        const produto = produtos.find(p => p.id === item.produto_id);
+        const base = produto ? novoItemCarrinho(produto, 1) : null;
+        return {
+          ...item,
+          quantidade: item.quantidade_padrao || 0,
+          preco: base?.preco ?? 0,
+          precoTabela: base?.precoTabela,
+        };
+      }) || [];
 
       if (itemsPreenchidos.length === 0) {
         toast.error("Este conjunto não possui itens cadastrados.");
@@ -2118,14 +2142,7 @@ export default function POSView({
                           return;
                         }
                         
-                        itensComQuantidade.forEach(item => {
-                          const produto = produtos.find(p => p.id === item.produto_id);
-                          if (produto) {
-                            for (let i = 0; i < item.quantidade; i++) {
-                              addToCart(produto);
-                            }
-                          }
-                        });
+                        itensComQuantidade.forEach(lancarItemDoConjunto);
                         
                         toast.success(`${itensComQuantidade.length} item(ns) adicionado(s) ao carrinho`);
                         setConjuntoSelecionado(null);
@@ -2200,33 +2217,7 @@ export default function POSView({
                               tabIndex={-1}
                               onClick={() => {
                                 if (item.quantidade > 0 && item.preco > 0) {
-                                  const produto = produtos.find(p => p.id === item.produto_id);
-                                  if (produto) {
-                                    // Adicionar ao carrinho com preço customizado
-                                    setCartItems(prev => {
-                                      const newCart = new Map(prev);
-                                      const existing = newCart.get(produto.id);
-                                      
-                                      if (existing) {
-                                        newCart.set(produto.id, {
-                                          ...existing,
-                                          produto,
-                                          quantity: existing.quantity + item.quantidade,
-                                          preco: item.preco
-                                        });
-                                      } else {
-                                        newCart.set(produto.id, { 
-                                          produto, 
-                                          quantity: item.quantidade, 
-                                          preco: item.preco,
-                                          precoTabela: ajustarPreco(precoTabelaDe(produto), ajusteCondicao),
-                                        });
-                                      }
-                                      
-                                      return newCart;
-                                    });
-                                    toast.success(`${item.produto?.nome} adicionado ao carrinho`);
-                                  }
+                                  if (lancarItemDoConjunto(item)) toast.success(`${item.produto?.nome} adicionado ao carrinho`);
                                 } else {
                                   toast.error("Preencha quantidade e preço");
                                 }
