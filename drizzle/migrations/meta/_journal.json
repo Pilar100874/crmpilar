@@ -806,6 +806,13 @@
       "when": 1797008076886,
       "tag": "0114_logistica_unidades_visiveis",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797008430967,
+      "tag": "0115_posicoes_visiveis_para_administradores",
+      "breakpoints": true
     }
   ]
 }
