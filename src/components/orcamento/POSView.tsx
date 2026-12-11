@@ -19,6 +19,8 @@ import { configDoCustoVeiculo, custoVeiculoPelaFormula, type FormulaFreteGravada
 import { supabase } from "@/integrations/supabase/client";
 import { CampoPrecoItem } from "./CampoPrecoItem";
 import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
+import { useCondicoesPagamentoOrcamento } from "@/hooks/useCondicoesPagamentoOrcamento";
+import { condicaoAVista, opcoesDeCondicao, pendenciaCondicao } from "@/lib/orcamento/condicoesPagamento";
 import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDesconto";
 import { podeEditarDocumento, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias, pendenciaFrete, pendenciasPrevistas, SINALIZADORES, type PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
@@ -264,6 +266,9 @@ export default function POSView({
   const [etapaSalva, setEtapaSalva] = useState<string | null>(null);
   const [ordemCompra, setOrdemCompra] = useState("");
   const [dataEntrega, setDataEntrega] = useState("");
+  // Condição de pagamento: só as que atendem à regra, salvo quando o vendedor pede para ver todas
+  const [condicaoPagamentoId, setCondicaoPagamentoId] = useState("");
+  const [mostrarTodasCondicoes, setMostrarTodasCondicoes] = useState(false);
   const [descontoMaximo, setDescontoMaximo] = useState(0);
   const [pendenciasSalvas, setPendenciasSalvas] = useState<PendenciaAprovacao[]>([]);
   const [financeiroCliente, setFinanceiroCliente] = useState<{ vencido: number; emAberto: number; limite: number | null; situacao?: string | null } | null>(null);
@@ -973,6 +978,7 @@ export default function POSView({
         setTipoDocumento(tipoDoDocumento(data.etapa));
         setOrdemCompra((data as any).ordem_compra_cliente ?? "");
         setDataEntrega((data as any).data_entrega_cliente ?? "");
+        setCondicaoPagamentoId(data.condicao_pagamento_id ?? "");
         setPendenciasSalvas(lerPendencias((data as any).pendencias_aprovacao));
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
@@ -1212,12 +1218,33 @@ export default function POSView({
     return () => { ativo = false; };
   }, [selectedEmpresa]);
 
+  const valorDoPedido = valorComRegras || getTotal();
+  const { condicoes: condicoesPagamento, primeiraCompra } = useCondicoesPagamentoOrcamento(estabelecimentoId, selectedEmpresa, orcamentoId);
+  const condicaoEscolhida = condicoesPagamento.find((c) => c.id === condicaoPagamentoId) ?? null;
+  const opcoesCondicao = opcoesDeCondicao(condicoesPagamento, valorDoPedido, primeiraCompra, mostrarTodasCondicoes, condicaoPagamentoId);
+  // Documento novo em primeira compra já começa com pagamento à vista
+  useEffect(() => {
+    if (orcamentoId || condicaoPagamentoId || !primeiraCompra) return;
+    const aVista = condicaoAVista(condicoesPagamento);
+    if (aVista) setCondicaoPagamentoId(aVista.id);
+  }, [orcamentoId, condicaoPagamentoId, primeiraCompra, condicoesPagamento]);
+  const dadosCondicao = {
+    opcoes: opcoesCondicao,
+    valor: condicaoPagamentoId,
+    // Em pedido já registrado a troca vale ao salvar, quando o servidor refaz a conferência
+    aoMudar: (id: string) => { setCondicaoPagamentoId(id); if (tipoDoDocumento(etapaSalva) !== "pedido") void salvarCampoPedido({ condicao_pagamento_id: id || null }); },
+    mostrarTodas: mostrarTodasCondicoes,
+    aoMudarMostrarTodas: setMostrarTodasCondicoes,
+    primeiraCompra,
+  };
+
   // Documento salvo e sem alterações pendentes mostra o que o servidor gravou; senão, a prévia das regras
   const pendenciasDoDocumento: PendenciaAprovacao[] = tipoDocumento !== "pedido" ? [] : orcamentoId && tipoDoDocumento(etapaSalva) === "pedido" ? pendenciasSalvas : pendenciasPrevistas({
     itens: Array.from(cartItems.values()).map((i) => ({ precoTabela: i.precoTabela ?? 0, preco: i.preco })),
     descontoMaximo,
     valorTotal: valorComRegras || getTotal(),
     frete: pendenciaFrete(tipoFrete, etapaCif === "calculado", freteCif.saldo),
+    condicao: pendenciaCondicao(condicaoEscolhida, valorDoPedido, primeiraCompra),
     financeiro: financeiroCliente ?? undefined,
   });
 
@@ -1276,6 +1303,12 @@ export default function POSView({
 
     if (cartItems.size === 0) {
       toast.error('Adicione itens ao carrinho');
+      return;
+    }
+
+    if (tipoDocumento === 'pedido' && !condicaoPagamentoId) {
+      toast.error('Escolha a condição de pagamento do pedido.');
+      setActiveTab("cart");
       return;
     }
 
@@ -1369,6 +1402,7 @@ export default function POSView({
         frete_cobrado: tipoFrete === 'cif' ? freteCobrado : 0,
         ordem_compra_cliente: ordemCompra.trim() || null,
         data_entrega_cliente: dataEntrega || null,
+        condicao_pagamento_id: condicaoPagamentoId || null,
       };
       let orcamento: any;
       if (orcamentoId) {
@@ -1464,6 +1498,8 @@ export default function POSView({
         setCartItems(new Map());
         setSelectedEmpresa("");
         setSelectedCliente("");
+        setCondicaoPagamentoId("");
+        setMostrarTodasCondicoes(false);
         setActiveTab("share");
       }
       // Notificar que orçamento foi salvo
@@ -1601,7 +1637,7 @@ export default function POSView({
             tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
             aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
             aoSalvarDataEntrega: (v: string) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); },
-            pendencias: pendenciasDoDocumento, bloqueado: documentoBloqueado,
+            pendencias: pendenciasDoDocumento, bloqueado: documentoBloqueado, condicao: dadosCondicao,
           }}
           descontoMaximo={descontoMaximo}
           onPrecoItem={updatePrice}
@@ -2221,6 +2257,7 @@ export default function POSView({
                 aoSalvarDataEntrega={(v) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); }}
                 pendencias={pendenciasDoDocumento}
                 bloqueado={documentoBloqueado}
+                condicao={dadosCondicao}
               />
             </div>
             <div className="px-2 py-2">

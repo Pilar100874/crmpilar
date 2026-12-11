@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { OpcaoCondicao } from "@/lib/orcamento/condicoesPagamento";
 import { rotuloEstagio, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { SinalizadoresPendencias } from "./SinalizadoresPendencias";
 import type { PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
@@ -20,14 +24,24 @@ interface Props {
   /** Motivos que mandarão o pedido para aprovação (prévia) ou que já estão gravados. */
   pendencias: PendenciaAprovacao[];
   bloqueado?: boolean;
+  /** Condição de pagamento: opções já filtradas pela regra de valor e de primeira compra. */
+  condicao?: {
+    opcoes: OpcaoCondicao[];
+    valor: string;
+    aoMudar: (id: string) => void;
+    mostrarTodas: boolean;
+    aoMudarMostrarTodas: (mostrar: boolean) => void;
+    primeiraCompra: boolean;
+  };
 }
 
 const TIPOS: { id: TipoDocumento; rotulo: string }[] = [{ id: "orcamento", rotulo: "Orçamento" }, { id: "pedido", rotulo: "Pedido" }];
 
 /** Tipo do documento (orçamento ou pedido), ordem de compra do cliente e data de entrega pedida. */
-export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado }: Props) {
+export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado, condicao }: Props) {
   const [oc, setOc] = useState(ordemCompra);
   useEffect(() => { setOc(ordemCompra); }, [ordemCompra]);
+  const escolhida = condicao?.opcoes.find((o) => o.id === condicao.valor);
   const jaEhPedido = !!etapaSalva && tipoDoDocumento(etapaSalva) === "pedido";
 
   return (
@@ -63,6 +77,45 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
             onChange={(e) => aoSalvarDataEntrega(e.target.value)} />
         </div>
       </div>
+      {condicao && (
+        <div className="space-y-1" data-testid="condicao-pagamento-orcamento">
+          <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
+            <div className="min-w-0 flex-1 basis-40">
+              <Label htmlFor={`${id}-condicao`} className="text-[10px] text-muted-foreground">Condição de pagamento</Label>
+              <Select value={condicao.valor || undefined} onValueChange={condicao.aoMudar} disabled={bloqueado}>
+                <SelectTrigger id={`${id}-condicao`} className="h-7 text-xs">
+                  <SelectValue placeholder={condicao.opcoes.length ? "Selecione a condição" : "Nenhuma condição disponível"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {condicao.opcoes.map((o) => (
+                    <SelectItem key={o.id} value={o.id} className="text-xs">
+                      {o.nome}{o.foraDaRegra ? " · exige aprovação" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <label htmlFor={`${id}-todas-condicoes`} className="flex h-7 cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Checkbox id={`${id}-todas-condicoes`} checked={condicao.mostrarTodas} disabled={bloqueado}
+                onCheckedChange={(v) => condicao.aoMudarMostrarTodas(v === true)} />
+              Mostrar todas
+            </label>
+          </div>
+          {condicao.primeiraCompra && !condicao.mostrarTodas && (
+            <p className="text-[10px] text-muted-foreground">Primeira compra do cliente: pagamento à vista.</p>
+          )}
+          {(escolhida?.foraDaRegra || condicao.mostrarTodas) && (
+            <p role="alert" className="flex items-start gap-1 rounded border border-warning/40 bg-warning/10 px-1.5 py-1 text-[10px] text-warning">
+              <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+              <span>
+                {escolhida?.foraDaRegra
+                  ? `${escolhida.foraDaRegra}. O pedido ficará bloqueado até ser aprovado.`
+                  : "Se usar uma condição fora da regra, o pedido ficará bloqueado até ser aprovado."}
+              </span>
+            </p>
+          )}
+        </div>
+      )}
       {tipo === "pedido" && pendencias.length > 0 && (
         <div className="space-y-1" role="status">
           <p className="text-[10px] text-muted-foreground">

@@ -236,6 +236,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="font-medium text-sm truncate">{condicao.nome}</p>
+                    {condicao.a_vista && <span className="px-2 py-0.5 rounded-full text-xs flex-shrink-0 bg-primary/10 text-primary">Primeira compra</span>}
                     <span className={`px-2 py-0.5 rounded-full text-xs flex-shrink-0 ${condicao.ativo ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400'}`}>
                       {condicao.ativo ? 'Ativo' : 'Inativo'}
                     </span>
@@ -251,9 +252,11 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                 <Button variant="ghost" size="sm" onClick={() => handleEdit(condicao)}>
                   <Pencil className="w-4 h-4 mr-1" /> Editar
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => handleDelete(condicao.id)} className="text-destructive">
-                  <Trash2 className="w-4 h-4 mr-1" /> Excluir
-                </Button>
+                {!condicao.a_vista && (
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(condicao.id)} className="text-destructive">
+                    <Trash2 className="w-4 h-4 mr-1" /> Excluir
+                  </Button>
+                )}
               </div>
             </div>
           ))
@@ -277,7 +280,10 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
           <TableBody>
             {condicoes.map((condicao) => (
               <TableRow key={condicao.id}>
-                <TableCell className="font-medium">{condicao.nome}</TableCell>
+                <TableCell className="font-medium">
+                  {condicao.nome}
+                  {condicao.a_vista && <span className="ml-2 px-2 py-0.5 rounded-full text-xs bg-primary/10 text-primary">Primeira compra</span>}
+                </TableCell>
                 <TableCell>{condicao.descricao || "-"}</TableCell>
                 <TableCell>{condicao.tipo_pagamento?.nome || "-"}</TableCell>
                 <TableCell>
@@ -293,9 +299,11 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                   <Button variant="ghost" size="icon" onClick={() => handleEdit(condicao)}>
                     <Pencil className="w-4 h-4" />
                   </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(condicao.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {!condicao.a_vista && (
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(condicao.id)} aria-label="Excluir condição">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

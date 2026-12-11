@@ -3,12 +3,13 @@ import { foraDaAlcada } from "./alcadaDesconto";
 /** Motivos que mandam um pedido para "Aguardando aprovação". O servidor é quem decide; aqui é a prévia da tela. */
 export type TipoPendencia =
   | "preco_abaixo_alcada" | "frete_nao_coberto" | "titulos_vencidos"
-  | "limite_excedido" | "sem_limite" | "credito_bloqueado";
+  | "limite_excedido" | "sem_limite" | "credito_bloqueado" | "condicao_fora_regra";
 
 export interface PendenciaAprovacao { tipo: TipoPendencia; detalhe?: string; valor?: number; limite?: number }
 
 export const SINALIZADORES: Record<TipoPendencia, { area: "Comercial" | "Frete" | "Financeiro"; rotulo: string; classe: string }> = {
   preco_abaixo_alcada: { area: "Comercial", rotulo: "Valor abaixo do autorizado", classe: "bg-warning/10 text-warning border-warning/40" },
+  condicao_fora_regra: { area: "Comercial", rotulo: "Condição de pagamento", classe: "bg-warning/10 text-warning border-warning/40" },
   frete_nao_coberto: { area: "Frete", rotulo: "Frete não coberto", classe: "bg-accent text-accent-foreground border-border" },
   titulos_vencidos: { area: "Financeiro", rotulo: "Valores em aberto", classe: "bg-destructive/10 text-destructive border-destructive/40" },
   limite_excedido: { area: "Financeiro", rotulo: "Limite de crédito", classe: "bg-destructive/10 text-destructive border-destructive/40" },
@@ -38,6 +39,8 @@ export interface DadosPendencias {
   descontoMaximo: number;
   valorTotal: number;
   frete?: PendenciaAprovacao | null;
+  /** Condição de pagamento fora da regra (valor mínimo/máximo ou primeira compra sem ser à vista). */
+  condicao?: PendenciaAprovacao | null;
   /** `undefined` quando o pedido não tem empresa (nada financeiro a conferir). */
   financeiro?: { vencido: number; emAberto: number; limite: number | null; situacao?: string | null };
 }
@@ -54,6 +57,7 @@ export function pendenciasPrevistas(d: DadosPendencias): PendenciaAprovacao[] {
     if (f.limite === null || f.limite === undefined) r.push({ tipo: "sem_limite", detalhe: "Cliente sem limite de crédito informado" });
     else if (f.emAberto + d.valorTotal > f.limite) r.push({ tipo: "limite_excedido", detalhe: "Em aberto mais este pedido passam do limite", valor: f.emAberto + d.valorTotal, limite: f.limite });
   }
+  if (d.condicao) r.push(d.condicao);
   if (d.frete) r.push(d.frete);
   return r;
 }

@@ -6183,6 +6183,7 @@ export type Database = {
       }
       condicoes_pagamento: {
         Row: {
+          a_vista: boolean
           ativo: boolean | null
           created_at: string | null
           descricao: string | null
@@ -6199,6 +6200,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          a_vista?: boolean
           ativo?: boolean | null
           created_at?: string | null
           descricao?: string | null
@@ -6214,6 +6216,7 @@ export type Database = {
           valor_minimo?: number | null
         }
         Update: {
+          a_vista?: boolean
           ativo?: boolean | null
           created_at?: string | null
           descricao?: string | null
@@ -35648,6 +35651,15 @@ export type Database = {
       }
       op_is_admin_or_manager: { Args: { _user_id: string }; Returns: boolean }
       op_is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      orcamento_pendencia_condicao: {
+        Args: {
+          p_condicao: string
+          p_empresa: string
+          p_orcamento: string
+          p_valor: number
+        }
+        Returns: Json
+      }
       orcamento_pendencias_servidor: {
         Args: {
           p_empresa: string

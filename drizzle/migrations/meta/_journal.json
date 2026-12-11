@@ -813,6 +813,20 @@
       "when": 1797008430967,
       "tag": "0115_posicoes_visiveis_para_administradores",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1797016857466,
+      "tag": "0116_condicao_pagamento_regras_pedido",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1797016948127,
+      "tag": "0117_primeira_compra_sem_pedido_finalizado",
+      "breakpoints": true
     }
   ]
 }

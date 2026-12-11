@@ -61,6 +61,8 @@ export interface CondicaoPagamento {
   valor_maximo?: number;
   tipo_pagamento_id?: string;
   ativo: boolean;
+  /** Condição à vista criada pelo sistema; obrigatória na primeira compra e não pode ser excluída. */
+  a_vista?: boolean;
   created_at: string;
   updated_at: string;
   tipo_pagamento?: TipoPagamento;
