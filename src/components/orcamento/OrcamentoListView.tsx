@@ -21,6 +21,9 @@ const ETAPA_LABELS: Record<string, string> = {
   orcamento: 'Orçamento',
   negociacao: 'Negociação',
   aprovacao_gerencia: 'Aprovação Gerência',
+  aguardando_aprovacao: 'Aguardando aprovação',
+  pedido: 'Pedido',
+  a_faturar: 'A faturar',
   perdido: 'Perdido',
   finalizado: 'Finalizado',
 };
@@ -29,6 +32,9 @@ const ETAPA_COLORS: Record<string, string> = {
   orcamento: 'bg-blue-500',
   negociacao: 'bg-amber-500',
   aprovacao_gerencia: 'bg-purple-500',
+  aguardando_aprovacao: 'bg-amber-500',
+  pedido: 'bg-blue-500',
+  a_faturar: 'bg-purple-500',
   perdido: 'bg-red-500',
   finalizado: 'bg-orange-500',
 };

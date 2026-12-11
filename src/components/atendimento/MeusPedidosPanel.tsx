@@ -11,9 +11,10 @@ import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
 
 const ETAPAS: Record<string, string> = {
   orcamento: "Orçamento", negociacao: "Negociação", aprovacao_gerencia: "Aprovação Gerência",
+  aguardando_aprovacao: "Aguardando aprovação", pedido: "Pedido", a_faturar: "A faturar",
   finalizado: "Finalizado", ganho: "Ganho", perdido: "Perdido",
 };
-const ORDEM = ["orcamento", "negociacao", "aprovacao_gerencia", "finalizado", "ganho", "perdido"];
+const ORDEM = ["orcamento", "negociacao", "aprovacao_gerencia", "aguardando_aprovacao", "pedido", "a_faturar", "finalizado", "ganho", "perdido"];
 const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 const rotulo = (e?: string) => (e ? ETAPAS[e] || e : "Sem status");
 

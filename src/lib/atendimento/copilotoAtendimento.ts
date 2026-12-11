@@ -1,3 +1,4 @@
+import { ETAPAS_VENDA } from "@/lib/orcamento/estagiosPedido";
 import { supabase } from "@/integrations/supabase/client";
 import type { Potencial } from "./potenciais";
 
@@ -157,7 +158,7 @@ export async function executarReguaOrcamentos(estab: string, usuarioId: string) 
 /** Cria um novo orçamento com os mesmos itens do último pedido finalizado do cliente. */
 export async function repetirUltimoPedido(clienteId: string, vendedorId?: string | null, validarCadastro?: (clienteId: string, empresaId: string | null) => Promise<boolean>): Promise<string | null> {
   const { data: ult } = await db.from("orcamentos").select("*, orcamento_itens(*)").eq("cliente_id", clienteId)
-    .eq("etapa", "finalizado").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    .in("etapa", [...ETAPAS_VENDA]).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (!ult) return null;
   if (validarCadastro && !(await validarCadastro(clienteId, ult.empresa_id))) return null;
   const { data: novo, error } = await db.from("orcamentos").insert({

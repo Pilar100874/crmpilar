@@ -1,3 +1,5 @@
+import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
+import { lerPercentualDesconto } from "@/lib/orcamento/alcadaDesconto";
 import { UsuarioRamaisIA } from "./UsuarioRamaisIA";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -116,6 +118,8 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
   const [horaFinal, setHoraFinal] = useState("18:00");
   const [ramal, setRamal] = useState("");
   const [tipo, setTipo] = useState<string>("padrao");
+  const [descontoMaximo, setDescontoMaximo] = useState("0");
+  const podeDefinirAlcada = useAprovadorPedidos();
   const [senhaSip, setSenhaSip] = useState("");
   const [mostrarSenhaSip, setMostrarSenhaSip] = useState(false);
   const [usuarioSip, setUsuarioSip] = useState("");
@@ -389,6 +393,11 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     }
 
 
+    if (lerPercentualDesconto(descontoMaximo) === null) {
+      toast({ title: "Desconto máximo inválido", description: "Informe um percentual de 0 a 100.", variant: "destructive" });
+      return;
+    }
+
     const usuarioData = {
       nome,
       email: email.trim() || null,
@@ -409,6 +418,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
       senha_sip: senhaSip || null,
       usuario_sip: usuarioSip || null,
       tipo: tipo || 'padrao',
+      desconto_maximo_percentual: lerPercentualDesconto(descontoMaximo) ?? 0,
       is_porteiro: isPorteiro,
       comando_voz_habilitado: comandoVozHabilitado,
       pilarfone_abas: abasPilarFone.length ? abasPilarFone : null,
@@ -761,6 +771,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setSenhaSip("");
     setUsuarioSip("");
     setTipo("padrao");
+    setDescontoMaximo("0");
     setComandoVozHabilitado(true);
     setEditingId(null);
     setFormOpen(false);
@@ -785,6 +796,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setSenhaSip(usuario.senha_sip || "");
     setUsuarioSip(usuario.usuario_sip || "");
     setTipo((usuario as any).tipo || "padrao");
+    setDescontoMaximo(String((usuario as any).desconto_maximo_percentual ?? 0).replace(".", ","));
     setIsPorteiro(!!(usuario as any).is_porteiro);
     setComandoVozHabilitado((usuario as any).comando_voz_habilitado ?? true);
     setAbasPilarFone((((usuario as any).pilarfone_abas ?? []) as AbaPilarFoneId[]));
@@ -1336,6 +1348,24 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="usuario-desconto-maximo">Desconto máximo no orçamento (%)</Label>
+              <Input
+                id="usuario-desconto-maximo"
+                inputMode="decimal"
+                value={descontoMaximo}
+                disabled={!podeDefinirAlcada}
+                aria-invalid={lerPercentualDesconto(descontoMaximo) === null || undefined}
+                onChange={(e) => setDescontoMaximo(e.target.value)}
+                placeholder="0"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                {podeDefinirAlcada
+                  ? "Até quanto este usuário pode baixar o preço de tabela. Acima disso, o pedido vai para aprovação."
+                  : "Somente administrador ou gestor altera este limite."}
+              </p>
             </div>
 
             {!estabelecimentoId && (

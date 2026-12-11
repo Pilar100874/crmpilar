@@ -1,4 +1,6 @@
 import { SeletorTipoFrete } from "./SeletorTipoFrete";
+import { CampoPrecoItem } from "./CampoPrecoItem";
+import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
 import React, { useState, useEffect } from "react";
 import { Produto } from "@/types/orcamento";
 import { Button } from "@/components/ui/button";
@@ -97,7 +99,7 @@ interface MobilePOSLayoutProps {
   produtos: Produto[];
   grupos: any[];
   empresas: any[];
-  cartItems: Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>;
+  cartItems: Map<string, { produto: Produto; quantity: number; preco: number; precoTabela?: number; sentidoCarga?: SentidoObrigatorioCarga }>;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedEmpresa: string;
@@ -114,13 +116,17 @@ interface MobilePOSLayoutProps {
   addToCart: (produto: Produto) => void;
   removeFromCart: (produtoId: string) => void;
   updateQuantity: (produtoId: string, delta: number) => void;
-  setCartItems: React.Dispatch<React.SetStateAction<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>>;
+  setCartItems: React.Dispatch<React.SetStateAction<Map<string, { produto: Produto; quantity: number; preco: number; precoTabela?: number; sentidoCarga?: SentidoObrigatorioCarga }>>>;
   getTotal: () => number;
   valorComRegras: number;
   regrasAplicadas: Array<{ nome: string; detalhes: string; desconto?: number; percentual?: number }>;
   selectedProduto: Produto | null;
   setSelectedProduto: (produto: Produto | null) => void;
   handleSaveOrcamento: () => void;
+  /** Tipo (orçamento/pedido), ordem de compra do cliente e entrega pedida. */
+  dadosPedido: Omit<React.ComponentProps<typeof DadosPedidoOrcamento>, "id">;
+  descontoMaximo: number;
+  onPrecoItem: (produtoId: string, preco: number) => void;
   loading: boolean;
   onClose?: () => void;
   showPhotoModal: boolean;
@@ -182,6 +188,9 @@ export default function MobilePOSLayout({
   selectedProduto,
   setSelectedProduto,
   handleSaveOrcamento,
+  dadosPedido,
+  descontoMaximo,
+  onPrecoItem,
   loading,
   onClose,
   showPhotoModal,
@@ -1068,7 +1077,7 @@ export default function MobilePOSLayout({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {cartArray.map(({ produto, quantity, preco, sentidoCarga }) => (
+                  {cartArray.map(({ produto, quantity, preco, precoTabela, sentidoCarga }) => (
                     <Card key={produto.id} className="p-3">
                       <div className="flex gap-3">
                         <div className="w-16 h-16 bg-muted rounded flex-shrink-0 overflow-hidden">
@@ -1092,7 +1101,8 @@ export default function MobilePOSLayout({
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
-                          <p className="text-xs text-muted-foreground">{formatCurrency(preco)} cada</p>
+                          <CampoPrecoItem nomeProduto={produto.nome} precoTabela={precoTabela ?? 0} preco={preco} descontoMaximo={descontoMaximo}
+                            desabilitado={dadosPedido.bloqueado} aoMudar={(novo) => onPrecoItem(produto.id, novo)} />
                           
                           <div className="flex items-center justify-between mt-2">
                             <div className="flex items-center gap-1 border rounded-md">
@@ -1413,6 +1423,7 @@ export default function MobilePOSLayout({
       {/* Bottom Action Bar */}
       {activeView === 'carrinho' && cartArray.length > 0 && (
         <div className="border-t bg-card p-3 space-y-2">
+          <DadosPedidoOrcamento id="orcamento-dados-pedido-celular" {...dadosPedido} />
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-xs font-medium text-muted-foreground">Frete</span>
             <div className="min-w-0 flex-1">
@@ -1430,9 +1441,9 @@ export default function MobilePOSLayout({
             <Button
               className="w-full h-12 text-base"
               onClick={handleSaveOrcamento}
-              disabled={loading || !selectedEmpresa || !!bloqueioFrete}
+              disabled={loading || !selectedEmpresa || !!bloqueioFrete || !!dadosPedido.bloqueado}
             >
-              {loading ? "Salvando..." : `Salvar Orçamento - ${formatCurrency(valorComRegras || getTotal())}`}
+              {loading ? "Salvando..." : `Salvar ${dadosPedido.tipo === "pedido" ? "Pedido" : "Orçamento"} - ${formatCurrency(valorComRegras || getTotal())}`}
             </Button>
           )}
         </div>

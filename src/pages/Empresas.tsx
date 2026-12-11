@@ -1,3 +1,5 @@
+import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
+import { lerPrecoDigitado } from "@/lib/orcamento/alcadaDesconto";
 import { REGIMES_TRIBUTARIOS, normalizarRegime } from "@/lib/fiscal/regimeTributario";
 import { CONTRIBUINTE_ICMS } from "@/lib/fiscal/motorFiscal";
 import { carregarGerentesEAdministradores } from "@/lib/cadastros/gerentes";
@@ -103,6 +105,7 @@ interface EmpresasProps {
 }
 
 export default function Empresas({ criarInicial = false, hideAdminButtons = false, variant = "empresa", empresaIdInicial, abaInicial, onFecharEmbutido, filtroPapel = "todos" }: EmpresasProps) {
+  const podeDefinirCredito = useAprovadorPedidos();
   const entityConfig = {
     empresa: { singular: "Empresa", plural: "Empresas", tipo_cliente: "B2B", subtitle: "Gerencie sua carteira de clientes", showSegmento: true, showTipoCliente: true },
     vendedor: { singular: "Vendedor", plural: "Vendedores", tipo_cliente: "vendedor", subtitle: "Gerencie seus vendedores", showSegmento: true, showTipoCliente: false },
@@ -762,6 +765,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
       eh_transportadora: (empresa as any).eh_transportadora ?? false,
       regime_tributario: (empresa as any).regime_tributario || "",
       inscricao_estadual: (empresa as any).inscricao_estadual || "",
+      limite_credito: (empresa as any).limite_credito == null ? "" : Number((empresa as any).limite_credito).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
       contribuinte_icms: (empresa as any).contribuinte_icms || "",
       consumidor_final: (empresa as any).consumidor_final ?? false,
       inscricao_suframa: (empresa as any).inscricao_suframa || "",
@@ -1292,6 +1296,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
         eh_transportadora: variant === "transportadora" ? true : !!formData.eh_transportadora,
         regime_tributario: formData.regime_tributario || null,
         inscricao_estadual: formData.inscricao_estadual?.trim() || null,
+        limite_credito: lerPrecoDigitado((formData as any).limite_credito),
         contribuinte_icms: formData.contribuinte_icms || null,
         consumidor_final: !!formData.consumidor_final,
         inscricao_suframa: formData.inscricao_suframa?.trim() || null,
@@ -2885,6 +2890,12 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
               </label>
             </div>
             <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="empresa-limite-credito" className="text-xs">Limite de crédito (R$)</Label>
+                <Input id="empresa-limite-credito" className="h-8" inputMode="decimal" placeholder="Não informado" disabled={!podeDefinirCredito}
+                  title={podeDefinirCredito ? "Títulos em aberto mais o pedido acima deste valor mandam o pedido para aprovação" : "Somente administrador ou gestor altera o limite"}
+                  value={(formData as any).limite_credito ?? ""} onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value } as any)} />
+              </div>
               <div className="min-w-0 space-y-1"><Label className="text-xs">Inscrição estadual *</Label><Input className="h-8" value={formData.inscricao_estadual || ""} onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })} placeholder="Ou ISENTO" /></div>
               <div className="min-w-0 space-y-1"><Label className="text-xs">Contribuinte de ICMS *</Label>
                 <Select value={formData.contribuinte_icms || "auto"} onValueChange={(v) => setFormData({ ...formData, contribuinte_icms: v === "auto" ? "" : v })}>

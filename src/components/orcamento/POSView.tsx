@@ -17,6 +17,12 @@ import { contatoDoOrcamento, empresaFixaDoOrcamento } from "@/lib/orcamento/empr
 import { avaliarFreteCif, calcularFreteNoPreco, etapaFreteCif, freteCifSugerido } from "@/lib/orcamento/freteNoPreco";
 import { configDoCustoVeiculo, custoVeiculoPelaFormula, type FormulaFreteGravada } from "@/lib/orcamento/formulaFrete";
 import { supabase } from "@/integrations/supabase/client";
+import { CampoPrecoItem } from "./CampoPrecoItem";
+import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
+import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDesconto";
+import { podeEditarDocumento, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
+import { lerPendencias, pendenciaFrete, pendenciasPrevistas, SINALIZADORES, type PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
+import { resolveProductPricesBatch } from "@/hooks/useProductPrice";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
 import { aplicarRegrasAutomacao } from "@/services/automacaoFlowEngine";
@@ -179,7 +185,7 @@ export default function POSView({
   }, [empresaFixa]);
   const [selectedCliente, setSelectedCliente] = useState<string>("");
   const [openClienteCombobox, setOpenClienteCombobox] = useState(false);
-  const [cartItems, setCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
+  const [cartItems, setCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; precoTabela?: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("cart");
   const [currentOrcamentoId, setCurrentOrcamentoId] = useState<string | null>(null);
@@ -242,7 +248,7 @@ export default function POSView({
   const [showCartDialog, setShowCartDialog] = useState(false);
   const [cartSearchQuery, setCartSearchQuery] = useState("");
   const [cartSortBy, setCartSortBy] = useState<"nome" | "quantidade" | "preco" | "subtotal">("nome");
-  const [tempCartItems, setTempCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
+  const [tempCartItems, setTempCartItems] = useState<Map<string, { produto: Produto; quantity: number; preco: number; precoTabela?: number; sentidoCarga?: SentidoObrigatorioCarga }>>(new Map());
   const [showRegrasDialog, setShowRegrasDialog] = useState(false);
   const [gruposQuantities, setGruposQuantities] = useState<Map<string, number>>(new Map());
   const [selectedProduto, setSelectedProduto] = useState<Produto | null>(null);
@@ -253,6 +259,26 @@ export default function POSView({
   const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
   // CIF: frete que o vendedor decide cobrar do cliente, além do já embutido no preço dos itens
   const [freteCobrado, setFreteCobrado] = useState(0);
+  // Pedido: tipo do documento, ordem de compra do cliente, entrega pedida e alçada de desconto
+  const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>("orcamento");
+  const [etapaSalva, setEtapaSalva] = useState<string | null>(null);
+  const [ordemCompra, setOrdemCompra] = useState("");
+  const [dataEntrega, setDataEntrega] = useState("");
+  const [descontoMaximo, setDescontoMaximo] = useState(0);
+  const [pendenciasSalvas, setPendenciasSalvas] = useState<PendenciaAprovacao[]>([]);
+  const [financeiroCliente, setFinanceiroCliente] = useState<{ vencido: number; emAberto: number; limite: number | null; situacao?: string | null } | null>(null);
+  const [precosTabela, setPrecosTabela] = useState<Map<string, number>>(new Map());
+  const precoTabelaDe = (produto: Produto) => Number(precosTabela.get(produto.id) ?? (produto as any).preco_tabela) || 0;
+  const novoItemCarrinho = (produto: Produto, quantity: number) => {
+    const precoTabela = precoTabelaDe(produto);
+    return { produto, quantity, preco: precoInicialDoItem(precoTabela), precoTabela };
+  };
+  const documentoBloqueado = !!orcamentoId && !podeEditarDocumento(etapaSalva);
+  const salvarCampoPedido = async (campos: Record<string, unknown>) => {
+    if (!orcamentoId) return; // documento novo: grava junto ao salvar
+    const { error } = await supabase.from('orcamentos').update(campos as any).eq('id', orcamentoId);
+    if (error) toast.error('Não foi possível salvar os dados do pedido');
+  };
   const gravarFreteCobrado = async (valor: number) => {
     if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
     const { error } = await supabase.from('orcamentos').update({ frete_cobrado: valor }).eq('id', orcamentoId);
@@ -720,11 +746,12 @@ export default function POSView({
       if (user) {
         const { data: userData } = await supabase
           .from('usuarios')
-          .select('id')
+          .select('id, desconto_maximo_percentual')
           .eq('auth_user_id', user.id)
           .single();
         if (userData) {
           setCurrentUserId(userData.id);
+          setDescontoMaximo(Number((userData as any).desconto_maximo_percentual) || 0);
         }
       }
     };
@@ -876,7 +903,13 @@ export default function POSView({
 
       if (error) throw error;
       // Só entram no orçamento produtos com cubagem e peso cadastrados
-      setProdutos(((data as any) || []).filter(cubagemProdutoCompleta));
+      const lista = ((data as any) || []).filter(cubagemProdutoCompleta);
+      setProdutos(lista);
+      // Preço de tabela de cada produto (do próprio produto ou da categoria), base da alçada de desconto
+      try {
+        const precos = await resolveProductPricesBatch(lista);
+        setPrecosTabela(new Map(lista.map((p: any) => [p.id, Number(precos.get(p.id)?.precoTabela) || 0])));
+      } catch { /* sem tabela: o desconto não é medido */ }
     } catch (error: any) {
       console.error('Erro ao carregar produtos:', error);
       toast.error('Erro ao carregar produtos');
@@ -936,6 +969,11 @@ export default function POSView({
         setVeiculoCargaSugestao(sugestaoSalva);
         setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
         setFreteCobrado(Number(data.frete_cobrado) || 0);
+        setEtapaSalva(data.etapa ?? null);
+        setTipoDocumento(tipoDoDocumento(data.etapa));
+        setOrdemCompra((data as any).ordem_compra_cliente ?? "");
+        setDataEntrega((data as any).data_entrega_cliente ?? "");
+        setPendenciasSalvas(lerPendencias((data as any).pendencias_aprovacao));
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
         setSelectedEmpresa(data.empresa_id);
@@ -971,13 +1009,14 @@ export default function POSView({
         }
         
         // Preencher carrinho com itens
-        const newCart = new Map<string, { produto: Produto; quantity: number; preco: number; sentidoCarga?: SentidoObrigatorioCarga }>();
+        const newCart = new Map<string, { produto: Produto; quantity: number; preco: number; precoTabela?: number; sentidoCarga?: SentidoObrigatorioCarga }>();
         data.itens?.forEach((item: any) => {
           if (item.produto) {
             newCart.set(item.produto.id, {
               produto: item.produto,
               quantity: item.quantidade,
               preco: item.preco_unitario || 10,
+              precoTabela: Number(item.preco_original) || Number(item.produto.preco_tabela) || 0,
               sentidoCarga: lerSentidoCarga(item.sentido_carga)
             });
           }
@@ -1098,7 +1137,7 @@ export default function POSView({
           preco: existing.preco
         });
       } else {
-        newCart.set(produto.id, { produto, quantity: 1, preco: 10 });
+        newCart.set(produto.id, novoItemCarrinho(produto, 1));
       }
       
       return newCart;
@@ -1150,6 +1189,38 @@ export default function POSView({
     }, 0);
   };
 
+  // Situação financeira do cliente, para mostrar antes de salvar o que mandará o pedido para aprovação
+  useEffect(() => {
+    if (!selectedEmpresa) { setFinanceiroCliente(null); return; }
+    let ativo = true;
+    (async () => {
+      const [emp, tit] = await Promise.all([
+        supabase.from('empresas').select('limite_credito, situacao_credito').eq('id', selectedEmpresa).maybeSingle(),
+        supabase.from('fiscal_titulos').select('valor, vencimento').eq('empresa_id', selectedEmpresa).eq('tipo', 'receber').neq('situacao', 'cancelado').is('recebido_em' as any, null),
+      ]);
+      if (!ativo) return;
+      if (emp.error || tit.error || !emp.data) { setFinanceiroCliente(null); return; }
+      const hoje = new Date().toISOString().slice(0, 10);
+      const titulos = (tit.data ?? []) as any[];
+      setFinanceiroCliente({
+        vencido: titulos.filter((t) => t.vencimento < hoje).reduce((soma, t) => soma + Number(t.valor), 0),
+        emAberto: titulos.reduce((soma, t) => soma + Number(t.valor), 0),
+        limite: (emp.data as any).limite_credito === null ? null : Number((emp.data as any).limite_credito),
+        situacao: (emp.data as any).situacao_credito,
+      });
+    })();
+    return () => { ativo = false; };
+  }, [selectedEmpresa]);
+
+  // Documento salvo e sem alterações pendentes mostra o que o servidor gravou; senão, a prévia das regras
+  const pendenciasDoDocumento: PendenciaAprovacao[] = tipoDocumento !== "pedido" ? [] : orcamentoId && tipoDoDocumento(etapaSalva) === "pedido" ? pendenciasSalvas : pendenciasPrevistas({
+    itens: Array.from(cartItems.values()).map((i) => ({ precoTabela: i.precoTabela ?? 0, preco: i.preco })),
+    descontoMaximo,
+    valorTotal: valorComRegras || getTotal(),
+    frete: pendenciaFrete(tipoFrete, etapaCif === "calculado", freteCif.saldo),
+    financeiro: financeiroCliente ?? undefined,
+  });
+
   const conferirCadastro = async (contatoId: string, empresaId: string): Promise<boolean> => {
     if (validarCadastro) return validarCadastro(contatoId, empresaId);
     try {
@@ -1177,6 +1248,10 @@ export default function POSView({
   }, [selectedCliente, selectedEmpresa, orcamentoId]);
 
   const handleFinalize = async () => {
+    if (documentoBloqueado) {
+      toast.error("Este pedido já foi liberado para faturamento e não pode ser alterado.");
+      return;
+    }
     if (bloqueioCif) {
       toast.error(bloqueioCif);
       return;
@@ -1285,26 +1360,45 @@ export default function POSView({
         toast.warning("O pedido será salvo sem sugestão de veículo; não foi possível concluir a análise da carga.");
       }
       const token = crypto.randomUUID().replace(/-/g, '');
-      // Criar orçamento já com o token e valor final após regras
-      const { data: orcamento, error: orcamentoError } = await supabase
-        .from('orcamentos')
-        .insert({
-          estabelecimento_id: estabelecimentoId,
-          empresa_id: selectedEmpresa,
-          cliente_id: selectedCliente || null,
-          etapa: 'orcamento',
-          status: 'em_aberto',
-          valor_total: valorFinal,
-          valor_desconto: valorInicial - valorFinal,
-          token_compartilhamento: token,
-          veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
-          tipo_frete: tipoFrete,
-          frete_cobrado: tipoFrete === 'cif' ? freteCobrado : 0,
-        })
-        .select()
-        .single();
-
-      if (orcamentoError) throw orcamentoError;
+      const cabecalho = {
+        cliente_id: selectedCliente || null,
+        valor_total: valorFinal,
+        valor_desconto: valorInicial - valorFinal,
+        veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
+        tipo_frete: tipoFrete,
+        frete_cobrado: tipoFrete === 'cif' ? freteCobrado : 0,
+        ordem_compra_cliente: ordemCompra.trim() || null,
+        data_entrega_cliente: dataEntrega || null,
+      };
+      let orcamento: any;
+      if (orcamentoId) {
+        // Documento já salvo: volta a orçamento enquanto os itens são trocados, para a conferência valer de novo
+        if (tipoDoDocumento(etapaSalva) === 'pedido') {
+          const reabrir = await supabase.from('orcamentos').update({ etapa: 'orcamento' }).eq('id', orcamentoId);
+          if (reabrir.error) throw reabrir.error;
+        }
+        const atualizado = await supabase.from('orcamentos').update(cabecalho as any).eq('id', orcamentoId).select().single();
+        if (atualizado.error) throw atualizado.error;
+        orcamento = atualizado.data;
+        const limpar = await supabase.from('orcamento_itens').delete().eq('orcamento_id', orcamentoId);
+        if (limpar.error) throw limpar.error;
+      } else {
+        // Criar orçamento já com o token e valor final após regras; vira pedido só depois de gravar os itens
+        const criado = await supabase
+          .from('orcamentos')
+          .insert({
+            estabelecimento_id: estabelecimentoId,
+            empresa_id: selectedEmpresa,
+            etapa: 'orcamento',
+            status: 'em_aberto',
+            token_compartilhamento: token,
+            ...cabecalho,
+          } as any)
+          .select()
+          .single();
+        if (criado.error) throw criado.error;
+        orcamento = criado.data;
+      }
 
       // Adicionar itens
       const items = Array.from(cartItems.values()).map(item => ({
@@ -1312,8 +1406,8 @@ export default function POSView({
         produto_id: item.produto.id,
         quantidade: item.quantity,
         preco_unitario: item.preco,
-        preco_original: item.preco,
-        desconto: 0,
+        preco_original: (item.precoTabela ?? 0) > 0 ? item.precoTabela : item.preco,
+        desconto: descontoPercentual(item.precoTabela ?? 0, item.preco),
         subtotal: item.quantity * item.preco,
         sentido_carga: item.sentidoCarga ?? "livre",
       }));
@@ -1339,24 +1433,44 @@ export default function POSView({
           .insert(logsToInsert);
       }
 
-      // Link de compartilhamento a partir do token gerado
-      const link = `${window.location.origin}/orcamento/${token}`;
+      // Virar pedido: o servidor confere alçada, crédito e títulos; o frete não coberto vai junto
+      let etapaFinal: string = 'orcamento';
+      if (tipoDocumento === 'pedido') {
+        const frete = pendenciaFrete(tipoFrete, etapaCif === "calculado", freteCif.saldo);
+        const virou = await supabase.from('orcamentos')
+          .update({ etapa: 'pedido', pendencias_aprovacao: frete ? [frete] : [] } as any)
+          .eq('id', orcamento.id).select('etapa, pendencias_aprovacao').single();
+        if (virou.error) throw virou.error;
+        etapaFinal = (virou.data as any).etapa;
+        const motivos = lerPendencias((virou.data as any).pendencias_aprovacao);
+        if (etapaFinal === 'aguardando_aprovacao') {
+          toast.warning('Pedido enviado para aprovação', { description: motivos.map((m) => SINALIZADORES[m.tipo].rotulo).join(' · ') });
+        } else toast.success('Pedido registrado com sucesso!');
+      } else toast.success(orcamentoId ? 'Orçamento atualizado!' : 'Orçamento criado com sucesso!');
+
+      // Link de compartilhamento a partir do token do documento
+      const link = `${window.location.origin}/orcamento/${orcamento.token_compartilhamento || token}`;
       setShareLink(link);
 
       setCurrentOrcamentoId(orcamento.id);
       setVeiculoCargaSugestao(sugestaoTransporte);
-      toast.success('Orçamento criado com sucesso!');
       if (sugestaoTransporte) toast.success(`Veículo sugerido: ${sugestaoTransporte.placa} · ${sugestaoTransporte.nome}`);
-      // Limpar carrinho
-      setCartItems(new Map());
-      setSelectedEmpresa("");
-      setSelectedCliente("");
-      setActiveTab("share");
+      setEtapaSalva(etapaFinal);
+      if (orcamentoId) {
+        // Documento já aberto continua na tela com o que foi gravado
+        await loadOrcamento(orcamentoId);
+      } else {
+        // Limpar carrinho
+        setCartItems(new Map());
+        setSelectedEmpresa("");
+        setSelectedCliente("");
+        setActiveTab("share");
+      }
       // Notificar que orçamento foi salvo
       onSave?.();
     } catch (error: any) {
       console.error('Erro ao finalizar orçamento:', error);
-      toast.error('Erro ao criar orçamento');
+      toast.error(error?.message?.includes('administrador ou gestor') ? error.message : 'Erro ao salvar o orçamento');
     } finally {
       setLoading(false);
     }
@@ -1483,6 +1597,14 @@ export default function POSView({
           selectedProduto={selectedProduto}
           setSelectedProduto={setSelectedProduto}
           handleSaveOrcamento={handleFinalize}
+          dadosPedido={{
+            tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
+            aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
+            aoSalvarDataEntrega: (v: string) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); },
+            pendencias: pendenciasDoDocumento, bloqueado: documentoBloqueado,
+          }}
+          descontoMaximo={descontoMaximo}
+          onPrecoItem={updatePrice}
           loading={loading}
           onClose={onClose}
           showPhotoModal={showPhotoModal}
@@ -1921,7 +2043,8 @@ export default function POSView({
                                         newCart.set(produto.id, { 
                                           produto, 
                                           quantity: item.quantidade, 
-                                          preco: item.preco 
+                                          preco: item.preco,
+                                          precoTabela: precoTabelaDe(produto),
                                         });
                                       }
                                       
@@ -1963,7 +2086,7 @@ export default function POSView({
                     quantity={quantity}
                     inCart={inCart}
                     cartQty={cartItem?.quantity}
-                    precoUnitario={cartItem?.preco ?? 10}
+                    precoUnitario={cartItem?.preco ?? precoInicialDoItem(precoTabelaDe(produto))}
                     onAdicionar={() => {
                       for (let i = 0; i < quantity; i++) {
                         addToCart(produto);
@@ -2003,7 +2126,7 @@ export default function POSView({
                     quantity={quantity}
                     inCart={cartItem !== undefined}
                     cartQty={cartItem?.quantity}
-                    precoUnitario={cartItem?.preco ?? 10}
+                    precoUnitario={cartItem?.preco ?? precoInicialDoItem(precoTabelaDe(produto))}
                     onAdicionar={() => {
                       for (let i = 0; i < quantity; i++) {
                         addToCart(produto);
@@ -2086,6 +2209,20 @@ export default function POSView({
 
           {/* Conteúdo das Tabs */}
           <TabsContent value="cart" className="flex-1 m-0">
+            <div className="px-2 pt-2">
+              <DadosPedidoOrcamento
+                id="orcamento-dados-pedido"
+                tipo={tipoDocumento}
+                aoMudarTipo={setTipoDocumento}
+                etapaSalva={etapaSalva}
+                ordemCompra={ordemCompra}
+                aoSalvarOrdemCompra={(v) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); }}
+                dataEntrega={dataEntrega}
+                aoSalvarDataEntrega={(v) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); }}
+                pendencias={pendenciasDoDocumento}
+                bloqueado={documentoBloqueado}
+              />
+            </div>
             <div className="px-2 py-2">
               <Button
                 variant="outline"
@@ -2101,7 +2238,7 @@ export default function POSView({
                 Conferir Itens
               </Button>
             </div>
-            <ScrollArea className="h-[calc(100vh-460px)] p-2">
+            <ScrollArea className="h-[calc(100vh-590px)] min-h-[140px] p-2">
               {cartArray.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                   <ShoppingCart className="w-10 h-10 mb-2 opacity-20" />
@@ -2109,7 +2246,7 @@ export default function POSView({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {cartArray.map(({ produto, quantity, preco, sentidoCarga }) => (
+                  {cartArray.map(({ produto, quantity, preco, precoTabela, sentidoCarga }) => (
                     <div key={produto.id} className="bg-muted/50 rounded p-2 border border-border/50">
                       <div className="flex items-center gap-2">
                         <div 
@@ -2131,12 +2268,14 @@ export default function POSView({
                         
                         <div className="flex-1 min-w-0">
                           <p className="text-foreground text-xs font-medium truncate">{produto.nome}</p>
-                          <p className="text-muted-foreground text-[10px]">
-                            {new Intl.NumberFormat('pt-BR', {
-                              style: 'currency',
-                              currency: 'BRL'
-                            }).format(preco)}
-                          </p>
+                          <CampoPrecoItem
+                            nomeProduto={produto.nome}
+                            precoTabela={precoTabela ?? 0}
+                            preco={preco}
+                            descontoMaximo={descontoMaximo}
+                            desabilitado={documentoBloqueado}
+                            aoMudar={(novo) => updatePrice(produto.id, novo)}
+                          />
                         </div>
 
                         <Button
@@ -2717,7 +2856,7 @@ export default function POSView({
                     if (existing) {
                       newCart.set(produto.id, { ...existing, produto, quantity: existing.quantity + quantity, preco: existing.preco });
                     } else {
-                      newCart.set(produto.id, { produto, quantity, preco: 10 });
+                      newCart.set(produto.id, novoItemCarrinho(produto, quantity));
                     }
                     return newCart;
                   });
@@ -2922,10 +3061,10 @@ export default function POSView({
         <Button 
           className="bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary h-11 px-6 text-sm font-semibold shadow-lg shadow-primary/25 rounded-lg"
           onClick={handleFinalize}
-          disabled={loading || cartArray.length === 0 || !selectedEmpresa || !!bloqueioCif}
+          disabled={loading || cartArray.length === 0 || !selectedEmpresa || !!bloqueioCif || documentoBloqueado}
           title={bloqueioCif ?? undefined}
         >
-          {loading ? 'Processando...' : 'Finalizar Orçamento'}
+          {loading ? 'Processando...' : orcamentoId ? 'Salvar alterações' : tipoDocumento === 'pedido' ? 'Finalizar Pedido' : 'Finalizar Orçamento'}
           <span className="ml-2">→</span>
         </Button>
         )}

@@ -1,0 +1,311 @@
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, PackageCheck, RefreshCw, ShoppingCart } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { SinalizadoresPendencias } from "@/components/orcamento/SinalizadoresPendencias";
+import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
+import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
+import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
+import { lerPendencias } from "@/lib/orcamento/pendenciasAprovacao";
+import { analisarAtendimento, ROTULO_SITUACAO_ITEM, ROTULO_SITUACAO_PEDIDO, type PedidoAnalisado, type SituacaoItem, type SituacaoPedido } from "@/lib/orcamento/atendimentoPedido";
+
+const sb = supabase as any;
+const curto = (id: string) => id.slice(0, 8).toUpperCase();
+const COR_ITEM: Record<SituacaoItem, string> = {
+  em_estoque: "bg-success/10 text-success border-success/40",
+  em_producao: "bg-primary/10 text-primary border-primary/40",
+  comprado: "bg-accent text-accent-foreground border-border",
+  sem_cobertura: "bg-destructive/10 text-destructive border-destructive/40",
+};
+const COR_PEDIDO: Record<SituacaoPedido, string> = { pronto: COR_ITEM.em_estoque, aguardando: COR_ITEM.em_producao, sem_cobertura: COR_ITEM.sem_cobertura };
+const FILTROS: { id: "todos" | SituacaoPedido; rotulo: string }[] = [
+  { id: "todos", rotulo: "Todos" }, { id: "pronto", rotulo: "Prontos para faturar" },
+  { id: "aguardando", rotulo: "Aguardando material" }, { id: "sem_cobertura", rotulo: "Sem cobertura" },
+];
+
+async function carregarMonitor(estabelecimentoId: string) {
+  const [orc, saldos, ordens, compras] = await Promise.all([
+    sb.from("orcamentos")
+      .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, preco_unitario, preco_original, produtos(nome, produzido, estoque_saldo))")
+      .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
+    sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
+    sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
+    sb.from("compras_pedido_itens").select("id, produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto"),
+  ]);
+  const erro = orc.error || saldos.error || ordens.error || compras.error;
+  if (erro) throw erro;
+  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[] };
+}
+
+export default function MonitorPedidos() {
+  const { estabelecimentoId } = useContextoInterno();
+  const aprovador = useAprovadorPedidos();
+  const clienteQuery = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const aba = (ESTAGIOS_PEDIDO.find((e) => e.id === params.get("aba"))?.id ?? "aguardando_aprovacao") as EstagioPedido;
+  const filtro = (FILTROS.find((f) => f.id === params.get("situacao"))?.id ?? "todos") as "todos" | SituacaoPedido;
+  const busca = params.get("busca") ?? "";
+  const aberto = params.get("pedido");
+  const mudarParam = (chave: string, valor: string | null) => setParams((anterior) => {
+    const p = new URLSearchParams(anterior);
+    if (valor) p.set(chave, valor); else p.delete(chave);
+    return p;
+  }, { replace: true });
+  const [devolver, setDevolver] = useState<{ id: string; rotulo: string; para: EstagioPedido } | null>(null);
+  const [observacao, setObservacao] = useState("");
+
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ["monitor-pedidos", estabelecimentoId],
+    enabled: !!estabelecimentoId,
+    queryFn: () => carregarMonitor(estabelecimentoId as string),
+  });
+
+  const analise = useMemo(() => {
+    if (!data) return new Map<string, PedidoAnalisado>();
+    // Saldo geral do produto mais os saldos por unidade; só pedidos (não orçamentos) reservam estoque
+    const totais = new Map<string, number>();
+    for (const o of data.orcamentos) for (const i of o.orcamento_itens ?? []) totais.set(i.produto_id, Number(i.produtos?.estoque_saldo) || 0);
+    return analisarAtendimento(
+      data.orcamentos.filter((o) => o.etapa === "pedido").map((o) => ({
+        id: o.id, criado: o.created_at, unidadeId: o.unidade_id, dataEntregaCliente: o.data_entrega_cliente,
+        itens: (o.orcamento_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, nome: i.produtos?.nome, quantidade: Number(i.quantidade) || 0, produzido: !!i.produtos?.produzido })),
+      })),
+      [...[...totais].map(([produtoId, saldo]) => ({ produtoId, saldo })), ...data.saldos.map((s) => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo) || 0 }))],
+      data.ordens.map((o) => ({ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: Number(o.quantidade) || 0, dataPrevista: o.data_prevista, orcamentoId: o.orcamento_id })),
+      data.compras.map((c) => ({ id: c.id, numero: c.compras_pedidos?.numero, produtoId: c.produto_id, quantidade: Math.max(0, Number(c.quantidade) - Number(c.quantidade_recebida || 0)), dataPrevista: c.data_prevista })),
+    );
+  }, [data]);
+
+  const porEstagio = useMemo(() => {
+    const mapa = new Map<EstagioPedido, any[]>(ESTAGIOS_PEDIDO.map((e) => [e.id, []]));
+    for (const o of data?.orcamentos ?? []) { const e = estagioDaEtapa(o.etapa); if (e) mapa.get(e)!.push(o); }
+    return mapa;
+  }, [data]);
+
+  const mover = useMutation({
+    mutationFn: async ({ id, para, obs }: { id: string; para: EstagioPedido; obs?: string }) => {
+      const campos: any = { etapa: para };
+      if (obs !== undefined) campos.observacao_aprovacao = obs || null;
+      const { data: gravado, error } = await sb.from("orcamentos").update(campos).eq("id", id).select("etapa").single();
+      if (error) throw error;
+      return { pedido: para, gravado: gravado.etapa as string };
+    },
+    onSuccess: ({ pedido, gravado }) => {
+      if (gravado === "aguardando_aprovacao" && pedido !== "aguardando_aprovacao") toast.warning("O pedido tem pendências e foi para Aguardando aprovação");
+      else toast.success(`Movido para ${ESTAGIOS_PEDIDO.find((e) => e.id === gravado)?.rotulo ?? gravado}`);
+      clienteQuery.invalidateQueries({ queryKey: ["monitor-pedidos"] });
+    },
+    onError: (e: any) => toast.error(e?.message?.includes("administrador ou gestor") ? e.message : "Não foi possível mudar o estágio do pedido"),
+  });
+
+  const acionar = (o: any, acao: AcaoEstagio) => {
+    if (acao.para === "orcamento" && estagioDaEtapa(o.etapa) === "aguardando_aprovacao") { setObservacao(""); setDevolver({ id: o.id, rotulo: curto(o.id), para: acao.para }); return; }
+    mover.mutate({ id: o.id, para: acao.para });
+  };
+
+  const termo = busca.trim().toLowerCase();
+  const lista = (porEstagio.get(aba) ?? []).filter((o) => {
+    if (termo && !`${nomeEmpresa(o.empresas)} ${o.customers?.nome ?? ""} ${o.ordem_compra_cliente ?? ""} ${curto(o.id)}`.toLowerCase().includes(termo)) return false;
+    if (aba === "pedido" && filtro !== "todos") return analise.get(o.id)?.situacao === filtro;
+    return true;
+  });
+  const contagemSituacao = (s: SituacaoPedido) => (porEstagio.get("pedido") ?? []).filter((o) => analise.get(o.id)?.situacao === s).length;
+
+  return (
+    <div className="min-w-0 space-y-4 p-3 sm:p-6" data-testid="monitor-pedidos">
+      <header className="flex flex-wrap items-center gap-2">
+        <ClipboardCheck className="h-6 w-6 text-primary" />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-semibold sm:text-2xl">Monitor de Pedidos</h1>
+          <p className="text-sm text-muted-foreground">Acompanhe cada pedido do orçamento até o faturamento.</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn("mr-1 h-4 w-4", isFetching && "animate-spin")} />Atualizar</Button>
+      </header>
+
+      <div role="tablist" aria-label="Estágios do pedido" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {ESTAGIOS_PEDIDO.map((e) => {
+          const itens = porEstagio.get(e.id) ?? [];
+          return (
+            <button key={e.id} type="button" role="tab" aria-selected={aba === e.id} data-testid={`estagio-${e.id}`} onClick={() => mudarParam("aba", e.id)}
+              className={cn("min-w-0 rounded-lg border p-3 text-left transition-colors", aba === e.id ? "border-primary bg-primary/5" : "bg-card hover:bg-muted/50")}>
+              <p className="truncate text-xs text-muted-foreground">{e.plural}</p>
+              <p className="text-xl font-semibold tabular-nums">{itens.length}</p>
+              <p className="truncate text-xs tabular-nums text-muted-foreground">{brl(itens.reduce((s, o) => s + Number(o.valor_total || 0), 0))}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Buscar pedido" placeholder="Buscar por cliente, contato, ordem de compra ou número" className="h-9 min-w-0 flex-1 basis-56" value={busca} onChange={(e) => mudarParam("busca", e.target.value || null)} />
+        {aba === "pedido" && FILTROS.map((f) => (
+          <Button key={f.id} size="sm" variant={filtro === f.id ? "default" : "outline"} onClick={() => mudarParam("situacao", f.id === "todos" ? null : f.id)}>
+            {f.rotulo}{f.id !== "todos" && <span className="ml-1 tabular-nums opacity-80">({contagemSituacao(f.id)})</span>}
+          </Button>
+        ))}
+      </div>
+
+      {aba === "aguardando_aprovacao" && !aprovador && (
+        <p className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground" role="status">Somente administrador ou gestor pode aprovar. Você pode acompanhar os motivos e devolver o pedido ao vendedor.</p>
+      )}
+
+      {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Carregando pedidos...</p>}
+      {isError && <p className="py-8 text-center text-sm text-destructive" role="alert">Não foi possível carregar os pedidos. Tente atualizar.</p>}
+      {!isLoading && !isError && !lista.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum registro neste estágio.</p>}
+
+      <div className="space-y-2">
+        {lista.map((o) => {
+          const pendencias = lerPendencias(o.pendencias_aprovacao);
+          const a = analise.get(o.id);
+          const expandido = aberto === o.id;
+          return (
+            <Card key={o.id} data-testid="linha-pedido" data-pedido={o.id}><CardContent className="space-y-2 p-3">
+              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="truncate font-medium">{nomeEmpresa(o.empresas)} <span className="text-xs font-normal text-muted-foreground">nº {curto(o.id)}</span></p>
+                  <p className="text-xs text-muted-foreground">
+                    {dataBr(o.created_at)}{o.customers?.nome && ` · ${o.customers.nome}`}{o.vendedor?.nome && ` · vendedor ${o.vendedor.nome}`}
+                    {o.ordem_compra_cliente && <> · OC <b className="text-foreground">{o.ordem_compra_cliente}</b></>}
+                  </p>
+                </div>
+                {o.data_entrega_cliente && (
+                  <span className={cn("inline-flex items-center gap-1 text-xs", a?.atrasaEntrega ? "font-medium text-destructive" : "text-muted-foreground")} title="Data de entrega pedida pelo cliente">
+                    <CalendarClock className="h-3.5 w-3.5" />Entrega {dataBr(o.data_entrega_cliente)}{a?.atrasaEntrega && " · previsão passa da data"}
+                  </span>
+                )}
+                <span className="text-sm font-semibold tabular-nums">{brl(o.valor_total)}</span>
+              </div>
+
+              {pendencias.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <SinalizadoresPendencias pendencias={pendencias} />
+                  {o.aprovado_em && <span className="text-[11px] text-muted-foreground">Aprovado por {o.aprovador?.nome ?? "responsável"} em {dataBr(o.aprovado_em)}</span>}
+                </div>
+              )}
+              {o.observacao_aprovacao && <p className="text-xs text-muted-foreground">Observação da aprovação: {o.observacao_aprovacao}</p>}
+
+              {a && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium", COR_PEDIDO[a.situacao])} data-testid="situacao-pedido">
+                    {a.situacao === "pronto" ? <PackageCheck className="h-3.5 w-3.5" /> : a.situacao === "sem_cobertura" ? <AlertTriangle className="h-3.5 w-3.5" /> : <CalendarClock className="h-3.5 w-3.5" />}
+                    {ROTULO_SITUACAO_PEDIDO[a.situacao]}
+                  </span>
+                  {a.previsao && <span className="text-muted-foreground">Previsão de material completo: <b className="text-foreground">{dataBr(a.previsao)}</b></span>}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {acoesDoEstagio(o.etapa).map((acao, n) => (
+                  <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador)}
+                    title={acao.exigeAprovador && !aprovador ? "Somente administrador ou gestor" : undefined} onClick={() => acionar(o, acao)}>{acao.rotulo}</Button>
+                ))}
+                <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={expandido} onClick={() => mudarParam("pedido", expandido ? null : o.id)}>
+                  {expandido ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Itens ({(o.orcamento_itens ?? []).length})
+                </Button>
+              </div>
+
+              {expandido && (
+                <div className="space-y-1 border-t pt-2">
+                  {(o.orcamento_itens ?? []).map((i: any, n: number) => {
+                    const item = a?.itens[n];
+                    const desconto = Number(i.preco_original) > 0 && Number(i.preco_unitario) < Number(i.preco_original) ? (1 - Number(i.preco_unitario) / Number(i.preco_original)) * 100 : 0;
+                    return (
+                      <div key={`${i.produto_id}-${n}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/40 px-2 py-1.5 text-sm">
+                        <span className="min-w-0 flex-1 basis-48 truncate">{i.produtos?.nome ?? "Produto"}</span>
+                        <span className="text-xs tabular-nums text-muted-foreground">{qtd(i.quantidade)} × {brl(i.preco_unitario)}{desconto > 0 && ` (−${desconto.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`}</span>
+                        {item && (
+                          <>
+                            <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", COR_ITEM[item.situacao])}>{ROTULO_SITUACAO_ITEM[item.situacao]}</span>
+                            <span className="w-full text-xs text-muted-foreground sm:w-auto">
+                              {item.doEstoque > 0 && `${qtd(item.doEstoque)} em estoque`}
+                              {item.origens.map((og) => ` · ${qtd(og.quantidade)} ${og.tipo === "producao" ? `na OP nº ${og.numero ?? ""}, pronto em` : `na compra nº ${og.numero ?? ""}, chega em`} ${dataBr(og.data)}`).join("")}
+                              {item.falta > 0 && ` · faltam ${qtd(item.falta)}`}
+                            </span>
+                            {item.falta > 0 && (item.produzido ? (
+                              <Button size="sm" variant="outline" asChild><Link to={`/producao/ordens?novo=1&produto=${i.produto_id}&quantidade=${item.falta}&pedido=${o.id}`}><Factory className="mr-1 h-3.5 w-3.5" />Criar ordem de produção</Link></Button>
+                            ) : (
+                              <Button size="sm" variant="outline" asChild><Link to={`/compras/pedidos?novo=1&produto=${i.produto_id}&quantidade=${item.falta}`}><ShoppingCart className="mr-1 h-3.5 w-3.5" />Criar pedido de compra</Link></Button>
+                            ))}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {aba === "aguardando_aprovacao" && o.empresa_id && <TitulosEmAberto empresaId={o.empresa_id} podeBaixar={aprovador} />}
+                </div>
+              )}
+            </CardContent></Card>
+          );
+        })}
+      </div>
+
+      <Dialog open={!!devolver} onOpenChange={(a) => !a && setDevolver(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Devolver pedido {devolver?.rotulo} ao vendedor</DialogTitle>
+            <DialogDescription>O pedido volta a ser orçamento para o vendedor corrigir e enviar de novo.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1">
+            <Label htmlFor="obs-devolucao">Observação para o vendedor</Label>
+            <Textarea id="obs-devolucao" value={observacao} maxLength={500} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: ajustar o preço do item X ou regularizar os títulos vencidos" />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDevolver(null)}>Cancelar</Button>
+            <Button onClick={() => { if (devolver) mover.mutate({ id: devolver.id, para: devolver.para, obs: observacao.trim() }); setDevolver(null); }}>Devolver</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** Títulos a receber ainda em aberto do cliente; administrador ou gestor registra o recebimento. */
+function TitulosEmAberto({ empresaId, podeBaixar }: { empresaId: string; podeBaixar: boolean }) {
+  const clienteQuery = useQueryClient();
+  const hoje = new Date().toISOString().slice(0, 10);
+  const { data: titulos = [], isLoading } = useQuery({
+    queryKey: ["titulos-em-aberto", empresaId],
+    queryFn: async () => {
+      const { data, error } = await sb.from("fiscal_titulos").select("id, parcela, vencimento, valor").eq("empresa_id", empresaId).eq("tipo", "receber").neq("situacao", "cancelado").is("recebido_em", null).order("vencimento");
+      if (error) throw error;
+      return (data ?? []) as any[];
+    },
+  });
+  const baixar = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: string | null }) => {
+      const { data: gravado, error } = await sb.from("fiscal_titulos").update({ recebido_em: data }).eq("id", id).select("recebido_em").single();
+      if (error) throw error;
+      if ((gravado.recebido_em ?? null) !== data) throw new Error("sem permissão");
+    },
+    onSuccess: (_r, v) => {
+      clienteQuery.invalidateQueries({ queryKey: ["titulos-em-aberto", empresaId] });
+      if (v.data) toast.success("Recebimento registrado", { action: { label: "Desfazer", onClick: () => baixar.mutate({ id: v.id, data: null }) } });
+    },
+    onError: () => toast.error("Não foi possível registrar o recebimento"),
+  });
+  if (isLoading) return <p className="text-xs text-muted-foreground">Carregando títulos...</p>;
+  if (!titulos.length) return <p className="text-xs text-muted-foreground">Cliente sem títulos a receber em aberto.</p>;
+  return (
+    <div className="space-y-1 rounded-md border p-2" data-testid="titulos-em-aberto">
+      <p className="text-xs font-medium">Títulos a receber em aberto: {brl(titulos.reduce((s, t) => s + Number(t.valor), 0))}</p>
+      {titulos.map((t) => (
+        <div key={t.id} className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={cn("min-w-0 flex-1", t.vencimento < hoje && "font-medium text-destructive")}>Parcela {t.parcela} · vence {dataBr(t.vencimento)}{t.vencimento < hoje && " (vencido)"}</span>
+          <span className="tabular-nums">{brl(t.valor)}</span>
+          {podeBaixar && <Button size="sm" variant="outline" className="h-7" disabled={baixar.isPending} onClick={() => baixar.mutate({ id: t.id, data: hoje })}>Registrar recebimento</Button>}
+        </div>
+      ))}
+      <Badge variant="outline" className="text-[10px] font-normal">Depois de regularizar, devolva o pedido ou aprove.</Badge>
+    </div>
+  );
+}

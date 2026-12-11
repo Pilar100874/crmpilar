@@ -26,7 +26,7 @@ export default function PainelFaturamento() {
     (async () => {
       const [n, o, f] = await Promise.all([
         sb.from("notas_fiscais").select("situacao, valor_total, data_emissao, created_at, orcamento_id").eq("estabelecimento_id", ctx.estabelecimentoId).eq("tipo", "saida").gte("created_at", inicio).lte("created_at", `${fim}T23:59:59`).limit(5000),
-        sb.from("orcamentos").select("id", { count: "exact", head: false }).eq("estabelecimento_id", ctx.estabelecimentoId).eq("etapa", "finalizado").limit(2000),
+        sb.from("orcamentos").select("id", { count: "exact", head: false }).eq("estabelecimento_id", ctx.estabelecimentoId).in("etapa", ["a_faturar", "finalizado"]).limit(2000),
         sb.from("notas_fiscais").select("orcamento_id").eq("estabelecimento_id", ctx.estabelecimentoId).eq("tipo", "saida").neq("situacao", "cancelada").not("orcamento_id", "is", null).limit(5000),
       ]);
       setNotas(n.data ?? []);

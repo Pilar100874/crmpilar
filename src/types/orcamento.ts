@@ -89,7 +89,7 @@ export interface TabelaPreco {
   categoria?: ProdutoCategoria;
 }
 
-export type OrcamentoEtapa = 'orcamento' | 'negociacao' | 'aprovacao_gerencia' | 'perdido' | 'finalizado';
+export type OrcamentoEtapa = 'orcamento' | 'negociacao' | 'aprovacao_gerencia' | 'aguardando_aprovacao' | 'pedido' | 'a_faturar' | 'perdido' | 'finalizado';
 
 export interface Orcamento {
   id: string;

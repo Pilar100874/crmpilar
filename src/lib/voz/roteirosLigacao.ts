@@ -1,3 +1,4 @@
+import { etapaEhVenda } from "@/lib/orcamento/estagiosPedido";
 /**
  * Roteiros prontos das ligações com IA. O usuário escolhe o objetivo e preenche
  * poucos dados; o roteiro monta as etapas curtas que a IA segue ao telefone.
@@ -424,7 +425,7 @@ export function roteiroDoCliente(orcs: OrcCliente[], hoje: number): EscolhaRotei
     const dias = Math.floor((hoje - Math.max(...abertos.map((o) => Date.parse(o.criado)))) / DIA_MS);
     return { roteiro: "orcamento_aberto", motivo: `Orçamento aberto há ${dias} dias` };
   }
-  const compras = orcs.filter((o) => o.etapa === "finalizado").map((o) => Date.parse(o.criado)).filter(Number.isFinite).sort((a, b) => a - b);
+  const compras = orcs.filter((o) => etapaEhVenda(o.etapa)).map((o) => Date.parse(o.criado)).filter(Number.isFinite).sort((a, b) => a - b);
   if (!compras.length) return { roteiro: "apresentacao", motivo: "Sem compras registradas" };
   const dias = Math.floor((hoje - compras[compras.length - 1]) / DIA_MS);
   if (dias > 60) return { roteiro: "reativacao", motivo: `Sem comprar há ${dias} dias` };

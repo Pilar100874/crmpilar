@@ -1,3 +1,4 @@
+import { etapaEhVenda } from "@/lib/orcamento/estagiosPedido";
 import { supabase } from "@/integrations/supabase/client";
 
 const db = supabase as any;
@@ -52,7 +53,7 @@ export function classificarPublico(
   for (const o of orcs) { const l = porCli.get(o.clienteId) ?? []; l.push(o); porCli.set(o.clienteId, l); }
   const out = new Map<string, string>();
   for (const [cli, lista] of porCli) {
-    const compras = lista.filter((o) => o.etapa === "finalizado").map((o) => Date.parse(o.criado)).filter(Number.isFinite);
+    const compras = lista.filter((o) => etapaEhVenda(o.etapa)).map((o) => Date.parse(o.criado)).filter(Number.isFinite);
     const ultima = compras.length ? Math.max(...compras) : null;
     const dias = ultima ? Math.floor((hoje - ultima) / DIA) : null;
     if (publico === "recompra") {
@@ -62,7 +63,7 @@ export function classificarPublico(
       if (compras.length >= 2 && dias !== null && dias > 60) out.set(cli, `Sem pedido há ${dias} dias`);
     } else if (publico === "comprou_produto") {
       if (!produtoId) continue;
-      const n = lista.filter((o) => o.etapa === "finalizado" && hoje - Date.parse(o.criado) <= 365 * DIA && o.produtos.includes(produtoId)).length;
+      const n = lista.filter((o) => etapaEhVenda(o.etapa) && hoje - Date.parse(o.criado) <= 365 * DIA && o.produtos.includes(produtoId)).length;
       if (n) out.set(cli, `Comprou este item ${n}x`);
     } else if (publico === "orc_aberto") {
       const ab = lista.filter((o) => ["orcamento", "negociacao", "aprovacao_gerencia"].includes(o.etapa) && hoje - Date.parse(o.criado) > 3 * DIA);
@@ -134,7 +135,7 @@ export interface AgendaCiclo { clienteId: string; data: string; motivo: string }
 /** Agendamento inteligente: próxima ligação = última compra + ciclo médio (dentro dos próximos `janela` dias). */
 export function planejarPorCiclo(orcs: OrcResumo[], hoje: number, comTarefa: Set<string>, janela = 7): AgendaCiclo[] {
   const porCli = new Map<string, number[]>();
-  for (const o of orcs) if (o.etapa === "finalizado") {
+  for (const o of orcs) if (etapaEhVenda(o.etapa)) {
     const t = Date.parse(o.criado); if (!Number.isFinite(t)) continue;
     porCli.set(o.clienteId, [...(porCli.get(o.clienteId) ?? []), t]);
   }

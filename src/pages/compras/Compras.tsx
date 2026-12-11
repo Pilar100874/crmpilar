@@ -1,3 +1,4 @@
+import { ETAPAS_VENDA } from "@/lib/orcamento/estagiosPedido";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -59,7 +60,7 @@ function NecessidadeCompra({ onGerou }: { onGerou: () => void }) {
     const [p, f, o, m, u, nf] = await Promise.all([
       sb.from("produtos").select("id, nome, codigo, unidade, estoque:estoque_saldo, estoque_minimo, prazo_reposicao_dias, produzido, ficha_producao").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true),
       sb.from("produto_fornecedores").select("produto_id, empresa_id, principal, sku_fornecedor, nome_comercial, unidade_compra, fator_conversao, prazo_reposicao_dias, empresas(nome_fantasia, nome, whatsapp, telefone, email)").eq("estabelecimento_id", estabelecimentoId),
-      sb.from("orcamentos").select("id, etapa, created_at, empresas(nome_fantasia, nome), orcamento_itens(produto_id, quantidade)").eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_ABERTAS, "finalizado"]),
+      sb.from("orcamentos").select("id, etapa, created_at, empresas(nome_fantasia, nome), orcamento_itens(produto_id, quantidade)").eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_ABERTAS, "aguardando_aprovacao", ...ETAPAS_VENDA]),
       sb.from("estoque_movimentos").select("produto_id, quantidade").eq("estabelecimento_id", estabelecimentoId).eq("tipo", "saida").gte("created_at", desde),
       sb.from("notas_fiscais_itens").select("produto_id, valor_unitario, fator_conversao, notas_fiscais!inner(empresa_id, data_emissao, tipo, status)").eq("estabelecimento_id", estabelecimentoId).eq("notas_fiscais.tipo", "entrada").eq("notas_fiscais.status", "lancada"),
       sb.from("notas_fiscais").select("orcamento_id").eq("estabelecimento_id", estabelecimentoId).eq("tipo", "saida").in("status", ["pronta", "emitida"]),

@@ -1,3 +1,4 @@
+import { etapaEhVenda } from "@/lib/orcamento/estagiosPedido";
 import { useEffect, useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -65,7 +66,7 @@ export function ProdutoSaldosUnidadeTab({
         if (!orc || faturados.has(orc.id)) continue;
         const trackStatus = trackingPorOrc.get(orc.id);
         const emProducao = isStatusProducao(trackStatus);
-        const comprometido = orc.etapa === "finalizado" || emProducao;
+        const comprometido = etapaEhVenda(orc.etapa) || emProducao;
         listaPedidos.push({
           unidade_id: orc.unidade_id ?? null,
           status: emProducao ? "em_producao" : (orc.etapa || orc.status || "orcamento"),

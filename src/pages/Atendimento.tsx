@@ -500,11 +500,14 @@ export default function Atendimento() {
   const [perdaOrcamento, setPerdaOrcamento] = useState<{ id: string; etapa?: string } | null>(null);
   const mudarEtapaOrcamento = async (orcamento: any, etapa: string) => {
     if (etapa === "perdido") { setTimeout(() => setPerdaOrcamento({ id: orcamento.id, etapa: orcamento.etapa }), 50); return; }
-    const { error } = await supabase.from("orcamentos").update({ etapa } as any).eq("id", orcamento.id);
-    if (error) { toast.error("Erro ao mudar o status do orçamento"); return; }
-    setOrcamentos((prev) => prev.map((o: any) => (o.id === orcamento.id ? { ...o, etapa } : o)));
+    // O servidor confere alçada e crédito: o pedido pode ir para "Aguardando aprovação" em vez do status escolhido
+    const { data: gravado, error } = await supabase.from("orcamentos").update({ etapa } as any).eq("id", orcamento.id).select("etapa").single();
+    if (error) { toast.error(error.message?.includes("administrador ou gestor") ? error.message : "Erro ao mudar o status do orçamento"); return; }
+    const etapaGravada = (gravado as any)?.etapa ?? etapa;
+    setOrcamentos((prev) => prev.map((o: any) => (o.id === orcamento.id ? { ...o, etapa: etapaGravada } : o)));
     window.dispatchEvent(new Event("atendimento:pedidos-abertos-alterados"));
-    toast.success("Status do orçamento alterado");
+    if (etapaGravada === "aguardando_aprovacao" && etapa !== etapaGravada) toast.warning("Pedido enviado para aprovação");
+    else toast.success("Status do orçamento alterado");
   };
   const mudarEtapaRef = useRef(mudarEtapaOrcamento);
   mudarEtapaRef.current = mudarEtapaOrcamento;

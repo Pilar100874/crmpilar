@@ -1,3 +1,4 @@
+import { ETAPAS_VENDA, etapaEhVenda } from "@/lib/orcamento/estagiosPedido";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Pedido/orçamento simplificado usado na análise de hábitos do cliente. */
@@ -41,14 +42,13 @@ export interface AnaliseHabitos {
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-const ETAPA_PEDIDO = "finalizado";
 const DIA = 86_400_000;
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const dataBR = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 /** Analisa o histórico de pedidos do cliente e devolve hábitos e sugestões de venda. Função pura. */
 export function analisarHabitos(registros: PedidoHabito[], hoje: Date = new Date()): AnaliseHabitos {
-  const pedidos = registros.filter((r) => r.etapa === ETAPA_PEDIDO).sort((a, b) => a.data.localeCompare(b.data));
+  const pedidos = registros.filter((r) => etapaEhVenda(r.etapa)).sort((a, b) => a.data.localeCompare(b.data));
   const totalOrcamentos = registros.length;
   const conversao = totalOrcamentos ? pedidos.length / totalOrcamentos : null;
   const ticketMedio = pedidos.length ? pedidos.reduce((s, p) => s + p.valor, 0) / pedidos.length : null;
@@ -82,7 +82,7 @@ export function analisarHabitos(registros: PedidoHabito[], hoje: Date = new Date
 
   const valorTotal = pedidos.reduce((s, p) => s + p.valor, 0);
   const maiorPedido = pedidos.length ? Math.max(...pedidos.map((p) => p.valor)) : null;
-  const orcamentosAbertos = registros.filter((r) => r.etapa !== ETAPA_PEDIDO && r.etapa !== "perdido" && !r.motivoPerda)
+  const orcamentosAbertos = registros.filter((r) => !etapaEhVenda(r.etapa) && r.etapa !== "perdido" && !r.motivoPerda)
     .sort((a, b) => b.data.localeCompare(a.data)).map((r) => ({ id: r.id, data: r.data, valor: r.valor }));
   const perdidosLista = registros.filter((r) => r.etapa === "perdido" || !!r.motivoPerda);
   const motivosPerda = [...new Set(perdidosLista.map((r) => r.motivoPerda).filter(Boolean) as string[])].slice(0, 3);
@@ -156,7 +156,7 @@ export async function carregarComprasJuntas(clienteId: string, produtoIds: strin
   if (!produtoIds.length) return [];
   const db = supabase as any;
   const { data: rel } = await db.from("orcamento_itens").select("orcamento_id, orcamentos!inner(cliente_id, etapa)")
-    .in("produto_id", produtoIds.slice(0, 20)).eq("orcamentos.etapa", ETAPA_PEDIDO).neq("orcamentos.cliente_id", clienteId).limit(300);
+    .in("produto_id", produtoIds.slice(0, 20)).in("orcamentos.etapa", [...ETAPAS_VENDA]).neq("orcamentos.cliente_id", clienteId).limit(300);
   const ids = [...new Set((rel ?? []).map((r: any) => r.orcamento_id))].slice(0, 150);
   if (!ids.length) return [];
   const { data } = await db.from("orcamento_itens").select("orcamento_id, produto_id, produtos(nome)").in("orcamento_id", ids).limit(2000);

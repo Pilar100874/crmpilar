@@ -77,7 +77,7 @@ async function contextoCrm(sb: SB, empresa: string, numero: string, opts = { his
   for (const x of n.data ?? []) p.push(`Anotação ${dt(x.created_at)}: ${String(x.texto).slice(0, 200)}`);
   for (const x of t.data ?? []) p.push(`Tarefa ${dt(x.date)} (${x.status}): ${x.title}${x.description ? ` — ${String(x.description).slice(0, 150)}` : ""}`);
   // Hábitos: ciclo de compra e forma de pagamento habitual (orçamentos finalizados).
-  const fin = (o.data ?? []).filter((x: SB) => x.etapa === "finalizado");
+  const fin = (o.data ?? []).filter((x: SB) => ["pedido", "a_faturar", "finalizado"].includes(x.etapa));
   if (opts.historico && fin.length) {
     const datas = fin.map((x: SB) => Date.parse(x.created_at)).sort((a: number, b: number) => a - b);
     const dias = Math.floor((Date.now() - datas[datas.length - 1]) / 86_400_000);

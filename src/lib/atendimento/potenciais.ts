@@ -1,3 +1,4 @@
+import { etapaEhVenda } from "@/lib/orcamento/estagiosPedido";
 import { supabase } from "@/integrations/supabase/client";
 import { cicloMedio } from "@/lib/voz/publicoInteligente";
 
@@ -77,7 +78,7 @@ export function calcularPotenciais(
 
   for (const [cli, lista] of porCli) {
     const achados: { tipo: TipoPotencial; motivo: string; produto?: string }[] = [];
-    const compras = lista.filter((o) => o.etapa === "finalizado" && Number.isFinite(Date.parse(o.criado)));
+    const compras = lista.filter((o) => etapaEhVenda(o.etapa) && Number.isFinite(Date.parse(o.criado)));
     const datas = compras.map((o) => Date.parse(o.criado));
     const ultima = datas.length ? Math.max(...datas) : null;
     const dias = ultima !== null ? Math.floor((hoje - ultima) / DIA) : null;

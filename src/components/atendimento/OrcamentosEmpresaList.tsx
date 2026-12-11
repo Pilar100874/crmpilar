@@ -42,12 +42,15 @@ const ETAPA_LABELS: Record<string, string> = {
   orcamento: "Orçamento",
   negociacao: "Negociação",
   aprovacao_gerencia: "Aprovação Gerência",
+  aguardando_aprovacao: "Aguardando aprovação",
+  pedido: "Pedido",
+  a_faturar: "A faturar",
   perdido: "Perdido",
   finalizado: "Finalizado",
   ganho: "Ganho",
 };
 
-const ETAPAS_MOVER = ["orcamento", "negociacao", "aprovacao_gerencia", "finalizado", "perdido"];
+const ETAPAS_MOVER = ["orcamento", "pedido", "a_faturar", "finalizado", "perdido"];
 
 const rotuloEtapa = (etapa?: string) => (etapa ? ETAPA_LABELS[etapa] || etapa : "Sem etapa");
 
