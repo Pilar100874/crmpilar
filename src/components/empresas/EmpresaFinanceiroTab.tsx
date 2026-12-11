@@ -59,10 +59,10 @@ export function EmpresaFinanceiroTab({ empresaId, limiteDigitado, onLimiteChange
 
   return (
     <div className="space-y-4" data-testid="empresa-financeiro">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="min-w-0 space-y-1 rounded-md border p-3">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="col-span-2 min-w-0 space-y-1 rounded-md border p-3 xl:col-span-4">
           <Label htmlFor="empresa-limite-credito" className="text-xs">Limite de crédito (R$)</Label>
-          <Input id="empresa-limite-credito" className="h-8" inputMode="decimal" placeholder="Não informado" disabled={!podeDefinirCredito}
+          <Input id="empresa-limite-credito" className="h-8 max-w-xs" inputMode="decimal" placeholder="Não informado" disabled={!podeDefinirCredito}
             value={limiteDigitado} onChange={(e) => onLimiteChange(e.target.value)} />
           <p className="text-[11px] text-muted-foreground">
             {podeDefinirCredito ? "Em aberto mais o pedido acima deste valor vai para aprovação." : "Somente administrador altera o limite."}
@@ -70,7 +70,7 @@ export function EmpresaFinanceiroTab({ empresaId, limiteDigitado, onLimiteChange
         </div>
         <Quadro titulo="Em aberto" valor={moeda(resumo.emAberto)} />
         <Quadro titulo="Vencido" valor={moeda(resumo.vencido)} destaque={resumo.vencido > 0 ? "text-destructive" : undefined} />
-        <Quadro titulo="Crédito disponível" valor={resumo.disponivel == null ? "Sem limite informado" : moeda(resumo.disponivel)}
+        <Quadro titulo="Crédito disponível" valor={resumo.disponivel == null ? "Sem limite" : moeda(resumo.disponivel)}
           destaque={resumo.disponivel != null && resumo.disponivel < 0 ? "text-destructive" : undefined} />
         <Quadro titulo="Já pago" valor={moeda(resumo.pago)} />
       </div>
