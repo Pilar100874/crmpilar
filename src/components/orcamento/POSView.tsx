@@ -2131,7 +2131,7 @@ export default function POSView({
           const prontos = conjuntoItens.filter(item => item.quantidade > 0 && item.preco > 0);
           const totalConjunto = prontos.reduce((soma, item) => soma + item.quantidade * item.preco, 0);
           const fecharConjunto = () => { setConjuntoSelecionado(null); setConjuntoItens([]); };
-          const mudarItem = (id: string, campo: "quantidade" | "preco", valor: number) =>
+          const mudarItem = (id: string, campo: "quantidade", valor: number) =>
             setConjuntoItens(conjuntoItens.map(i => (i.id === id ? { ...i, [campo]: valor } : i)));
           return (
           <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
@@ -2143,7 +2143,7 @@ export default function POSView({
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-sm font-semibold text-foreground">Itens do Conjunto</h3>
                   <p className="truncate text-xs text-muted-foreground">
-                    {conjuntoItens.length} {conjuntoItens.length === 1 ? "item" : "itens"} · preços da tabela, ajuste a quantidade e o preço se precisar
+                    {conjuntoItens.length} {conjuntoItens.length === 1 ? "item" : "itens"} · preços da tabela; o preço pode ser alterado no carrinho
                   </p>
                 </div>
                 <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={fecharConjunto} title="Fechar conjunto" aria-label="Fechar conjunto">
@@ -2151,75 +2151,36 @@ export default function POSView({
                 </Button>
               </header>
 
-              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
-                {conjuntoItens.map((item, index) => {
-                  const pronto = item.quantidade > 0 && item.preco > 0;
-                  const alterado = (item.precoTabela ?? 0) > 0 && Math.abs(item.preco - (item.precoTabela ?? 0)) > 0.004;
+              {/* Mesma linha da lista de produtos, para o conjunto ter as mesmas informações e o mesmo layout. */}
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+                {conjuntoItens.map((item) => {
+                  const produto = produtos.find(p => p.id === item.produto_id);
+                  if (!produto) return null;
+                  const cartItem = cartItems.get(produto.id);
                   return (
-                    <li key={item.id} className="flex flex-wrap items-end gap-3 px-3 py-2 hover:bg-muted/30">
-                      <div className="flex min-w-[180px] flex-1 items-center gap-2 self-center">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
-                          {index + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="break-words text-sm font-medium text-foreground">{item.produto?.nome}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {(item.precoTabela ?? 0) > 0 ? `Tabela ${moeda(item.precoTabela ?? 0)}` : "Sem preço de tabela"}
-                            {alterado && <span className="ml-1 font-medium text-warning">· preço alterado</span>}
-                          </p>
-                        </div>
-                      </div>
-                      <label className="w-24 space-y-0.5">
-                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Quantidade</span>
-                        <Input
-                          ref={index === 0 ? primeiroInputRef : null}
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item.quantidade}
-                          onChange={(e) => mudarItem(item.id, "quantidade", parseFloat(e.target.value) || 0)}
-                          className="h-8 text-center"
-                        />
-                      </label>
-                      <label className="w-28 space-y-0.5">
-                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Preço</span>
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item.preco}
-                          onChange={(e) => mudarItem(item.id, "preco", parseFloat(e.target.value) || 0)}
-                          className="h-8 text-center"
-                          placeholder="0,00"
-                        />
-                      </label>
-                      <div className="w-28 space-y-0.5 text-right">
-                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Subtotal</span>
-                        <span className="flex h-8 items-center justify-end text-sm font-semibold tabular-nums text-foreground">
-                          {pronto ? moeda(item.quantidade * item.preco) : "—"}
-                        </span>
-                      </div>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="h-8 w-8 shrink-0"
-                        tabIndex={-1}
-                        title="Adicionar só este item ao carrinho"
-                        aria-label={`Adicionar ${item.produto?.nome ?? "item"} ao carrinho`}
-                        onClick={() => {
-                          if (pronto) {
-                            if (lancarItemDoConjunto(item)) toast.success(`${item.produto?.nome} adicionado ao carrinho`);
-                          } else {
-                            toast.error("Preencha quantidade e preço");
-                          }
-                        }}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </li>
+                    <ProdutoListaRow
+                      key={item.id}
+                      produto={produto}
+                      quantity={item.quantidade}
+                      inCart={cartItem !== undefined}
+                      cartQty={cartItem?.quantity}
+                      precoUnitario={cartItem?.preco ?? item.preco}
+                      onAdicionar={() => {
+                        if (item.quantidade > 0 && lancarItemDoConjunto({ ...item, preco: cartItem?.preco ?? item.preco })) {
+                          toast.success(`${produto.nome} adicionado ao carrinho`);
+                        }
+                      }}
+                      onAlterarQuantidade={(novaQuantidade) => mudarItem(item.id, "quantidade", novaQuantidade)}
+                      onAbrirDetalhes={() => {
+                        setShowRegrasInDetails(false);
+                        setShowFreteInDetails(false);
+                        setSelectedProduto(produto);
+                        setActiveTab("details");
+                      }}
+                    />
                   );
                 })}
-              </ul>
+              </div>
 
               <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/40 px-3 py-2">
                 <p className="text-xs text-muted-foreground">
@@ -2237,7 +2198,7 @@ export default function POSView({
                         toast.error("Nenhum item com quantidade e preço preenchidos");
                         return;
                       }
-                      prontos.forEach(lancarItemDoConjunto);
+                      prontos.forEach(item => lancarItemDoConjunto({ ...item, preco: cartItems.get(item.produto_id)?.preco ?? item.preco }));
                       toast.success(`${prontos.length} item(ns) adicionado(s) ao carrinho`);
                       fecharConjunto();
                     }}
