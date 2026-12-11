@@ -442,6 +442,25 @@ export default function POSView({
     setCustomFieldFilters({ range: {}, text: {}, select: {}, checkbox: {}, number: {} });
   };
 
+  // Filtros em uso, um por etiqueta, cada qual com a forma de removê-lo
+  const filtrosAtivos: { chave: string; rotulo: string; remover: () => void }[] = [];
+  if (selectedGrupo && selectedGrupo !== "all") {
+    filtrosAtivos.push({ chave: "grupo", rotulo: `Grupo: ${grupos.find((g) => g.id === selectedGrupo)?.nome ?? "selecionado"}`, remover: () => setSelectedGrupo("") });
+  }
+  for (const campo of camposCustomizados) {
+    const k = campo.campo_key;
+    const faixa = customFieldFilters.range[k];
+    if (faixa?.min || faixa?.max) filtrosAtivos.push({
+      chave: `faixa-${k}`,
+      rotulo: `${campo.nome}: ${faixa.min && faixa.max ? `${faixa.min} a ${faixa.max}` : faixa.min ? `a partir de ${faixa.min}` : `até ${faixa.max}`}`,
+      remover: () => { updateRangeFilter(k, "min", ""); updateRangeFilter(k, "max", ""); },
+    });
+    if (customFieldFilters.number[k]) filtrosAtivos.push({ chave: `numero-${k}`, rotulo: `${campo.nome}: ${customFieldFilters.number[k]}`, remover: () => updateCustomFilter('number', k, "") });
+    if (customFieldFilters.text[k]) filtrosAtivos.push({ chave: `texto-${k}`, rotulo: `${campo.nome}: ${customFieldFilters.text[k]}`, remover: () => updateCustomFilter('text', k, "") });
+    if (customFieldFilters.select[k]) filtrosAtivos.push({ chave: `selecao-${k}`, rotulo: `${campo.nome}: ${customFieldFilters.select[k]}`, remover: () => updateCustomFilter('select', k, "") });
+    if (customFieldFilters.checkbox[k] != null) filtrosAtivos.push({ chave: `marcado-${k}`, rotulo: `${campo.nome}: ${customFieldFilters.checkbox[k] ? "Sim" : "Não"}`, remover: () => updateCustomFilter('checkbox', k, null) });
+  }
+
   const hasActiveFilters = selectedGrupo && selectedGrupo !== "all" || 
     Object.values(customFieldFilters.range).some(rf => rf?.min || rf?.max) ||
     Object.values(customFieldFilters.text).some(v => v) ||
@@ -1835,22 +1854,35 @@ export default function POSView({
                 size="icon"
                 className="h-9 w-9 bg-background border-border hover:bg-muted"
                 onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+                title={viewMode === 'grid' ? "Ver em lista" : "Ver em grade"}
+                aria-label={viewMode === 'grid' ? "Ver em lista" : "Ver em grade"}
               >
                 {viewMode === 'grid' ? <List className="h-3.5 w-3.5" /> : <Grid className="h-3.5 w-3.5" />}
               </Button>
               <Button
                 variant="outline"
                 size="icon"
-                className="h-9 w-9 bg-background border-border hover:bg-muted"
+                className={cn("relative h-9 w-9 border-border hover:bg-muted",
+                  showFilters || filtrosAtivos.length > 0 ? "border-primary/50 bg-primary/10 text-primary hover:bg-primary/15" : "bg-background")}
                 onClick={() => setShowFilters(!showFilters)}
+                aria-expanded={showFilters}
+                title={filtrosAtivos.length ? `Filtros (${filtrosAtivos.length} em uso)` : "Filtros"}
+                aria-label={filtrosAtivos.length ? `Filtros, ${filtrosAtivos.length} em uso` : "Filtros"}
               >
                 <Filter className="h-3.5 w-3.5" />
+                {filtrosAtivos.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none text-primary-foreground">
+                    {filtrosAtivos.length}
+                  </span>
+                )}
               </Button>
               <Button
                 variant="outline"
                 size="icon"
                 className="h-9 w-9 bg-background border-border hover:bg-muted"
                 onClick={() => setShowConjuntoDialog(true)}
+                title="Conjuntos de produtos"
+                aria-label="Conjuntos de produtos"
               >
                 <Package className="h-3.5 w-3.5" />
               </Button>
@@ -1878,61 +1910,77 @@ export default function POSView({
             </div>
           </div>
 
+          {/* Etiquetas dos filtros em uso, visíveis com o painel fechado */}
+          {!showFilters && filtrosAtivos.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="filtros-em-uso">
+              {filtrosAtivos.map((f) => (
+                <span key={f.chave} className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/30 bg-primary/10 py-0.5 pl-2.5 pr-1 text-[11px] font-medium text-primary">
+                  <span className="min-w-0 truncate">{f.rotulo}</span>
+                  <button type="button" onClick={f.remover} aria-label={`Remover filtro ${f.rotulo}`} className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full hover:bg-primary/20">
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+              <button type="button" onClick={clearAllFilters} className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">Limpar tudo</button>
+            </div>
+          )}
+
           {/* Filtros Avançados */}
           {showFilters && (
-            <div className="p-4 bg-muted rounded-lg border border-border space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Filtros</span>
-                {hasActiveFilters && (
-                  <Button variant="ghost" size="sm" onClick={clearAllFilters} className="h-7 text-xs">
-                    <X className="w-3 h-3 mr-1" />
-                    Limpar filtros
-                  </Button>
-                )}
+            <div className="mt-2 overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 py-2">
+                <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Filter className="h-3.5 w-3.5 text-primary" />
+                  Filtros
+                  {filtrosAtivos.length > 0 && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary-foreground">{filtrosAtivos.length}</span>}
+                </span>
+                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setShowFilters(false)} aria-label="Fechar filtros" title="Fechar filtros">
+                  <X className="h-3.5 w-3.5" />
+                </Button>
               </div>
-              
+              <div className="max-h-[45vh] space-y-3 overflow-y-auto p-3">
+
               {/* Grupo */}
               <div>
-                <label className="text-xs text-muted-foreground mb-1 block">Grupo</label>
-                <Select value={selectedGrupo || "all"} onValueChange={(value) => setSelectedGrupo(value === "all" ? "" : value)}>
-                  <SelectTrigger className="bg-background border-border">
-                    <SelectValue placeholder="Todos os grupos" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos os grupos</SelectItem>
-                    {grupos.map((grupo) => (
-                      <SelectItem key={grupo.id} value={grupo.id}>
+                <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">Grupo</span>
+                <div role="radiogroup" aria-label="Grupo de produtos" className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                  {[{ id: "", nome: "Todos" }, ...grupos].map((grupo) => {
+                    const ativo = (selectedGrupo || "") === grupo.id || (grupo.id === "" && selectedGrupo === "all");
+                    return (
+                      <button key={grupo.id || "todos"} type="button" role="radio" aria-checked={ativo} onClick={() => setSelectedGrupo(grupo.id)}
+                        className={cn("max-w-full truncate rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                          ativo ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground")}>
                         {grupo.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Campos Customizados Dinâmicos */}
               {camposCustomizados.length > 0 && (
-                <div className="border-t pt-3 space-y-3">
-                  <span className="text-xs font-medium text-muted-foreground block">
-                    Filtros de campos customizados
+                <div className="space-y-2 border-t border-border pt-3">
+                  <span className="block text-[11px] font-medium text-muted-foreground">
+                    Características do grupo
                   </span>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-x-3 gap-y-2.5">
                     {camposCustomizados.map(campo => {
                       const opcoes = Array.isArray(campo.opcoes) ? campo.opcoes : [];
                       
                       // Range filter for numeric fields with pesquisa_faixa
                       if (campo.tipo === 'numero' && campo.pesquisa_faixa) {
                         return (
-                          <div key={campo.id} className="bg-background rounded-md p-3 border">
-                            <label className="text-xs font-medium mb-2 block">
+                          <div key={campo.id} className="min-w-0">
+                            <label className="mb-1 block truncate text-[11px] font-medium text-foreground">
                               {campo.nome} {campo.unidade && <span className="text-muted-foreground">({campo.unidade})</span>}
                             </label>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
                               <Input
                                 type="number"
                                 placeholder="De"
                                 value={customFieldFilters.range[campo.campo_key]?.min || ""}
                                 onChange={(e) => updateRangeFilter(campo.campo_key, "min", e.target.value)}
-                                className="h-8 text-sm"
+                                className="h-8 bg-background text-xs"
                               />
                               <span className="text-xs text-muted-foreground">até</span>
                               <Input
@@ -1940,7 +1988,7 @@ export default function POSView({
                                 placeholder="Até"
                                 value={customFieldFilters.range[campo.campo_key]?.max || ""}
                                 onChange={(e) => updateRangeFilter(campo.campo_key, "max", e.target.value)}
-                                className="h-8 text-sm"
+                                className="h-8 bg-background text-xs"
                               />
                             </div>
                           </div>
@@ -1950,8 +1998,8 @@ export default function POSView({
                       // Simple number filter
                       if (campo.tipo === 'numero') {
                         return (
-                          <div key={campo.id} className="bg-background rounded-md p-3 border">
-                            <label className="text-xs font-medium mb-2 block">
+                          <div key={campo.id} className="min-w-0">
+                            <label className="mb-1 block truncate text-[11px] font-medium text-foreground">
                               {campo.nome} {campo.unidade && <span className="text-muted-foreground">({campo.unidade})</span>}
                             </label>
                             <Input
@@ -1959,7 +2007,7 @@ export default function POSView({
                               placeholder={`Filtrar ${campo.nome.toLowerCase()}...`}
                               value={customFieldFilters.number[campo.campo_key] || ""}
                               onChange={(e) => updateCustomFilter('number', campo.campo_key, e.target.value)}
-                              className="h-8 text-sm"
+                              className="h-8 bg-background text-xs"
                             />
                           </div>
                         );
@@ -1968,14 +2016,14 @@ export default function POSView({
                       // Text filter
                       if (campo.tipo === 'texto') {
                         return (
-                          <div key={campo.id} className="bg-background rounded-md p-3 border">
-                            <label className="text-xs font-medium mb-2 block">{campo.nome}</label>
+                          <div key={campo.id} className="min-w-0">
+                            <label className="mb-1 block truncate text-[11px] font-medium text-foreground">{campo.nome}</label>
                             <Input
                               type="text"
                               placeholder={`Filtrar ${campo.nome.toLowerCase()}...`}
                               value={customFieldFilters.text[campo.campo_key] || ""}
                               onChange={(e) => updateCustomFilter('text', campo.campo_key, e.target.value)}
-                              className="h-8 text-sm"
+                              className="h-8 bg-background text-xs"
                             />
                           </div>
                         );
@@ -1984,13 +2032,13 @@ export default function POSView({
                       // Selection filter
                       if (campo.tipo === 'selecao' && opcoes.length > 0) {
                         return (
-                          <div key={campo.id} className="bg-background rounded-md p-3 border">
-                            <label className="text-xs font-medium mb-2 block">{campo.nome}</label>
+                          <div key={campo.id} className="min-w-0">
+                            <label className="mb-1 block truncate text-[11px] font-medium text-foreground">{campo.nome}</label>
                             <Select 
                               value={customFieldFilters.select[campo.campo_key] || "all"} 
                               onValueChange={(val) => updateCustomFilter('select', campo.campo_key, val === "all" ? "" : val)}
                             >
-                              <SelectTrigger className="h-8 text-sm">
+                              <SelectTrigger className="h-8 bg-background text-xs">
                                 <SelectValue placeholder={`Selecione ${campo.nome.toLowerCase()}`} />
                               </SelectTrigger>
                               <SelectContent>
@@ -2007,13 +2055,13 @@ export default function POSView({
                       // Checkbox filter
                       if (campo.tipo === 'checkbox') {
                         return (
-                          <div key={campo.id} className="bg-background rounded-md p-3 border">
-                            <label className="text-xs font-medium mb-2 block">{campo.nome}</label>
+                          <div key={campo.id} className="min-w-0">
+                            <label className="mb-1 block truncate text-[11px] font-medium text-foreground">{campo.nome}</label>
                             <Select 
                               value={customFieldFilters.checkbox[campo.campo_key] === null ? "all" : customFieldFilters.checkbox[campo.campo_key] ? "true" : "false"} 
                               onValueChange={(val) => updateCustomFilter('checkbox', campo.campo_key, val === "all" ? null : val === "true")}
                             >
-                              <SelectTrigger className="h-8 text-sm">
+                              <SelectTrigger className="h-8 bg-background text-xs">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                               <SelectContent>
@@ -2032,17 +2080,21 @@ export default function POSView({
                 </div>
               )}
               
-              {/* Botão OK para fechar filtros */}
-              <div className="flex justify-end pt-3 border-t">
-                <Button 
-                  variant="default" 
-                  size="sm" 
-                  onClick={() => setShowFilters(false)}
-                  className="h-8"
-                >
-                  <Check className="w-4 h-4 mr-1" />
-                  OK
-                </Button>
+              </div>
+              {/* Rodapé: resultado, limpar e concluir */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-3 py-2">
+                <span className="text-[11px] text-muted-foreground" aria-live="polite">
+                  {filteredProdutos.length} {filteredProdutos.length === 1 ? "produto encontrado" : "produtos encontrados"}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button variant="ghost" size="sm" onClick={clearAllFilters} disabled={!hasActiveFilters} className="h-7 px-2 text-xs">
+                    Limpar filtros
+                  </Button>
+                  <Button variant="default" size="sm" onClick={() => setShowFilters(false)} className="h-7 px-3 text-xs">
+                    <Check className="mr-1 h-3.5 w-3.5" />
+                    OK
+                  </Button>
+                </div>
               </div>
             </div>
           )}
