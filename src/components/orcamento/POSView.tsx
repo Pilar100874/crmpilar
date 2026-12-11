@@ -51,6 +51,7 @@ import {
   User,
   DollarSign,
   X,
+  Layers,
   Share2,
   Camera,
   Lightbulb,
@@ -2125,116 +2126,131 @@ export default function POSView({
         </div>
 
         {/* Itens do Conjunto Selecionado */}
-        {conjuntoSelecionado && conjuntoItens.length > 0 && (
-          <div className="px-4 pb-4">
-            <Card className="bg-card border-border">
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-foreground">Itens do Conjunto</h3>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      onClick={() => {
-                        const itensComQuantidade = conjuntoItens.filter(item => item.quantidade > 0 && item.preco > 0);
-                        if (itensComQuantidade.length === 0) {
-                          toast.error("Nenhum item com quantidade e preço preenchidos");
-                          return;
-                        }
-                        
-                        itensComQuantidade.forEach(lancarItemDoConjunto);
-                        
-                        toast.success(`${itensComQuantidade.length} item(ns) adicionado(s) ao carrinho`);
-                        setConjuntoSelecionado(null);
-                        setConjuntoItens([]);
-                      }}
-                    >
-                      <ShoppingCart className="h-4 w-4 mr-2" />
-                      Adicionar Todos
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setConjuntoSelecionado(null);
-                        setConjuntoItens([]);
-                      }}
-                    >
-                      <X className="h-4 w-4 mr-2" />
-                      Fechar
-                    </Button>
-                  </div>
+        {conjuntoSelecionado && conjuntoItens.length > 0 && (() => {
+          const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+          const prontos = conjuntoItens.filter(item => item.quantidade > 0 && item.preco > 0);
+          const totalConjunto = prontos.reduce((soma, item) => soma + item.quantidade * item.preco, 0);
+          const fecharConjunto = () => { setConjuntoSelecionado(null); setConjuntoItens([]); };
+          const mudarItem = (id: string, campo: "quantidade" | "preco", valor: number) =>
+            setConjuntoItens(conjuntoItens.map(i => (i.id === id ? { ...i, [campo]: valor } : i)));
+          return (
+          <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+            <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card" aria-label="Itens do Conjunto">
+              <header className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-3 py-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                  <Layers className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-semibold text-foreground">Itens do Conjunto</h3>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {conjuntoItens.length} {conjuntoItens.length === 1 ? "item" : "itens"} · preços da tabela, ajuste a quantidade e o preço se precisar
+                  </p>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-border">
-                        <th className="text-left py-2 px-2 text-sm font-medium text-foreground">Produto</th>
-                        <th className="text-center py-2 px-2 text-sm font-medium text-foreground w-32">Quantidade</th>
-                        <th className="text-center py-2 px-2 text-sm font-medium text-foreground w-32">Preço</th>
-                        <th className="text-center py-2 px-2 text-sm font-medium text-foreground w-24">Ação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {conjuntoItens.map((item, index) => (
-                        <tr key={item.id} className="border-b border-border/50">
-                          <td className="py-2 px-2 text-sm text-foreground">{item.produto?.nome}</td>
-                          <td className="py-2 px-2">
-                            <Input
-                              ref={index === 0 ? primeiroInputRef : null}
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={item.quantidade}
-                              onChange={(e) => {
-                                const newValue = parseFloat(e.target.value) || 0;
-                                setConjuntoItens(conjuntoItens.map(i =>
-                                  i.id === item.id ? { ...i, quantidade: newValue } : i
-                                ));
-                              }}
-                              className="text-center h-8"
-                            />
-                          </td>
-                          <td className="py-2 px-2">
-                            <Input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={item.preco}
-                              onChange={(e) => {
-                                const newValue = parseFloat(e.target.value) || 0;
-                                setConjuntoItens(conjuntoItens.map(i =>
-                                  i.id === item.id ? { ...i, preco: newValue } : i
-                                ));
-                              }}
-                              className="text-center h-8"
-                              placeholder="0,00"
-                            />
-                          </td>
-                          <td className="py-2 px-2 text-center">
-                            <Button
-                              size="sm"
-                              tabIndex={-1}
-                              onClick={() => {
-                                if (item.quantidade > 0 && item.preco > 0) {
-                                  if (lancarItemDoConjunto(item)) toast.success(`${item.produto?.nome} adicionado ao carrinho`);
-                                } else {
-                                  toast.error("Preencha quantidade e preço");
-                                }
-                              }}
-                            >
-                              <Plus className="h-4 w-4" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={fecharConjunto} title="Fechar conjunto" aria-label="Fechar conjunto">
+                  <X className="h-4 w-4" />
+                </Button>
+              </header>
+
+              <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+                {conjuntoItens.map((item, index) => {
+                  const pronto = item.quantidade > 0 && item.preco > 0;
+                  const alterado = (item.precoTabela ?? 0) > 0 && Math.abs(item.preco - (item.precoTabela ?? 0)) > 0.004;
+                  return (
+                    <li key={item.id} className="flex flex-wrap items-end gap-3 px-3 py-2 hover:bg-muted/30">
+                      <div className="flex min-w-[180px] flex-1 items-center gap-2 self-center">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-muted-foreground">
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="break-words text-sm font-medium text-foreground">{item.produto?.nome}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(item.precoTabela ?? 0) > 0 ? `Tabela ${moeda(item.precoTabela ?? 0)}` : "Sem preço de tabela"}
+                            {alterado && <span className="ml-1 font-medium text-warning">· preço alterado</span>}
+                          </p>
+                        </div>
+                      </div>
+                      <label className="w-24 space-y-0.5">
+                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Quantidade</span>
+                        <Input
+                          ref={index === 0 ? primeiroInputRef : null}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={item.quantidade}
+                          onChange={(e) => mudarItem(item.id, "quantidade", parseFloat(e.target.value) || 0)}
+                          className="h-8 text-center"
+                        />
+                      </label>
+                      <label className="w-28 space-y-0.5">
+                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Preço</span>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={item.preco}
+                          onChange={(e) => mudarItem(item.id, "preco", parseFloat(e.target.value) || 0)}
+                          className="h-8 text-center"
+                          placeholder="0,00"
+                        />
+                      </label>
+                      <div className="w-28 space-y-0.5 text-right">
+                        <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Subtotal</span>
+                        <span className="flex h-8 items-center justify-end text-sm font-semibold tabular-nums text-foreground">
+                          {pronto ? moeda(item.quantidade * item.preco) : "—"}
+                        </span>
+                      </div>
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        className="h-8 w-8 shrink-0"
+                        tabIndex={-1}
+                        title="Adicionar só este item ao carrinho"
+                        aria-label={`Adicionar ${item.produto?.nome ?? "item"} ao carrinho`}
+                        onClick={() => {
+                          if (pronto) {
+                            if (lancarItemDoConjunto(item)) toast.success(`${item.produto?.nome} adicionado ao carrinho`);
+                          } else {
+                            toast.error("Preencha quantidade e preço");
+                          }
+                        }}
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/40 px-3 py-2">
+                <p className="text-xs text-muted-foreground">
+                  {prontos.length} de {conjuntoItens.length} {conjuntoItens.length === 1 ? "item pronto" : "itens prontos"} ·{" "}
+                  <span className="text-sm font-semibold tabular-nums text-foreground">{moeda(totalConjunto)}</span>
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={fecharConjunto}>
+                    Fechar
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (prontos.length === 0) {
+                        toast.error("Nenhum item com quantidade e preço preenchidos");
+                        return;
+                      }
+                      prontos.forEach(lancarItemDoConjunto);
+                      toast.success(`${prontos.length} item(ns) adicionado(s) ao carrinho`);
+                      fecharConjunto();
+                    }}
+                  >
+                    <ShoppingCart className="mr-2 h-4 w-4" />
+                    Adicionar Todos
+                  </Button>
                 </div>
-              </div>
-            </Card>
+              </footer>
+            </section>
           </div>
-        )}
+          );
+        })()}
 
         {/* Grade/Lista de Produtos - Oculto quando conjunto está selecionado */}
         {conjuntoItens.length === 0 && (
