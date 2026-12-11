@@ -3,8 +3,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertTriangle } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { AlertTriangle, Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { descreverAjuste, type OpcaoCondicao } from "@/lib/orcamento/condicoesPagamento";
 import { rotuloEstagio, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
@@ -37,6 +37,39 @@ interface Props {
     aoMudarMostrarTodas: (mostrar: boolean) => void;
     primeiraCompra: boolean;
   };
+}
+
+/**
+ * Lista que abre logo abaixo do campo, com a mesma largura dele.
+ * Não trava a rolagem da página, então a tela não se desloca ao abrir, e a lista nunca sai do quadro.
+ */
+function ListaSuspensa({ id, valor, opcoes, vazio, desabilitado, aoEscolher }: {
+  id: string; valor: string; opcoes: { id: string; rotulo: string }[]; vazio: string; desabilitado?: boolean; aoEscolher: (id: string) => void;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const atual = opcoes.find((o) => o.id === valor);
+  return (
+    <Popover open={aberta} onOpenChange={setAberta}>
+      <PopoverTrigger asChild>
+        <button id={id} type="button" role="combobox" aria-expanded={aberta} aria-haspopup="listbox" disabled={desabilitado || opcoes.length === 0}
+          className="flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-input bg-background px-2 text-left text-xs disabled:cursor-not-allowed disabled:opacity-60">
+          <span className={cn("min-w-0 flex-1 truncate", !atual && "text-muted-foreground")}>{atual?.rotulo ?? vazio}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={2} collisionPadding={8} role="listbox"
+        className="w-[var(--radix-popover-trigger-width)] max-h-[min(14rem,var(--radix-popover-content-available-height))] overflow-y-auto rounded-md p-1">
+        {opcoes.map((o) => (
+          <button key={o.id} type="button" role="option" aria-selected={o.id === valor}
+            onClick={() => { setAberta(false); if (o.id !== valor) aoEscolher(o.id); }}
+            className="flex w-full items-start gap-1.5 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus:bg-muted focus:outline-none">
+            <Check className={cn("mt-0.5 h-3 w-3 shrink-0", o.id === valor ? "opacity-100" : "opacity-0")} />
+            <span className="min-w-0 break-words">{o.rotulo}</span>
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 const TIPOS: { id: TipoDocumento; rotulo: string }[] = [{ id: "orcamento", rotulo: "Orçamento" }, { id: "pedido", rotulo: "Pedido" }];
@@ -83,32 +116,18 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
       </div>
       {condicao && (
         <div className="space-y-1" data-testid="condicao-pagamento-orcamento">
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 gap-1.5">
             <div className="min-w-0">
               <Label htmlFor={`${id}-tipo-pagamento`} className="text-[10px] text-muted-foreground">Tipo de pagamento</Label>
-              <Select value={condicao.tipo || undefined} onValueChange={condicao.aoMudarTipo} disabled={bloqueado}>
-                <SelectTrigger id={`${id}-tipo-pagamento`} className="h-7 text-xs">
-                  <SelectValue placeholder={condicao.tipos.length ? "Selecione o tipo" : "Nenhum tipo cadastrado"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {condicao.tipos.map((t) => <SelectItem key={t.id} value={t.id} className="text-xs">{t.nome}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <ListaSuspensa id={`${id}-tipo-pagamento`} valor={condicao.tipo} aoEscolher={condicao.aoMudarTipo} desabilitado={bloqueado}
+                vazio={condicao.tipos.length ? "Selecione o tipo" : "Nenhum tipo cadastrado"}
+                opcoes={condicao.tipos.map((t) => ({ id: t.id, rotulo: t.nome }))} />
             </div>
             <div className="min-w-0">
               <Label htmlFor={`${id}-condicao`} className="text-[10px] text-muted-foreground">Condição de pagamento</Label>
-              <Select value={condicao.valor || undefined} onValueChange={condicao.aoMudar} disabled={bloqueado || !condicao.tipo}>
-                <SelectTrigger id={`${id}-condicao`} className="h-7 text-xs">
-                  <SelectValue placeholder={!condicao.tipo ? "Escolha o tipo primeiro" : condicao.opcoes.length ? "Selecione a condição" : "Nenhuma condição disponível"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {condicao.opcoes.map((o) => (
-                    <SelectItem key={o.id} value={o.id} className="text-xs">
-                      {[o.nome, descreverAjuste(o.ajuste), o.foraDaRegra ? "exige aprovação" : ""].filter(Boolean).join(" · ")}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ListaSuspensa id={`${id}-condicao`} valor={condicao.valor} aoEscolher={condicao.aoMudar} desabilitado={bloqueado || !condicao.tipo}
+                vazio={!condicao.tipo ? "Escolha o tipo primeiro" : condicao.opcoes.length ? "Selecione a condição" : "Nenhuma condição disponível"}
+                opcoes={condicao.opcoes.map((o) => ({ id: o.id, rotulo: [o.nome, descreverAjuste(o.ajuste), o.foraDaRegra ? "exige aprovação" : ""].filter(Boolean).join(" · ") }))} />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-2">
