@@ -78,6 +78,9 @@
 
 - [x] Aplicar refeição comum de R$ 60 por pessoa, conforme resposta do usuário.
 
+## Sessão nas chamadas fiscais
+- [x] Renovar a sessão antes das chamadas fiscais e tentar uma única vez após 401; 64 testes fiscais passaram e a verificação do Coletor foi conferida autenticada, inclusive com 401 seguido de renovação e resposta 200.
+
 ## Disponibilidade SEFAZ no Faturamento
 - [x] Tratar falha da fonte como consulta não confirmada sem erro 502; função publicada, cinco testes passaram e consulta/Atualizar autenticados retornaram HTTP 200 com os 27 estados não confirmados.
 - [x] Exibir os 26 estados e o DF com serviços e horário da fonte oficial; quatro testes passaram e a tabela oficial capturada foi interpretada e exibida corretamente.

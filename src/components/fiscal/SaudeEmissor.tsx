@@ -26,7 +26,13 @@ export function SaudeEmissor({estabelecimentoId}: {estabelecimentoId?: string | 
     } catch(e) { setErro(e instanceof Error ? e.message : 'Não foi possível verificar o emissor'); }
     finally { setBusy(false); }
   }, [estabelecimentoId]);
-  useEffect(() => { carregar(); const t = setInterval(carregar, 30000); return () => clearInterval(t); }, [carregar]);
+  useEffect(() => {
+    void carregar();
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') void carregar();
+    }, 30000);
+    return () => clearInterval(t);
+  }, [carregar]);
   return <section className="space-y-3 border-b pb-4 min-w-0">
     <div className="flex flex-wrap items-center gap-2"><Activity className="h-5 w-5 text-primary"/><h2 className="font-medium">Saúde do emissor</h2><Button className="ml-auto" size="icon" variant="ghost" disabled={busy} aria-label="Atualizar saúde do emissor" title="Atualizar saúde do emissor" onClick={carregar}><RefreshCw className="h-4 w-4"/></Button></div>
     {erro ? <p className="text-sm text-destructive break-words">Verificação indisponível: {erro}</p> : !saude ? <p className="text-sm text-muted-foreground">Verificando emissor…</p> : <>
