@@ -29,6 +29,8 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   
   // Vendas
   { id: "Vendas", label: "Vendas (Categoria)", category: "Vendas" },
+  { id: "Monitor de Pedidos", label: "Monitor de Pedidos", category: "Vendas" },
+  { id: "Ordens de Produção", label: "Ordens de Produção", category: "Vendas" },
   { id: "Pedidos Perdidos", label: "Pedidos perdidos", category: "Vendas" },
   { id: "Config Vendas", label: "Configuração de Vendas", category: "Vendas" },
   

@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 /** Etapas em que o orçamento/pedido ainda está em aberto e exige acompanhamento diário. */
-export const ETAPAS_ABERTAS = ["orcamento", "negociacao", "aprovacao_gerencia"] as const;
+export const ETAPAS_ABERTAS = ["orcamento", "negociacao", "aprovacao_gerencia", "aguardando_aprovacao"] as const;
 
 export interface PedidoAberto { id: string; clienteId: string; etapa: string; valor: number; criado: string }
 export interface ResumoPedidosAbertos { quantidade: number; valor: number; maisAntigo: string; orcamentoId: string }

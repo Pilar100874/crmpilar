@@ -180,6 +180,8 @@ export const menuItems: MenuItem[] = [
     title: "Vendas", 
     icon: FileBarChart,
     subItems: [
+      { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: LucideIcons.ClipboardCheck },
+      { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
       { id: "Pedidos Recebidos", title: "Pedidos Recebidos", url: "/pedidos-recebidos", icon: LucideIcons.Package },
       { id: "Roteirizador Visitas", title: "Roteirizador de Visitas", url: "/roteirizador-visitas", icon: LucideIcons.MapPin },
       { id: "Programação Visitas", title: "Programação de Visitas", url: "/vendas/programacao-visitas", icon: LucideIcons.CalendarClock },

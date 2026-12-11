@@ -1,5 +1,11 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Pedidos, alçada de desconto e monitoramento
+- [x] Estágios do pedido, alçada por usuário, limite de crédito, ordem de compra e entrega pedida; regra de aprovação conferida no banco com conta real (pedido temporário removido).
+- [x] Monitor de Pedidos, Pedidos de Compra e Ordens de Produção conferidos na tela em computador e celular com acesso de tela simulado (o grupo da conta disponível não libera as telas novas); dados temporários removidos.
+- [ ] Conferir na tela do Atendimento o tipo Orçamento/Pedido, a ordem de compra, a entrega pedida e o preço editável: a fila da conta disponível estava vazia; testes automáticos dos campos passaram.
+- [ ] Liberar "Monitor de Pedidos" e "Ordens de Produção" nos grupos de acesso que devem usá-las (depende do administrador).
+
 ## Google Routes na API de Pedágio
 - [x] Adicionar opção com conexão segura e estimativas de ida/volta, sem remover TollGuru.
 - [x] Quatro testes passaram; função publicada e opção/combustível/ausência de chave conferidos na tela, sem alterar configuração. Consultas reais Google não são suportadas no ambiente de teste; validar cálculo após publicar em domínio autorizado.

@@ -76,6 +76,8 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/calendario/configuracoes", titulo: "Regras do CRM", aliases: ["regras do crm", "regras crm", "configuracao do calendario", "config do calendario", "config calendario"] },
 
   // ============ Menu Principal - Vendas ============
+  { path: "/monitor-pedidos", titulo: "Monitor de Pedidos", aliases: ["monitoramento de pedidos", "aprovação de pedidos", "pedidos aguardando aprovação", "pedidos a faturar"] },
+  { path: "/producao/ordens", titulo: "Ordens de Produção", aliases: ["ordem de produção", "produção"] },
   { path: "/pedidos-recebidos", titulo: "Pedidos Recebidos", aliases: ["pedidos"] },
   { path: "/roteirizador-visitas", titulo: "Roteirizador de Visitas", aliases: ["roteirizador", "roteirizacao de visitas"] },
   { path: "/vendas/programacao-visitas", titulo: "Programação de Visitas", aliases: ["programar visitas", "programacao das visitas"] },
@@ -236,6 +238,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/controle-epi", titulo: "Controle de EPI", aliases: ["epi", "entrega de epi", "ficha de epi"] },
   { path: "/compras/necessidade", titulo: "Necessidade de Compra", aliases: ["compras", "o que comprar"] },
   { path: "/compras/cotacoes", titulo: "Cotações de Compra", aliases: ["cotações", "cotação de fornecedor"] },
+  { path: "/compras/pedidos", titulo: "Pedidos de Compra", aliases: ["pedido de compra", "compras feitas", "recebimento de compras"] },
   { path: "/compras/configuracoes", titulo: "Condições de Pagamento (Compras)", aliases: ["configurações compras", "condições de pagamento"] },
   { path: "/estoque/saldos", titulo: "Estoque", aliases: ["saldo de estoque", "ajuste de estoque"] },
   { path: "/estoque/localizacoes", titulo: "Localizações de Estoque 3D", aliases: ["localização do produto", "endereços de estoque", "setores", "ruas do estoque"] },

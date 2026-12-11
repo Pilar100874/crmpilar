@@ -11,6 +11,7 @@ export const MODULOS_INTERNOS_EXTRAS: Record<string, ModuloInternoGerado[]> = {
   "Compras": [
     { id: "necessidade", label: "Necessidade de Compra" },
     { id: "cotacoes", label: "Cotações" },
+    { id: "pedidos", label: "Pedidos de Compra" },
     { id: "condicoes", label: "Condições de Pagamento" },
   ],
   "Estoque": [

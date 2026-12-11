@@ -1,4 +1,6 @@
 import { analisarHabitos } from "./auxiliarVendas";
+import { foraDaAlcada } from "@/lib/orcamento/alcadaDesconto";
+import { pendenciasPrevistas } from "@/lib/orcamento/pendenciasAprovacao";
 import { instalarProtecaoNavegacao } from "@/lib/navigationGuard";
 import { volumeDoItemPedido } from "@/lib/cubagem/sentidoCargaPedido";
 import { orientacoesPermitidas } from "@/lib/cubagem/planejamentoCarga";
@@ -121,14 +123,25 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
   {
     id: "auxiliar-vendas", modulo: "Fila e organização", titulo: "Auxiliar de vendas",
     oQueE: "O item Auxiliar de vendas (lâmpada) na barra do cliente, ao lado de WhatsApp, E-mail e Orçamento, abre na tela central os hábitos de compra, oportunidades e um roteiro de abordagem.",
-    regraNegocio: "A análise usa somente orçamentos e pedidos salvos do contato: pedidos são os finalizados. Mostra ticket médio, intervalo médio entre compras (exige 2 pedidos), próxima compra prevista com alerta quando o ciclo passou, prazo/condição mais usado, desconto médio, conversão, produtos mais comprados, itens recorrentes que faltaram no último pedido, itens que outros clientes compram junto (mínimo 2 ocorrências), compras dos últimos 12 meses e meses mais fortes, orçamentos em aberto e motivos de perda. É somente leitura: orçamento e agendamento só acontecem pelos botões.",
+    regraNegocio: "A análise usa somente orçamentos e pedidos salvos do contato: pedidos são os que viraram Pedido, A faturar ou Finalizado. Mostra ticket médio, intervalo médio entre compras (exige 2 pedidos), próxima compra prevista com alerta quando o ciclo passou, prazo/condição mais usado, desconto médio, conversão, produtos mais comprados, itens recorrentes que faltaram no último pedido, itens que outros clientes compram junto (mínimo 2 ocorrências), compras dos últimos 12 meses e meses mais fortes, orçamentos em aberto e motivos de perda. É somente leitura: orçamento e agendamento só acontecem pelos botões.",
     comoUsar: ["Abra o cliente.", "Clique em Auxiliar de vendas (lâmpada) na barra do cliente.", "Leia O que oferecer agora e copie o roteiro.", "Use Novo orçamento ou Agendar direto do painel."],
     simular: () => [passo("Ciclo de 30 dias atrasado gera alerta", analisarHabitos([{ id: "1", data: "2026-01-01", etapa: "finalizado", valor: 1, percentualDesconto: 0, condicao: null, itens: [] }, { id: "2", data: "2026-01-31", etapa: "finalizado", valor: 1, percentualDesconto: 0, condicao: null, itens: [] }], new Date("2026-03-15")).compraAtrasada)],
   },
   {
+    id: "pedido-alcada-aprovacao", modulo: "Atendimento e finalização", titulo: "Orçamento ou pedido, preço editável e aprovação",
+    oQueE: "No orçamento você escolhe o tipo (Orçamento ou Pedido), informa a ordem de compra do cliente e a data de entrega pedida, e pode alterar o preço de cada item do carrinho.",
+    regraNegocio: "Cada usuário tem um desconto máximo sobre o preço de tabela, definido no cadastro de usuários. Preço abaixo desse limite é permitido, mas o pedido vai para Aguardando aprovação. O mesmo acontece com frete CIF não coberto, títulos vencidos em aberto, cliente sem limite de crédito, limite ultrapassado ou bloqueado no financeiro. Sem pendência, vira Pedido direto. Só administrador ou gestor aprova, no Monitor de Pedidos.",
+    comoUsar: ["Abra o orçamento do cliente e adicione os itens.", "No carrinho, altere o preço do item: abaixo aparece o desconto e o seu máximo.", "Preencha a ordem de compra e a entrega pedida pelo cliente.", "Escolha Pedido e finalize. Se houver pendência, os motivos aparecem antes de salvar."],
+    simular: () => [
+      passo("Desconto de 10% com alçada de 10% segue normal", !foraDaAlcada(100, 90, 10)),
+      passo("Desconto de 20% com alçada de 10% pede aprovação", pendenciasPrevistas({ itens: [{ precoTabela: 100, preco: 80 }], descontoMaximo: 10, valorTotal: 80 }).some((p) => p.tipo === "preco_abaixo_alcada")),
+      passo("Títulos em aberto mais o pedido acima do limite pedem aprovação", pendenciasPrevistas({ itens: [], descontoMaximo: 0, valorTotal: 600, financeiro: { vencido: 0, emAberto: 500, limite: 1000 } }).some((p) => p.tipo === "limite_excedido")),
+    ],
+  },
+  {
     id: "pedido-aberto-diario", modulo: "Fila e organização", titulo: "Pedidos em aberto e motivo de perda",
     oQueE: "Clientes com orçamento ou pedido em aberto aparecem todos os dias em Agendados com o selo Pedido em aberto e o valor.",
-    regraNegocio: "Etapas Orçamento, Negociação e Aprovação da gerência mantêm o cliente na agenda do dia, mesmo sem tarefa (cartão Acompanhar pedido em aberto). Só sai ao finalizar ou cancelar. Cancelar exige motivo: preço com itens e valor do cliente, falta de estoque com itens, prazo de entrega, condição de pagamento, desistência ou outro.",
+    regraNegocio: "Orçamentos em aberto e pedidos aguardando aprovação mantêm o cliente na agenda do dia, mesmo sem tarefa (cartão Acompanhar pedido em aberto). Só sai ao finalizar ou cancelar. Cancelar exige motivo: preço com itens e valor do cliente, falta de estoque com itens, prazo de entrega, condição de pagamento, desistência ou outro.",
     comoUsar: ["Abra a aba Agendados.", "Veja o selo Pedido em aberto no cartão.", "Finalize o pedido ou, em Orçamentos, mova para Perdido e preencha o motivo."],
     simular: () => [passo("Preço sem valor do cliente é bloqueado", validarMotivoPerda({ tipo: "preco", itens: [{ itemId: "1", nome: "X", nossoPreco: 10 }] }).length > 0)],
   },

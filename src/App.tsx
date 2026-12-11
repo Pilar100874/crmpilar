@@ -128,6 +128,8 @@ const AppsLayout = React.lazy(() => import("./pages/admin/AppsLayout"));
 const PoliticasInternas = React.lazy(() => import("./pages/PoliticasInternas"));
 const ControleEpi = React.lazy(() => import("./pages/dp/ControleEpi"));
 const ComprasHub = React.lazy(() => import("./pages/compras/ComprasHub"));
+const MonitorPedidos = React.lazy(() => import("./pages/MonitorPedidos"));
+const OrdensProducao = React.lazy(() => import("./pages/producao/OrdensProducao"));
 const EstoqueHub = React.lazy(() => import("./pages/estoque/EstoqueHub"));
 const FaturamentoHub = React.lazy(() => import("./pages/fiscal/FaturamentoHub"));
 const ModuloConfig = React.lazy(() => import("./pages/config/ModuloConfig"));
@@ -705,6 +707,8 @@ const App = () => (
               <Route path="/logistica/config" element={<LogisticaConfig />} />
               <Route path="/marketplaces" element={<MarketplacesHubPage />} />
               <Route path="/pedidos-recebidos" element={<PedidosRecebidos />} />
+              <Route path="/monitor-pedidos" element={<MonitorPedidos />} />
+              <Route path="/producao/ordens" element={<OrdensProducao />} />
               <Route path="/robo-precos" element={<RoboPrecos />} />
               <Route path="/whatsapp-catalogo" element={<WhatsAppCatalogo />} />
               <Route path="/macros" element={<Macros />} />
@@ -736,6 +740,7 @@ const App = () => (
               <Route path="/compras" element={<ComprasHub />} />
               <Route path="/compras/necessidade" element={<ComprasHub />} />
               <Route path="/compras/cotacoes" element={<ComprasHub />} />
+              <Route path="/compras/pedidos" element={<ComprasHub />} />
               <Route path="/compras/configuracoes" element={<ComprasHub />} />
               <Route path="/estoque" element={<EstoqueHub />} />
               <Route path="/estoque/saldos" element={<EstoqueHub />} />

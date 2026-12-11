@@ -2142,6 +2142,10 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Cotações"
     },
     {
+      "id": "pedidos",
+      "label": "Pedidos de Compra"
+    },
+    {
       "id": "condicoes",
       "label": "Condições de Pagamento"
     }

@@ -56,6 +56,8 @@ export const menuStructure: MenuCategory[] = [
     title: "Vendas", 
     icon: LucideIcons.ShoppingCart,
     subItems: [
+      { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: LucideIcons.ClipboardCheck },
+      { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
       { id: "Pedidos Perdidos", title: "Pedidos perdidos", url: "/pedidos-perdidos", icon: LucideIcons.TrendingDown },
       { id: "Rastreamento Pedidos", title: "Rastreamento de Pedidos", url: "/pedido-tracking", icon: LucideIcons.Truck },
       { id: "Config Vendas", title: "Configuração de Vendas", url: "/vendas-config", icon: LucideIcons.Settings },

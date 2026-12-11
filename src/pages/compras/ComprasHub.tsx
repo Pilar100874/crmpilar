@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Send,
   Wallet,
+  Truck,
   PanelLeft,
   PanelLeftClose,
   Loader2,
@@ -20,6 +21,7 @@ import { useModulosPermitidos } from "@/components/permissoes/ContextoPermissao"
 import { getEstabelecimentoId } from "@/lib/estabelecimentoUtils";
 
 const Compras = lazy(() => import("./Compras"));
+const PedidosCompra = lazy(() => import("./PedidosCompra"));
 const CondicoesPagamentoCRUD = lazy(async () => ({
   default: (await import("@/components/config/CondicoesPagamentoCRUD")).CondicoesPagamentoCRUD,
 }));
@@ -35,11 +37,13 @@ interface ComprasTabItem {
 const TAB_ITEMS: ComprasTabItem[] = [
   { id: "necessidade", label: "Necessidade de Compra", path: "/compras/necessidade", icon: ClipboardList, description: "Cálculo automático do que comprar com base em vendas, produção e estoque mínimo" },
   { id: "cotacoes", label: "Cotações", path: "/compras/cotacoes", icon: Send, description: "Cotações geradas por fornecedor com acompanhamento de status e preços" },
+  { id: "pedidos", label: "Pedidos de Compra", path: "/compras/pedidos", icon: Truck, description: "Compras feitas com a data prevista de recebimento de cada item" },
   { id: "condicoes", label: "Condições de Pagamento", path: "/compras/configuracoes", icon: Wallet, description: "Gerencie as condições de pagamento usadas nas compras" },
 ];
 
 function tabFromPath(pathname: string): string {
   if (pathname.startsWith("/compras/cotacoes")) return "cotacoes";
+  if (pathname.startsWith("/compras/pedidos")) return "pedidos";
   if (pathname.startsWith("/compras/configuracoes") || pathname.startsWith("/configuracoes/compras")) return "condicoes";
   return "necessidade";
 }
@@ -70,6 +74,8 @@ export default function ComprasHub() {
         return <Compras secao="necessidade" />;
       case "cotacoes":
         return <Compras secao="cotacoes" />;
+      case "pedidos":
+        return <PedidosCompra />;
       case "condicoes":
         return estabelecimentoId ? <CondicoesPagamentoCRUD estabelecimentoId={estabelecimentoId} /> : null;
       default:

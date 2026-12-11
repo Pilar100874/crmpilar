@@ -23,6 +23,8 @@ export interface ItemAnalisado extends ItemPedidoEntrada {
 }
 export interface PedidoAnalisado { id: string; situacao: SituacaoPedido; previsao: string | null; atrasaEntrega: boolean; itens: ItemAnalisado[] }
 
+/** Maior data (AAAA-MM-DD) da lista, ignorando vazias. */
+const ultima = (datas: (string | null)[]): string | null => datas.filter((d): d is string => !!d).sort().pop() ?? null;
 const chave = (produtoId: string, unidadeId?: string | null) => `${produtoId}|${unidadeId ?? ""}`;
 
 export function analisarAtendimento(
@@ -30,6 +32,7 @@ export function analisarAtendimento(
 ): Map<string, PedidoAnalisado> {
   const estoque = new Map<string, number>();
   for (const s of saldos) estoque.set(chave(s.produtoId, s.unidadeId), (estoque.get(chave(s.produtoId, s.unidadeId)) ?? 0) + Math.max(0, Number(s.saldo) || 0));
+  const comSaldoPorUnidade = new Set(saldos.filter((s) => s.unidadeId).map((s) => s.produtoId));
   const restoOrdem = new Map(ordens.map((o) => [o.id, Math.max(0, Number(o.quantidade) || 0)]));
   const restoCompra = new Map(compras.map((c) => [c.id, Math.max(0, Number(c.quantidade) || 0)]));
   const porData = <T extends { dataPrevista: string }>(a: T, b: T) => a.dataPrevista.localeCompare(b.dataPrevista);
@@ -39,12 +42,15 @@ export function analisarAtendimento(
   for (const pedido of fila) {
     const itens: ItemAnalisado[] = pedido.itens.map((item) => {
       const qtd = Math.max(0, Number(item.quantidade) || 0);
-      // Saldo da unidade do pedido quando existe; senão, o saldo geral do produto.
-      const kUnidade = chave(item.produtoId, pedido.unidadeId);
-      const k = pedido.unidadeId && estoque.has(kUnidade) ? kUnidade : chave(item.produtoId, null);
+      // Saldo da unidade do pedido quando o produto tem saldo por unidade; senão, o saldo geral do produto.
+      const porUnidade = !!pedido.unidadeId && comSaldoPorUnidade.has(item.produtoId);
+      const kGeral = chave(item.produtoId, null);
+      const k = porUnidade ? chave(item.produtoId, pedido.unidadeId) : kGeral;
       const disponivel = estoque.get(k) ?? 0;
       const doEstoque = Math.min(qtd, disponivel);
       estoque.set(k, disponivel - doEstoque);
+      // O que sai de uma unidade também sai do saldo geral, para não ser prometido duas vezes
+      if (porUnidade && estoque.has(kGeral)) estoque.set(kGeral, Math.max(0, (estoque.get(kGeral) ?? 0) - doEstoque));
       let falta = qtd - doEstoque;
       const origens: ItemAnalisado["origens"] = [];
 
@@ -71,13 +77,13 @@ export function analisarAtendimento(
       }
 
       const situacao: SituacaoItem = falta > 0 ? "sem_cobertura" : origens.length === 0 ? "em_estoque" : item.produzido ? "em_producao" : "comprado";
-      const previsao = falta > 0 || origens.length === 0 ? null : origens.map((o) => o.data).sort().at(-1)!;
+      const previsao = falta > 0 || origens.length === 0 ? null : ultima(origens.map((o) => o.data));
       return { ...item, quantidade: qtd, situacao, doEstoque, coberto: qtd - falta, falta, previsao, origens };
     });
 
     const semCobertura = itens.some((i) => i.situacao === "sem_cobertura");
     const pronto = itens.length > 0 && itens.every((i) => i.situacao === "em_estoque");
-    const previsao = semCobertura || pronto ? null : itens.map((i) => i.previsao).filter(Boolean).sort().at(-1) ?? null;
+    const previsao = semCobertura || pronto ? null : ultima(itens.map((i) => i.previsao));
     const entrega = pedido.dataEntregaCliente?.slice(0, 10) || null;
     resultado.set(pedido.id, {
       id: pedido.id, itens, previsao,
