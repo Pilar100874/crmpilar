@@ -32,10 +32,12 @@ describe("condições de pagamento do pedido", () => {
     const p = pendenciasPrevistas({ itens: [], descontoMaximo: 0, valorTotal: 500, condicao: pendenciaCondicao(d60, 500, false) });
     expect(p.map((x) => x.tipo)).toEqual(["condicao_fora_regra"]);
   });
-  it("sem tipo de pagamento não oferece condição; com tipo, só as dele e as sem tipo", () => {
-    const comTipo = [aVista, { ...d30, tipo_pagamento_id: "boleto" }, { ...d60, tipo_pagamento_id: "cartao" }];
+  it("sem tipo de pagamento não oferece condição; com tipo, só as cadastradas nele", () => {
+    const semTipo = { ...d30, id: "s" };
+    const comTipo = [aVista, semTipo, { ...d30, tipo_pagamento_id: "boleto" }, { ...d60, tipo_pagamento_id: "cartao" }];
     expect(condicoesDoTipo(comTipo, "")).toEqual([]);
     expect(ids(condicoesDoTipo(comTipo, "boleto"))).toEqual(["v", "30"]);
+    expect(ids(condicoesDoTipo([{ ...aVista, tipo_pagamento_id: "pix" }, semTipo], "boleto"))).toEqual([]);
   });
   it("aplica acréscimo ou desconto da condição no preço e troca um pelo outro", () => {
     expect(ajustarPreco(100, 3)).toBe(103);

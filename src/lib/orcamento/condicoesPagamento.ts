@@ -14,9 +14,12 @@ export interface CondicaoRegra {
   ajuste_preco_percentual?: number | null;
 }
 
-/** Condições do tipo de pagamento escolhido; sem tipo escolhido não há condição a oferecer. */
+/**
+ * Só as condições cadastradas com o tipo de pagamento escolhido; sem tipo escolhido não há condição a oferecer.
+ * A única exceção é a "À vista" do sistema enquanto ela não tiver tipo, para a primeira compra nunca ficar sem saída.
+ */
 export function condicoesDoTipo<T extends CondicaoRegra>(lista: T[], tipoId?: string | null): T[] {
-  return tipoId ? lista.filter((c) => !c.tipo_pagamento_id || c.tipo_pagamento_id === tipoId) : [];
+  return tipoId ? lista.filter((c) => c.tipo_pagamento_id === tipoId || (!c.tipo_pagamento_id && c.a_vista)) : [];
 }
 
 const centavos = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
