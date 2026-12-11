@@ -834,6 +834,13 @@
       "when": 1797017160841,
       "tag": "0118_condicao_ajuste_preco_tipo_pagamento",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797018447458,
+      "tag": "0119_orcamento_transporte_fob",
+      "breakpoints": true
     }
   ]
 }

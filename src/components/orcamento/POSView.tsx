@@ -19,6 +19,8 @@ import { configDoCustoVeiculo, custoVeiculoPelaFormula, type FormulaFreteGravada
 import { supabase } from "@/integrations/supabase/client";
 import { CampoPrecoItem } from "./CampoPrecoItem";
 import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
+import { TransporteFob, type DadosTransporteFob } from "./TransporteFob";
+import { pendenciaTransporteFob, placaValida, resumoCarga } from "@/lib/orcamento/transporteFob";
 import { useCondicoesPagamentoOrcamento } from "@/hooks/useCondicoesPagamentoOrcamento";
 import { ajustarPreco, condicaoAVista, condicoesDoTipo, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "@/lib/orcamento/condicoesPagamento";
 import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDesconto";
@@ -263,6 +265,9 @@ export default function POSView({
   const [tipoFrete, setTipoFrete] = useState<"cif" | "fob" | null>(null);
   // CIF: frete que o vendedor decide cobrar do cliente, além do já embutido no preço dos itens
   const [freteCobrado, setFreteCobrado] = useState(0);
+  // Transporte do frete FOB (transportadora, placa, UF e espécie dos volumes), usado na NF-e
+  const [transporteFob, setTransporteFob] = useState<DadosTransporteFob>({ transportadoraId: "", placa: "", uf: "", especie: "" });
+  const [conferiuTransporte, setConferiuTransporte] = useState(false);
   // Pedido: tipo do documento, ordem de compra do cliente, entrega pedida e alçada de desconto
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>("orcamento");
   const [etapaSalva, setEtapaSalva] = useState<string | null>(null);
@@ -288,6 +293,17 @@ export default function POSView({
     if (!orcamentoId) return; // documento novo: grava junto ao salvar
     const { error } = await supabase.from('orcamentos').update(campos as any).eq('id', orcamentoId);
     if (error) toast.error('Não foi possível salvar os dados do pedido');
+  };
+  const mudarTransporteFob = (campos: Partial<DadosTransporteFob>) => {
+    setTransporteFob((atual) => ({ ...atual, ...campos }));
+    const colunas: Record<string, unknown> = {};
+    if ("transportadoraId" in campos) colunas.transportadora_id = campos.transportadoraId || null;
+    if ("placa" in campos) colunas.placa_veiculo = campos.placa || null;
+    if ("uf" in campos) colunas.uf_veiculo = campos.uf || null;
+    if ("especie" in campos) colunas.especie_volumes = campos.especie || null;
+    // Placa incompleta fica só na tela até ser corrigida: o banco recusa placa fora do padrão
+    if (colunas.placa_veiculo && !placaValida(String(colunas.placa_veiculo))) delete colunas.placa_veiculo;
+    if (Object.keys(colunas).length) void salvarCampoPedido(colunas);
   };
   const gravarFreteCobrado = async (valor: number) => {
     if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
@@ -979,6 +995,10 @@ export default function POSView({
         setVeiculoCargaSugestao(sugestaoSalva);
         setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
         setFreteCobrado(Number(data.frete_cobrado) || 0);
+        setTransporteFob({
+          transportadoraId: (data as any).transportadora_id ?? "", placa: (data as any).placa_veiculo ?? "",
+          uf: (data as any).uf_veiculo ?? "", especie: (data as any).especie_volumes ?? "",
+        });
         setEtapaSalva(data.etapa ?? null);
         setTipoDocumento(tipoDoDocumento(data.etapa));
         setOrdemCompra((data as any).ordem_compra_cliente ?? "");
@@ -1344,6 +1364,13 @@ export default function POSView({
       return;
     }
 
+    if (tipoDocumento === 'pedido' && pendenciaFob) {
+      setConferiuTransporte(true);
+      toast.error(pendenciaFob.mensagem);
+      setActiveTab("frete");
+      return;
+    }
+
     if (!(await conferirCadastro(selectedCliente, selectedEmpresa))) return;
 
     setLoading(true);
@@ -1432,6 +1459,10 @@ export default function POSView({
         veiculo_carga_sugestao: sugestaoTransporte ? { ...sugestaoTransporte } : null,
         tipo_frete: tipoFrete,
         frete_cobrado: tipoFrete === 'cif' ? freteCobrado : 0,
+        transportadora_id: tipoFrete === 'fob' ? transporteFob.transportadoraId || null : null,
+        placa_veiculo: tipoFrete === 'fob' && placaValida(transporteFob.placa) ? transporteFob.placa : null,
+        uf_veiculo: tipoFrete === 'fob' && placaValida(transporteFob.placa) ? transporteFob.uf || null : null,
+        especie_volumes: tipoFrete === 'fob' ? transporteFob.especie || null : null,
         ordem_compra_cliente: ordemCompra.trim() || null,
         data_entrega_cliente: dataEntrega || null,
         condicao_pagamento_id: condicaoPagamentoId || null,
@@ -1549,6 +1580,15 @@ export default function POSView({
   };
 
   const cartArray = Array.from(cartItems.values());
+  const cargaDoPedido = useMemo(
+    () => (cartItems.size ? resumoCarga(Array.from(cartItems.values()).map(({ produto, quantity, sentidoCarga }) => ({ produto: produto as any, quantidade: quantity, sentidoCarga }))) : null),
+    [cartItems],
+  );
+  const pendenciaFob = pendenciaTransporteFob({ tipoFrete, transportadoraId: transporteFob.transportadoraId, placa: transporteFob.placa, uf: transporteFob.uf });
+  const camposTransporteFob = (id: string) => (
+    <TransporteFob id={id} estabelecimentoId={estabelecimentoId} dados={transporteFob} aoMudar={mudarTransporteFob}
+      pendencia={conferiuTransporte || tipoDocumento === 'pedido' ? pendenciaFob : null} bloqueado={documentoBloqueado} />
+  );
   const itensCarga3D = useMemo(
     () => cartArray.map(({ produto, quantity, sentidoCarga }) => ({ produtoId: produto.id, nome: produto.nome, quantidade: quantity, sentidoCarga })),
     [cartItems],
@@ -1669,6 +1709,7 @@ export default function POSView({
           selectedProduto={selectedProduto}
           setSelectedProduto={setSelectedProduto}
           handleSaveOrcamento={handleFinalize}
+          transporteFob={camposTransporteFob("orcamento-transporte-fob-celular")}
           dadosPedido={{
             tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
             aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
@@ -2695,10 +2736,12 @@ export default function POSView({
                       setPedagioDialogDefaultTab("map");
                       setShowPedagioDetailsDialog(true);
                     }}
+                    carga={cargaDoPedido}
+                    transporteFob={camposTransporteFob("orcamento-transporte-fob")}
                   />
 
                   {/* Custo do Frete */}
-                  {freteResult && (
+                  {freteResult && tipoFrete !== "fob" && (
                     <div className="bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 rounded-lg p-3 border border-orange-200/50 dark:border-orange-800/50">
                       <h4 className="text-xs font-semibold text-orange-700 dark:text-orange-300 mb-2">Custo do Frete</h4>
                       {eixosMinimos !== null && custoFreteEixos && (

@@ -125,6 +125,8 @@ interface MobilePOSLayoutProps {
   handleSaveOrcamento: () => void;
   /** Tipo (orçamento/pedido), ordem de compra do cliente e entrega pedida. */
   dadosPedido: Omit<React.ComponentProps<typeof DadosPedidoOrcamento>, "id">;
+  /** Campos da transportadora, mostrados quando o frete é FOB. */
+  transporteFob?: React.ReactNode;
   descontoMaximo: number;
   onPrecoItem: (produtoId: string, preco: number) => void;
   loading: boolean;
@@ -189,6 +191,7 @@ export default function MobilePOSLayout({
   setSelectedProduto,
   handleSaveOrcamento,
   dadosPedido,
+  transporteFob,
   descontoMaximo,
   onPrecoItem,
   loading,
@@ -1430,6 +1433,9 @@ export default function MobilePOSLayout({
               <SeletorTipoFrete valor={tipoFrete} aoEscolher={onTipoFrete} compacto />
             </div>
           </div>
+          {tipoFrete === "fob" && transporteFob && (
+            <div className="max-h-[38vh] overflow-y-auto rounded border border-border/60 bg-muted/30 p-2">{transporteFob}</div>
+          )}
           {tipoFrete === "cif" && (
             <CampoFreteCobrado id="orcamento-frete-cobrado-celular" valor={freteCobrado} sugerido={freteSugerido} aoSalvar={onSalvarFreteCobrado} />
           )}

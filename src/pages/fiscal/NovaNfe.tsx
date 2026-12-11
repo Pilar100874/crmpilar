@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { modalidadeFreteNfe, resumoCarga } from "@/lib/orcamento/transporteFob";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ export default function NovaNfe(){
     if(id){setHistorica(notaSomenteHistorica(n.motor_emissao));setStatus(n.situacao);setNumero(n.numero?`${n.numero} · série ${n.serie}`:'');chave.current=n.chave_idempotencia??chave.current;}
     else{inicial.data_emissao=novoRascunho().data_emissao;inicial.itens=inicial.itens.map(i=>({...i,tributacao:undefined}));}
   }
-  const pedido=params.get('pedido'); if(pedido){const {data:p,error}=await sb.from('orcamentos').select('*,orcamento_itens(*,produtos(*))').eq('id',pedido).eq('estabelecimento_id',ctx.estabelecimentoId).in('etapa',['a_faturar','finalizado']).single();if(error){toast.error('Pedido aprovado não encontrado');return;}inicial={...inicial,empresa_id:p.empresa_id??'',unidade_id:p.unidade_id??'',tipo_operacao_id:p.tipo_operacao_id??'',itens:p.orcamento_itens.map((i:any)=>({produto_id:i.produto_id,descricao:i.produtos?.nome??'',ncm:i.produtos?.ncm??'',unidade:i.produtos?.unidade??'',quantidade:Number(i.quantidade),valor_unitario:Number(i.preco_unitario),desconto:0,frete:0,seguro:0,outras:0}))};chave.current=`pedido:${pedido}`;}
+  const pedido=params.get('pedido'); if(pedido){const {data:p,error}=await sb.from('orcamentos').select('*,orcamento_itens(*,produtos(*))').eq('id',pedido).eq('estabelecimento_id',ctx.estabelecimentoId).in('etapa',['a_faturar','finalizado']).single();if(error){toast.error('Pedido aprovado não encontrado');return;}inicial={...inicial,empresa_id:p.empresa_id??'',unidade_id:p.unidade_id??'',tipo_operacao_id:p.tipo_operacao_id??'',itens:p.orcamento_itens.map((i:any)=>({produto_id:i.produto_id,descricao:i.produtos?.nome??'',ncm:i.produtos?.ncm??'',unidade:i.produtos?.unidade??'',quantidade:Number(i.quantidade),valor_unitario:Number(i.preco_unitario),desconto:0,frete:0,seguro:0,outras:0}))};{const carga=resumoCarga(p.orcamento_itens.filter((i:any)=>i.produtos).map((i:any)=>({produto:i.produtos,quantidade:Number(i.quantidade),sentidoCarga:i.sentido_carga})));const mod=modalidadeFreteNfe(p.tipo_frete);inicial={...inicial,...(mod===null?{}:{modalidade_frete:mod}),volumes:carga.volumes,peso_bruto:carga.pesoBrutoKg,peso_liquido:carga.pesoLiquidoKg,...(p.tipo_frete==='fob'?{transportadora_id:p.transportadora_id??'',placa_veiculo:p.placa_veiculo??'',uf_veiculo:p.uf_veiculo??'',especie_volumes:p.especie_volumes??''}:{})};}chave.current=`pedido:${pedido}`;}
   if(ativo){setD(inicial);ultima.current=id?JSON.stringify(inicial):'';setPronto(true);}
  })();return()=>{ativo=false;};},[ctx.estabelecimentoId,id,params.toString()]);
  const salvar=async(silencioso=false)=>{

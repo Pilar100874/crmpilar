@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SeletorTipoFrete, type TipoFrete } from "./SeletorTipoFrete";
 import { CampoFreteCobrado } from "./CampoFreteCobrado";
+import type { ResumoCarga } from "@/lib/orcamento/transporteFob";
 import { descreverCondicaoTempo } from "@/lib/orcamento/formulaFrete";
 
 const moeda = (valor: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(valor);
@@ -34,7 +35,13 @@ interface Props {
   calculando: boolean;
   aoCalcular: () => void;
   aoVerPedagio: () => void;
+  /** Peso e volumes dos itens do pedido; `null` enquanto não há itens. */
+  carga: ResumoCarga | null;
+  /** Campos da transportadora, mostrados só no frete FOB. */
+  transporteFob?: React.ReactNode;
 }
+
+const kg = (valor: number) => `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg`;
 
 function Bloco({ titulo, icone, children }: { titulo: string; icone: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -75,7 +82,29 @@ export function PainelFreteOrcamento(p: Props) {
         {p.tipoFrete === "fob" && (
           <p className="mt-2 text-[11px] text-muted-foreground">Frete por conta do cliente: não há valor mínimo a cobrir.</p>
         )}
+        {p.carga && (
+          <div className="mt-2.5 border-t border-border pt-2.5" data-testid="carga-do-pedido">
+            <div className="grid grid-cols-3 gap-1.5">
+              {[["Volumes", String(p.carga.volumes)], ["Peso bruto", kg(p.carga.pesoBrutoKg)], ["Peso líquido", kg(p.carga.pesoLiquidoKg)]].map(([rotulo, valor]) => (
+                <div key={rotulo} className="min-w-0 rounded-md bg-muted/60 p-1.5">
+                  <p className="text-[10px] text-muted-foreground">{rotulo}</p>
+                  <p className="break-words text-xs font-bold text-foreground">{valor}</p>
+                </div>
+              ))}
+            </div>
+            {p.carga.semPeso > 0 && (
+              <p className="mt-1.5 flex items-start gap-1 text-[10px] text-warning">
+                <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+                {p.carga.semPeso} item(ns) sem peso cadastrado ficaram fora da soma.
+              </p>
+            )}
+          </div>
+        )}
       </Bloco>
+
+      {p.tipoFrete === "fob" && p.transporteFob && (
+        <Bloco titulo="Transportadora" icone={<Truck className="h-3.5 w-3.5 text-primary" />}>{p.transporteFob}</Bloco>
+      )}
 
       {cif && p.temItens && (
         <section
@@ -136,6 +165,7 @@ export function PainelFreteOrcamento(p: Props) {
         </section>
       )}
 
+      {p.tipoFrete !== "fob" && (<>
       <Bloco titulo="Rota" icone={<Route className="h-3.5 w-3.5 text-primary" />}>
         {p.rotaCarregando ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -242,6 +272,7 @@ export function PainelFreteOrcamento(p: Props) {
           </Button>
         </div>
       </Bloco>
+      </>)}
     </div>
   );
 }

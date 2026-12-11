@@ -18711,6 +18711,7 @@ export type Database = {
           data_visualizacao: string | null
           destinacao_mercadoria: string | null
           empresa_id: string | null
+          especie_volumes: string | null
           estabelecimento_id: string | null
           etapa: string
           frete_cobrado: number
@@ -18723,12 +18724,15 @@ export type Database = {
           origem: string | null
           pendencias_aprovacao: NonNullable<Json>
           percentual_desconto: number | null
+          placa_veiculo: string | null
           presenca_comprador: string | null
           status: string
           tipo_frete: string | null
           tipo_operacao_id: string | null
           tipo_pagamento_id: string | null
           token_compartilhamento: string | null
+          transportadora_id: string | null
+          uf_veiculo: string | null
           unidade_id: string | null
           updated_at: string | null
           valor_desconto: number | null
@@ -18751,6 +18755,7 @@ export type Database = {
           data_visualizacao?: string | null
           destinacao_mercadoria?: string | null
           empresa_id?: string | null
+          especie_volumes?: string | null
           estabelecimento_id?: string | null
           etapa?: string
           frete_cobrado?: number
@@ -18763,12 +18768,15 @@ export type Database = {
           origem?: string | null
           pendencias_aprovacao?: NonNullable<Json>
           percentual_desconto?: number | null
+          placa_veiculo?: string | null
           presenca_comprador?: string | null
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
           tipo_pagamento_id?: string | null
           token_compartilhamento?: string | null
+          transportadora_id?: string | null
+          uf_veiculo?: string | null
           unidade_id?: string | null
           updated_at?: string | null
           valor_desconto?: number | null
@@ -18790,6 +18798,7 @@ export type Database = {
           data_visualizacao?: string | null
           destinacao_mercadoria?: string | null
           empresa_id?: string | null
+          especie_volumes?: string | null
           estabelecimento_id?: string | null
           etapa?: string
           frete_cobrado?: number
@@ -18802,12 +18811,15 @@ export type Database = {
           origem?: string | null
           pendencias_aprovacao?: NonNullable<Json>
           percentual_desconto?: number | null
+          placa_veiculo?: string | null
           presenca_comprador?: string | null
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
           tipo_pagamento_id?: string | null
           token_compartilhamento?: string | null
+          transportadora_id?: string | null
+          uf_veiculo?: string | null
           unidade_id?: string | null
           updated_at?: string | null
           valor_desconto?: number | null
@@ -18870,6 +18882,13 @@ export type Database = {
             columns: ["tipo_pagamento_id"]
             isOneToOne: false
             referencedRelation: "tipos_pagamento"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_transportadora_id_fkey"
+            columns: ["transportadora_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
           {
