@@ -2334,6 +2334,7 @@ export default function POSView({
             <div className="p-2">
               <DadosPedidoOrcamento
                 id="orcamento-dados-pedido"
+                amplo
                 tipo={tipoDocumento}
                 aoMudarTipo={setTipoDocumento}
                 etapaSalva={etapaSalva}
