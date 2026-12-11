@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajustarPreco, condicaoAVista, condicoesDoTipo, descreverAjuste, motivoForaDaRegra, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "./condicoesPagamento";
+import { simularCondicao, ajustarPreco, condicaoAVista, condicoesDoTipo, descreverAjuste, motivoForaDaRegra, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "./condicoesPagamento";
 import { pendenciasPrevistas } from "./pendenciasAprovacao";
 
 const aVista = { id: "v", nome: "À vista", valor_minimo: 0, valor_maximo: null, ativo: true, a_vista: true };
@@ -51,5 +51,19 @@ describe("condições de pagamento do pedido", () => {
   });
   it("mantém na lista a condição já escolhida, mesmo fora da regra", () => {
     expect(ids(opcoesDeCondicao(lista, 500, false, false, "60"))).toEqual(["v", "30", "60"]);
+  });
+  it("simula a condição sobre o pedido: troca o ajuste, divide as parcelas e avisa quando sai da regra", () => {
+    const tres = { ...d60, ajuste_preco_percentual: 5, parcelas: 3, intervalo_dias: 30 };
+    // pedido de 1.030 já com 3% embutido = 1.000 sem ajuste
+    const s = simularCondicao(tres, 1030, 3, false);
+    expect(s.total).toBe(1050);
+    expect(s.diferenca).toBe(50);
+    expect(s.parcelas).toEqual([{ numero: 1, valor: 350, dias: 30 }, { numero: 2, valor: 350, dias: 60 }, { numero: 3, valor: 350, dias: 90 }]);
+    expect(s.foraDaRegra).toBeNull();
+    const centavo = simularCondicao({ ...tres, ajuste_preco_percentual: 0, valor_minimo: 0 }, 100, 0, false);
+    expect(centavo.parcelas.map((p) => p.valor)).toEqual([33.33, 33.33, 33.34]);
+    const vista = simularCondicao({ ...aVista, ajuste_preco_percentual: -2 }, 1000, 0, true);
+    expect(vista).toMatchObject({ total: 980, diferenca: -20, parcelas: [{ numero: 1, valor: 980, dias: 0 }], foraDaRegra: null });
+    expect(simularCondicao(tres, 1000, 0, true).foraDaRegra).toBe("Primeira compra exige pagamento à vista");
   });
 });

@@ -1288,6 +1288,16 @@ export default function POSView({
     mostrarTodas: mostrarTodasCondicoes,
     aoMudarMostrarTodas: setMostrarTodasCondicoes,
     primeiraCompra,
+    comparacao: {
+      condicoes: condicoesPagamento, tipos: tiposPagamento, valorPedido: valorDoPedido, ajusteAtual: ajusteCondicao,
+      primeiraCompra, escolhidaId: condicaoPagamentoId,
+      // A condição comparada traz o próprio tipo de pagamento; sem tipo, mantém o que já estava escolhido
+      aoUsar: (id: string) => {
+        const tipo = condicoesPagamento.find((c) => c.id === id)?.tipo_pagamento_id;
+        if (tipo) setTipoPagamentoId(tipo);
+        escolherCondicao(id);
+      },
+    },
   };
 
   // Documento salvo e sem alterações pendentes mostra o que o servidor gravou; senão, a prévia das regras

@@ -9,7 +9,7 @@ export function useCondicoesPagamentoOrcamento(estabelecimentoId: string, empres
     enabled: !!estabelecimentoId,
     queryFn: async (): Promise<CondicaoRegra[]> => {
       const { data, error } = await supabase.from("condicoes_pagamento")
-        .select("id, nome, valor_minimo, valor_maximo, ativo, a_vista, tipo_pagamento_id, ajuste_preco_percentual")
+        .select("id, nome, valor_minimo, valor_maximo, ativo, a_vista, tipo_pagamento_id, ajuste_preco_percentual, parcelas, intervalo_dias")
         .eq("estabelecimento_id", estabelecimentoId).order("a_vista", { ascending: false }).order("nome");
       if (error) throw error;
       return (data ?? []) as CondicaoRegra[];

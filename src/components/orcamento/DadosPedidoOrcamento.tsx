@@ -3,8 +3,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Scale } from "lucide-react";
 import { ListaSuspensa } from "./ListaSuspensa";
+import { Button } from "@/components/ui/button";
+import { CompararCondicoesDialog, type DadosComparacaoCondicoes } from "./CompararCondicoesDialog";
 import { cn } from "@/lib/utils";
 import { descreverAjuste, type OpcaoCondicao } from "@/lib/orcamento/condicoesPagamento";
 import { rotuloEstagio, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
@@ -36,6 +38,8 @@ interface Props {
     mostrarTodas: boolean;
     aoMudarMostrarTodas: (mostrar: boolean) => void;
     primeiraCompra: boolean;
+    /** Simulação lado a lado de até três condições. */
+    comparacao?: DadosComparacaoCondicoes;
   };
 }
 
@@ -44,6 +48,7 @@ const TIPOS: { id: TipoDocumento; rotulo: string }[] = [{ id: "orcamento", rotul
 /** Tipo do documento (orçamento ou pedido), ordem de compra do cliente e data de entrega pedida. */
 export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado, condicao }: Props) {
   const [oc, setOc] = useState(ordemCompra);
+  const [comparando, setComparando] = useState(false);
   useEffect(() => { setOc(ordemCompra); }, [ordemCompra]);
   const escolhida = condicao?.opcoes.find((o) => o.id === condicao.valor);
   const jaEhPedido = !!etapaSalva && tipoDoDocumento(etapaSalva) === "pedido";
@@ -97,13 +102,21 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
                 opcoes={condicao.opcoes.map((o) => ({ id: o.id, rotulo: [o.nome, descreverAjuste(o.ajuste), o.foraDaRegra ? "exige aprovação" : ""].filter(Boolean).join(" · ") }))} />
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <label htmlFor={`${id}-todas-condicoes`} className="flex h-7 cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
               <Checkbox id={`${id}-todas-condicoes`} checked={condicao.mostrarTodas} disabled={bloqueado}
                 onCheckedChange={(v) => condicao.aoMudarMostrarTodas(v === true)} />
               Mostrar todas
             </label>
+            {condicao.comparacao && (
+              <Button type="button" variant="outline" size="sm" className="ml-auto h-7 px-2 text-[11px]" onClick={() => setComparando(true)}>
+                <Scale className="mr-1 h-3.5 w-3.5" />Comparar condições
+              </Button>
+            )}
           </div>
+          {condicao.comparacao && (
+            <CompararCondicoesDialog {...condicao.comparacao} aberto={comparando} aoFechar={() => setComparando(false)} bloqueado={bloqueado} />
+          )}
           {!!escolhida?.ajuste && (
             <p className="text-[10px] text-muted-foreground" data-testid="ajuste-condicao">Preços dos itens com {descreverAjuste(escolhida.ajuste)} por esta condição.</p>
           )}

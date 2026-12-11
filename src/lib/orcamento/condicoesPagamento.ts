@@ -12,6 +12,9 @@ export interface CondicaoRegra {
   tipo_pagamento_id?: string | null;
   /** Ajuste no preço dos itens: positivo = acréscimo, negativo = desconto. */
   ajuste_preco_percentual?: number | null;
+  parcelas?: number | null;
+  /** Dias entre uma parcela e a seguinte (a primeira vence após esse mesmo intervalo). */
+  intervalo_dias?: number | null;
 }
 
 /**
@@ -76,3 +79,37 @@ export function pendenciaCondicao(c: CondicaoRegra | null | undefined, valorPedi
 
 /** Condição à vista da empresa, usada como escolha inicial na primeira compra. */
 export const condicaoAVista = (lista: CondicaoRegra[]) => lista.find((c) => c.a_vista && c.ativo !== false) ?? null;
+
+/** Quantas condições podem ser comparadas lado a lado. */
+export const MAX_CONDICOES_COMPARADAS = 3;
+
+export interface SimulacaoCondicao {
+  id: string;
+  nome: string;
+  ajuste: number;
+  /** Total do pedido com o ajuste desta condição. */
+  total: number;
+  /** Diferença para o pedido sem nenhum ajuste (positivo = paga mais). */
+  diferenca: number;
+  parcelas: { numero: number; valor: number; dias: number }[];
+  foraDaRegra: string | null;
+}
+
+/**
+ * Simula uma condição sobre o pedido atual: tira o ajuste já embutido nos preços, aplica o da condição
+ * e divide em parcelas (os centavos que sobram vão para a última). Só leitura: não muda o pedido.
+ */
+export function simularCondicao(c: CondicaoRegra, valorAtual: number, ajusteAtual: number, primeiraCompra: boolean): SimulacaoCondicao {
+  const ajuste = Number(c.ajuste_preco_percentual) || 0;
+  const semAjuste = trocarAjuste(valorAtual, ajusteAtual, 0);
+  const total = ajustarPreco(semAjuste, ajuste);
+  const n = c.a_vista ? 1 : Math.max(1, Math.floor(Number(c.parcelas) || 1));
+  const intervalo = c.a_vista ? 0 : Math.max(0, Number(c.intervalo_dias) || 0);
+  const base = Math.floor((total * 100) / n) / 100;
+  const parcelas = Array.from({ length: n }, (_, i) => ({
+    numero: i + 1,
+    valor: i === n - 1 ? centavos(total - base * (n - 1)) : base,
+    dias: intervalo * (i + 1),
+  }));
+  return { id: c.id, nome: c.nome, ajuste, total, diferenca: centavos(total - semAjuste), parcelas, foraDaRegra: motivoForaDaRegra(c, total, primeiraCompra) };
+}
