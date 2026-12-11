@@ -53,4 +53,3 @@
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
 
-- Weekend/holiday tracking reports read distances through the `logistica_km_por_dia` RPC (moving segments only, São Paulo days) and take their day list from `diasFimDeSemanaFeriado.ts`, so km totals ignore parked GPS drift and never require downloading raw positions.
