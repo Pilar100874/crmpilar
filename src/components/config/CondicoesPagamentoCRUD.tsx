@@ -31,6 +31,10 @@ import { MEIOS_PAGAMENTO_NFE } from "@/lib/fiscal/motorFiscal";
 import { Switch } from "@/components/ui/switch";
 import { Trash2, Pencil, Plus } from "lucide-react";
 import { CondicaoPagamento, TipoPagamento } from "@/types/orcamento";
+import { descreverAjuste } from "@/lib/orcamento/condicoesPagamento";
+
+const FORM_VAZIO = { nome: "", descricao: "", valor_minimo: "", valor_maximo: "", tipo_pagamento_id: "", meio_pagamento_nfe: "15",
+  parcelas: "1", intervalo_dias: "30", ajuste_tipo: "nenhum", ajuste_percentual: "", ativo: true };
 
 interface CondicoesPagamentoCRUDProps {
   estabelecimentoId: string;
@@ -51,6 +55,8 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
     meio_pagamento_nfe: "15",
     parcelas: "1",
     intervalo_dias: "30",
+    ajuste_tipo: "nenhum",
+    ajuste_percentual: "",
     ativo: true,
   });
 
@@ -102,6 +108,20 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
       return;
     }
 
+    const percentual = formData.ajuste_tipo === "nenhum" ? 0 : Number(String(formData.ajuste_percentual).replace(",", "."));
+    if (!Number.isFinite(percentual) || percentual < 0 || (formData.ajuste_tipo !== "nenhum" && percentual === 0)) {
+      toast.error("Informe o percentual de ajuste no preço");
+      return;
+    }
+    if (formData.ajuste_tipo === "desconto" && percentual >= 100) {
+      toast.error("O desconto no preço precisa ser menor que 100%");
+      return;
+    }
+    if (formData.ajuste_tipo === "acrescimo" && percentual > 500) {
+      toast.error("O acréscimo no preço pode ser de no máximo 500%");
+      return;
+    }
+
     try {
       const condicaoData: any = {
         estabelecimento_id: estabelecimentoId,
@@ -113,6 +133,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
         meio_pagamento_nfe: formData.meio_pagamento_nfe,
         parcelas: Math.max(1, Number(formData.parcelas) || 1),
         intervalo_dias: Math.max(0, Number(formData.intervalo_dias) || 0),
+        ajuste_preco_percentual: formData.ajuste_tipo === "desconto" ? -percentual : percentual,
         ativo: formData.ativo,
       };
 
@@ -143,17 +164,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
 
       setShowDialog(false);
       setEditingCondicao(null);
-      setFormData({
-        nome: "",
-        descricao: "",
-        valor_minimo: "",
-        valor_maximo: "",
-        tipo_pagamento_id: "",
-        meio_pagamento_nfe: "15",
-        parcelas: "1",
-        intervalo_dias: "30",
-        ativo: true,
-      });
+      setFormData({ ...FORM_VAZIO });
       loadCondicoes();
     } catch (error: any) {
       console.error('Erro ao salvar condição:', error);
@@ -172,6 +183,8 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
       meio_pagamento_nfe: (condicao as any).meio_pagamento_nfe || "15",
       parcelas: String((condicao as any).parcelas ?? 1),
       intervalo_dias: String((condicao as any).intervalo_dias ?? 30),
+      ajuste_tipo: Number(condicao.ajuste_preco_percentual) > 0 ? "acrescimo" : Number(condicao.ajuste_preco_percentual) < 0 ? "desconto" : "nenhum",
+      ajuste_percentual: Number(condicao.ajuste_preco_percentual) ? String(Math.abs(Number(condicao.ajuste_preco_percentual))).replace(".", ",") : "",
       ativo: condicao.ativo,
     });
     setShowDialog(true);
@@ -205,17 +218,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
         <h3 className="text-base sm:text-lg font-semibold">Condições de Pagamento</h3>
         <Button size="sm" className="w-full sm:w-auto" onClick={() => {
           setEditingCondicao(null);
-          setFormData({
-            nome: "",
-            descricao: "",
-            valor_minimo: "",
-            valor_maximo: "",
-            tipo_pagamento_id: "",
-            meio_pagamento_nfe: "15",
-            parcelas: "1",
-            intervalo_dias: "30",
-            ativo: true,
-          });
+          setFormData({ ...FORM_VAZIO });
           setShowDialog(true);
         }}>
           <Plus className="w-4 h-4 mr-2" />
@@ -244,6 +247,7 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                   {condicao.descricao && <p className="text-xs text-muted-foreground mt-1">{condicao.descricao}</p>}
                   <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-muted-foreground">
                     <span>Tipo: {condicao.tipo_pagamento?.nome || "-"}</span>
+                    {descreverAjuste(condicao.ajuste_preco_percentual) && <span>Preço: {descreverAjuste(condicao.ajuste_preco_percentual)}</span>}
                     <span>Mín: {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(condicao.valor_minimo)}</span>
                   </div>
                 </div>
@@ -284,7 +288,10 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                   {condicao.nome}
                   {condicao.a_vista && <span className="ml-2 px-2 py-0.5 rounded-full text-xs bg-primary/10 text-primary">Primeira compra</span>}
                 </TableCell>
-                <TableCell>{condicao.descricao || "-"}</TableCell>
+                <TableCell>
+                  {condicao.descricao || "-"}
+                  {descreverAjuste(condicao.ajuste_preco_percentual) && <span className="block text-xs text-muted-foreground">Preço: {descreverAjuste(condicao.ajuste_preco_percentual)}</span>}
+                </TableCell>
                 <TableCell>{condicao.tipo_pagamento?.nome || "-"}</TableCell>
                 <TableCell>
                   {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(condicao.valor_minimo)}
@@ -408,6 +415,29 @@ export function CondicoesPagamentoCRUD({ estabelecimentoId }: CondicoesPagamento
                   className="text-sm"
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="condicao-ajuste-tipo" className="text-xs sm:text-sm">Ajuste no preço dos produtos</Label>
+                <Select value={formData.ajuste_tipo} onValueChange={(v) => setFormData({ ...formData, ajuste_tipo: v, ajuste_percentual: v === "nenhum" ? "" : formData.ajuste_percentual })}>
+                  <SelectTrigger id="condicao-ajuste-tipo" className="text-sm"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nenhum">Sem ajuste</SelectItem>
+                    <SelectItem value="acrescimo">Acréscimo no preço</SelectItem>
+                    <SelectItem value="desconto">Desconto no preço</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="condicao-ajuste-percentual" className="text-xs sm:text-sm">Percentual (%)</Label>
+                <Input id="condicao-ajuste-percentual" inputMode="decimal" placeholder="Ex.: 3" className="text-sm"
+                  disabled={formData.ajuste_tipo === "nenhum"} value={formData.ajuste_percentual}
+                  onChange={(e) => setFormData({ ...formData, ajuste_percentual: e.target.value })} />
+              </div>
+              <p className="sm:col-span-2 text-xs text-muted-foreground">
+                Aplicado ao preço de cada item do orçamento quando o vendedor escolhe esta condição. Ex.: 60 dias com acréscimo de 3%, à vista com desconto de 2%.
+              </p>
             </div>
 
             <div className="flex items-center gap-2">

@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { OpcaoCondicao } from "@/lib/orcamento/condicoesPagamento";
+import { descreverAjuste, type OpcaoCondicao } from "@/lib/orcamento/condicoesPagamento";
 import { rotuloEstagio, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { SinalizadoresPendencias } from "./SinalizadoresPendencias";
 import type { PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
@@ -26,6 +26,10 @@ interface Props {
   bloqueado?: boolean;
   /** Condição de pagamento: opções já filtradas pela regra de valor e de primeira compra. */
   condicao?: {
+    /** Tipo de pagamento: precisa ser escolhido antes da condição. */
+    tipos: { id: string; nome: string }[];
+    tipo: string;
+    aoMudarTipo: (id: string) => void;
     opcoes: OpcaoCondicao[];
     valor: string;
     aoMudar: (id: string) => void;
@@ -79,28 +83,44 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
       </div>
       {condicao && (
         <div className="space-y-1" data-testid="condicao-pagamento-orcamento">
-          <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
-            <div className="min-w-0 flex-1 basis-40">
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="min-w-0">
+              <Label htmlFor={`${id}-tipo-pagamento`} className="text-[10px] text-muted-foreground">Tipo de pagamento</Label>
+              <Select value={condicao.tipo || undefined} onValueChange={condicao.aoMudarTipo} disabled={bloqueado}>
+                <SelectTrigger id={`${id}-tipo-pagamento`} className="h-7 text-xs">
+                  <SelectValue placeholder={condicao.tipos.length ? "Selecione o tipo" : "Nenhum tipo cadastrado"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {condicao.tipos.map((t) => <SelectItem key={t.id} value={t.id} className="text-xs">{t.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0">
               <Label htmlFor={`${id}-condicao`} className="text-[10px] text-muted-foreground">Condição de pagamento</Label>
-              <Select value={condicao.valor || undefined} onValueChange={condicao.aoMudar} disabled={bloqueado}>
+              <Select value={condicao.valor || undefined} onValueChange={condicao.aoMudar} disabled={bloqueado || !condicao.tipo}>
                 <SelectTrigger id={`${id}-condicao`} className="h-7 text-xs">
-                  <SelectValue placeholder={condicao.opcoes.length ? "Selecione a condição" : "Nenhuma condição disponível"} />
+                  <SelectValue placeholder={!condicao.tipo ? "Escolha o tipo primeiro" : condicao.opcoes.length ? "Selecione a condição" : "Nenhuma condição disponível"} />
                 </SelectTrigger>
                 <SelectContent>
                   {condicao.opcoes.map((o) => (
                     <SelectItem key={o.id} value={o.id} className="text-xs">
-                      {o.nome}{o.foraDaRegra ? " · exige aprovação" : ""}
+                      {[o.nome, descreverAjuste(o.ajuste), o.foraDaRegra ? "exige aprovação" : ""].filter(Boolean).join(" · ")}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2">
             <label htmlFor={`${id}-todas-condicoes`} className="flex h-7 cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
               <Checkbox id={`${id}-todas-condicoes`} checked={condicao.mostrarTodas} disabled={bloqueado}
                 onCheckedChange={(v) => condicao.aoMudarMostrarTodas(v === true)} />
               Mostrar todas
             </label>
           </div>
+          {!!escolhida?.ajuste && (
+            <p className="text-[10px] text-muted-foreground" data-testid="ajuste-condicao">Preços dos itens com {descreverAjuste(escolhida.ajuste)} por esta condição.</p>
+          )}
           {condicao.primeiraCompra && !condicao.mostrarTodas && (
             <p className="text-[10px] text-muted-foreground">Primeira compra do cliente: pagamento à vista.</p>
           )}

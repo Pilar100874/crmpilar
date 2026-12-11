@@ -163,7 +163,8 @@ export async function repetirUltimoPedido(clienteId: string, vendedorId?: string
   if (validarCadastro && !(await validarCadastro(clienteId, ult.empresa_id))) return null;
   const { data: novo, error } = await db.from("orcamentos").insert({
     estabelecimento_id: ult.estabelecimento_id, cliente_id: ult.cliente_id, empresa_id: ult.empresa_id, unidade_id: ult.unidade_id,
-    vendedor_id: vendedorId || ult.vendedor_id, condicao_pagamento_id: ult.condicao_pagamento_id, etapa: "orcamento", status: ult.status ?? "rascunho",
+    vendedor_id: vendedorId || ult.vendedor_id, condicao_pagamento_id: ult.condicao_pagamento_id, tipo_pagamento_id: ult.tipo_pagamento_id ?? null,
+    ajuste_condicao_percentual: Number(ult.ajuste_condicao_percentual) || 0, etapa: "orcamento", status: ult.status ?? "rascunho",
     valor_total: ult.valor_total, valor_desconto: ult.valor_desconto, percentual_desconto: ult.percentual_desconto,
     observacoes: "Pedido repetido do último pedido", orcamento_origem_id: ult.id, origem: ult.origem,
   }).select("id").single();

@@ -2540,7 +2540,9 @@ export default function Atendimento() {
           valor_total: original.valor_total,
           observacoes: original.observacoes,
           condicao_pagamento_id: original.condicao_pagamento_id,
-        })
+          tipo_pagamento_id: (original as any).tipo_pagamento_id ?? null,
+          ajuste_condicao_percentual: Number((original as any).ajuste_condicao_percentual) || 0,
+        } as any)
         .select()
         .single();
 

@@ -63,6 +63,8 @@ export interface CondicaoPagamento {
   ativo: boolean;
   /** Condição à vista criada pelo sistema; obrigatória na primeira compra e não pode ser excluída. */
   a_vista?: boolean;
+  /** Ajuste no preço dos itens ao usar a condição: positivo = acréscimo, negativo = desconto. */
+  ajuste_preco_percentual?: number;
   created_at: string;
   updated_at: string;
   tipo_pagamento?: TipoPagamento;

@@ -9,10 +9,20 @@ export function useCondicoesPagamentoOrcamento(estabelecimentoId: string, empres
     enabled: !!estabelecimentoId,
     queryFn: async (): Promise<CondicaoRegra[]> => {
       const { data, error } = await supabase.from("condicoes_pagamento")
-        .select("id, nome, valor_minimo, valor_maximo, ativo, a_vista")
+        .select("id, nome, valor_minimo, valor_maximo, ativo, a_vista, tipo_pagamento_id, ajuste_preco_percentual")
         .eq("estabelecimento_id", estabelecimentoId).order("a_vista", { ascending: false }).order("nome");
       if (error) throw error;
       return (data ?? []) as CondicaoRegra[];
+    },
+  });
+  const tipos = useQuery({
+    queryKey: ["orcamento-tipos-pagamento", estabelecimentoId],
+    enabled: !!estabelecimentoId,
+    queryFn: async (): Promise<{ id: string; nome: string }[]> => {
+      const { data, error } = await supabase.from("tipos_pagamento").select("id, nome")
+        .eq("estabelecimento_id", estabelecimentoId).eq("ativo", true).order("nome");
+      if (error) throw error;
+      return data ?? [];
     },
   });
   const primeira = useQuery({
@@ -29,6 +39,7 @@ export function useCondicoesPagamentoOrcamento(estabelecimentoId: string, empres
   });
   return {
     condicoes: condicoes.data ?? [],
+    tipos: tipos.data ?? [],
     carregando: condicoes.isLoading,
     erro: condicoes.isError,
     /** Só é primeira compra quando a consulta confirmou que não há pedido finalizado. */

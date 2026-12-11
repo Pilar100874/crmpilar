@@ -8,6 +8,34 @@ export interface CondicaoRegra {
   valor_maximo?: number | null;
   ativo?: boolean | null;
   a_vista?: boolean | null;
+  /** Tipo de pagamento a que a condição pertence; vazio = vale para qualquer tipo. */
+  tipo_pagamento_id?: string | null;
+  /** Ajuste no preço dos itens: positivo = acréscimo, negativo = desconto. */
+  ajuste_preco_percentual?: number | null;
+}
+
+/** Condições do tipo de pagamento escolhido; sem tipo escolhido não há condição a oferecer. */
+export function condicoesDoTipo<T extends CondicaoRegra>(lista: T[], tipoId?: string | null): T[] {
+  return tipoId ? lista.filter((c) => !c.tipo_pagamento_id || c.tipo_pagamento_id === tipoId) : [];
+}
+
+const centavos = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const fator = (pct: number) => 1 + (Number(pct) || 0) / 100;
+
+/** Preço com o ajuste da condição aplicado. */
+export const ajustarPreco = (preco: number, pct: number) => centavos((Number(preco) || 0) * fator(pct));
+
+/** Troca o ajuste já aplicado a um preço pelo de outra condição, sem perder o preço digitado pelo vendedor. */
+export function trocarAjuste(preco: number, pctAnterior: number, pctNovo: number): number {
+  const anterior = fator(pctAnterior);
+  return anterior > 0 ? centavos(((Number(preco) || 0) / anterior) * fator(pctNovo)) : Number(preco) || 0;
+}
+
+/** Texto do ajuste: "acréscimo de 3%", "desconto de 2%" ou vazio quando não há ajuste. */
+export function descreverAjuste(pct?: number | null): string {
+  const n = Number(pct) || 0;
+  if (!n) return "";
+  return `${n > 0 ? "acréscimo" : "desconto"} de ${String(Math.abs(n)).replace(".", ",")}%`;
 }
 
 /** Primeira compra: o cliente não tem nenhum outro pedido nesta etapa (mesma regra do servidor). */
@@ -23,7 +51,7 @@ export function motivoForaDaRegra(c: CondicaoRegra, valorPedido: number, primeir
   return null;
 }
 
-export interface OpcaoCondicao { id: string; nome: string; foraDaRegra: string | null }
+export interface OpcaoCondicao { id: string; nome: string; foraDaRegra: string | null; ajuste: number }
 
 /**
  * Condições oferecidas ao vendedor: só as que atendem à regra; com "mostrar todas", também as demais ativas.
@@ -33,7 +61,7 @@ export function opcoesDeCondicao(lista: CondicaoRegra[], valorPedido: number, pr
   return lista
     .map((c) => ({ c, fora: motivoForaDaRegra(c, valorPedido, primeiraCompra) }))
     .filter(({ c, fora }) => !fora || c.id === escolhidaId || (mostrarTodas && c.ativo !== false))
-    .map(({ c, fora }) => ({ id: c.id, nome: c.nome, foraDaRegra: fora }));
+    .map(({ c, fora }) => ({ id: c.id, nome: c.nome, foraDaRegra: fora, ajuste: Number(c.ajuste_preco_percentual) || 0 }));
 }
 
 /** Pendência que manda o pedido para aprovação quando a condição escolhida está fora da regra. */

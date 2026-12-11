@@ -6184,6 +6184,7 @@ export type Database = {
       condicoes_pagamento: {
         Row: {
           a_vista: boolean
+          ajuste_preco_percentual: number
           ativo: boolean | null
           created_at: string | null
           descricao: string | null
@@ -6201,6 +6202,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           a_vista?: boolean
+          ajuste_preco_percentual?: number
           ativo?: boolean | null
           created_at?: string | null
           descricao?: string | null
@@ -6217,6 +6219,7 @@ export type Database = {
         }
         Update: {
           a_vista?: boolean
+          ajuste_preco_percentual?: number
           ativo?: boolean | null
           created_at?: string | null
           descricao?: string | null
@@ -18695,6 +18698,7 @@ export type Database = {
       }
       orcamentos: {
         Row: {
+          ajuste_condicao_percentual: number
           aprovado_em: string | null
           aprovado_por: string | null
           cliente_id: string | null
@@ -18723,6 +18727,7 @@ export type Database = {
           status: string
           tipo_frete: string | null
           tipo_operacao_id: string | null
+          tipo_pagamento_id: string | null
           token_compartilhamento: string | null
           unidade_id: string | null
           updated_at: string | null
@@ -18733,6 +18738,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ajuste_condicao_percentual?: number
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_id?: string | null
@@ -18761,6 +18767,7 @@ export type Database = {
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
+          tipo_pagamento_id?: string | null
           token_compartilhamento?: string | null
           unidade_id?: string | null
           updated_at?: string | null
@@ -18770,6 +18777,7 @@ export type Database = {
           vendedor_id?: string | null
         }
         Update: {
+          ajuste_condicao_percentual?: number
           aprovado_em?: string | null
           aprovado_por?: string | null
           cliente_id?: string | null
@@ -18798,6 +18806,7 @@ export type Database = {
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
+          tipo_pagamento_id?: string | null
           token_compartilhamento?: string | null
           unidade_id?: string | null
           updated_at?: string | null
@@ -18854,6 +18863,13 @@ export type Database = {
             columns: ["tipo_operacao_id"]
             isOneToOne: false
             referencedRelation: "fiscal_tipos_operacao"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_tipo_pagamento_id_fkey"
+            columns: ["tipo_pagamento_id"]
+            isOneToOne: false
+            referencedRelation: "tipos_pagamento"
             referencedColumns: ["id"]
           },
           {

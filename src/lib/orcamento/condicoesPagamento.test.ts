@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { condicaoAVista, motivoForaDaRegra, opcoesDeCondicao, pendenciaCondicao } from "./condicoesPagamento";
+import { ajustarPreco, condicaoAVista, condicoesDoTipo, descreverAjuste, motivoForaDaRegra, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "./condicoesPagamento";
 import { pendenciasPrevistas } from "./pendenciasAprovacao";
 
 const aVista = { id: "v", nome: "À vista", valor_minimo: 0, valor_maximo: null, ativo: true, a_vista: true };
@@ -31,6 +31,21 @@ describe("condições de pagamento do pedido", () => {
     expect(pendenciaCondicao(aVista, 500, true)).toBeNull();
     const p = pendenciasPrevistas({ itens: [], descontoMaximo: 0, valorTotal: 500, condicao: pendenciaCondicao(d60, 500, false) });
     expect(p.map((x) => x.tipo)).toEqual(["condicao_fora_regra"]);
+  });
+  it("sem tipo de pagamento não oferece condição; com tipo, só as dele e as sem tipo", () => {
+    const comTipo = [aVista, { ...d30, tipo_pagamento_id: "boleto" }, { ...d60, tipo_pagamento_id: "cartao" }];
+    expect(condicoesDoTipo(comTipo, "")).toEqual([]);
+    expect(ids(condicoesDoTipo(comTipo, "boleto"))).toEqual(["v", "30"]);
+  });
+  it("aplica acréscimo ou desconto da condição no preço e troca um pelo outro", () => {
+    expect(ajustarPreco(100, 3)).toBe(103);
+    expect(ajustarPreco(100, -2)).toBe(98);
+    expect(ajustarPreco(100, 0)).toBe(100);
+    expect(trocarAjuste(103, 3, -2)).toBe(98);
+    expect(trocarAjuste(trocarAjuste(10.01, 0, -5), -5, 0)).toBe(10.01);
+    expect(descreverAjuste(3)).toBe("acréscimo de 3%");
+    expect(descreverAjuste(-2.5)).toBe("desconto de 2,5%");
+    expect(descreverAjuste(0)).toBe("");
   });
   it("mantém na lista a condição já escolhida, mesmo fora da regra", () => {
     expect(ids(opcoesDeCondicao(lista, 500, false, false, "60"))).toEqual(["v", "30", "60"]);

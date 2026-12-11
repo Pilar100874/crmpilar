@@ -20,7 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CampoPrecoItem } from "./CampoPrecoItem";
 import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
 import { useCondicoesPagamentoOrcamento } from "@/hooks/useCondicoesPagamentoOrcamento";
-import { condicaoAVista, opcoesDeCondicao, pendenciaCondicao } from "@/lib/orcamento/condicoesPagamento";
+import { ajustarPreco, condicaoAVista, condicoesDoTipo, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "@/lib/orcamento/condicoesPagamento";
 import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDesconto";
 import { podeEditarDocumento, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias, pendenciaFrete, pendenciasPrevistas, SINALIZADORES, type PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
@@ -268,6 +268,9 @@ export default function POSView({
   const [dataEntrega, setDataEntrega] = useState("");
   // Condição de pagamento: só as que atendem à regra, salvo quando o vendedor pede para ver todas
   const [condicaoPagamentoId, setCondicaoPagamentoId] = useState("");
+  const [tipoPagamentoId, setTipoPagamentoId] = useState("");
+  // Percentual da condição já embutido nos preços do carrinho (acréscimo positivo, desconto negativo)
+  const [ajusteCondicao, setAjusteCondicao] = useState(0);
   const [mostrarTodasCondicoes, setMostrarTodasCondicoes] = useState(false);
   const [descontoMaximo, setDescontoMaximo] = useState(0);
   const [pendenciasSalvas, setPendenciasSalvas] = useState<PendenciaAprovacao[]>([]);
@@ -275,7 +278,7 @@ export default function POSView({
   const [precosTabela, setPrecosTabela] = useState<Map<string, number>>(new Map());
   const precoTabelaDe = (produto: Produto) => Number(precosTabela.get(produto.id) ?? (produto as any).preco_tabela) || 0;
   const novoItemCarrinho = (produto: Produto, quantity: number) => {
-    const precoTabela = precoTabelaDe(produto);
+    const precoTabela = ajustarPreco(precoTabelaDe(produto), ajusteCondicao);
     return { produto, quantity, preco: precoInicialDoItem(precoTabela), precoTabela };
   };
   const documentoBloqueado = !!orcamentoId && !podeEditarDocumento(etapaSalva);
@@ -979,6 +982,8 @@ export default function POSView({
         setOrdemCompra((data as any).ordem_compra_cliente ?? "");
         setDataEntrega((data as any).data_entrega_cliente ?? "");
         setCondicaoPagamentoId(data.condicao_pagamento_id ?? "");
+        setTipoPagamentoId((data as any).tipo_pagamento_id ?? "");
+        setAjusteCondicao(Number((data as any).ajuste_condicao_percentual) || 0);
         setPendenciasSalvas(lerPendencias((data as any).pendencias_aprovacao));
         setVeiculoCargaPreferidoId(sugestaoSalva?.origem === "manual" ? sugestaoSalva.veiculoId : null);
         // Preencher empresa
@@ -1219,20 +1224,45 @@ export default function POSView({
   }, [selectedEmpresa]);
 
   const valorDoPedido = valorComRegras || getTotal();
-  const { condicoes: condicoesPagamento, primeiraCompra } = useCondicoesPagamentoOrcamento(estabelecimentoId, selectedEmpresa, orcamentoId);
+  const { condicoes: condicoesPagamento, tipos: tiposPagamento, primeiraCompra } = useCondicoesPagamentoOrcamento(estabelecimentoId, selectedEmpresa, orcamentoId);
   const condicaoEscolhida = condicoesPagamento.find((c) => c.id === condicaoPagamentoId) ?? null;
-  const opcoesCondicao = opcoesDeCondicao(condicoesPagamento, valorDoPedido, primeiraCompra, mostrarTodasCondicoes, condicaoPagamentoId);
-  // Documento novo em primeira compra já começa com pagamento à vista
+  const opcoesCondicao = opcoesDeCondicao(condicoesDoTipo(condicoesPagamento, tipoPagamentoId), valorDoPedido, primeiraCompra, mostrarTodasCondicoes, condicaoPagamentoId);
+  // A condição muda o preço dos itens: troca o ajuste anterior pelo da nova condição, mantendo o que o vendedor digitou
+  const escolherCondicao = (id: string) => {
+    const novo = Number(condicoesPagamento.find((c) => c.id === id)?.ajuste_preco_percentual) || 0;
+    if (novo !== ajusteCondicao) {
+      setCartItems((prev) => new Map(Array.from(prev, ([chave, item]) => [chave, {
+        ...item,
+        preco: trocarAjuste(item.preco, ajusteCondicao, novo),
+        precoTabela: item.precoTabela == null ? item.precoTabela : trocarAjuste(item.precoTabela, ajusteCondicao, novo),
+      }])));
+      setAjusteCondicao(novo);
+    }
+    setCondicaoPagamentoId(id);
+  };
+  // Trocar o tipo de pagamento desfaz a condição que não pertence a ele
+  const escolherTipoPagamento = (id: string) => {
+    setTipoPagamentoId(id);
+    if (condicaoEscolhida?.tipo_pagamento_id && condicaoEscolhida.tipo_pagamento_id !== id) escolherCondicao("");
+  };
+  // Documento antigo com condição e sem tipo gravado: assume o tipo da própria condição
   useEffect(() => {
-    if (orcamentoId || condicaoPagamentoId || !primeiraCompra) return;
-    const aVista = condicaoAVista(condicoesPagamento);
-    if (aVista) setCondicaoPagamentoId(aVista.id);
-  }, [orcamentoId, condicaoPagamentoId, primeiraCompra, condicoesPagamento]);
+    if (!tipoPagamentoId && condicaoEscolhida?.tipo_pagamento_id) setTipoPagamentoId(condicaoEscolhida.tipo_pagamento_id);
+  }, [tipoPagamentoId, condicaoEscolhida?.tipo_pagamento_id]);
+  // Documento novo em primeira compra: escolhido o tipo, já começa com pagamento à vista
+  useEffect(() => {
+    if (orcamentoId || condicaoPagamentoId || !tipoPagamentoId || !primeiraCompra) return;
+    const aVista = condicaoAVista(condicoesDoTipo(condicoesPagamento, tipoPagamentoId));
+    if (aVista) escolherCondicao(aVista.id);
+  }, [orcamentoId, condicaoPagamentoId, tipoPagamentoId, primeiraCompra, condicoesPagamento]);
   const dadosCondicao = {
+    tipos: tiposPagamento,
+    tipo: tipoPagamentoId,
+    aoMudarTipo: escolherTipoPagamento,
     opcoes: opcoesCondicao,
     valor: condicaoPagamentoId,
-    // Em pedido já registrado a troca vale ao salvar, quando o servidor refaz a conferência
-    aoMudar: (id: string) => { setCondicaoPagamentoId(id); if (tipoDoDocumento(etapaSalva) !== "pedido") void salvarCampoPedido({ condicao_pagamento_id: id || null }); },
+    // A troca vale ao salvar, junto com os preços reajustados; no pedido o servidor refaz a conferência
+    aoMudar: escolherCondicao,
     mostrarTodas: mostrarTodasCondicoes,
     aoMudarMostrarTodas: setMostrarTodasCondicoes,
     primeiraCompra,
@@ -1307,7 +1337,7 @@ export default function POSView({
     }
 
     if (tipoDocumento === 'pedido' && !condicaoPagamentoId) {
-      toast.error('Escolha a condição de pagamento do pedido.');
+      toast.error(tipoPagamentoId ? 'Escolha a condição de pagamento do pedido.' : 'Escolha o tipo de pagamento e depois a condição de pagamento do pedido.');
       setActiveTab("cart");
       return;
     }
@@ -1403,6 +1433,8 @@ export default function POSView({
         ordem_compra_cliente: ordemCompra.trim() || null,
         data_entrega_cliente: dataEntrega || null,
         condicao_pagamento_id: condicaoPagamentoId || null,
+        tipo_pagamento_id: tipoPagamentoId || null,
+        ajuste_condicao_percentual: ajusteCondicao,
       };
       let orcamento: any;
       if (orcamentoId) {
@@ -1499,6 +1531,8 @@ export default function POSView({
         setSelectedEmpresa("");
         setSelectedCliente("");
         setCondicaoPagamentoId("");
+        setTipoPagamentoId("");
+        setAjusteCondicao(0);
         setMostrarTodasCondicoes(false);
         setActiveTab("share");
       }
@@ -2080,7 +2114,7 @@ export default function POSView({
                                           produto, 
                                           quantity: item.quantidade, 
                                           preco: item.preco,
-                                          precoTabela: precoTabelaDe(produto),
+                                          precoTabela: ajustarPreco(precoTabelaDe(produto), ajusteCondicao),
                                         });
                                       }
                                       

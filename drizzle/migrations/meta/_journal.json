@@ -827,6 +827,13 @@
       "when": 1797016948127,
       "tag": "0117_primeira_compra_sem_pedido_finalizado",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797017160841,
+      "tag": "0118_condicao_ajuste_preco_tipo_pagamento",
+      "breakpoints": true
     }
   ]
 }
