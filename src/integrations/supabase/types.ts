@@ -35339,6 +35339,22 @@ export type Database = {
         Args: { p_data_fim: string; p_data_inicio: string; p_tipo: string }
         Returns: Json
       }
+      logistica_km_por_dia: {
+        Args: {
+          p_dias: string[]
+          p_fim: string
+          p_inicio: string
+          p_veiculos: string[]
+        }
+        Returns: {
+          dia: string
+          km: number
+          primeira: string
+          trilha: Json
+          ultima: string
+          veiculo_id: string
+        }[]
+      }
       loja_anuncios_publicos: {
         Args: { p_estabelecimento_id: string; p_posicao?: string }
         Returns: {

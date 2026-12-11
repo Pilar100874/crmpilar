@@ -169,7 +169,7 @@ export async function buscarEventosVelocidade(
 
 type LogoCarregado = { dataUrl: string; largura: number; altura: number };
 
-async function carregarLogo(estabelecimentoId: string): Promise<LogoCarregado | null> {
+export async function carregarLogo(estabelecimentoId: string): Promise<LogoCarregado | null> {
   try {
     const { data } = await supabase
       .from('ecommerce_config')

@@ -24,6 +24,8 @@ import { fetchMotoristasAtuais, formatWhatsappNumber, type MotoristaAtual } from
 import { MessageCircle, User } from 'lucide-react';
 import { GrupoFilterSelect } from '@/components/logistica/GrupoFilterSelect';
 import { useGrupoFilter, filterByGrupo } from '@/lib/logistica/grupoFilter';
+import { RelatorioFimDeSemanaDialog } from '@/components/logistica/RelatorioFimDeSemanaDialog';
+import { FileText } from 'lucide-react';
 
 const ROUTE_COLORS = [
   '#3b82f6', // blue
@@ -75,6 +77,20 @@ const LogisticaHistorico: React.FC<LogisticaHistoricoProps> = ({ embedded = fals
   const [loading, setLoading] = useState(false);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false); // Mobile stats panel collapsed by default
+  const [relatorioFdsOpen, setRelatorioFdsOpen] = useState(false);
+  // Relatório de fim de semana/feriados: usa os veículos selecionados; sem seleção, todos os do filtro de unidade.
+  const veiculosRelatorioFds = React.useMemo(() => {
+    const base = selectedVeiculoIds.length
+      ? veiculos.filter(v => selectedVeiculoIds.includes(v.id))
+      : (filterByGrupo(veiculos as any[], grupoId) as Veiculo[]);
+    const nomeUnidade = new Map(unidades.map(u => [u.id, u.nome]));
+    return base.map(v => ({
+      id: v.id,
+      placa: v.placa,
+      descricao: v.descricao,
+      unidadeNome: nomeUnidade.get((v as any).unidade_id) ?? null,
+    }));
+  }, [selectedVeiculoIds, veiculos, grupoId, unidades]);
 
   // Helper to combine date and time
   const combineDateAndTime = (date: Date, time: string): Date => {
@@ -537,6 +553,17 @@ const LogisticaHistorico: React.FC<LogisticaHistoricoProps> = ({ embedded = fals
               </div>
             </PopoverContent>
           </Popover>
+            <Button
+              variant="outline"
+              className="gap-2 text-sm"
+              onClick={() => setRelatorioFdsOpen(true)}
+              data-testid="abrir-relatorio-fds"
+              title="Relatório em PDF dos km rodados em finais de semana e feriados"
+            >
+              <FileText className="h-4 w-4" />
+              <span className="hidden sm:inline">Fins de semana e feriados</span>
+              <span className="sm:hidden">PDF</span>
+            </Button>
           </div>
         </div>
 
@@ -857,6 +884,12 @@ const LogisticaHistorico: React.FC<LogisticaHistoricoProps> = ({ embedded = fals
           )}
         </div>
       </div>
+      <RelatorioFimDeSemanaDialog
+        open={relatorioFdsOpen}
+        onOpenChange={setRelatorioFdsOpen}
+        veiculos={veiculosRelatorioFds}
+        selecaoManual={selectedVeiculoIds.length > 0}
+      />
     </div>
   );
 };
