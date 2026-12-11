@@ -68,7 +68,9 @@ import {
   Truck,
   Loader2,
   AlertCircle,
-  PanelLeft
+  PanelLeft,
+  CreditCard,
+  ListChecks
 } from "lucide-react";
 import {
   Select,
@@ -1338,7 +1340,7 @@ export default function POSView({
 
     if (tipoDocumento === 'pedido' && !condicaoPagamentoId) {
       toast.error(tipoPagamentoId ? 'Escolha a condição de pagamento do pedido.' : 'Escolha o tipo de pagamento e depois a condição de pagamento do pedido.');
-      setActiveTab("cart");
+      setActiveTab("pagamento");
       return;
     }
 
@@ -2243,23 +2245,22 @@ export default function POSView({
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
           <div className="border-b border-border flex items-center justify-between px-2 py-1">
             <TabsList className="bg-transparent h-10 rounded-none flex-1">
-              <TabsTrigger value="details" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
-                <Tag className="w-3.5 h-3.5 mr-1.5" />
-                Detalhes
+              <TabsTrigger value="details" className="data-[state=active]:bg-muted flex-1 px-1.5" title="Detalhes" aria-label="Detalhes">
+                <Tag className="w-4 h-4" />
               </TabsTrigger>
               {regrasAplicadas.length > 0 && (
-                <TabsTrigger value="regras" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5" title={`${regrasAplicadas.length} regra(s) aplicada(s)`}>
-                  <Tag className="w-3.5 h-3.5 mr-1 text-orange-600" />
-                  Regras
+                <TabsTrigger value="regras" className="data-[state=active]:bg-muted flex-1 px-1.5" title={`Regras: ${regrasAplicadas.length} aplicada(s)`} aria-label="Regras aplicadas">
+                  <ListChecks className="w-4 h-4 text-orange-600" />
                 </TabsTrigger>
               )}
-              <TabsTrigger value="frete" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
-                <Truck className="w-3.5 h-3.5 mr-1.5" />
-                Frete
+              <TabsTrigger value="frete" className="data-[state=active]:bg-muted flex-1 px-1.5" title="Frete" aria-label="Frete">
+                <Truck className="w-4 h-4" />
               </TabsTrigger>
-              <TabsTrigger value="cart" className="data-[state=active]:bg-muted text-xs flex-1 px-1.5">
-                <ShoppingCart className="w-3.5 h-3.5 mr-1.5" />
-                Carrinho
+              <TabsTrigger value="pagamento" className="data-[state=active]:bg-muted flex-1 px-1.5" title="Pagamento e tipo (orçamento ou pedido)" aria-label="Pagamento e tipo do documento">
+                <CreditCard className="w-4 h-4" />
+              </TabsTrigger>
+              <TabsTrigger value="cart" className="data-[state=active]:bg-muted flex-1 px-1.5" title="Carrinho" aria-label="Carrinho">
+                <ShoppingCart className="w-4 h-4" />
               </TabsTrigger>
             </TabsList>
             {onToggleClientDetails && (
@@ -2278,8 +2279,8 @@ export default function POSView({
           </div>
 
           {/* Conteúdo das Tabs */}
-          <TabsContent value="cart" className="flex-1 m-0">
-            <div className="px-2 pt-2">
+          <TabsContent value="pagamento" className="flex-1 min-h-0 m-0 overflow-y-auto data-[state=inactive]:hidden">
+            <div className="p-2">
               <DadosPedidoOrcamento
                 id="orcamento-dados-pedido"
                 tipo={tipoDocumento}
@@ -2294,6 +2295,9 @@ export default function POSView({
                 condicao={dadosCondicao}
               />
             </div>
+          </TabsContent>
+
+          <TabsContent value="cart" className="flex-1 m-0">
             <div className="px-2 py-2">
               <Button
                 variant="outline"
@@ -2309,7 +2313,7 @@ export default function POSView({
                 Conferir Itens
               </Button>
             </div>
-            <ScrollArea className="h-[calc(100vh-590px)] min-h-[140px] p-2">
+            <ScrollArea className="h-[calc(100vh-480px)] min-h-[140px] p-2">
               {cartArray.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                   <ShoppingCart className="w-10 h-10 mb-2 opacity-20" />
