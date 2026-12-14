@@ -21,6 +21,8 @@ import { CampoPrecoItem } from "./CampoPrecoItem";
 import { DadosPedidoOrcamento } from "./DadosPedidoOrcamento";
 import { TransporteFob, type DadosTransporteFob } from "./TransporteFob";
 import { pendenciaTransporteFob, placaValida, resumoCarga } from "@/lib/orcamento/transporteFob";
+import { assinaturaCarga as assinaturaCargaCotada, cotacaoVigente, FRETE_TERCEIROS_VAZIO, lerFreteTerceiros, prepararCargaCotacao, type FreteTerceiros } from "@/lib/orcamento/freteTerceiros";
+import { FreteTerceirosOrcamento } from "./FreteTerceirosOrcamento";
 import { useCondicoesPagamentoOrcamento } from "@/hooks/useCondicoesPagamentoOrcamento";
 import { ajustarPreco, condicaoAVista, condicoesDoTipo, opcoesDeCondicao, pendenciaCondicao, trocarAjuste } from "@/lib/orcamento/condicoesPagamento";
 import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDesconto";
@@ -270,6 +272,8 @@ export default function POSView({
   // Transporte do frete FOB (transportadora, placa, UF e espécie dos volumes), usado na NF-e
   const [transporteFob, setTransporteFob] = useState<DadosTransporteFob>({ transportadoraId: "", placa: "", uf: "", especie: "" });
   const [conferiuTransporte, setConferiuTransporte] = useState(false);
+  // Fretes de terceiros: cotações comparadas e a escolhida (CIF: vira o custo do frete; FOB: a transportadora usada)
+  const [freteTerceiros, setFreteTerceiros] = useState<FreteTerceiros>(FRETE_TERCEIROS_VAZIO);
   // Pedido: tipo do documento, ordem de compra do cliente, entrega pedida e alçada de desconto
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>("orcamento");
   const [etapaSalva, setEtapaSalva] = useState<string | null>(null);
@@ -306,6 +310,10 @@ export default function POSView({
     // Placa incompleta fica só na tela até ser corrigida: o banco recusa placa fora do padrão
     if (colunas.placa_veiculo && !placaValida(String(colunas.placa_veiculo))) delete colunas.placa_veiculo;
     if (Object.keys(colunas).length) void salvarCampoPedido(colunas);
+  };
+  const mudarFreteTerceiros = (novo: FreteTerceiros) => {
+    setFreteTerceiros(novo);
+    void salvarCampoPedido({ frete_terceiros: novo });
   };
   const gravarFreteCobrado = async (valor: number) => {
     if (!orcamentoId) return; // orçamento novo: grava junto ao salvar
@@ -520,7 +528,15 @@ export default function POSView({
       })
     : null;
   const pedagioCalculado = pedagioResult.calculated && !pedagioResult.error;
-  const freteCif = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0, freteCobrado);
+  // Custo da nossa frota (veículo + pedágio); no CIF, uma cotação de terceiros escolhida e ainda válida passa a ser o custo do frete
+  const freteProprio = avaliarFreteCif(freteNoPreco.valor, pedagioCalculado ? pedagioResult.total : 0, custoVeiculo?.valor ?? 0, freteCobrado);
+  const cargaCotacao = cartItems.size
+    ? prepararCargaCotacao(Array.from(cartItems.values()).map(({ produto, quantity, preco, sentidoCarga }) => ({ produto: produto as any, quantidade: quantity, preco, sentidoCarga })))
+    : null;
+  const terceiroCif = tipoFrete === "cif" && cargaCotacao
+    ? cotacaoVigente(freteTerceiros, assinaturaCargaCotada(cargaCotacao, routeAddresses.origemCep, routeAddresses.destinoCep))
+    : null;
+  const freteCif = terceiroCif ? avaliarFreteCif(freteNoPreco.valor, 0, terceiroCif.valor, freteCobrado) : freteProprio;
   // Qualquer alteração do pedido (itens, quantidades, preços, cliente, ida e volta, ajudantes) exige novo cálculo
   const assinaturaPedido = [
     selectedEmpresa,
@@ -528,13 +544,15 @@ export default function POSView({
     numAjudantes,
     ...Array.from(cartItems.values()).map(i => `${i.produto.id}:${i.quantity}:${i.preco}:${i.sentidoCarga ?? ""}`),
   ].join("|");
-  const etapaCif = etapaFreteCif({
+  const etapaPropria = etapaFreteCif({
     tipoFrete,
     temItens: cartItems.size > 0,
     assinaturaPedido,
     assinaturaCalculada: assinaturaFreteCalculado,
     custoCalculado: pedagioCalculado && !!custoVeiculo,
   });
+  // Com frete de terceiros em uso o custo já é conhecido: não depende do cálculo da nossa frota
+  const etapaCif = terceiroCif ? "calculado" as const : etapaPropria;
   // Valor sugerido para cobrar: o que falta do frete no preço para cobrir o custo do frete
   const freteSugerido = etapaCif === "calculado" ? freteCifSugerido(freteNoPreco.valor, freteCif.minimo) : null;
   // Nada é lançado sozinho: o vendedor confirma com Sim (grava o valor) ou Não (grava zero)
@@ -1016,6 +1034,7 @@ export default function POSView({
         setVeiculoCargaSugestao(sugestaoSalva);
         setTipoFrete(data.tipo_frete === 'cif' || data.tipo_frete === 'fob' ? data.tipo_frete : null);
         setFreteCobrado(Number(data.frete_cobrado) || 0);
+        setFreteTerceiros(lerFreteTerceiros((data as any).frete_terceiros));
         setTransporteFob({
           transportadoraId: (data as any).transportadora_id ?? "", placa: (data as any).placa_veiculo ?? "",
           uf: (data as any).uf_veiculo ?? "", especie: (data as any).especie_volumes ?? "",
@@ -1503,6 +1522,7 @@ export default function POSView({
         placa_veiculo: tipoFrete === 'fob' && placaValida(transporteFob.placa) ? transporteFob.placa : null,
         uf_veiculo: tipoFrete === 'fob' && placaValida(transporteFob.placa) ? transporteFob.uf || null : null,
         especie_volumes: tipoFrete === 'fob' ? transporteFob.especie || null : null,
+        frete_terceiros: tipoFrete ? (freteTerceiros as any) : null,
         ordem_compra_cliente: ordemCompra.trim() || null,
         data_entrega_cliente: dataEntrega || null,
         condicao_pagamento_id: condicaoPagamentoId || null,
@@ -1629,6 +1649,14 @@ export default function POSView({
     <TransporteFob id={id} estabelecimentoId={estabelecimentoId} dados={transporteFob} aoMudar={mudarTransporteFob}
       pendencia={conferiuTransporte || tipoDocumento === 'pedido' ? pendenciaFob : null} bloqueado={documentoBloqueado} />
   );
+  const camposFreteTerceiros = (id: string) => (tipoFrete && cartItems.size > 0 ? (
+    <FreteTerceirosOrcamento id={id} tipoFrete={tipoFrete} estabelecimentoId={estabelecimentoId} carga={cargaCotacao}
+      origem={{ cep: routeAddresses.origemCep, endereco: routeAddresses.origemEndereco }}
+      destino={{ cep: routeAddresses.destinoCep, endereco: routeAddresses.destinoEndereco }}
+      custoProprio={etapaPropria === "calculado" ? freteProprio.minimo : null}
+      estado={freteTerceiros} aoMudar={mudarFreteTerceiros}
+      aoUsarTransportadora={(transportadoraId) => mudarTransporteFob({ transportadoraId })} bloqueado={documentoBloqueado} />
+  ) : null);
   const itensCarga3D = useMemo(
     () => cartArray.map(({ produto, quantity, sentidoCarga }) => ({ produtoId: produto.id, nome: produto.nome, quantidade: quantity, sentidoCarga })),
     [cartItems],
@@ -1773,6 +1801,7 @@ export default function POSView({
           setSelectedProduto={setSelectedProduto}
           handleSaveOrcamento={handleFinalize}
           transporteFob={camposTransporteFob("orcamento-transporte-fob-celular")}
+          freteTerceiros={camposFreteTerceiros("orcamento-frete-terceiros-celular")}
           dadosPedido={{
             tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
             aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
@@ -2749,13 +2778,16 @@ export default function POSView({
                     cobre={freteCif.cobre}
                     etapaCif={etapaCif}
                     calculando={analisandoCarga || pedagioResult.loading}
-                    aoCalcular={etapaCif === "calcular" ? calcularCustoFreteCif : recalcularCustoFrete}
+                    aoCalcular={etapaPropria === "calcular" ? calcularCustoFreteCif : recalcularCustoFrete}
                     aoVerPedagio={() => {
                       setPedagioDialogDefaultTab("map");
                       setShowPedagioDetailsDialog(true);
                     }}
                     carga={cargaDoPedido}
                     transporteFob={camposTransporteFob("orcamento-transporte-fob")}
+                    freteTerceiros={camposFreteTerceiros("orcamento-frete-terceiros")}
+                    terceiroEmUso={terceiroCif ? terceiroCif.nome : null}
+                    custoProprio={freteProprio.minimo}
                   />
 
                   {/* Custo do Frete */}

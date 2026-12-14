@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { z } from "npm:zod@3.23.8";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,29 +8,45 @@ const corsHeaders = {
 
 interface Ponto {
   endereco: string;
+  cep?: string;
   lat?: number;
   lng?: number;
   nome?: string;
   telefone?: string;
 }
 
-interface Body {
-  estabelecimento_id: string;
-  coleta: Ponto;
-  entrega: Ponto;
-  provider?: "uber_direct" | "lalamove";
-}
+/** Um tipo de volume do pedido: peso em kg, medidas em cm, valor em reais por volume. */
+interface Volume { pesoKg: number; alturaCm: number; larguraCm: number; comprimentoCm: number; quantidade: number; valor: number }
 
 interface Cotacao {
   provider: string;
   nome: string;
+  servico?: string | null;
   valor: number | null;
   moeda: string;
   prazo_minutos: number | null;
+  prazo_dias?: number | null;
   cotacao_id: string | null;
   erro?: string;
   bruto?: unknown;
 }
+
+const PontoSchema = z.object({
+  endereco: z.string().trim().max(400).default(""),
+  cep: z.string().trim().max(12).optional(),
+  lat: z.number().optional(), lng: z.number().optional(),
+  nome: z.string().max(120).optional(), telefone: z.string().max(30).optional(),
+});
+const BodySchema = z.object({
+  estabelecimento_id: z.string().uuid().optional(),
+  coleta: PontoSchema,
+  entrega: PontoSchema,
+  provider: z.string().max(40).optional(),
+  volumes: z.array(z.object({
+    pesoKg: z.number().positive().max(100000), alturaCm: z.number().positive().max(2000), larguraCm: z.number().positive().max(2000),
+    comprimentoCm: z.number().positive().max(3000), quantidade: z.number().int().positive().max(100000), valor: z.number().min(0).max(100000000),
+  })).max(200).optional(),
+});
 
 async function geocode(p: Ponto): Promise<Ponto> {
   if (p.lat != null && p.lng != null) return p;
@@ -216,73 +233,151 @@ async function cotarLalamove(cfg: any, coleta: Ponto, entrega: Ponto): Promise<C
   };
 }
 
+/* ---------------- Cotação por CEP, peso e medidas ---------------- */
+const soDigitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+const numero = (v: unknown): number | null => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string" || !v.trim()) return null;
+  const n = Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v);
+  return Number.isFinite(n) ? n : null;
+};
+const base = (cfg: any, padrao: string) => String(cfg.api_url || padrao).replace(/\/+$/, "");
+const falha = (cfg: any, erro: string): Cotacao[] => [{ provider: cfg.provider, nome: cfg.nome_display || cfg.provider, valor: null, moeda: "BRL", prazo_minutos: null, cotacao_id: null, erro }];
+
+async function cotarMelhorEnvio(cfg: any, de: string, para: string, volumes: Volume[]): Promise<Cotacao[]> {
+  const token = cfg.token || cfg.api_key;
+  if (!token) return falha(cfg, "Informe o token do Melhor Envio no cadastro da integração.");
+  const res = await fetch(`${base(cfg, "https://melhorenvio.com.br")}/api/v2/me/shipment/calculate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json", "User-Agent": "CRM Pilar" },
+    body: JSON.stringify({
+      from: { postal_code: de }, to: { postal_code: para },
+      products: volumes.map((v, i) => ({ id: String(i + 1), width: v.larguraCm, height: v.alturaCm, length: v.comprimentoCm, weight: v.pesoKg, insurance_value: v.valor, quantity: v.quantidade })),
+    }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const raw = await res.text();
+  if (!res.ok) { console.error(`Melhor Envio [${res.status}]: ${raw}`); return falha(cfg, `Melhor Envio recusou a consulta (${res.status}).`); }
+  const lista = JSON.parse(raw);
+  const out: Cotacao[] = (Array.isArray(lista) ? lista : []).filter((s: any) => !s.error && numero(s.custom_price ?? s.price) !== null).map((s: any) => ({
+    provider: cfg.provider, nome: s.company?.name || cfg.nome_display || "Melhor Envio", servico: s.name ?? null,
+    valor: numero(s.custom_price ?? s.price), moeda: s.currency === "R$" || !s.currency ? "BRL" : s.currency,
+    prazo_minutos: null, prazo_dias: numero(s.custom_delivery_time ?? s.delivery_time), cotacao_id: s.id != null ? String(s.id) : null,
+  }));
+  return out.length ? out : falha(cfg, "Melhor Envio não retornou serviço disponível para esta carga e destino.");
+}
+
+async function cotarFrenet(cfg: any, de: string, para: string, volumes: Volume[]): Promise<Cotacao[]> {
+  const token = cfg.token || cfg.api_key;
+  if (!token) return falha(cfg, "Informe o token da Frenet no cadastro da integração.");
+  const res = await fetch(`${base(cfg, "https://api.frenet.com.br")}/shipping/quote`, {
+    method: "POST",
+    headers: { token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      SellerCEP: de, RecipientCEP: para, RecipientCountry: "BR",
+      ShipmentInvoiceValue: volumes.reduce((s, v) => s + v.valor * v.quantidade, 0),
+      ShippingItemArray: volumes.map((v, i) => ({ Height: v.alturaCm, Length: v.comprimentoCm, Width: v.larguraCm, Weight: v.pesoKg, Quantity: v.quantidade, SKU: String(i + 1) })),
+    }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const raw = await res.text();
+  if (!res.ok) { console.error(`Frenet [${res.status}]: ${raw}`); return falha(cfg, `Frenet recusou a consulta (${res.status}).`); }
+  const j = JSON.parse(raw);
+  const lista = j.ShippingSevicesArray ?? j.ShippingServicesArray ?? [];
+  const out: Cotacao[] = (Array.isArray(lista) ? lista : []).filter((s: any) => !s.Error && numero(s.ShippingPrice) !== null).map((s: any) => ({
+    provider: cfg.provider, nome: s.Carrier || cfg.nome_display || "Frenet", servico: s.ServiceDescription ?? null,
+    valor: numero(s.ShippingPrice), moeda: "BRL", prazo_minutos: null, prazo_dias: numero(s.DeliveryTime), cotacao_id: s.ServiceCode != null ? String(s.ServiceCode) : null,
+  }));
+  return out.length ? out : falha(cfg, "Frenet não retornou serviço disponível para esta carga e destino.");
+}
+
+async function cotarKangu(cfg: any, de: string, para: string, volumes: Volume[]): Promise<Cotacao[]> {
+  const token = cfg.token || cfg.api_key;
+  if (!token) return falha(cfg, "Informe o token da Kangu no cadastro da integração.");
+  const res = await fetch(`${base(cfg, "https://portal.kangu.com.br/tms/transporte")}/simular`, {
+    method: "POST",
+    headers: { token, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      cepOrigem: de, cepDestino: para, origem: "CRM Pilar", ordernar: "preco", servicos: ["E", "X", "M", "R"],
+      vlrMerc: volumes.reduce((s, v) => s + v.valor * v.quantidade, 0),
+      pesoMerc: volumes.reduce((s, v) => s + v.pesoKg * v.quantidade, 0),
+      volumes: volumes.map((v) => ({ peso: v.pesoKg, altura: v.alturaCm, largura: v.larguraCm, comprimento: v.comprimentoCm, tipo: "C", valor: v.valor, quantidade: v.quantidade })),
+    }),
+    signal: AbortSignal.timeout(25000),
+  });
+  const raw = await res.text();
+  if (!res.ok) { console.error(`Kangu [${res.status}]: ${raw}`); return falha(cfg, `Kangu recusou a consulta (${res.status}).`); }
+  const lista = JSON.parse(raw);
+  const out: Cotacao[] = (Array.isArray(lista) ? lista : []).filter((s: any) => !s.error && numero(s.vlrFrete) !== null).map((s: any) => ({
+    provider: cfg.provider, nome: s.transp_nome || cfg.nome_display || "Kangu", servico: s.descricao ?? null,
+    valor: numero(s.vlrFrete), moeda: "BRL", prazo_minutos: null, prazo_dias: numero(s.prazoEnt), cotacao_id: s.idSimulacao != null ? String(s.idSimulacao) : null,
+  }));
+  return out.length ? out : falha(cfg, "Kangu não retornou serviço disponível para esta carga e destino.");
+}
+
+const POR_CEP: Record<string, (cfg: any, de: string, para: string, volumes: Volume[]) => Promise<Cotacao[]>> = {
+  melhor_envio: cotarMelhorEnvio, frenet: cotarFrenet, kangu: cotarKangu,
+};
+const POR_ENDERECO = ["uber_direct", "lalamove"];
+
+const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const body = (await req.json()) as Body;
-    if (!body?.estabelecimento_id || !body?.coleta?.endereco || !body?.entrega?.endereco) {
-      return new Response(
-        JSON.stringify({ error: "Informe estabelecimento_id, coleta.endereco e entrega.endereco" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+    // As chaves das transportadoras ficam no cadastro da empresa: só responde a usuário da própria empresa.
+    const authorization = req.headers.get("Authorization");
+    if (!authorization) return json({ error: "Não autenticado" }, 401);
+    const usuarioClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authorization } } });
+    const { data: auth, error: authError } = await usuarioClient.auth.getUser();
+    if (authError || !auth?.user) return json({ error: "Não autenticado" }, 401);
+
+    const lido = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!lido.success) return json({ error: "Dados inválidos", campos: lido.error.flatten().fieldErrors }, 400);
+    const body = lido.data;
+
+    const { data: usuario } = await usuarioClient.from("usuarios").select("id,estabelecimento_id").eq("auth_user_id", auth.user.id).maybeSingle();
+    if (!usuario?.estabelecimento_id || (body.estabelecimento_id && body.estabelecimento_id !== usuario.estabelecimento_id)) {
+      return json({ error: "Usuário sem acesso à empresa informada" }, 403);
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
-
-    let query = supabase
-      .from("frete_terceiros_config")
-      .select("*")
-      .eq("estabelecimento_id", body.estabelecimento_id)
-      .eq("ativo", true)
-      .in("provider", ["uber_direct", "lalamove"]);
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    let query = supabase.from("frete_terceiros_config").select("*").eq("estabelecimento_id", usuario.estabelecimento_id).eq("ativo", true);
     if (body.provider) query = query.eq("provider", body.provider);
-
     const { data: configs, error } = await query;
     if (error) throw error;
-    if (!configs?.length) {
-      return new Response(
-        JSON.stringify({ cotacoes: [], aviso: "Nenhuma integração de entrega expressa ativa." }),
-        { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
+    if (!configs?.length) return json({ cotacoes: [], aviso: "Nenhuma integração de frete de terceiros ativa." });
 
-    const [coleta, entrega] = await Promise.all([geocode(body.coleta), geocode(body.entrega)]);
+    const volumes = (body.volumes ?? []) as Volume[];
+    const cepDe = soDigitos(body.coleta.cep), cepPara = soDigitos(body.entrega.cep);
+    const usaEndereco = configs.some((c: any) => POR_ENDERECO.includes(c.provider)) && !!body.coleta.endereco && !!body.entrega.endereco;
+    const [coleta, entrega] = usaEndereco
+      ? await Promise.all([geocode(body.coleta as Ponto), geocode(body.entrega as Ponto)])
+      : [body.coleta as Ponto, body.entrega as Ponto];
 
-    const cotacoes = await Promise.all(
-      configs.map(async (cfg: any) => {
-        try {
-          return cfg.provider === "uber_direct"
-            ? await cotarUber(cfg, coleta, entrega)
-            : await cotarLalamove(cfg, coleta, entrega);
-        } catch (e) {
-          console.error("Erro na cotação", cfg.provider, e);
-          return {
-            provider: cfg.provider,
-            nome: cfg.nome_display,
-            valor: null,
-            moeda: "BRL",
-            prazo_minutos: null,
-            cotacao_id: null,
-            erro: e instanceof Error ? e.message : String(e),
-          } as Cotacao;
+    const grupos = await Promise.all(configs.map(async (cfg: any): Promise<Cotacao[]> => {
+      try {
+        if (POR_ENDERECO.includes(cfg.provider)) {
+          if (!coleta.endereco || !entrega.endereco) return falha(cfg, "Informe os endereços de coleta e de entrega.");
+          return [cfg.provider === "uber_direct" ? await cotarUber(cfg, coleta, entrega) : await cotarLalamove(cfg, coleta, entrega)];
         }
-      }),
-    );
+        const cotar = POR_CEP[cfg.provider];
+        if (!cotar) return falha(cfg, "Este provedor ainda não tem consulta automática de preço: lance o valor da cotação manualmente.");
+        if (cepDe.length !== 8 || cepPara.length !== 8) return falha(cfg, "Informe o CEP de origem e o CEP de destino.");
+        if (!volumes.length) return falha(cfg, "Informe o peso e as medidas dos volumes para cotar.");
+        return await cotar(cfg, cepDe, cepPara, volumes);
+      } catch (e) {
+        console.error("Erro na cotação", cfg.provider, e);
+        return falha(cfg, "Não foi possível consultar este provedor agora.");
+      }
+    }));
 
+    const cotacoes = grupos.flat().map(({ bruto: _bruto, ...c }) => c);
     cotacoes.sort((a, b) => (a.valor ?? Infinity) - (b.valor ?? Infinity));
-
-    return new Response(JSON.stringify({ cotacoes }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json({ cotacoes });
   } catch (e) {
     console.error("frete-entrega-expressa erro:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json({ error: "Não foi possível consultar os fretes de terceiros." }, 500);
   }
 });

@@ -27,6 +27,7 @@ import { ehEmailAutomatico, emailIgnorado } from "./remetentesIgnorados";
 import { substituirVariaveis } from "@/components/envio-massa/emailMensagem";
 import { cicloMedio, ganchoPotencial, ganchosPotenciais } from "@/lib/voz/publicoInteligente";
 import { validarMotivoPerda } from "@/lib/orcamento/motivoPerda";
+import { assinaturaCarga, compararFretes, cotacaoVigente, prepararCargaCotacao } from "@/lib/orcamento/freteTerceiros";
 import { montarRegistrosPorContato, possuiAgenda, possuiHistorico, possuiOrcamento, possuiTarefa } from "./registrosContato";
 
 const DIA = 86_400_000;
@@ -126,6 +127,24 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
     regraNegocio: "A análise usa somente orçamentos e pedidos salvos do contato: pedidos são os que viraram Pedido, A faturar ou Finalizado. Mostra ticket médio, intervalo médio entre compras (exige 2 pedidos), próxima compra prevista com alerta quando o ciclo passou, prazo/condição mais usado, desconto médio, conversão, produtos mais comprados, itens recorrentes que faltaram no último pedido, itens que outros clientes compram junto (mínimo 2 ocorrências), compras dos últimos 12 meses e meses mais fortes, orçamentos em aberto e motivos de perda. É somente leitura: orçamento e agendamento só acontecem pelos botões.",
     comoUsar: ["Abra o cliente.", "Clique em Auxiliar de vendas (lâmpada) na barra do cliente.", "Leia O que oferecer agora e copie o roteiro.", "Use Novo orçamento ou Agendar direto do painel."],
     simular: () => [passo("Ciclo de 30 dias atrasado gera alerta", analisarHabitos([{ id: "1", data: "2026-01-01", etapa: "finalizado", valor: 1, percentualDesconto: 0, condicao: null, itens: [] }, { id: "2", data: "2026-01-31", etapa: "finalizado", valor: 1, percentualDesconto: 0, condicao: null, itens: [] }], new Date("2026-03-15")).compraAtrasada)],
+  },
+  {
+    id: "fretes-terceiros-orcamento", modulo: "Atendimento e finalização", titulo: "Comparar e usar fretes de terceiros",
+    oQueE: "Na aba Frete do orçamento, compara cotações de transportadoras (consultadas nas integrações ou lançadas à mão) e escolhe qual usar, no CIF e no FOB.",
+    regraNegocio: "No CIF a cotação escolhida passa a ser o custo do frete no lugar da nossa frota; no FOB indica a transportadora que o cliente vai usar. A cotação só vale para o peso, os volumes e o destino para os quais foi feita.",
+    comoUsar: ["Escolha CIF ou FOB na aba Frete.", "Clique em Comparar fretes de terceiros.", "Consulte os preços das integrações ou lance a cotação recebida da transportadora.", "No CIF, compare com o custo da nossa frota.", "Clique em Usar este frete na cotação escolhida."],
+    simular: () => {
+      const carga = prepararCargaCotacao([{ produto: { id: "cx", nome: "Caixa", tipo_agrupamento: "caixa", quantidade_por_agrupamento: 10, embalagem_peso: 12, embalagem_comprimento: 40, embalagem_largura: 30, embalagem_altura: 20 }, quantidade: 20, preco: 5 }]);
+      const assinatura = assinaturaCarga(carga, "06800000", "18000000");
+      const cotacoes = [{ id: "a", origem: "manual" as const, nome: "Transportadora A", valor: 300, carga: assinatura }, { id: "b", origem: "manual" as const, nome: "Transportadora B", valor: 450, carga: assinatura }];
+      const linhas = compararFretes(cotacoes, assinatura, 400);
+      return [
+        passo("Carga cotada com 2 volumes e 24 kg", carga.totalVolumes === 2 && carga.pesoKg === 24),
+        passo("Cotação R$ 100,00 abaixo da nossa frota ganha o destaque de menor valor", linhas[0].cotacao.id === "a" && linhas[0].diferenca === -100 && linhas[0].menorValor),
+        passo("Cotação escolhida vale para a mesma carga e destino", cotacaoVigente({ cotacoes, escolhidaId: "a" }, assinatura)?.valor === 300),
+        passo("Mudou o destino, a cotação deixa de valer", cotacaoVigente({ cotacoes, escolhidaId: "a" }, assinaturaCarga(carga, "06800000", "13000000")) === null),
+      ];
+    },
   },
   {
     id: "pedido-alcada-aprovacao", modulo: "Atendimento e finalização", titulo: "Orçamento ou pedido, preço editável e aprovação",

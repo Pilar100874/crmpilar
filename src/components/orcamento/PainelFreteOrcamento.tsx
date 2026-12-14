@@ -1,4 +1,4 @@
-import { AlertTriangle, Calculator, CheckCircle2, Clock, Loader2, MapPin, Minus, Plus, Repeat, Route, Truck, Users } from "lucide-react";
+import { AlertTriangle, Calculator, Scale, CheckCircle2, Clock, Loader2, MapPin, Minus, Plus, Repeat, Route, Truck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SeletorTipoFrete, type TipoFrete } from "./SeletorTipoFrete";
@@ -39,6 +39,12 @@ interface Props {
   carga: ResumoCarga | null;
   /** Campos da transportadora, mostrados só no frete FOB. */
   transporteFob?: React.ReactNode;
+  /** Comparação e escolha de fretes de terceiros, no CIF e no FOB. */
+  freteTerceiros?: React.ReactNode;
+  /** CIF: transportadora cuja cotação está valendo como custo do frete, no lugar da nossa frota. */
+  terceiroEmUso?: string | null;
+  /** Custo da nossa frota (veículo + pedágio), mostrado na composição mesmo com frete de terceiros em uso. */
+  custoProprio?: number;
 }
 
 const kg = (valor: number) => `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} kg`;
@@ -133,7 +139,7 @@ export function PainelFreteOrcamento(p: Props) {
             <dl className="space-y-1.5">
               <Linha rotulo="Frete no preço" valor={moeda(p.freteNoPreco)} />
               <Linha rotulo="Frete cobrado do cliente" valor={`+ ${moeda(p.freteCobrado)}`} />
-              <Linha rotulo="Custo com pedágio" valor={calculado ? `− ${moeda(p.custoTotal)}` : "A calcular"} />
+              <Linha rotulo={p.terceiroEmUso ? `Frete de terceiros (${p.terceiroEmUso})` : "Custo com pedágio"} valor={calculado ? `− ${moeda(p.custoTotal)}` : "A calcular"} />
               {calculado && (
                 <div className="flex items-center justify-between gap-3 border-t border-border pt-1.5">
                   <dt className="text-xs font-semibold text-foreground">{saldo >= 0 ? "Sobra" : "Falta"}</dt>
@@ -155,7 +161,7 @@ export function PainelFreteOrcamento(p: Props) {
             {/* Único botão de cálculo: analisa a carga, escolhe o veículo e calcula pedágio e custo */}
             <div className="flex items-center gap-2">
               <Button size="sm" variant={calculado ? "outline" : "default"} className="h-8 min-w-0 flex-1 text-xs" onClick={p.aoCalcular} disabled={p.calculando || p.rotaCarregando || !p.temItens}>
-                {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : <><Calculator className="mr-1.5 h-3.5 w-3.5" />Calcular</>}
+                {p.calculando ? <><Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />Calculando...</> : <><Calculator className="mr-1.5 h-3.5 w-3.5" />{p.terceiroEmUso ? "Calcular nossa frota" : "Calcular"}</>}
               </Button>
               <Button variant="ghost" size="sm" className="h-8 shrink-0 px-2 text-xs text-primary" onClick={p.aoVerPedagio} disabled={!p.pedagio.calculado}>
                 <MapPin className="mr-1 h-3.5 w-3.5" />Ver pedágios
@@ -163,6 +169,10 @@ export function PainelFreteOrcamento(p: Props) {
             </div>
           </div>
         </section>
+      )}
+
+      {p.freteTerceiros && (
+        <Bloco titulo="Fretes de terceiros" icone={<Scale className="h-3.5 w-3.5 text-primary" />}>{p.freteTerceiros}</Bloco>
       )}
 
       {p.tipoFrete !== "fob" && (<>
@@ -235,10 +245,15 @@ export function PainelFreteOrcamento(p: Props) {
             valor={p.custoVeiculo ? moeda(p.custoVeiculo.valor) : p.temCustoCadastrado ? "Aguardando rota" : "Sem custo cadastrado"}
           />
           <div className="border-t border-border pt-1.5">
-            <Linha rotulo="Custo do frete com pedágio" valor={moeda(p.custoTotal)} forte />
+            <Linha rotulo={p.terceiroEmUso ? "Custo da nossa frota com pedágio" : "Custo do frete com pedágio"} valor={moeda(p.custoProprio ?? p.custoTotal)} forte />
           </div>
         </dl>
         <div className="mt-2 space-y-1.5 empty:hidden">
+        {p.terceiroEmUso && (
+          <p className="text-[11px] text-muted-foreground break-words" data-testid="frota-so-comparacao">
+            Em uso o frete de {p.terceiroEmUso}; o custo da nossa frota fica aqui só para comparação.
+          </p>
+        )}
         {(p.custoVeiculo?.condicoesAplicadas ?? []).map((c, i) => (
           <p key={i} className="text-[11px] text-muted-foreground break-words" data-testid="condicao-tempo-aplicada">
             {descreverCondicaoTempo(c)} já {c.itens.length > 1 ? "somados" : "somado"} ao custo do veículo ({moeda(c.valor)}).

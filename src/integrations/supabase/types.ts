@@ -18715,6 +18715,7 @@ export type Database = {
           estabelecimento_id: string | null
           etapa: string
           frete_cobrado: number
+          frete_terceiros: Json | null
           id: string
           motivo_perda: string | null
           observacao_aprovacao: string | null
@@ -18759,6 +18760,7 @@ export type Database = {
           estabelecimento_id?: string | null
           etapa?: string
           frete_cobrado?: number
+          frete_terceiros?: Json | null
           id?: string
           motivo_perda?: string | null
           observacao_aprovacao?: string | null
@@ -18802,6 +18804,7 @@ export type Database = {
           estabelecimento_id?: string | null
           etapa?: string
           frete_cobrado?: number
+          frete_terceiros?: Json | null
           id?: string
           motivo_perda?: string | null
           observacao_aprovacao?: string | null

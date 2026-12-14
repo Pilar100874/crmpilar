@@ -841,6 +841,13 @@
       "when": 1797018447458,
       "tag": "0119_orcamento_transporte_fob",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797247680875,
+      "tag": "0120_orcamento_frete_terceiros",
+      "breakpoints": true
     }
   ]
 }
