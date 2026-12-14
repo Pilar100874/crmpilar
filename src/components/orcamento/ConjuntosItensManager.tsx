@@ -283,13 +283,27 @@ export function ConjuntosItensManager() {
       )}
 
       {showItemsEditor && (
-        <ConjuntoItensEditor
-          conjuntoId={showItemsEditor}
-          onClose={() => {
+        <Dialog open onOpenChange={(aberto) => {
+          if (!aberto) {
             setShowItemsEditor(null);
             loadConjuntos();
-          }}
-        />
+          }
+        }}>
+          <DialogContent className="flex max-h-[85vh] w-[95vw] max-w-2xl flex-col gap-0 overflow-hidden p-0" aria-describedby={undefined}>
+            <DialogHeader className="border-b border-border bg-muted/40 px-4 py-3 pr-12 text-left">
+              <DialogTitle className="break-words text-base">
+                Gerenciar Itens - {conjuntos.find((conjunto) => conjunto.id === showItemsEditor)?.nome}
+              </DialogTitle>
+            </DialogHeader>
+            <ConjuntoItensEditor
+              conjuntoId={showItemsEditor}
+              onClose={() => {
+                setShowItemsEditor(null);
+                loadConjuntos();
+              }}
+            />
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
