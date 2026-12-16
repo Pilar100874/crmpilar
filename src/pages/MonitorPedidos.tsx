@@ -17,10 +17,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from "@/lib/utils";
 import { SinalizadoresPendencias } from "@/components/orcamento/SinalizadoresPendencias";
 import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
-import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
-import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
+import { brl, carregarTodosPaginado, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
+import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, estagioDoPedido, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias } from "@/lib/orcamento/pendenciasAprovacao";
 import { descreverQuemSeparou, descreverSeparacao, descreverSeparacaoDesfeita, sinalSeparacao, type SeparacaoDesfeita, type SeparacaoLida } from "@/lib/orcamento/separacaoPedido";
+import { progressoSeparacao, type ColetaProgresso } from "@/lib/orcamento/progressoSeparacao";
 import { lerNomesUsuarios, lerQuemSeparou } from "@/lib/estoque/quemSeparou";
 import { analisarAtendimento, ROTULO_SITUACAO_ITEM, ROTULO_SITUACAO_PEDIDO, type PedidoAnalisado, type SituacaoItem, type SituacaoPedido } from "@/lib/orcamento/atendimentoPedido";
 
@@ -40,10 +41,10 @@ const FILTROS: { id: Filtro; rotulo: string }[] = [
   { id: "separado", rotulo: "Separados" },
 ];
 /** Filtros de material só valem no estágio Pedido; o de separados também em A faturar. */
-const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" ? FILTROS : aba === "a_faturar" ? FILTROS.filter((f) => f.id === "todos" || f.id === "separado") : [];
+const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" || aba === "saldo" ? FILTROS : aba === "a_faturar" ? FILTROS.filter((f) => f.id === "todos" || f.id === "separado") : [];
 
 async function carregarMonitor(estabelecimentoId: string) {
-  const [orc, saldos, ordens, compras, separacoes, desfeitas] = await Promise.all([
+  const [orc, saldos, ordens, compras, separacoes, desfeitas, coletas] = await Promise.all([
     sb.from("orcamentos")
       .select("id, etapa, created_at, valor_total, saldo_do_pedido_id, faturado_parcial_em, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
@@ -53,14 +54,22 @@ async function carregarMonitor(estabelecimentoId: string) {
     sb.from("estoque_separacoes").select("id, criado_por, orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos)), vagas:estoque_separacao_vagas(vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos)))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
     // Newest first: only the last undone picking of each order is shown.
     sb.from("estoque_separacoes_historico").select("id, orcamento_id, situacao, separado_por, desfeita_por, desfeita_em").eq("estabelecimento_id", estabelecimentoId).order("desfeita_em", { ascending: false }).order("id").limit(500),
+    // What was picked, with the sector it came from; a sector of another unit comes without a name.
+    carregarTodosPaginado<any>((a, b) => sb.from("estoque_separacao_coletas").select("id, separacao_id, produto_id, quantidade, origem:estoque_localizacoes(setor:estoque_setores(nome))").eq("estabelecimento_id", estabelecimentoId).order("id").range(a, b)).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
   ]);
-  const erro = orc.error || saldos.error || ordens.error || compras.error || separacoes.error || desfeitas.error;
+  const erro = orc.error || saldos.error || ordens.error || compras.error || separacoes.error || desfeitas.error || coletas.error;
   if (erro) throw erro;
   const quem = await lerQuemSeparou(separacoes.data ?? []);
   const historico = (desfeitas.data ?? []) as any[];
   const nomes = await lerNomesUsuarios(historico.flatMap((h) => [h.desfeita_por, ...(h.separado_por ?? [])]));
   const nome = (id: string) => nomes.get(id) ?? "usuário não identificado";
-  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[], separacoes: (separacoes.data ?? []).map((s: any) => ({ ...s, separadoPor: quem.get(s.id) ?? [] })) as SeparacaoLida[],
+  const pedidoDaSeparacao = new Map<string, string>((separacoes.data ?? []).map((s: any) => [s.id, s.orcamento_id]));
+  const coletasDe = new Map<string, ColetaProgresso[]>();
+  for (const c of (coletas.data ?? []) as any[]) {
+    const pedido = pedidoDaSeparacao.get(c.separacao_id);
+    if (pedido) coletasDe.set(pedido, [...(coletasDe.get(pedido) ?? []), { produtoId: c.produto_id, setor: c.origem?.setor?.nome ?? null, quantidade: Number(c.quantidade) || 0 }]);
+  }
+  return { coletasDe, orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[], separacoes: (separacoes.data ?? []).map((s: any) => ({ ...s, separadoPor: quem.get(s.id) ?? [] })) as SeparacaoLida[],
     desfeitas: historico.map((h): SeparacaoDesfeita => ({ orcamento_id: h.orcamento_id, situacao: h.situacao, desfeitaEm: h.desfeita_em, desfeitaPor: h.desfeita_por ? nome(h.desfeita_por) : null, separadoPor: [...new Set<string>((h.separado_por ?? []).map(nome))] })) };
 }
 
@@ -125,7 +134,7 @@ export default function MonitorPedidos() {
 
   const porEstagio = useMemo(() => {
     const mapa = new Map<EstagioPedido, any[]>(ESTAGIOS_PEDIDO.map((e) => [e.id, []]));
-    for (const o of data?.orcamentos ?? []) { const e = estagioDaEtapa(o.etapa); if (e) mapa.get(e)!.push(o); }
+    for (const o of data?.orcamentos ?? []) { const e = estagioDoPedido(o); if (e) mapa.get(e)!.push(o); }
     return mapa;
   }, [data]);
 
@@ -154,7 +163,7 @@ export default function MonitorPedidos() {
   const lista = (porEstagio.get(aba) ?? []).filter((o) => {
     if (termo && !`${nomeEmpresa(o.empresas)} ${o.customers?.nome ?? ""} ${o.ordem_compra_cliente ?? ""} ${curto(o.id)}`.toLowerCase().includes(termo)) return false;
     if (filtro === "separado") return separacaoDe(o)?.situacao === "separado";
-    if (aba === "pedido" && filtro !== "todos") return analise.get(o.id)?.situacao === filtro;
+    if ((aba === "pedido" || aba === "saldo") && filtro !== "todos") return analise.get(o.id)?.situacao === filtro;
     return true;
   });
   const contagemSituacao = (s: Exclude<Filtro, "todos">) => (porEstagio.get(aba) ?? []).filter((o) => s === "separado" ? separacaoDe(o)?.situacao === "separado" : analise.get(o.id)?.situacao === s).length;
@@ -170,7 +179,7 @@ export default function MonitorPedidos() {
         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn("mr-1 h-4 w-4", isFetching && "animate-spin")} />Atualizar</Button>
       </header>
 
-      <div role="tablist" aria-label="Estágios do pedido" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div role="tablist" aria-label="Estágios do pedido" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {ESTAGIOS_PEDIDO.map((e) => {
           const itens = porEstagio.get(e.id) ?? [];
           return (
@@ -209,6 +218,12 @@ export default function MonitorPedidos() {
           const desfeita = separacao ? null : desfeitaDe.get(o.id);
           const textoDesfeita = desfeita ? descreverSeparacaoDesfeita(o.etapa, desfeita, dataBr(desfeita.desfeitaEm)) : "";
           const expandido = aberto === o.id;
+          const progresso = progressoSeparacao(
+            (o.orcamento_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, nome: i.produtos?.nome, unidade: i.produtos?.unidade, quantidade: Number(i.quantidade) || 0, quantidadeOriginal: i.quantidade_original == null ? null : Number(i.quantidade_original) })),
+            data?.coletasDe.get(o.id) ?? [],
+            (saldosDe.get(o.id) ?? []).flatMap((s) => (s.orcamento_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, quantidade: Number(i.quantidade) || 0, pedidoId: s.id }))),
+          );
+          const mostraProgresso = progresso.temSeparacao || progresso.temSaldo;
           return (
             <Card key={o.id} data-testid="linha-pedido" data-pedido={o.id}><CardContent className="space-y-2 p-3">
               <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
@@ -268,7 +283,7 @@ export default function MonitorPedidos() {
               )}
 
               <div className="flex flex-wrap items-center gap-2">
-                {acoesDoEstagio(o.etapa).map((acao, n) => (
+                {acoesDoEstagio(estagioDoPedido(o)).map((acao, n) => (
                   <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador)}
                     title={acao.exigeAprovador && !aprovador ? "Somente administrador ou gestor" : undefined} onClick={() => acionar(o, acao)}>{acao.rotulo}</Button>
                 ))}
@@ -279,6 +294,31 @@ export default function MonitorPedidos() {
                   {expandido ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Itens ({(o.orcamento_itens ?? []).length})
                 </Button>
               </div>
+
+              {mostraProgresso && (
+                <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="progresso-pedido">
+                  <span className="font-medium">Separação {progresso.percentual}%</span>
+                  <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, progresso.percentual)}%` }} /></span>
+                  {progresso.temSaldo && <span className="text-muted-foreground">{(n => n === 1 ? "1 item ficou" : `${n} itens ficaram`)(progresso.linhas.filter((l) => l.saldo > 0).length)} de saldo</span>}
+                  {!expandido && <span className="text-muted-foreground">Abra os itens para ver por setor</span>}
+                </div>
+              )}
+
+              {expandido && mostraProgresso && (
+                <div className="space-y-1 rounded-md border p-2" data-testid="separacao-por-setor">
+                  <p className="text-xs font-medium">Separação por item e por setor</p>
+                  {progresso.linhas.map((l) => (
+                    <div key={l.produtoId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="linha-progresso">
+                      <span className="min-w-0 flex-1 basis-40 truncate">{l.nome}</span>
+                      <span className="tabular-nums text-muted-foreground">pedido {qtd(l.pedida)}{l.unidade ? ` ${l.unidade}` : ""}</span>
+                      <span className={cn("rounded-full border px-2 py-0.5 font-medium tabular-nums", l.percentual >= 100 ? COR_ITEM.em_estoque : l.percentual > 0 ? COR_ITEM.em_producao : "border-border text-muted-foreground")}>{l.percentual}% separado</span>
+                      {l.setores.map((s) => <span key={s.setor} className="rounded-full border border-border bg-muted/50 px-2 py-0.5 tabular-nums">{s.setor}: {s.percentual}% ({qtd(s.quantidade)})</span>)}
+                      {l.saldo > 0 && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium tabular-nums text-primary">Saldo: {qtd(l.saldo)}{l.unidade ? ` ${l.unidade}` : ""} · pedido nº {l.pedidosSaldo.map(curto).join(", ")}</span>}
+                      {l.falta > 0 && <span className="tabular-nums text-muted-foreground">falta separar {qtd(l.falta)}</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {expandido && (
                 <div className="space-y-1 border-t pt-2">

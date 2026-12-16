@@ -2,12 +2,13 @@
  * Estágios do pedido, do orçamento até o faturamento. O valor fica em `orcamentos.etapa`;
  * valores antigos (negociação, aprovação da gerência) são lidos como orçamento.
  */
-export type EstagioPedido = "orcamento" | "aguardando_aprovacao" | "pedido" | "a_faturar" | "finalizado";
+export type EstagioPedido = "orcamento" | "aguardando_aprovacao" | "pedido" | "saldo" | "a_faturar" | "finalizado";
 
 export const ESTAGIOS_PEDIDO: { id: EstagioPedido; rotulo: string; plural: string }[] = [
   { id: "orcamento", rotulo: "Orçamento", plural: "Orçamentos" },
   { id: "aguardando_aprovacao", rotulo: "Aguardando aprovação", plural: "Aguardando aprovação" },
   { id: "pedido", rotulo: "Pedido", plural: "Pedidos" },
+  { id: "saldo", rotulo: "Saldo", plural: "Saldos" },
   { id: "a_faturar", rotulo: "A faturar", plural: "A faturar" },
   { id: "finalizado", rotulo: "Finalizado", plural: "Finalizados" },
 ];
@@ -23,6 +24,15 @@ export function estagioDaEtapa(etapa?: string | null): EstagioPedido | null {
   if (!etapa) return null;
   if (ANTIGAS_ABERTAS.includes(etapa)) return "orcamento";
   return ESTAGIOS_PEDIDO.some((e) => e.id === etapa) ? (etapa as EstagioPedido) : null;
+}
+
+/**
+ * Stage shown for a saved document. "Saldo" is not stored: it is a released order (`pedido`) created from what was
+ * left of a partially invoiced order, so stock, picking and invoicing keep treating it as any other order.
+ */
+export function estagioDoPedido(o: { etapa?: string | null; saldo_do_pedido_id?: string | null }): EstagioPedido | null {
+  const estagio = estagioDaEtapa(o.etapa);
+  return estagio === "pedido" && o.saldo_do_pedido_id ? "saldo" : estagio;
 }
 
 export const rotuloEstagio = (etapa?: string | null) => {
@@ -50,6 +60,7 @@ export function acoesDoEstagio(etapa?: string | null): AcaoEstagio[] {
       { para: "orcamento", rotulo: "Devolver ao vendedor" },
     ];
     case "pedido": return [{ para: "a_faturar", rotulo: "Enviar para faturar" }, { para: "orcamento", rotulo: "Voltar para orçamento" }];
+    case "saldo": return [{ para: "a_faturar", rotulo: "Enviar para faturar" }];
     case "a_faturar": return [{ para: "finalizado", rotulo: "Finalizar" }, { para: "pedido", rotulo: "Voltar para pedido" }];
     case "finalizado": return [{ para: "a_faturar", rotulo: "Voltar para a faturar" }];
     default: return [];
