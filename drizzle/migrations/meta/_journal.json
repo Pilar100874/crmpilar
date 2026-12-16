@@ -869,6 +869,13 @@
       "when": 1797447487951,
       "tag": "0123_separacao_volta_ao_esvaziar_vaga",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797449041089,
+      "tag": "0124_separacao_historico_quem_separou",
+      "breakpoints": true
     }
   ]
 }

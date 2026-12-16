@@ -10853,6 +10853,60 @@ export type Database = {
           },
         ]
       }
+      estoque_separacoes_historico: {
+        Row: {
+          coletas: NonNullable<Json>
+          concluida_em: string | null
+          desfeita_em: string
+          desfeita_por: string | null
+          estabelecimento_id: string
+          id: string
+          iniciada_em: string | null
+          iniciada_por: string | null
+          orcamento_id: string
+          separado_por: string[]
+          situacao: string
+          vaga_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          coletas?: NonNullable<Json>
+          concluida_em?: string | null
+          desfeita_em?: string
+          desfeita_por?: string | null
+          estabelecimento_id: string
+          id?: string
+          iniciada_em?: string | null
+          iniciada_por?: string | null
+          orcamento_id: string
+          separado_por?: string[]
+          situacao: string
+          vaga_id?: string | null
+        }
+        Update: {
+          coletas?: NonNullable<Json>
+          concluida_em?: string | null
+          desfeita_em?: string
+          desfeita_por?: string | null
+          estabelecimento_id?: string
+          id?: string
+          iniciada_em?: string | null
+          iniciada_por?: string | null
+          orcamento_id?: string
+          separado_por?: string[]
+          situacao?: string
+          vaga_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacoes_historico_vaga_id_fkey"
+            columns: ["vaga_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_setores: {
         Row: {
           altura_util_cm: number

@@ -17,7 +17,8 @@ import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
 import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias } from "@/lib/orcamento/pendenciasAprovacao";
-import { descreverSeparacao, sinalSeparacao, type SeparacaoLida } from "@/lib/orcamento/separacaoPedido";
+import { descreverQuemSeparou, descreverSeparacao, descreverSeparacaoDesfeita, sinalSeparacao, type SeparacaoDesfeita, type SeparacaoLida } from "@/lib/orcamento/separacaoPedido";
+import { lerNomesUsuarios, lerQuemSeparou } from "@/lib/estoque/quemSeparou";
 import { analisarAtendimento, ROTULO_SITUACAO_ITEM, ROTULO_SITUACAO_PEDIDO, type PedidoAnalisado, type SituacaoItem, type SituacaoPedido } from "@/lib/orcamento/atendimentoPedido";
 
 const sb = supabase as any;
@@ -39,18 +40,25 @@ const FILTROS: { id: Filtro; rotulo: string }[] = [
 const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" ? FILTROS : aba === "a_faturar" ? FILTROS.filter((f) => f.id === "todos" || f.id === "separado") : [];
 
 async function carregarMonitor(estabelecimentoId: string) {
-  const [orc, saldos, ordens, compras, separacoes] = await Promise.all([
+  const [orc, saldos, ordens, compras, separacoes, desfeitas] = await Promise.all([
     sb.from("orcamentos")
       .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, preco_unitario, preco_original, produtos(nome, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
     sb.from("compras_pedido_itens").select("id, produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto"),
-    sb.from("estoque_separacoes").select("orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
+    sb.from("estoque_separacoes").select("id, criado_por, orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
+    // Newest first: only the last undone picking of each order is shown.
+    sb.from("estoque_separacoes_historico").select("id, orcamento_id, situacao, separado_por, desfeita_por, desfeita_em").eq("estabelecimento_id", estabelecimentoId).order("desfeita_em", { ascending: false }).order("id").limit(500),
   ]);
-  const erro = orc.error || saldos.error || ordens.error || compras.error || separacoes.error;
+  const erro = orc.error || saldos.error || ordens.error || compras.error || separacoes.error || desfeitas.error;
   if (erro) throw erro;
-  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[], separacoes: (separacoes.data ?? []) as SeparacaoLida[] };
+  const quem = await lerQuemSeparou(separacoes.data ?? []);
+  const historico = (desfeitas.data ?? []) as any[];
+  const nomes = await lerNomesUsuarios(historico.flatMap((h) => [h.desfeita_por, ...(h.separado_por ?? [])]));
+  const nome = (id: string) => nomes.get(id) ?? "usuário não identificado";
+  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[], separacoes: (separacoes.data ?? []).map((s: any) => ({ ...s, separadoPor: quem.get(s.id) ?? [] })) as SeparacaoLida[],
+    desfeitas: historico.map((h): SeparacaoDesfeita => ({ orcamento_id: h.orcamento_id, situacao: h.situacao, desfeitaEm: h.desfeita_em, desfeitaPor: h.desfeita_por ? nome(h.desfeita_por) : null, separadoPor: [...new Set<string>((h.separado_por ?? []).map(nome))] })) };
 }
 
 export default function MonitorPedidos() {
@@ -92,6 +100,8 @@ export default function MonitorPedidos() {
     );
   }, [data]);
 
+  // The first row of each order is its newest undone picking.
+  const desfeitaDe = useMemo(() => { const m = new Map<string, SeparacaoDesfeita>(); for (const d of data?.desfeitas ?? []) if (!m.has(d.orcamento_id)) m.set(d.orcamento_id, d); return m; }, [data]);
   const separacaoDe = useMemo(() => {
     const porPedido = new Map((data?.separacoes ?? []).map((s) => [s.orcamento_id, s]));
     return (o: any) => sinalSeparacao(o.etapa, porPedido.get(o.id));
@@ -180,6 +190,8 @@ export default function MonitorPedidos() {
           const pendencias = lerPendencias(o.pendencias_aprovacao);
           const a = analise.get(o.id);
           const separacao = separacaoDe(o);
+          const desfeita = separacao ? null : desfeitaDe.get(o.id);
+          const textoDesfeita = desfeita ? descreverSeparacaoDesfeita(o.etapa, desfeita, dataBr(desfeita.desfeitaEm)) : "";
           const expandido = aberto === o.id;
           return (
             <Card key={o.id} data-testid="linha-pedido" data-pedido={o.id}><CardContent className="space-y-2 p-3">
@@ -213,9 +225,12 @@ export default function MonitorPedidos() {
                     <MapPin className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{descreverSeparacao(separacao)}</span>
                   </span>
                   {separacao.concluidaEm && <span className="text-muted-foreground">Separado em {dataBr(separacao.concluidaEm)}</span>}
+                  {descreverQuemSeparou(separacao) && <span className="min-w-0 break-words text-muted-foreground" data-testid="quem-separou">{descreverQuemSeparou(separacao)}</span>}
                   <Link to="/estoque/localizacoes" className="text-primary underline-offset-2 hover:underline">Ver no mapa</Link>
                 </div>
               )}
+
+              {textoDesfeita && <p className="break-words text-xs text-muted-foreground" data-testid="separacao-desfeita">{textoDesfeita}</p>}
 
               {a && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">

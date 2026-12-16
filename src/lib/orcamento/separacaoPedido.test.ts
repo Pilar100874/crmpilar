@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descreverSeparacao, sinalSeparacao } from "./separacaoPedido";
+import { descreverQuemSeparou, descreverSeparacao, descreverSeparacaoDesfeita, sinalSeparacao } from "./separacaoPedido";
 
 const vaga = { rua: 0, modulo: 0, nivel: 0, posicao: 2001, temporaria: false, setor: { nome: "SL", planta_modulos: {} } };
 
@@ -21,5 +21,22 @@ describe("sinal de separação no monitor de pedidos", () => {
     const sep = { orcamento_id: "a", status: "concluida", vaga };
     expect(sinalSeparacao("orcamento", sep)).toBeNull();
     expect(sinalSeparacao("finalizado", sep)).toBeNull();
+  });
+});
+
+describe("quem fez a separação, no monitor de pedidos", () => {
+  it("mostra quem separou o pedido", () => {
+    const s = sinalSeparacao("pedido", { orcamento_id: "a", status: "concluida", vaga, separadoPor: ["Ana", "Bruno"] });
+    expect(descreverQuemSeparou(s!)).toBe("Separado por Ana, Bruno");
+  });
+  it("com a coleta ainda aberta mostra quem está separando; sem registro não mostra nada", () => {
+    expect(descreverQuemSeparou(sinalSeparacao("pedido", { orcamento_id: "a", status: "em_separacao", vaga, separadoPor: ["Ana"] })!)).toBe("Separando: Ana");
+    expect(descreverQuemSeparou(sinalSeparacao("pedido", { orcamento_id: "a", status: "concluida", vaga })!)).toBe("");
+  });
+  it("a separação desfeita continua registrada: quem desfez e quem tinha separado", () => {
+    const d = { orcamento_id: "a", situacao: "concluida", desfeitaEm: "2026-12-16T19:00:00Z", desfeitaPor: "Carla", separadoPor: ["Ana"] };
+    expect(descreverSeparacaoDesfeita("pedido", d, "16/12/2026")).toBe("Separação desfeita em 16/12/2026 por Carla · tinha sido separado por Ana");
+    expect(descreverSeparacaoDesfeita("finalizado", d, "16/12/2026")).toBe("");
+    expect(descreverSeparacaoDesfeita("pedido", null, "16/12/2026")).toBe("");
   });
 });

@@ -3,6 +3,7 @@ import { ChevronDown, Loader2, MapPin, Printer } from "lucide-react";
 import { EtiquetaSeparacaoForm } from "./EtiquetaSeparacaoForm";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
+import { lerQuemSeparou } from "@/lib/estoque/quemSeparou";
 import { POSICAO_CHAO_FIXA_INICIAL, codigoLocalizacao, ehChaoFixo, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
 import { ROTULO_SITUACAO_VAGA, resumirVagas, type ItemDoPedido, type MaterialNaVaga, type ResumoVaga, type SeparacaoDaVaga, type SituacaoVaga } from "@/lib/estoque/vagasSeparacao";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
@@ -40,9 +41,10 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
         const fixas = (await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_localizacoes").select("id,setor_id,rua,modulo,nivel,posicao,temporaria")
           .eq("estabelecimento_id", estabelecimentoId).gte("posicao", POSICAO_CHAO_FIXA_INICIAL).order("id").range(a, b))).filter(ehChaoFixo);
         const lidas = await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_separacoes")
-          .select("id,vaga_id,orcamento_id,status,created_at,orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome))")
+          .select("id,vaga_id,orcamento_id,status,created_at,criado_por,orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome))")
           .eq("estabelecimento_id", estabelecimentoId).not("vaga_id", "is", null).order("id").range(a, b));
-        const separacoes: SeparacaoDaVaga[] = lidas.map(s => ({ vagaId: s.vaga_id, pedidoId: s.orcamento_id, status: s.status, criada: s.created_at, etapa: s.orcamentos?.etapa ?? null,
+        const quem = await lerQuemSeparou(lidas);
+        const separacoes: SeparacaoDaVaga[] = lidas.map(s => ({ separadoPor: quem.get(s.id) ?? [], vagaId: s.vaga_id, pedidoId: s.orcamento_id, status: s.status, criada: s.created_at, etapa: s.orcamentos?.etapa ?? null,
           cliente: s.orcamentos?.empresas?.nome_fantasia || s.orcamentos?.empresas?.nome || s.orcamentos?.customers?.nome || "Cliente não informado" }));
         // Marked slots, plus any slot an order was placed in before the mark was removed.
         const usadas = new Set(separacoes.map(s => s.vagaId));
@@ -83,6 +85,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
             </span>
             {v.pedidoId && <span className="mt-0.5 block break-words text-[11px] text-foreground">Pedido #{v.pedidoId.slice(0, 8)} · {v.cliente}</span>}
             {v.pedidoId && <span className="block text-[10px] text-muted-foreground">{rotuloEstagio(v.etapa)} · {(n => `${n} ${n === 1 ? "item" : "itens"}`)(v.itens.filter(i => i.pedido !== null).length)}</span>}
+            {v.pedidoId && v.separadoPor.length > 0 && <span className="block break-words text-[10px] text-muted-foreground" data-testid="quem-separou">{v.situacao === "separado" ? "Separado por" : "Separando:"} {v.separadoPor.join(", ")}</span>}
             {v.situacao === "sem_pedido" && <span className="mt-0.5 block text-[10px] text-muted-foreground">Há material aqui sem pedido em separação.</span>}
           </button>
           {v.pedidoId && <button type="button" aria-pressed={etiqueta === v.id} aria-label={`Emitir etiquetas do pedido da vaga ${v.codigo}`} title="Emitir etiquetas" onClick={() => setEtiqueta(e => e === v.id ? null : v.id)} className={`shrink-0 rounded-md p-1 hover:bg-accent hover:text-foreground ${etiqueta === v.id ? "bg-accent text-foreground" : "text-muted-foreground"}`}><Printer className="h-3.5 w-3.5" /></button>}

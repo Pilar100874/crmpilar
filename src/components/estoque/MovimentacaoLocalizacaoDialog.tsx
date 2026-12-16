@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ChevronsUpDown, Loader2, Move } from "lucide-react";
+import { ArrowRight, ChevronsUpDown, Loader2, Move, TriangleAlert } from "lucide-react";
+import { useAvisoSeparacao } from "@/hooks/useAvisoSeparacao";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,6 +60,8 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
   }, [origem, vinculos]);
 
   const preparado = prepararMovimentacao({ origem, destino, escopo, itens: itens.filter(v => marcados.includes(v.produto_id)).map(v => ({ produtoId: v.produto_id, quantidade: quantidades[v.produto_id] ?? "" })) }, vinculos);
+  // Taking material out of a picking slot is allowed (it is how a picking is cancelled); the user is only told what it does.
+  const avisoSeparacao = useAvisoSeparacao(origem ? [origem] : [], id => { const l = locais.find(x => x.id === id); return l ? codigoLocalizacao(l, config).replace("CHÃO · ", "") : "de origem"; }, aberto);
   const confirmar = () => {
     if (preparado.erro) { setErro(preparado.erro); return; }
     setErro("");
@@ -77,6 +80,7 @@ export function MovimentacaoLocalizacaoDialog({ aberto, onAbertoChange, locais, 
           <ArrowRight className="mx-auto hidden h-4 w-4 text-muted-foreground sm:block"/>
           <div className="min-w-0 space-y-1.5"><Label>Destino</Label><EnderecoDigitado rotulo="Endereço de destino" valor={destino} locais={locais.filter(l => l.id !== origem)} placeholder="Digite ou selecione" onChange={setDestino} config={config}/></div>
         </div>
+        {avisoSeparacao && <p role="status" data-testid="aviso-separacao" className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground"><TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning"/><span className="min-w-0 break-words">{avisoSeparacao}</span></p>}
         <div className="space-y-2"><Label>O que deseja mover?</Label><RadioGroup value={escopo} onValueChange={v => { setEscopo(v as EscopoMovimentacao); setErro(""); }} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="tudo"/>Tudo deste endereço</Label>
           <Label className="flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-normal"><RadioGroupItem value="produto"/>Produtos e quantidades</Label>
