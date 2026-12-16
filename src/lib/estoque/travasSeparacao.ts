@@ -40,7 +40,7 @@ export function partesEndereco(codigo: string): { rotulo: string; valor: string 
   return ["Rua", "Linha", "Módulo", "Nível", "Posição"].map((rotulo, i) => ({ rotulo, valor: m[i + 1] }));
 }
 
-export type EtapaSeparacao = "pedido_escolhido" | "vaga_definida" | "coleta" | "conclusao" | "ajuste" | "leitura";
+export type EtapaSeparacao = "pedido_escolhido" | "vaga_definida" | "coleta" | "conclusao" | "ajuste" | "leitura" | "pausa" | "faturamento_parcial";
 export interface RegistroEtapa { etapa: string; usuario_id: string; created_at: string; detalhes?: Record<string, unknown> | null }
 const numero = (valor: unknown) => Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 /** One line of the step log: what was done and by whom. */
@@ -53,6 +53,8 @@ export function descreverEtapa(registro: RegistroEtapa, nomes: Map<string, strin
     case "ajuste": return `${quem} ajustou ${produtos.get(String(d.produto_id)) ?? "um item"} no pedido: de ${numero(d.de)} para ${numero(d.para)}`;
     case "leitura": return `${quem} leu o código de ${produtos.get(String(d.produto_id)) ?? "um item"}`;
     case "conclusao": return `${quem} concluiu a separação`;
+    case "pausa": return `${quem} parou a separação para continuar depois`;
+    case "faturamento_parcial": return `${quem} liberou para faturar só o que estava separado; o que faltou virou pedido de saldo`;
     default: return `${quem} registrou ${registro.etapa}`;
   }
 }

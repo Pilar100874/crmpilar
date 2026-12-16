@@ -18959,6 +18959,7 @@ export type Database = {
           especie_volumes: string | null
           estabelecimento_id: string | null
           etapa: string
+          faturado_parcial_em: string | null
           frete_cobrado: number
           frete_terceiros: Json | null
           id: string
@@ -18972,6 +18973,7 @@ export type Database = {
           percentual_desconto: number | null
           placa_veiculo: string | null
           presenca_comprador: string | null
+          saldo_do_pedido_id: string | null
           status: string
           tipo_frete: string | null
           tipo_operacao_id: string | null
@@ -19004,6 +19006,7 @@ export type Database = {
           especie_volumes?: string | null
           estabelecimento_id?: string | null
           etapa?: string
+          faturado_parcial_em?: string | null
           frete_cobrado?: number
           frete_terceiros?: Json | null
           id?: string
@@ -19017,6 +19020,7 @@ export type Database = {
           percentual_desconto?: number | null
           placa_veiculo?: string | null
           presenca_comprador?: string | null
+          saldo_do_pedido_id?: string | null
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
@@ -19048,6 +19052,7 @@ export type Database = {
           especie_volumes?: string | null
           estabelecimento_id?: string | null
           etapa?: string
+          faturado_parcial_em?: string | null
           frete_cobrado?: number
           frete_terceiros?: Json | null
           id?: string
@@ -19061,6 +19066,7 @@ export type Database = {
           percentual_desconto?: number | null
           placa_veiculo?: string | null
           presenca_comprador?: string | null
+          saldo_do_pedido_id?: string | null
           status?: string
           tipo_frete?: string | null
           tipo_operacao_id?: string | null
@@ -19114,6 +19120,13 @@ export type Database = {
           {
             foreignKeyName: "orcamentos_orcamento_origem_id_fkey"
             columns: ["orcamento_origem_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_saldo_do_pedido_id_fkey"
+            columns: ["saldo_do_pedido_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
             referencedColumns: ["id"]
@@ -35523,6 +35536,7 @@ export type Database = {
         }
         Returns: number
       }
+      estoque_faturar_separado: { Args: { p_orcamento: string }; Returns: Json }
       estoque_fechar_item_separacao: {
         Args: { p_orcamento: string; p_produto: string }
         Returns: Json
@@ -36095,6 +36109,7 @@ export type Database = {
         Args: { p_estabelecimento_id: string }
         Returns: number
       }
+      pedido_excluir_saldo: { Args: { p_orcamento: string }; Returns: boolean }
       pedido_usuario_aprovador: {
         Args: Record<PropertyKey, never>
         Returns: boolean

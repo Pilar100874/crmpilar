@@ -904,6 +904,13 @@
       "when": 1797455880577,
       "tag": "0128_produto_exige_leitura_separacao",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1797456416407,
+      "tag": "0129_separacao_parcial_pedido_saldo",
+      "breakpoints": true
     }
   ]
 }

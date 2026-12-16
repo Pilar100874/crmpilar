@@ -2,7 +2,9 @@ import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart } from "lucide-react";
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart, Trash2 } from "lucide-react";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
+import { FaturarParcialDialog } from "@/components/separacao/FaturarParcialDialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,7 +45,7 @@ const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" ? FILTROS : aba ==
 async function carregarMonitor(estabelecimentoId: string) {
   const [orc, saldos, ordens, compras, separacoes, desfeitas] = await Promise.all([
     sb.from("orcamentos")
-      .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
+      .select("id, etapa, created_at, valor_total, saldo_do_pedido_id, faturado_parcial_em, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
@@ -78,6 +80,13 @@ export default function MonitorPedidos() {
   }, { replace: true });
   const [devolver, setDevolver] = useState<{ id: string; rotulo: string; para: EstagioPedido } | null>(null);
   const [observacao, setObservacao] = useState("");
+  const [parcial, setParcial] = useState<{ id: string; cliente: string } | null>(null);
+  const [excluirSaldo, setExcluirSaldo] = useState<{ id: string; rotulo: string } | null>(null);
+  const excluir = useMutation({
+    mutationFn: async (id: string) => { const { error } = await sb.rpc("pedido_excluir_saldo", { p_orcamento: id }); if (error) throw error; },
+    onSuccess: () => { toast.success("Pedido de saldo excluído"); setExcluirSaldo(null); clienteQuery.invalidateQueries({ queryKey: ["monitor-pedidos"] }); },
+    onError: (e: any) => { toast.error(e?.message || "Não foi possível excluir o pedido de saldo"); setExcluirSaldo(null); },
+  });
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["monitor-pedidos", estabelecimentoId],
@@ -106,6 +115,12 @@ export default function MonitorPedidos() {
   const separacaoDe = useMemo(() => {
     const porPedido = new Map((data?.separacoes ?? []).map((s) => [s.orcamento_id, s]));
     return (o: any) => sinalSeparacao(o.etapa, porPedido.get(o.id));
+  }, [data]);
+
+  const saldosDe = useMemo(() => {
+    const m = new Map<string, any[]>();
+    for (const o of data?.orcamentos ?? []) if (o.saldo_do_pedido_id) m.set(o.saldo_do_pedido_id, [...(m.get(o.saldo_do_pedido_id) ?? []), o]);
+    return m;
   }, [data]);
 
   const porEstagio = useMemo(() => {
@@ -233,6 +248,15 @@ export default function MonitorPedidos() {
 
               {textoDesfeita && <p className="break-words text-xs text-muted-foreground" data-testid="separacao-desfeita">{textoDesfeita}</p>}
 
+              {(o.saldo_do_pedido_id || o.faturado_parcial_em) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="pedido-parcial">
+                  {o.faturado_parcial_em && <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 font-medium text-warning">Faturamento parcial em {dataBr(o.faturado_parcial_em)}</span>}
+                  {o.faturado_parcial_em && (saldosDe.get(o.id) ?? []).map((s) => <span key={s.id} className="text-muted-foreground">O que faltou está no pedido de saldo nº {curto(s.id)}</span>)}
+                  {o.faturado_parcial_em && !(saldosDe.get(o.id) ?? []).length && <span className="text-muted-foreground">Sem pedido de saldo em aberto</span>}
+                  {o.saldo_do_pedido_id && <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 font-medium text-primary">Saldo do pedido nº {curto(o.saldo_do_pedido_id)}</span>}
+                </div>
+              )}
+
               {a && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium", COR_PEDIDO[a.situacao])} data-testid="situacao-pedido">
@@ -248,6 +272,8 @@ export default function MonitorPedidos() {
                   <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador)}
                     title={acao.exigeAprovador && !aprovador ? "Somente administrador ou gestor" : undefined} onClick={() => acionar(o, acao)}>{acao.rotulo}</Button>
                 ))}
+                {separacao?.situacao === "em_separacao" && <Button size="sm" variant="outline" onClick={() => setParcial({ id: o.id, cliente: nomeEmpresa(o.empresas) })}>Faturar o que foi separado</Button>}
+                {o.saldo_do_pedido_id && !separacao && ["pedido", "aguardando_aprovacao"].includes(o.etapa) && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setExcluirSaldo({ id: o.id, rotulo: curto(o.id) })}><Trash2 className="mr-1 h-3.5 w-3.5" />Excluir saldo</Button>}
                 {(n => n > 0 && <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning" data-testid="pedido-alterado-separacao">{n === 1 ? "1 item alterado" : `${n} itens alterados`} na separação</span>)((o.orcamento_itens ?? []).filter((i: any) => descreverAjuste(i.quantidade_original, Number(i.quantidade) || 0)).length)}
                 <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={expandido} onClick={() => mudarParam("pedido", expandido ? null : o.id)}>
                   {expandido ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Itens ({(o.orcamento_itens ?? []).length})
@@ -289,6 +315,11 @@ export default function MonitorPedidos() {
           );
         })}
       </div>
+
+      <FaturarParcialDialog pedidoId={parcial?.id ?? null} cliente={parcial?.cliente} onFechar={() => setParcial(null)}
+        onFeito={() => { setParcial(null); clienteQuery.invalidateQueries({ queryKey: ["monitor-pedidos"] }); }} />
+      <DeleteConfirmDialog open={!!excluirSaldo} onOpenChange={(a) => !a && setExcluirSaldo(null)} onConfirm={() => excluirSaldo && excluir.mutate(excluirSaldo.id)} isLoading={excluir.isPending}
+        title="Excluir pedido de saldo" description={`O pedido de saldo nº ${excluirSaldo?.rotulo ?? ""} será excluído: o que faltou do pedido original não será mais separado nem faturado. Esta ação não pode ser desfeita.`} />
 
       <Dialog open={!!devolver} onOpenChange={(a) => !a && setDevolver(null)}>
         <DialogContent>

@@ -119,3 +119,8 @@
 - [ ] Conferir um ajuste gravado de verdade aparecendo no Monitor de Pedidos: depende de o usuário separar um pedido real com quantidade diferente.
 - [x] Mapa fora da tela fixa: botão abre o galpão em 3D com zoom; tela no padrão visual delicado do sistema (conferido no computador com pedidos simulados).
 - [x] Marcação "Exige leitura na separação" no cadastro do produto: sem bipar o código a coleta é recusada (tela conferida com pedido simulado; regra conferida no banco em ensaio desfeito).
+
+## Separação parcial do pedido
+- [x] Parar a separação e continuar em outro momento (conferido na tela com pedido simulado).
+- [x] Faturar só o que foi separado: o que faltou vira pedido de saldo, que pode ser excluído (decisão do usuário). Regra conferida no banco em ensaio desfeito; janela conferida na tela com pedido simulado.
+- [ ] Conferir um faturamento parcial de verdade até a nota fiscal: depende de o usuário separar parte de um pedido real.
