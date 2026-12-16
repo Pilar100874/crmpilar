@@ -256,7 +256,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const semVaga = plano ? pares.filter(p => !plano.vagas[chaveVaga(p.pedidoId, p.setorId)]) : [];
   const comOutros = dados ? dados.pedidos.flatMap(p => p.itens.filter(i => deOutros.has(chaveItem(p.id, i.produtoId))).map(i => ({ pedidoId: p.id, nome: i.nome, quem: deOutros.get(chaveItem(p.id, i.produtoId))! }))) : [];
   const selo = (pedidoId: string, grande = false) => <span className={`shrink-0 rounded-md bg-primary font-semibold text-primary-foreground ${grande ? "px-2 py-0.5 text-sm" : "px-1.5 py-0.5 text-xs"}`} title={`Pedido ${numeroPedido(pedidoId)}`}>{letra(pedidoId)}</span>;
-  const botaoMapa = <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setMapaAberto(true)}><Box className="mr-1.5 h-4 w-4" />Ver no mapa 3D</Button>;
+  const botaoMapa = <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setMapaAberto(true)}><Box className="mr-1.5 h-4 w-4" />Ver no mapa</Button>;
   const listaAjustes = (itens: AjusteFeito[]) => itens.length > 0 && <div className="rounded-lg border border-warning/40 bg-warning/10 p-3" data-testid="ajustes-separacao">
     <p className="flex items-center gap-2 text-sm font-semibold text-warning"><PencilLine className="h-4 w-4" />Quantidade alterada no pedido</p>
     <ul className="mt-1 space-y-0.5">{itens.map((a, i) => <li key={i} className="break-words text-sm">{letra(a.pedidoId)} · {a.nome}: pedido original <strong>{com(a.de, a.unidade)}</strong>, separado <strong>{com(a.para, a.unidade)}</strong></li>)}</ul>
@@ -357,7 +357,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
             </li>)}</ul>
             {listaAjustes(ajustes.filter(a => entrega.itens.some(i => i.pedidoId === a.pedidoId)))}
             <Button type="button" className="h-10 w-full text-sm" onClick={coloquei}><Check className="mr-2 h-4 w-4" />Coloquei na vaga</Button>
-          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === entrega.setorId)} titulo={`Vaga ${destinos[0]?.codigo ?? ""}`} descricao={`Caminho de ${entrega.origem} até a vaga. Use os botões do mapa para aproximar, afastar e mudar a vista.`}
+          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === entrega.setorId)} titulo={`Vaga ${destinos[0]?.codigo ?? ""}`} descricao={`Caminho de ${entrega.origem} até a vaga.`}
             selecionado={noSetor[0]?.vagaId} destacados={noSetor.map(d => d.vagaId)} trajeto={noSetor[0] ? andar(entrega.setorId, entrega.de, noSetor[0].vaga!) : undefined} />
         </div>;
       })()}
@@ -435,7 +435,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               {paradas.length > 1 && <Button type="button" variant="outline" className="h-9 w-full text-sm" disabled={salvando} onClick={pular}><SkipForward className="mr-2 h-4 w-4" />Pular esta parada por enquanto</Button>}
               <Button type="button" variant="ghost" className="h-9 w-full text-sm" disabled={salvando} onClick={() => void pausar()}><CirclePause className="mr-2 h-4 w-4" />Parar agora e continuar depois</Button>
             </div>
-          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no setor ${parada.setor}. Use os botões do mapa para aproximar, afastar e mudar a vista.`}
+          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no setor ${parada.setor}.`}
             selecionado={parada.localizacaoId} destacados={vagasDaParada.map(v => v.vaga!.id)} trajeto={de ? andar(parada.setorId, de, parada) : undefined} />
         </div>;
       })()}
