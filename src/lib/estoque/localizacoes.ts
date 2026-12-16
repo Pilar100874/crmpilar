@@ -243,3 +243,14 @@ export function geometriaChaoTemporario(c: ConfigSetor, l: Pick<LocalizacaoEstoq
   const linha=Math.floor(indice/colunas),coluna=indice%colunas;
   return {x:colunas===1?(minX+maxX)/2:minX+(maxX-minX)*coluna/(colunas-1),y:.13,z:maxZ+4+linha*2.8,angulo:0};
 }
+export const CHAVE_SEPARACAO = "separacao";
+/** Fixed floor slots the user marked as picking slots; kept in a reserved plan entry so marking an occupied slot never touches its protected geometry. */
+export const vagaDeSeparacao = (c: ComPlanta | undefined, posicao: number) => posicao >= POSICAO_CHAO_FIXA_INICIAL && Number(c?.planta_modulos?.[CHAVE_SEPARACAO]?.vagas?.[posicao]) === 1;
+export function definirVagaSeparacao(c: ConfigSetor, posicao: number, marcada: boolean): ConfigSetor {
+  if (posicao < POSICAO_CHAO_FIXA_INICIAL || vagaDeSeparacao(c, posicao) === marcada) return c;
+  const vagas = { ...c.planta_modulos?.[CHAVE_SEPARACAO]?.vagas };
+  if (marcada) vagas[posicao] = 1; else delete vagas[posicao];
+  const planta = { ...c.planta_modulos }; delete planta[CHAVE_SEPARACAO];
+  if (Object.keys(vagas).length) planta[CHAVE_SEPARACAO] = { x: 0, z: 0, angulo: 0, vagas };
+  return { ...c, planta_modulos: planta };
+}

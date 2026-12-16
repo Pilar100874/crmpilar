@@ -10748,6 +10748,111 @@ export type Database = {
           },
         ]
       }
+      estoque_separacao_coletas: {
+        Row: {
+          coletado_por: string | null
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          origem_id: string | null
+          produto_id: string
+          quantidade: number
+          separacao_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          coletado_por?: string | null
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          origem_id?: string | null
+          produto_id: string
+          quantidade: number
+          separacao_id: string
+        }
+        Update: {
+          coletado_por?: string | null
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          origem_id?: string | null
+          produto_id?: string
+          quantidade?: number
+          separacao_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_coletas_origem_id_fkey"
+            columns: ["origem_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_coletas_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_coletas_separacao_id_fkey"
+            columns: ["separacao_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_separacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_separacoes: {
+        Row: {
+          concluida_em: string | null
+          created_at: string
+          criado_por: string | null
+          estabelecimento_id: string
+          id: string
+          orcamento_id: string
+          status: string
+          vaga_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concluida_em?: string | null
+          created_at?: string
+          criado_por?: string | null
+          estabelecimento_id: string
+          id?: string
+          orcamento_id: string
+          status?: string
+          vaga_id?: string | null
+        }
+        Update: {
+          concluida_em?: string | null
+          created_at?: string
+          criado_por?: string | null
+          estabelecimento_id?: string
+          id?: string
+          orcamento_id?: string
+          status?: string
+          vaga_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacoes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: true
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacoes_vaga_id_fkey"
+            columns: ["vaga_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_setores: {
         Row: {
           altura_util_cm: number
@@ -35095,6 +35200,16 @@ export type Database = {
       disparar_regras_agenda: {
         Args: { _contexto?: Json; _customer: string; _gatilho: string }
         Returns: number
+      }
+      estoque_confirmar_coleta: {
+        Args: {
+          p_orcamento: string
+          p_origem: string
+          p_produto: string
+          p_quantidade: number
+          p_vaga?: string
+        }
+        Returns: Json
       }
       estoque_criar_chao_temporario: {
         Args: { p_setor: string }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, PackagePlus, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, PackagePlus, Route, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,6 +24,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/MovimentacaoLocalizacaoDialog";
 import { useSearchParams } from "react-router-dom";
 import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
+import { PickingPainel, type TrajetoPicking } from "@/components/estoque/PickingPainel";
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
 import { ProdutosSemEnderecoPainel } from "@/components/estoque/ProdutosSemEnderecoPainel";
 import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
@@ -74,10 +75,13 @@ export default function LocalizacoesEstoque() {
   const [multiplos,setMultiplos]=useState<string[]>([]);const [movendoVarios,setMovendoVarios]=useState(false);const [destinoVarios,setDestinoVarios]=useState("");const [destinoDigitado,setDestinoDigitado]=useState("");
   const [versaoPesquisa,setVersaoPesquisa]=useState(0);
   const [versaoLeitura,setVersaoLeitura]=useState(0);
+  // Picking: the stops and slots of the open sector are painted and the walk is drawn on the map.
+  const [picking,setPicking]=useState<TrajetoPicking|null>(null);const [versaoPicking,setVersaoPicking]=useState(0);
   const limparPesquisas=useCallback((proxima:TipoPesquisaLocalizacoes|null=null)=>{
     const limpar=pesquisasParaLimpar(proxima);
     if(limpar.includes("endereco")){setBusca("");setPagina(0);}
     if(limpar.includes("produto")){setProdutosLocalizados([]);setPedidoLocalizado(null);setDestacados(new Set());setVersaoPesquisa(v=>v+1);}
+    if(limpar.includes("picking")){setPicking(null);setVersaoPicking(v=>v+1);}
     if(limpar.includes("contagem")){setContados(null);setContagemAtiva(false);setSomarContagem(false);}
     if(limpar.includes("leitura")){setCamera(false);setVersaoLeitura(v=>v+1);setParametros(p=>{if(!p.has("ler")&&!p.has("escopo"))return p;const n=new URLSearchParams(p);n.delete("ler");n.delete("escopo");return n;},{replace:true});}
     setSelecionado("");selecaoPendente.current="";setMultiplos([]);setMovendoVarios(false);
@@ -130,7 +134,7 @@ export default function LocalizacoesEstoque() {
   useEffect(()=>{setContados(null);setContagemAtiva(false);setMultiplos([]);setMovendoVarios(false);setDestinoVarios("");},[setorId]);
   const contarArea=useCallback((ids:string[],comShift:boolean)=>setContados(atual=>juntarContagem(atual??[],ids,somarContagem||comShift)),[somarContagem]);
   const produtosFoco=useMemo(()=>multiplos.length||contados||alvoLido&&leituraPronta||!produtosLocalizados.length?undefined:new Set(produtosLocalizados.map(p=>p.id)),[multiplos.length,contados,alvoLido,leituraPronta,produtosLocalizados]);
-  const pintados=useMemo(()=>multiplos.length?new Set(multiplos):contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido),setor),locais,setor).map(l=>l.id)):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados,multiplos]);
+  const pintados=useMemo(()=>multiplos.length?new Set(multiplos):contados?new Set(contados):alvoLido&&leituraPronta?new Set(enderecosDoAlvo(ampliarAlvo(alvoLido,escopoLido??escopoDoAlvo(alvoLido),setor),locais,setor).map(l=>l.id)):picking?.ids.length?new Set(picking.ids):destacados,[alvoLido,leituraPronta,escopoLido,locais,destacados,contados,multiplos,picking]);
   const filtrados=useMemo(()=>{
     const termo=busca.toLocaleLowerCase("pt-BR").trim();return locais.filter(l=>!termo||codigoLocalizacao(l,setor).toLowerCase().includes(termo)||(e=>`rua ${setor&&setorNoChao(setor)?e.linha:numeroRua(setor,e.linha)} linha ${e.linha} módulo ${e.modulo} nível ${l.nivel} posição ${posicaoExibida(setor,l.rua,l.modulo,l.posicao)} chão temporário`)(enderecoExibido(setor,l.rua,l.modulo)).includes(termo)||vinculos.some(v=>v.localizacao_id===l.id&&`${v.produtos?.nome} ${v.produtos?.codigo}`.toLocaleLowerCase("pt-BR").includes(termo))).map(l=>({l,codigo:codigoLocalizacao(l,setor)})).sort((a,b)=>Number(ehChaoTemporario(a.l))-Number(ehChaoTemporario(b.l))||Number(ehVagaChao(a.l))-Number(ehVagaChao(b.l))||a.codigo.localeCompare(b.codigo,"pt-BR",{numeric:true})).map(x=>x.l);
   },[busca,locais,vinculos,setor]);
@@ -257,7 +261,7 @@ export default function LocalizacoesEstoque() {
   const aviso="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-4 py-3 text-sm shadow-lg";
   return <div className={maximizado?"fixed inset-0 z-40 overflow-hidden bg-galpao-fundo":"relative h-full min-h-[560px] overflow-hidden rounded-2xl border bg-galpao-fundo"} aria-label="Localizações 3D" ref={area}>
     {dialogo?<fieldset disabled={salvando} className="contents"><EditorVisualSetor key={editando?"editar":"criar"} onCriarRapidamente={editando?pedirNovoSetor:undefined} form={form} editando={editando} onChange={setForm} locaisSalvos={locais} vinculados={vinculados} longarinas={longarinas} longarinasCena={longarinasCena} salvando={salvando} onPreviaLongarina={ajuste=>setPreviasLongarinas(atuais=>comAjusteLongarina(atuais,ajuste))} onRestaurarLongarinas={setPreviasLongarinas} onCancelar={()=>{setDialogo(false);setPreviaLongarina(null);}} onSalvar={editando?()=>{const erro=validarSetor(form);if(erro){toast.error(erro);return;}setConfirmar("salvar");}:salvarSetor} extras={botaoMaximizar} etiquetas={editando&&setor?<EtiquetasEnderecoPainel config={setor} setorId={setor.id} nomeSetor={setor.nome} locais={locais}/>:undefined} largo={largo}/></fieldset>:<>
-    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe&&!movendoVarios} onArea={contarArea}/>}
+    {setor&&!carregando&&!falha&&<LocalizacoesCanvas3D sobreposto recuo={!largo?undefined:{esquerda:painelAberto?296:0,direita:local?328:0}} config={setor} locais={locais} vinculos={vinculos} vinculados={vinculados} longarinas={longarinasCena} selecionado={selecionado} onSelecionar={escolherEndereco} onMover={soltarNoMapa} origemMover={movendoDe||undefined} destacados={pintados} trajeto={multiplos.length||contados||alvoLido&&leituraPronta?undefined:picking?.pontos} produtosFoco={produtosFoco} areaAtiva={contagemAtiva&&!dialogo&&!movendoDe&&!movendoVarios} onArea={contarArea}/>}
     <div className={CAMADA}>
       <div className={largo?BARRA:`${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
@@ -304,6 +308,9 @@ export default function LocalizacoesEstoque() {
             </Grupo>
             <Grupo nome="Localizar produto" icone={PackageSearch} total={destacados.size||undefined} aberto={abertos.includes("Localizar produto")} onAlternar={()=>alternarGrupo("Localizar produto")}>
               {estabelecimentoId&&<LocalizarProdutoPainel key={versaoPesquisa} onIniciar={()=>limparPesquisas("produto")} estabelecimentoId={estabelecimentoId} setorId={setorId} versao={vinculos} selecionado={selecionado} produtos={produtosLocalizados} pedido={pedidoLocalizado} onProdutos={(lista,pedido)=>{setProdutosLocalizados(lista);setPedidoLocalizado(pedido);}} onDestacar={destacar} onAbrir={abrirLocalizado}/>}
+            </Grupo>
+            <Grupo nome="Picking de pedidos" icone={Route} total={picking?.ids.length||undefined} aberto={abertos.includes("Picking de pedidos")} onAlternar={()=>alternarGrupo("Picking de pedidos")}>
+              {estabelecimentoId&&<PickingPainel key={versaoPicking} estabelecimentoId={estabelecimentoId} setorId={setorId} setores={setores} versao={vinculos} selecionado={selecionado} onIniciar={()=>limparPesquisas("picking")} onTrajeto={setPicking} onAbrir={abrirLocalizado} onAtualizar={()=>{void carregarLocais().catch(()=>toast.warning("Atualize a lista para conferir a coleta."));}}/>}
             </Grupo>
             <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
               <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>

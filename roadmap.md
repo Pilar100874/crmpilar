@@ -95,3 +95,8 @@
 - [x] Exibir os 26 estados e o DF com serviços e horário da fonte oficial; quatro testes passaram e a tabela oficial capturada foi interpretada e exibida corretamente.
 - [x] Conferir atualização, detalhes e ausência de rolagem horizontal em computador/celular; falha real mostra Não confirmado, nunca Offline.
 - [ ] Obter disponibilidade automaticamente no Cloud: o Portal Nacional encerra a conexão (Connection reset by peer). Depende de acesso aceito pela fonte ou de um serviço de leitura autorizado; há link direto para consulta oficial.
+
+## Picking no mapa 3D
+- [x] Marcar vagas fixas como separação no Editar; só elas recebem pedidos.
+- [x] Painel de picking: vários pedidos, trajeto mais curto, pedido de cada item e vaga de separação automática (conferido na tela com pedidos simulados).
+- [ ] Confirmar coleta movendo o material para a vaga do pedido: regra gravada no banco, mas não exercitada com pedido real (não há pedido liberado nem vaga marcada).

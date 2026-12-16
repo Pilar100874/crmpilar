@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { useTexturasTexto } from "./Sinalizacao3D";
 import { Color, InstancedMesh, Object3D } from "three";
-import { codigoLocalizacao, ehChaoTemporario, ehVagaChao, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { codigoLocalizacao, vagaDeSeparacao, ehChaoTemporario, ehVagaChao, geometriaPosicao, medidasPosicao, posicaoNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 
 const FAIXA = 0.08, MAX_ROTULOS = 300;
-const rotulo = (l: LocalizacaoEstoque, c: ConfigSetor) => codigoLocalizacao(l, c).replace("CHÃO · ", "");
+/** Picking slots carry SEP after their code, so the picker finds them on the floor. */
+const rotulo = (l: LocalizacaoEstoque, c: ConfigSetor) => codigoLocalizacao(l, c).replace("CHÃO · ", "") + (!l.temporaria && vagaDeSeparacao(c, l.posicao) ? " SEP" : "");
 /** Painted floor markings: without them a floor address is a flat tile lost on the grey floor. */
 export function VagasChao3D({ config, locais, selecionado, corFixa, corTemporaria }: { config: ConfigSetor; locais: LocalizacaoEstoque[]; selecionado?: string; corFixa: Color; corTemporaria: Color }) {
   const ref = useRef<InstancedMesh>(null);

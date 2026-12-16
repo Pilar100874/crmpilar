@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Environment, Html, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
+import { Environment, Html, Lightformer, Line, OrbitControls, useProgress } from "@react-three/drei";
 import { ACESFilmicToneMapping, Color, InstancedMesh, Object3D, TOUCH, Vector3 } from "three";
 import { areaValida, enderecosNaArea, type PontoTela, type RetanguloTela } from "@/lib/estoque/contagemArea";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Maximize2, Minimize2, RotateCcw, Scan, View, PersonStanding, Focus, PanelTop, Plus, Minus, Warehouse } from "lucide-react";
@@ -193,7 +193,17 @@ function Posicoes({ config, locais, vinculados, longarinas, selecionado, onSelec
 export function LegendaGalpao({locais}:{locais:LocalizacaoEstoque[]}) {
  return <>{STATUS_ARMAZENAGEM.map(s=><span key={s.id} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm wms-${s.id}`}/>{s.nome}</span>)}<span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-selecionado"/>Selecionada</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-galpao-localizado"/>Produto localizado</span>{locais.some(ehChaoFixo)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-galpao-vaga-fixa"/>Vaga fixa no chão</span>}{locais.some(ehChaoTemporario)&&<span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border-2 border-warning"/>Vaga temporária</span>}</>;
 }
-export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;/** `aditivo` is true when the address was clicked with Ctrl or ⌘ held. */onSelecionar?:(id:string,aditivo?:boolean)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
+/** The picking walk painted on the floor: a line through the stops, an arrow on every leg and a dot where it starts. */
+function Trajeto3D({ pontos, cor }: { pontos: { x: number; z: number }[]; cor: Color }) {
+  const linha = useMemo(() => pontos.map(p => [p.x, 0.07, p.z] as [number, number, number]), [pontos]);
+  return <group>
+    <Line points={linha} color={cor} lineWidth={5} raycast={() => null}/>
+    <mesh position={[pontos[0].x, 0.12, pontos[0].z]} raycast={() => null}><sphereGeometry args={[0.28, 16, 12]}/><meshBasicMaterial color={cor} toneMapped={false}/></mesh>
+    {pontos.slice(1).map((p, i) => { const a = pontos[i], dx = p.x - a.x, dz = p.z - a.z; if (Math.hypot(dx, dz) < 0.8) return null;
+      return <mesh key={i} position={[(a.x + p.x) / 2, 0.1, (a.z + p.z) / 2]} rotation={[Math.PI / 2, 0, -Math.atan2(dx, dz)]} raycast={() => null}><coneGeometry args={[0.22, 0.55, 12]}/><meshBasicMaterial color={cor} toneMapped={false}/></mesh>; })}
+  </group>;
+}
+export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculados,longarinas=[],selecionado,onSelecionar,onMover,origemMover,destacados,trajeto,produtosFoco,areaAtiva=false,onArea,compacto=false,sobreposto=false,recuo,detalhesSelecionado}:{config:ConfigSetor;locais:LocalizacaoEstoque[];vinculos?:VinculoWMS[];vinculados:Set<string>;longarinas?:AjusteLongarina[];selecionado?:string;/** `aditivo` is true when the address was clicked with Ctrl or ⌘ held. */onSelecionar?:(id:string,aditivo?:boolean)=>void;onMover?:(origem:string,destino:string)=>void;origemMover?:string;destacados?:Set<string>;/** Picking walk on the floor of this sector, in plan metres. */trajeto?:{x:number;z:number}[];produtosFoco?:Set<string>;/** Dragging draws a counting rectangle instead of turning the map. */areaAtiva?:boolean;onArea?:(ids:string[],somar:boolean)=>void;compacto?:boolean;sobreposto?:boolean;recuo?:{esquerda:number;direita:number};detalhesSelecionado?:ReactNode}) {
  const [vista,setVista]=useState<VistaGalpao>("perspectiva"),[reset,setReset]=useState(0),[estrutura,setEstrutura]=useState(true),[maximizado,setMaximizado]=useState(false),[prontoEm,setProntoEm]=useState<string|null>(null);
  const [selecaoLocal,setSelecaoLocal]=useState("");const idSelecionado=selecionado??selecaoLocal;
  const [focar,setFocar]=useState(compacto),[zoom,setZoom]=useState(0);
@@ -302,6 +312,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <Suspense fallback={null}><GalpaoLogistico3D config={config} locais={locaisVisiveis} vinculos={vinculos} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} produtosFoco={produtosFoco} cobertura={false} estrutura={estrutura&&!focoAtivo} sombras={perfil.shadows} corPalete={cores.palete} corEstrutura={cores.estrutura} corFaixa={cores.faixa} corLuz={cores.luz} corParede={cores.parede} corRodape={cores.rodape} corJanela={cores.janela} corSelecionado={cores.selecionado} onSelecionar={selecionar} onPronto={aoPronto}/></Suspense>
       <Posicoes config={config} locais={locaisVisiveis} vinculados={vinculados} longarinas={longarinas} selecionado={idSelecionado} onSelecionar={selecionar} onMover={onMover} origemMover={origemMover} destacados={destacados} somenteDestacados={!!produtosFoco} cores={cores} sombras={false}/>
      <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
+     {trajeto&&trajeto.length>1&&<Trajeto3D pontos={trajeto} cor={cores.localizado}/>}
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
       {!focoAtivo&&<PlacasRua3D config={config} modulos={limites.modulos} corFaixa={cores.faixa} corPlaca={cores.placa} corTexto={cores.placaTexto}/>}
       <EtiquetasLongarinas3D config={config} modulos={limites.modulos} locais={locaisVisiveis} longarinas={longarinas} selecionado={idSelecionado} corPlaca={cores.faixa} corTexto={cores.fundo}/>

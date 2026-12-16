@@ -1,0 +1,175 @@
+/**
+ * Picking plan for one or several orders: which address to take each product from, the shortest walk through
+ * those addresses and the picking slot each order is put in. Pure: reading and writing stay with the caller.
+ */
+export interface Ponto { x: number; z: number }
+export interface ItemPedidoPicking { produtoId: string; nome: string; codigo: string | null; unidade: string | null; quantidade: number }
+export interface PedidoPicking { id: string; rotulo: string; itens: ItemPedidoPicking[] }
+/** What was already collected for an order, so a resumed picking only asks for the rest. */
+export interface ColetaFeita { pedidoId: string; produtoId: string; quantidade: number }
+/** A product stored in an address, with the address position on its sector plan. */
+export interface EstoqueEndereco extends Ponto { localizacaoId: string; setorId: string; setor: string; codigo: string; produtoId: string; quantidade: number }
+export interface VagaSeparacao extends Ponto { id: string; setorId: string; setor: string; codigo: string; /** Empty and not reserved by an order in picking. */ livre: boolean }
+export interface LinhaColeta { pedidoId: string; produtoId: string; quantidade: number }
+export interface ParadaPicking extends Ponto { localizacaoId: string; setorId: string; setor: string; codigo: string; linhas: LinhaColeta[] }
+export interface FaltaPicking { pedidoId: string; produtoId: string; quantidade: number }
+
+const EPS = 1e-6;
+const arredondar = (n: number) => Math.round(n * 1e6) / 1e6;
+/** Walking distance between two points of a plan: along aisles, never through racks. */
+export const distancia = (a: Ponto, b: Ponto) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+const comparar = (a: number, b: number) => a === b ? 0 : a < b ? -1 : 1;
+const ordemCodigo = (a: { setor: string; codigo: string }, b: { setor: string; codigo: string }) => a.setor.localeCompare(b.setor, "pt-BR") || a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true });
+
+/** Letter shown beside every item so the picker knows which order it belongs to (A, B ... Z, AA). */
+export function letraPedido(indice: number) {
+  let texto = "", n = indice;
+  do { texto = String.fromCharCode(65 + (n % 26)) + texto; n = Math.floor(n / 26) - 1; } while (n >= 0);
+  return texto;
+}
+
+/** What each order still needs of each product: asked minus already collected, never negative. */
+export function necessidades(pedidos: PedidoPicking[], coletas: ColetaFeita[]): FaltaPicking[] {
+  const lista: FaltaPicking[] = [];
+  for (const pedido of pedidos) {
+    const porProduto = new Map<string, number>();
+    for (const item of pedido.itens) if (item.quantidade > 0) porProduto.set(item.produtoId, (porProduto.get(item.produtoId) ?? 0) + item.quantidade);
+    for (const [produtoId, pedida] of porProduto) {
+      const coletada = coletas.filter(c => c.pedidoId === pedido.id && c.produtoId === produtoId).reduce((s, c) => s + c.quantidade, 0);
+      const resta = arredondar(pedida - coletada);
+      if (resta > EPS) lista.push({ pedidoId: pedido.id, produtoId, quantidade: resta });
+    }
+  }
+  return lista;
+}
+
+/**
+ * Chooses the addresses to pick from. One address that covers a product alone is preferred (the closest to the stops
+ * already chosen); otherwise the fullest ones, so the walk has as few stops as possible. Orders share a stop.
+ */
+export function alocarColetas(pedidos: PedidoPicking[], coletas: ColetaFeita[], estoque: EstoqueEndereco[]): { paradas: ParadaPicking[]; faltas: FaltaPicking[] } {
+  const pendentes = necessidades(pedidos, coletas);
+  const paradas = new Map<string, ParadaPicking>();
+  const faltas: FaltaPicking[] = [];
+  const produtos = [...new Set(pendentes.map(p => p.produtoId))];
+  const candidatos = (produtoId: string) => estoque.filter(e => e.produtoId === produtoId && e.quantidade > EPS);
+  // Products with fewer addresses choose first: their stops are fixed, the others gather around them.
+  produtos.sort((a, b) => candidatos(a).length - candidatos(b).length || a.localeCompare(b));
+  const proximidade = (e: EstoqueEndereco) => {
+    let menor = Infinity;
+    for (const p of paradas.values()) if (p.setorId === e.setorId) menor = Math.min(menor, distancia(p, e));
+    return menor;
+  };
+  for (const produtoId of produtos) {
+    const linhas = pendentes.filter(p => p.produtoId === produtoId).map(p => ({ ...p }));
+    let demanda = arredondar(linhas.reduce((s, l) => s + l.quantidade, 0));
+    const livres = candidatos(produtoId).map(e => ({ ...e }));
+    while (demanda > EPS && livres.length) {
+      const cobrem = livres.filter(e => e.quantidade + EPS >= demanda);
+      const escolhido = (cobrem.length ? cobrem : livres).sort((a, b) =>
+        (cobrem.length ? 0 : b.quantidade - a.quantidade) || comparar(proximidade(a), proximidade(b)) || ordemCodigo(a, b))[0];
+      livres.splice(livres.indexOf(escolhido), 1);
+      let disponivel = Math.min(escolhido.quantidade, demanda);
+      demanda = arredondar(demanda - disponivel);
+      const parada = paradas.get(escolhido.localizacaoId) ?? { localizacaoId: escolhido.localizacaoId, setorId: escolhido.setorId, setor: escolhido.setor, codigo: escolhido.codigo, x: escolhido.x, z: escolhido.z, linhas: [] };
+      paradas.set(escolhido.localizacaoId, parada);
+      for (const linha of linhas) {
+        if (disponivel <= EPS) break;
+        const usar = Math.min(linha.quantidade, disponivel);
+        if (usar <= EPS) continue;
+        parada.linhas.push({ pedidoId: linha.pedidoId, produtoId, quantidade: arredondar(usar) });
+        linha.quantidade = arredondar(linha.quantidade - usar); disponivel = arredondar(disponivel - usar);
+      }
+    }
+    for (const linha of linhas) if (linha.quantidade > EPS) faltas.push({ pedidoId: linha.pedidoId, produtoId, quantidade: linha.quantidade });
+  }
+  return { paradas: [...paradas.values()], faltas };
+}
+
+const comprimento = (caminho: Ponto[]) => caminho.slice(1).reduce((s, p, i) => s + distancia(caminho[i], p), 0);
+/** Shortest walk found from `inicio` through every point, ending at `fim` when given: nearest neighbour improved by 2-opt. */
+export function ordenarPontos<T extends Ponto>(pontos: T[], inicio?: Ponto, fim?: Ponto): { ordem: T[]; distancia: number } {
+  if (!pontos.length) return { ordem: [], distancia: 0 };
+  const restantes = [...pontos], ordem: T[] = [];
+  let atual: Ponto = inicio ?? restantes[0];
+  while (restantes.length) {
+    let melhor = 0;
+    for (let i = 1; i < restantes.length; i++) if (distancia(atual, restantes[i]) < distancia(atual, restantes[melhor]) - EPS) melhor = i;
+    atual = restantes[melhor]; ordem.push(...restantes.splice(melhor, 1));
+  }
+  const total = (lista: T[]) => comprimento([...(inicio ? [inicio] : []), ...lista, ...(fim ? [fim] : [])]);
+  let melhorou = true, voltas = 0;
+  while (melhorou && voltas++ < 50) {
+    melhorou = false;
+    for (let i = 0; i < ordem.length - 1; i++) for (let j = i + 1; j < ordem.length; j++) {
+      const tentativa = [...ordem.slice(0, i), ...ordem.slice(i, j + 1).reverse(), ...ordem.slice(j + 1)];
+      if (total(tentativa) < total(ordem) - EPS) { ordem.splice(0, ordem.length, ...tentativa); melhorou = true; }
+    }
+  }
+  return { ordem, distancia: total(ordem) };
+}
+
+/** Where a picker enters a sector: in front of its plan (the end the map faces), centred. */
+export function pontoEntrada(pontos: Ponto[]): Ponto | undefined {
+  if (!pontos.length) return undefined;
+  return { x: pontos.reduce((s, p) => s + p.x, 0) / pontos.length, z: Math.max(...pontos.map(p => p.z)) + 3 };
+}
+
+/** The picking slot of each order: the one already reserved for it, otherwise the next free one. Null when none is left. */
+export function sugerirVagas(pedidoIds: string[], reservas: Record<string, string | null | undefined>, vagas: VagaSeparacao[], setorAberto?: string): Record<string, string | null> {
+  const usadas = new Set(pedidoIds.map(id => reservas[id]).filter((v): v is string => !!v));
+  const livres = vagas.filter(v => v.livre && !usadas.has(v.id)).sort((a, b) => Number(b.setorId === setorAberto) - Number(a.setorId === setorAberto) || ordemCodigo(a, b));
+  const resultado: Record<string, string | null> = {};
+  for (const id of pedidoIds) resultado[id] = reservas[id] && vagas.some(v => v.id === reservas[id]) ? reservas[id]! : livres.shift()?.id ?? null;
+  return resultado;
+}
+
+export interface EntradaPicking {
+  pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[];
+  /** Order → slot already reserved for it. */
+  reservas: Record<string, string | null | undefined>;
+  setorAberto?: string;
+  /** Sector → where the picker enters it. */
+  entradas: Record<string, Ponto | undefined>;
+}
+export interface PlanoPicking {
+  /** Stops in walking order; sectors one after the other, the open one first. */
+  paradas: ParadaPicking[]; faltas: FaltaPicking[]; vagas: Record<string, string | null>;
+  /** Metres walked inside the sectors, including taking the material to the picking slots. */
+  distancia: number;
+  /** The same orders picked one at a time, for comparison. */
+  distanciaSeparada: number;
+  /** Sector → points of the walk, to draw it on that sector's map. */
+  caminhos: Record<string, Ponto[]>;
+}
+
+function percorrer(paradas: ParadaPicking[], vagasUsadas: VagaSeparacao[], entrada: EntradaPicking) {
+  const setores = [...new Set(paradas.map(p => p.setorId))].sort((a, b) => Number(b === entrada.setorAberto) - Number(a === entrada.setorAberto)
+    || (paradas.find(p => p.setorId === a)!.setor).localeCompare(paradas.find(p => p.setorId === b)!.setor, "pt-BR") || a.localeCompare(b));
+  const ordem: ParadaPicking[] = [], caminhos: Record<string, Ponto[]> = {};
+  let total = 0;
+  for (const setorId of setores) {
+    const destino = vagasUsadas.filter(v => v.setorId === setorId);
+    const fim = destino.length ? { x: destino.reduce((s, v) => s + v.x, 0) / destino.length, z: destino.reduce((s, v) => s + v.z, 0) / destino.length } : undefined;
+    const inicio = entrada.entradas[setorId];
+    const rota = ordenarPontos(paradas.filter(p => p.setorId === setorId), inicio, fim);
+    ordem.push(...rota.ordem); total += rota.distancia;
+    caminhos[setorId] = [...(inicio ? [inicio] : []), ...rota.ordem.map(p => ({ x: p.x, z: p.z })), ...(fim ? [fim] : [])];
+  }
+  return { ordem, total, caminhos };
+}
+
+/** The whole plan: addresses, walking order, slot of each order and how much shorter it is than picking order by order. */
+export function planejarPicking(entrada: EntradaPicking): PlanoPicking {
+  const { paradas, faltas } = alocarColetas(entrada.pedidos, entrada.coletas, entrada.estoque);
+  const vagas = sugerirVagas(entrada.pedidos.map(p => p.id), entrada.reservas, entrada.vagas, entrada.setorAberto);
+  const vagaDe = (pedidoId: string) => entrada.vagas.find(v => v.id === vagas[pedidoId]);
+  const usadas = (ids: string[]) => [...new Set(ids)].map(vagaDe).filter((v): v is VagaSeparacao => !!v);
+  const junto = percorrer(paradas, usadas(paradas.flatMap(p => p.linhas.map(l => l.pedidoId))), entrada);
+  let separada = 0;
+  if (entrada.pedidos.length > 1) for (const pedido of entrada.pedidos) {
+    const so = alocarColetas([pedido], entrada.coletas, entrada.estoque).paradas;
+    separada += percorrer(so, usadas([pedido.id]), entrada).total;
+  }
+  return { paradas: junto.ordem, faltas, vagas, distancia: junto.total, distanciaSeparada: entrada.pedidos.length > 1 ? separada : junto.total, caminhos: junto.caminhos };
+}

@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { definirVagaSeparacao, vagaDeSeparacao } from "@/lib/estoque/localizacoes";
 import { adicionarPlacaRua, definirNumeroPlacaRua, placasRua, LIMITE_PLACAS_RUA, enderecoExibido, chaveVagaChao, moduloRemovido, modulosAtivos, vagaRemovida, congelarPlanta, crescerDimensao, definirGalpao, ehVagaChao, foraDoGalpao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, removerGalpao, gerarEnderecos, LAYOUTS_ESTOQUE, medidasVagaChao, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, proximaVagaChao, setorNoChao, vagasChaoPlanta, validarSetor, type ConfigSetor, type DimensaoSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
 import { elementosOcupados, AVISO_ELEMENTO_OCUPADO, alteracaoAtingeOcupados, elementosImoveis } from "@/lib/estoque/protecaoArmazenamento";
 import { limitesGalpao } from "@/lib/estoque/digitalTwin";
@@ -370,6 +372,10 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
             {selecao.tipo === "vaga" ? <div className="flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Número da vaga</span><NumeroVaga config={form} posicao={selecao.posicao} vagas={vagas} rotulo="Número da vaga" onChange={onChange}/></div>
               : <DefinirLinha config={form} racks={[selecao]} onChange={onChange}/>}
           </Bloco>
+          {selecao.tipo === "vaga" && selecao.posicao >= POSICAO_CHAO_FIXA_INICIAL && <Bloco titulo="Separação de pedidos">
+            <div className="flex items-center justify-between gap-2"><Label htmlFor="vaga-separacao" className="text-xs font-normal text-muted-foreground">Vaga de separação</Label><Switch id="vaga-separacao" checked={vagaDeSeparacao(form, selecao.posicao)} onCheckedChange={v => onChange(definirVagaSeparacao(form, selecao.posicao, v))}/></div>
+            <p className="text-[11px] text-muted-foreground">No picking, cada pedido recebe uma vaga de separação vazia para o material coletado.</p>
+          </Bloco>}
           <fieldset disabled={!!selecao && imoveis.has(chaveObjeto(selecao))} className="min-w-0 space-y-3">
           <Bloco titulo="Posição">
             <div className="grid grid-cols-2 gap-2">

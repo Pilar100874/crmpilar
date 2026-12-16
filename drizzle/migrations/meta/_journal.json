@@ -848,6 +848,20 @@
       "when": 1797247680875,
       "tag": "0120_orcamento_frete_terceiros",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1797438329734,
+      "tag": "0121_estoque_separacao_picking",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797438405814,
+      "tag": "0122_estoque_coleta_so_vagas_de_separacao",
+      "breakpoints": true
     }
   ]
 }
