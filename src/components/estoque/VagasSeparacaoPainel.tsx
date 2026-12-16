@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Loader2, MapPin } from "lucide-react";
+import { ChevronDown, Loader2, MapPin, Printer } from "lucide-react";
+import { EtiquetaSeparacaoForm } from "./EtiquetaSeparacaoForm";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { POSICAO_CHAO_FIXA_INICIAL, codigoLocalizacao, ehChaoFixo, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
@@ -29,6 +30,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
   const [vagas, setVagas] = useState<ResumoVaga[] | null>(null);
   const [erro, setErro] = useState("");
   const [abertas, setAbertas] = useState<string[]>([]);
+  const [etiqueta, setEtiqueta] = useState<string | null>(null);
   const configs = useMemo(() => new Map(setores.map(s => [s.id, s])), [setores]);
 
   useEffect(() => {
@@ -83,6 +85,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
             {v.pedidoId && <span className="block text-[10px] text-muted-foreground">{rotuloEstagio(v.etapa)} · {(n => `${n} ${n === 1 ? "item" : "itens"}`)(v.itens.filter(i => i.pedido !== null).length)}</span>}
             {v.situacao === "sem_pedido" && <span className="mt-0.5 block text-[10px] text-muted-foreground">Há material aqui sem pedido em separação.</span>}
           </button>
+          {v.pedidoId && <button type="button" aria-pressed={etiqueta === v.id} aria-label={`Emitir etiquetas do pedido da vaga ${v.codigo}`} title="Emitir etiquetas" onClick={() => setEtiqueta(e => e === v.id ? null : v.id)} className={`shrink-0 rounded-md p-1 hover:bg-accent hover:text-foreground ${etiqueta === v.id ? "bg-accent text-foreground" : "text-muted-foreground"}`}><Printer className="h-3.5 w-3.5" /></button>}
           <button type="button" aria-label={`Ver a vaga ${v.codigo} no mapa`} title="Ver no mapa" onClick={() => onAbrir(v.setorId, v.id)} className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"><MapPin className="h-3.5 w-3.5" /></button>
         </div>
         {aberta && temItens && <ul className="space-y-1 border-t border-border p-1.5">
@@ -93,6 +96,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
             </span>
           </li>)}
         </ul>}
+        {etiqueta === v.id && v.pedidoId && <EtiquetaSeparacaoForm key={v.pedidoId} pedidoId={v.pedidoId} cliente={v.cliente ?? ""} vaga={v.codigo.replace("CHÃO · ", "")} />}
       </div>;
     })}
   </div>;
