@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mesma paleta dos demais aplicativos Pilar -->
+    <color name="activation_top">#16253E</color>
+    <color name="activation_bottom">#0D1626</color>
+    <color name="bg_page">#0D1626</color>
+    <color name="bg_card">#182235</color>
+    <color name="bg_stat">#202B3D</color>
+    <color name="border_soft">#364052</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_muted">#94A3B8</color>
+    <color name="accent_blue">#FF6B00</color>
+    <color name="accent_blue_dark">#D95B00</color>
+</resources>

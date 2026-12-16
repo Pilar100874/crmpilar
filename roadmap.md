@@ -26,6 +26,12 @@
 - [x] Melhorar hierarquia, enquadramento da câmera e controles do Planejamento e das Localizações 3D em tablets e celulares.
 - [x] Reiniciar o Planejamento de Cargas na primeira etapa e sem dados ao confirmar a saída para outro módulo.
 
+## Separação de pedidos para o operador (web e Android)
+- [x] Tela por etapas (como separar, escolher pedido por cliente/data, vaga sugerida, parada a parada com mapa), vagas de separação e localizar produto, em Estoque → Separação de pedidos e em /separacao.
+- [x] Trava item por item (só os itens da parada em que o operador está; decisão do usuário) e registro de quem fez cada etapa.
+- [x] Projeto do aplicativo Android Pilar Separação e rotina que gera o instalador.
+- [ ] Primeiro instalador do Pilar Separação: é gerado pelo GitHub depois que o código chegar ao repositório; conferir a instalação em aparelho físico.
+
 ## Localizações de estoque
 - [x] Uso no celular e tablet (barras cobrindo a tela, desenho pequeno, mover com o dedo, botões pequenos): barras compactas, planta enquadrada nos objetos, botões maiores, um dedo desloca planta/mapa e dois dedos aproximam. Conferido em tela simulada de celular/tablet (planta com toque); gestos do mapa 3D em aparelho físico não verificados.
 - [x] Adicionar Desfazer (botão e Ctrl+Z/⌘Z) para as alterações do editor, incluindo longarinas, objetos únicos/grupos, medidas e vagas; 94 testes passaram e compilação OK. Longarinas persistem com Salvar alterações. Conferência visual autenticada bloqueada pelo grupo de acesso; nenhum dado real alterado.

@@ -10804,6 +10804,80 @@ export type Database = {
           },
         ]
       }
+      estoque_separacao_etapas: {
+        Row: {
+          created_at: string
+          detalhes: NonNullable<Json>
+          estabelecimento_id: string
+          etapa: string
+          id: string
+          orcamento_id: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          detalhes?: NonNullable<Json>
+          estabelecimento_id: string
+          etapa: string
+          id?: string
+          orcamento_id: string
+          usuario_id: string
+        }
+        Update: {
+          created_at?: string
+          detalhes?: NonNullable<Json>
+          estabelecimento_id?: string
+          etapa?: string
+          id?: string
+          orcamento_id?: string
+          usuario_id?: string
+        }
+        Relationships: []
+      }
+      estoque_separacao_travas: {
+        Row: {
+          estabelecimento_id: string
+          id: string
+          orcamento_id: string
+          produto_id: string
+          travado_em: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          estabelecimento_id: string
+          id?: string
+          orcamento_id: string
+          produto_id: string
+          travado_em?: string
+          usuario_id: string
+        }
+        Update: {
+          estabelecimento_id?: string
+          id?: string
+          orcamento_id?: string
+          produto_id?: string
+          travado_em?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_travas_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_travas_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_separacoes: {
         Row: {
           concluida_em: string | null
@@ -35342,6 +35416,7 @@ export type Database = {
         }
         Returns: number
       }
+      estoque_travar_itens: { Args: { p_itens: Json }; Returns: Json }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }
       executar_regras_agenda: {
         Args: {

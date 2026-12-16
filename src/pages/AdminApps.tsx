@@ -49,12 +49,13 @@ const SMS_URL = "https://github.com/Pilar100874/crmpilar/releases/download/sms-v
 const HUB_URL = "https://github.com/Pilar100874/crmpilar/releases/download/coletor-v3.3.0/pilar-coletor-v3.3.0.apk";
 const INTERFONE_URL = "https://github.com/Pilar100874/crmpilar/releases/download/interfone-v1.8.4/pilar-interfone-v1.8.4.apk";
 const AUTOMACAO_URL = "https://github.com/Pilar100874/crmpilar/releases/download/pilar-automacao-latest/pilar-automacao.apk";
+const SEPARACAO_URL = "https://github.com/Pilar100874/crmpilar/releases/download/pilar-separacao-latest/pilar-separacao.apk";
 const TV_URL = "https://github.com/Pilar100874/crmpilar/releases/download/android-tv-signage-latest/app-release.apk";
 
 const baixar = (file: string, url: string) => baixarArquivo(file, url);
 
 // Colunas de recurso da tabela, na ordem em que aparecem. Os nomes são escritos na vertical no cabeçalho.
-const RECURSOS = ["Ponto", "Câmeras", "Automação", "Voz", "NF-e", "SMS", "Interfone", "TV / Mídia"];
+const RECURSOS = ["Ponto", "Câmeras", "Automação", "Voz", "NF-e", "SMS", "Interfone", "TV / Mídia", "Separação"];
 
 type Ajuda = { titulo: string; passos: string[]; observacao?: string };
 
@@ -69,6 +70,8 @@ type AppRow = {
   versao?: string;
   /** Identificador usado na central de atualizações (equipamentos instalados). */
   appSlug?: string;
+  /** O aplicativo entra com e-mail e senha do sistema, sem chave de ativação. */
+  semChave?: boolean;
   ajuda: Ajuda;
 };
 
@@ -100,7 +103,9 @@ const corIcone: Record<AppRow["icone"], string> = {
 function PainelExpandido({ app }: { app: AppRow }) {
   return (
     <div className="space-y-3">
-      <ChavesPainel apps={chavesDoApp(app)} appSlug={app.appSlug} />
+      {app.semChave
+        ? <p className="text-xs text-muted-foreground"><b className="text-foreground">Acesso:</b> este aplicativo não usa chave. O operador entra com o e-mail e a senha do sistema.</p>
+        : <ChavesPainel apps={chavesDoApp(app)} appSlug={app.appSlug} />}
       {!app.appSlug && (
         <p className="text-xs text-muted-foreground">
           <b className="text-foreground">Atualização:</b> este aplicativo se atualiza manualmente — baixe a versão nova acima e instale no aparelho.
@@ -120,6 +125,7 @@ export default function AdminApps() {
     notas?: string;
   } | null>(null);
   const [automacaoInfo, setAutomacaoInfo] = useState<{ url?: string; versionName?: string } | null>(null);
+  const [separacaoInfo, setSeparacaoInfo] = useState<{ url?: string; versionName?: string } | null>(null);
   const [tvInfo, setTvInfo] = useState<{ url?: string; versionName?: string } | null>(null);
   const [manif, setManif] = useState<Record<string, { version?: string; downloadUrl?: string; filename?: string }>>({});
   const [ajudaAberta, setAjudaAberta] = useState<Ajuda | null>(null);
@@ -140,6 +146,10 @@ export default function AdminApps() {
     fetch("/apps/pilar-automacao-latest.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setAutomacaoInfo(data))
+      .catch(() => {});
+    fetch("/apps/pilar-separacao-latest.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setSeparacaoInfo(data))
       .catch(() => {});
     fetch("/apps/android-tv-signage-latest.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -175,6 +185,26 @@ export default function AdminApps() {
           "Ao abrir, informe o endereço do sistema e, se quiser, cole o código do painel desejado.",
           "O app abre o painel em tela cheia. Você define qual ambiente cada usuário vê em Configurações → Usuários.",
         ],
+      },
+    },
+    {
+      nome: "Pilar Separação",
+      descricao: "Operador do estoque separa pedidos passo a passo, vê as vagas de separação e localiza produtos.",
+      icone: "android",
+      sistemas: ["Android"],
+      recursos: ["Separação"],
+      arquivo: "pilar-separacao.apk",
+      url: separacaoInfo?.url || SEPARACAO_URL,
+      versao: separacaoInfo?.versionName ? `v${separacaoInfo.versionName}` : undefined,
+      semChave: true,
+      ajuda: {
+        titulo: "Pilar Separação — como instalar",
+        passos: [
+          "Baixe e instale o APK no celular ou tablet Android (permita fontes desconhecidas).",
+          "Abra o aplicativo e entre com o e-mail e a senha do operador no sistema.",
+          "Escolha Separar pedidos, Vagas de separação ou Localizar produto e siga as etapas na tela.",
+        ],
+        observacao: "A mesma tela está na web em Estoque → Separação de pedidos. O aparelho precisa de internet.",
       },
     },
     {

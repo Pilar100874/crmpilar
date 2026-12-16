@@ -129,6 +129,7 @@ const PoliticasInternas = React.lazy(() => import("./pages/PoliticasInternas"));
 const ControleEpi = React.lazy(() => import("./pages/dp/ControleEpi"));
 const ComprasHub = React.lazy(() => import("./pages/compras/ComprasHub"));
 const MonitorPedidos = React.lazy(() => import("./pages/MonitorPedidos"));
+const SeparacaoPedidos = React.lazy(() => import("./pages/estoque/SeparacaoPedidos"));
 const OrdensProducao = React.lazy(() => import("./pages/producao/OrdensProducao"));
 const EstoqueHub = React.lazy(() => import("./pages/estoque/EstoqueHub"));
 const FaturamentoHub = React.lazy(() => import("./pages/fiscal/FaturamentoHub"));
@@ -534,6 +535,8 @@ const App = () => (
               path="/automacao/app"
               element={<ProtectedRoute><AutomacaoMeuPainel /></ProtectedRoute>}
             />
+            {/* O aplicativo Pilar Separação abre esta tela sem o menu do sistema. */}
+            <Route path="/separacao" element={<ProtectedRoute><SeparacaoPedidos avulsa /></ProtectedRoute>} />
             <Route element={<LayoutWrapper />}>
             <Route path="/dashboard" element={<Dashboard />} />
               
@@ -745,6 +748,7 @@ const App = () => (
               <Route path="/estoque" element={<EstoqueHub />} />
               <Route path="/estoque/saldos" element={<EstoqueHub />} />
               <Route path="/estoque/localizacoes" element={<EstoqueHub />} />
+              <Route path="/estoque/separacao" element={<EstoqueHub />} />
               <Route path="/estoque/movimentacoes" element={<EstoqueHub />} />
               <Route path="/estoque/entrada" element={<EstoqueHub />} />
               <Route path="/estoque/importar-saldos" element={<EstoqueHub />} />

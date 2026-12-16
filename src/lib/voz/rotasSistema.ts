@@ -242,6 +242,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/compras/configuracoes", titulo: "Condições de Pagamento (Compras)", aliases: ["configurações compras", "condições de pagamento"] },
   { path: "/estoque/saldos", titulo: "Estoque", aliases: ["saldo de estoque", "ajuste de estoque"] },
   { path: "/estoque/localizacoes", titulo: "Localizações de Estoque 3D", aliases: ["localização do produto", "endereços de estoque", "setores", "ruas do estoque"] },
+  { path: "/estoque/separacao", titulo: "Separação de Pedidos", aliases: ["separar pedido", "picking passo a passo", "vagas de separação", "localizar produto no estoque"] },
   { path: "/estoque/movimentacoes", titulo: "Movimentações de Estoque", aliases: ["kardex"] },
   { path: "/estoque/importar-saldos", titulo: "Importar Saldos Iniciais", aliases: ["saldo inicial", "importar estoque", "saldos por filial"] },
   { path: "/estoque/entrada", titulo: "Entrada de NF-e", aliases: ["importar xml", "nota de entrada"] },

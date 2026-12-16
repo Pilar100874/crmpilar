@@ -1,0 +1,72 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Loader2, LogOut, PackageCheck, Route, Search, type LucideIcon } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { LocalizarProdutoSimples } from "@/components/separacao/LocalizarProdutoSimples";
+import { SepararPedidos } from "@/components/separacao/SepararPedidos";
+import { VagasSeparacaoSimples } from "@/components/separacao/VagasSeparacaoSimples";
+import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
+import type { SetorEstoque } from "@/lib/estoque/localizacoes";
+
+type Tela = "separar" | "vagas" | "localizar";
+const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = [
+  { id: "separar", titulo: "Separar pedidos", ajuda: "Passo a passo: escolha o pedido e siga o caminho até cada item.", icone: Route },
+  { id: "vagas", titulo: "Vagas de separação", ajuda: "Veja o que há em cada vaga: pedido, cliente e itens.", icone: PackageCheck },
+  { id: "localizar", titulo: "Localizar produto", ajuda: "Descubra em qual endereço está um produto.", icone: Search },
+];
+
+/**
+ * The warehouse operator's screen: picking in guided steps, picking slots and product lookup, with large controls.
+ * `avulsa` is the full-screen version the Android app opens, without the system menu.
+ */
+export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean }) {
+  const { estabelecimentoId, usuarioId } = useContextoInterno();
+  const navigate = useNavigate();
+  const [parametros, setParametros] = useSearchParams();
+  const tela = TELAS.find(t => t.id === parametros.get("tela"))?.id ?? null;
+  const [setores, setSetores] = useState<SetorEstoque[] | null>(null);
+  const [erro, setErro] = useState("");
+  const [operador, setOperador] = useState("");
+  const abrir = (destino: Tela | null) => setParametros(destino ? { tela: destino } : {});
+
+  useEffect(() => {
+    if (!estabelecimentoId) return;
+    let ativo = true;
+    carregarTodosPaginado<SetorEstoque>((a, b) => supabase.from("estoque_setores").select("*").eq("estabelecimento_id", estabelecimentoId).order("nome").order("id").range(a, b).returns<SetorEstoque[]>())
+      .then(dados => { if (ativo) setSetores(dados); }, () => { if (ativo) { setErro("Não foi possível abrir o estoque. Verifique a internet e tente de novo."); setSetores([]); } });
+    return () => { ativo = false; };
+  }, [estabelecimentoId]);
+  useEffect(() => {
+    if (!usuarioId) return;
+    let ativo = true;
+    supabase.from("usuarios").select("nome").eq("id", usuarioId).maybeSingle().then(({ data }) => { if (ativo && data?.nome) setOperador(data.nome); });
+    return () => { ativo = false; };
+  }, [usuarioId]);
+  async function sair() { await supabase.auth.signOut(); navigate("/login?next=/separacao"); }
+
+  const atual = TELAS.find(t => t.id === tela);
+  const pronto = !!estabelecimentoId && !!usuarioId && !!setores;
+  return <div className={avulsa ? "min-h-screen bg-background" : "min-w-0"} data-testid="separacao-pedidos">
+    <header className={`flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-3 ${avulsa ? "sticky top-0 z-10" : "rounded-t-xl"}`}>
+      {tela && <Button type="button" variant="outline" className="h-12 shrink-0 text-base" onClick={() => abrir(null)}><ArrowLeft className="mr-2 h-5 w-5" />Início</Button>}
+      <h1 className="min-w-0 flex-1 break-words text-xl font-bold">{atual?.titulo ?? "Separação de pedidos"}</h1>
+      {operador && <p className="text-sm text-muted-foreground" data-testid="operador">Operador: <strong className="text-foreground">{operador}</strong></p>}
+      {avulsa && !tela && <Button type="button" variant="ghost" className="h-12" onClick={() => void sair()}><LogOut className="mr-2 h-5 w-5" />Sair</Button>}
+    </header>
+    <main className="p-3 sm:p-4">
+      {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
+      {!pronto && !erro && <p className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Abrindo...</p>}
+      {pronto && !tela && <div className="mx-auto grid w-full max-w-3xl gap-3">
+        <p className="text-base text-muted-foreground">O que você quer fazer?</p>
+        {TELAS.map(t => <button key={t.id} type="button" onClick={() => abrir(t.id)} className="flex min-h-24 items-center gap-4 rounded-xl border-2 border-border bg-card p-4 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10"><t.icone className="h-8 w-8 text-primary" /></span>
+          <span className="min-w-0"><span className="block text-xl font-bold">{t.titulo}</span><span className="block text-sm text-muted-foreground">{t.ajuda}</span></span>
+        </button>)}
+      </div>}
+      {pronto && tela === "separar" && <SepararPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} setores={setores!} onInicio={() => abrir(null)} />}
+      {pronto && tela === "vagas" && <VagasSeparacaoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
+      {pronto && tela === "localizar" && <LocalizarProdutoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
+    </main>
+  </div>;
+}
