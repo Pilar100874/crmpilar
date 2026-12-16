@@ -14,7 +14,7 @@ import { AvisoRecuperacaoCanvas3D, LimiteErroCanvas3D, MonitorContextoCanvas3D, 
 import { usePerfilGraficoCanvas3D } from "@/components/cubagem/usePerfilGraficoCanvas3D";
 import { GalpaoLogistico3D } from "./GalpaoLogistico3D";
 import { VagasChao3D } from "./VagasChao3D";
-import { EtiquetasLongarinas3D, PlacasRua3D } from "./Sinalizacao3D";
+import { EtiquetasLongarinas3D, MarcacoesChao3D, PlacasRua3D } from "./Sinalizacao3D";
 import { CameraGalpao3D, type VistaGalpao } from "./CameraGalpao3D";
 function coresTema() {
  const css=getComputedStyle(document.documentElement);
@@ -314,6 +314,7 @@ export default function LocalizacoesCanvas3D({config,locais,vinculos=[],vinculad
      <ProjetorEnderecos config={config} locais={locaisVisiveis} longarinas={longarinas} projetor={projetor}/>
      {trajeto&&trajeto.length>1&&<Trajeto3D pontos={trajeto} cor={cores.localizado}/>}
      <VagasChao3D config={config} locais={locaisVisiveis} selecionado={idSelecionado} corFixa={cores.vagaFixa} corTemporaria={cores.vagaTemporaria}/>
+      <MarcacoesChao3D config={config} corAmarela={cores.faixa} corBranca={cores.placaTexto}/>
       {!focoAtivo&&<PlacasRua3D config={config} modulos={limites.modulos} corFaixa={cores.faixa} corPlaca={cores.placa} corTexto={cores.placaTexto}/>}
       <EtiquetasLongarinas3D config={config} modulos={limites.modulos} locais={locaisVisiveis} longarinas={longarinas} selecionado={idSelecionado} corPlaca={cores.faixa} corTexto={cores.fundo}/>
      <OrbitControls makeDefault enabled={vista!=="pessoa"} enableDamping minDistance={.5} maxDistance={limites.escala*8} maxPolarAngle={Math.PI/2.02} zoomToCursor={!toque} rotateSpeed={toque?.6:1} screenSpacePanning={!toque} touches={{ONE:TOUCH.PAN,TWO:TOUCH.DOLLY_ROTATE}}/>

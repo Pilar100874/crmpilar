@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { EditorVisualSetor } from "./EditorVisualSetor";
 import { comAjusteLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
+import { linhasChao, textosChao } from "@/lib/estoque/marcacoesChao";
 import { placasRua, codigoLocalizacao, gerarEnderecos, numeroRua, vagasChaoPlanta, type ConfigSetor } from "@/lib/estoque/localizacoes";
 
 vi.mock("./LocalizacoesCanvas3D", () => ({ default: () => null }));
@@ -121,6 +122,28 @@ describe("elemento Rua", () => {
     expect(placasRua(tela.form()).map(p => p.numero)).toEqual([1]);
     fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
     expect(placasRua(tela.form())).toHaveLength(2);
+    expect(tela.persistir).not.toHaveBeenCalled();
+  });
+  it("escreve um texto e coloca uma linha no chão, edita os dois e desfaz", () => {
+    const tela = montar();
+    fireEvent.click(screen.getByRole("button", { name: /Sinalização/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Texto no chão" }));
+    fireEvent.change(screen.getByLabelText("Texto escrito no chão"), { target: { value: "EXPEDIÇÃO" } });
+    fireEvent.change(screen.getByLabelText("Altura das letras"), { target: { value: "80" } });
+    expect(textosChao(tela.form())[0]).toMatchObject({ texto: "EXPEDIÇÃO", altura_cm: 80 });
+    expect(screen.getByRole("button", { name: "Texto no chão EXPEDIÇÃO" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Linha no chão" }));
+    fireEvent.change(screen.getByLabelText("Comprimento"), { target: { value: "6" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Linha tracejada" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Branca" }));
+    expect(linhasChao(tela.form())[0]).toMatchObject({ comprimento_cm: 600, tracejada: true, cor: "branca" });
+    // Os endereços não mudam com a pintura do chão.
+    expect(codigoLocalizacao({ rua: 1, modulo: 2, nivel: 1, posicao: 1 }, tela.form())).toBe("R01-L01-M01-N01-P01");
+    fireEvent.click(screen.getByRole("button", { name: "Excluir linha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    expect(linhasChao(tela.form())).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer alteração" }));
+    expect(linhasChao(tela.form())).toHaveLength(1);
     expect(tela.persistir).not.toHaveBeenCalled();
   });
   it("com vários porta-paletes selecionados define a linha do grupo", () => {

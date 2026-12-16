@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { MEDIDA_PLACA_RUA, alternarSelecao, chaveObjeto, deslocarGrupo, mesmoObjeto, objetosNoRetangulo, type ObjetoPlanta } from "@/lib/estoque/selecaoMultipla";
 import { modulosAtivos, codigoLocalizacao, geometriaChaoTemporario, geometriaModulo, medidasGalpao, medidasModulo, medidasVagaChao, placasRua, enderecoExibido, type ComPlanta, moverModuloPlanta, moverVagaPlanta, POSICAO_CHAO_FIXA_INICIAL, setorNoChao, type ConfigSetor } from "@/lib/estoque/localizacoes";
+import { larguraTextoChao, linhasChao, textosChao } from "@/lib/estoque/marcacoesChao";
 
 export type SelecaoPlanta = { tipo: "modulo"; rua: number; modulo: number } | { tipo: "vaga"; posicao: number } | null;
 export type ConversorPlanta = { converter: (x: number, y: number) => { x: number; z: number } | null; centro: { x: number; z: number } };
@@ -10,17 +11,19 @@ export function moverSelecao(c: ConfigSetor, s: Exclude<SelecaoPlanta, null>, x:
   return s.tipo === "vaga" ? moverVagaPlanta(c, s.posicao, x, z, angulo ?? geometriaSelecao(c, s).angulo) : moverModuloPlanta(c, s.rua, s.modulo, x, z, angulo);
 }
 
-interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; /** Wheel and pinch ask for a new zoom; the parent owns the value. */ onZoom?: (zoom: number) => void; /** Changing this number brings the drawing back to the centre. */ enquadrar?: number; /** Narrow screens frame the drawn racks and floor slots instead of the whole warehouse outline; zooming out still shows it. */ enquadrarObjetos?: boolean; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
+interface Props { ocupados?: ReadonlySet<string>; config: ConfigSetor; vagas: number[]; selecionados: ObjetoPlanta[]; /** Tap adds to the selection (touch devices have no Shift key). */ aditivo?: boolean; zoom: number; /** Wheel and pinch ask for a new zoom; the parent owns the value. */ onZoom?: (zoom: number) => void; /** Changing this number brings the drawing back to the centre. */ enquadrar?: number; /** Narrow screens frame the drawn racks and floor slots instead of the whole warehouse outline; zooming out still shows it. */ enquadrarObjetos?: boolean; destacarSoltura?: boolean; onChange: (c: ConfigSetor) => void; onSelecionar: (lista: ObjetoPlanta[]) => void; onExcluir?: () => void; onCopiar?: () => void; onColar?: () => void; /** Line drawing mode: pressing and dragging on the plan traces a floor line from the first point to the release point. */ desenhando?: boolean; onDesenhar?: (a: { x: number; z: number }, b: { x: number; z: number }) => void; onSairDesenho?: () => void; conversor: MutableRefObject<ConversorPlanta | null> }
 
 export const ZOOM_PLANTA = { min: 0.1, max: 8 };
 const limitarZoom = (z: number) => Math.min(ZOOM_PLANTA.max, Math.max(ZOOM_PLANTA.min, z));
 
 /** Top-view plan: the wheel or a pinch zooms at the pointer, the middle/right button, one finger on empty space or two fingers pan, click selects, Shift+click or dragging over empty space selects several, dragging moves the selection on a 25 cm grid. */
-export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, onZoom, enquadrar, enquadrarObjetos, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, conversor, ocupados = new Set<string>() }: Props) {
+export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, onZoom, enquadrar, enquadrarObjetos, destacarSoltura, onChange, onSelecionar, onExcluir, onCopiar, onColar, desenhando, onDesenhar, onSairDesenho, conversor, ocupados = new Set<string>() }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   // The gesture keeps the layout it started from, so the offset never accumulates rounding.
   const arraste = useRef<{ grupo: ObjetoPlanta[]; base: ConfigSetor; x: number; z: number } | null>(null);
   const laco = useRef<{ x: number; z: number; somar: boolean } | null>(null);
+  const tracado = useRef<{ x: number; z: number } | null>(null);
+  const [previa, setPrevia] = useState<{ a: { x: number; z: number }; b: { x: number; z: number } } | null>(null);
   const [area, setArea] = useState<{ x: number; z: number; w: number; h: number } | null>(null);
   const bloqueada = (s: ObjetoPlanta) => ocupados.has(chaveObjeto(s));
   const marcado = (s: ObjetoPlanta) => selecionados.some(o => mesmoObjeto(o, s));
@@ -29,6 +32,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   const chao = setorNoChao(config);
   const galpao = medidasGalpao(config);
   const placas = placasRua(config);
+  const textos = textosChao(config), linhas = linhasChao(config);
   const modulos = useMemo(() => modulosAtivos(config).slice(0, 600), [config.ruas, config.modulos, config.planta_modulos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fixed bounds during a gesture prevent the drawing from moving under the pointer.
   const bounds = useMemo(() => {
@@ -75,7 +79,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     el.addEventListener("wheel", roda, { passive: false });
     return () => el.removeEventListener("wheel", roda);
   }, []);
-  const soltarGesto = () => { const a = arraste.current; if (a) onChange(a.base); arraste.current = null; laco.current = null; setArea(null); };
+  const soltarGesto = () => { const a = arraste.current; if (a) onChange(a.base); arraste.current = null; laco.current = null; tracado.current = null; setPrevia(null); setArea(null); };
   const iniciarGesto = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) {
       // Middle or right button drags the view, like panning the 3D map.
@@ -110,6 +114,8 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
   };
   conversor.current = { converter: ponto, centro: { x: Math.round(cx * 4) / 4, z: Math.round(cz * 4) / 4 } };
   const iniciar = (s: ObjetoPlanta) => (e: React.PointerEvent<SVGGElement>) => {
+    // While drawing, a press over an object starts a line too: the plan handles it.
+    if (desenhando) return;
     e.preventDefault(); e.stopPropagation(); e.currentTarget.focus({ preventScroll: true });
     if (aditivo || e.shiftKey || e.ctrlKey || e.metaKey) { onSelecionar(alternarSelecao(selecionados, s)); return; }
     const grupo = marcado(s) ? selecionados : [s];
@@ -122,31 +128,35 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelecionar(e.shiftKey || aditivo ? alternarSelecao(selecionados, s) : [s]); }
     if (d) { e.preventDefault(); const grupo = marcado(s) ? selecionados : [s]; if (!marcado(s)) onSelecionar(grupo); onChange(deslocarGrupo(config, grupo, d[0], d[1], ocupados)); }
   };
-  const todos = (): ObjetoPlanta[] => [...modulos.map(m => ({ tipo: "modulo" as const, ...m })), ...vagas.map(posicao => ({ tipo: "vaga" as const, posicao })), ...placas.map(p => ({ tipo: "placa" as const, id: p.id }))];
+  const todos = (): ObjetoPlanta[] => [...modulos.map(m => ({ tipo: "modulo" as const, ...m })), ...vagas.map(posicao => ({ tipo: "vaga" as const, posicao })), ...placas.map(p => ({ tipo: "placa" as const, id: p.id })), ...linhas.map(l => ({ tipo: "linha" as const, id: l.id })), ...textos.map(t => ({ tipo: "texto" as const, id: t.id }))];
   const atalhos = (e: React.KeyboardEvent) => {
     const comando = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? e.key.toLowerCase() : "";
     if (comando === "a") { e.preventDefault(); onSelecionar(todos()); }
     else if (comando === "c" && selecionados.length) { e.preventDefault(); onCopiar?.(); }
     else if (comando === "v") { e.preventDefault(); onColar?.(); }
-    else if (e.key === "Escape") onSelecionar([]);
+    else if (e.key === "Escape") { if (desenhando) { tracado.current = null; setPrevia(null); onSairDesenho?.(); } else onSelecionar([]); }
     else if ((e.key === "Delete" || e.key === "Backspace") && selecionados.length) { e.preventDefault(); onExcluir?.(); }
   };
   return <svg ref={svg} role="img" aria-label="Planta do armazenamento" viewBox={`${cx-tamanho/2} ${cz-tamanho/2} ${tamanho} ${tamanho}`}
-    className={`h-full min-h-[320px] w-full touch-none select-none bg-background ${destacarSoltura ? "outline outline-2 -outline-offset-2 outline-primary" : "outline-none"}`}
+    className={`h-full min-h-[320px] w-full touch-none select-none bg-background ${desenhando ? "cursor-crosshair [&_*]:cursor-crosshair" : ""} ${destacarSoltura ? "outline outline-2 -outline-offset-2 outline-primary" : "outline-none"}`}
     tabIndex={-1} onKeyDown={atalhos} onPointerDownCapture={iniciarGesto} onContextMenu={e => e.preventDefault()}
     onPointerDown={e => { if (gesto.current) return;
+      if (desenhando) { const p = ponto(e.clientX, e.clientY); if (!p) return; e.preventDefault(); tracado.current = { x: grade(p.x), z: grade(p.z) }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); return; }
       // Com o dedo, arrastar o espaço vazio desloca a planta; a seleção por área fica no modo Selecionar vários.
       if (e.pointerType === "touch" && !aditivo) { gesto.current = { tipo: "mover", toque: true, x: e.clientX, y: e.clientY, cx: vistaAtual.current.cx, cz: vistaAtual.current.cz }; e.currentTarget.setPointerCapture(e.pointerId); return; }
       const p = ponto(e.clientX, e.clientY); if (!p) return; laco.current = { ...p, somar: !!aditivo || e.shiftKey || e.ctrlKey || e.metaKey }; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus({ preventScroll: true }); }}
     onPointerMove={e => {
       if (moverGesto(e)) return;
       const p = ponto(e.clientX, e.clientY); if (!p) return;
+      const t = tracado.current;
+      if (t) { setPrevia({ a: t, b: { x: grade(p.x), z: grade(p.z) } }); return; }
       const a = arraste.current, l = laco.current;
       if (a) onChange(deslocarGrupo(a.base, a.grupo, grade(p.x - a.x), grade(p.z - a.z), ocupados));
       else if (l) setArea({ x: Math.min(l.x, p.x), z: Math.min(l.z, p.z), w: Math.abs(p.x - l.x), h: Math.abs(p.z - l.z) });
     }}
     onPointerUp={e => {
       if (fimGesto(e)) return;
+      if (tracado.current) { const a = tracado.current, p = ponto(e.clientX, e.clientY) ?? previa?.b; tracado.current = null; setPrevia(null); if (p) onDesenhar?.(a, { x: grade(p.x), z: grade(p.z) }); return; }
       const l = laco.current; arraste.current = null; laco.current = null;
       if (!l) return;
       // A plain click on empty space clears; a dragged area selects what is inside it.
@@ -154,7 +164,7 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
       else { const dentro = objetosNoRetangulo(config, todos(), { x: area.x, z: area.z }, { x: area.x + area.w, z: area.z + area.h }); onSelecionar(l.somar ? [...selecionados, ...dentro.filter(o => !marcado(o))] : dentro); }
       setArea(null);
     }}
-    onPointerCancel={e => { fimGesto(e); arraste.current = null; laco.current = null; setArea(null); }}>
+    onPointerCancel={e => { fimGesto(e); arraste.current = null; laco.current = null; tracado.current = null; setPrevia(null); setArea(null); }}>
     <defs>
       <pattern id="grade-planta-fina" width=".25" height=".25" patternUnits="userSpaceOnUse"><path d="M.25 0H0V.25" className="stroke-border" fill="none" strokeWidth=".008"/></pattern>
       <pattern id="grade-planta" width="1" height="1" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="url(#grade-planta-fina)"/><path d="M1 0H0V1" className="stroke-border" fill="none" strokeWidth=".025"/></pattern>
@@ -181,6 +191,18 @@ export function PlantaSetorEditor({ config, vagas, selecionados, aditivo, zoom, 
         <rect x={-MEDIDA_PLACA_RUA.largura/2} y={-MEDIDA_PLACA_RUA.profundidade/2} width={MEDIDA_PLACA_RUA.largura} height={MEDIDA_PLACA_RUA.profundidade} rx=".1" className={ativo ? "fill-foreground stroke-primary" : "fill-foreground stroke-warning"} strokeWidth={ativo ? .1 : .05}/>
         <text textAnchor="middle" dominantBaseline="central" className="pointer-events-none fill-background font-bold" fontSize=".3">{nome}</text>
       </g>; })}
+    {linhas.map(l => { const s = { tipo: "linha" as const, id: l.id }, ativo = marcado(s), c = l.comprimento_cm / 100, e = Math.max(l.espessura_cm / 100, .04);
+      return <g key={`linha-${l.id}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`Linha no chão ${l.id}`} transform={`translate(${l.x} ${l.z}) rotate(${-l.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
+        {/* Wide transparent band: a thin line stays easy to grab. */}
+        <rect x={-c/2} y={-Math.max(e, .3)/2} width={c} height={Math.max(e, .3)} fill="transparent" className={ativo ? "stroke-primary" : "stroke-transparent"} strokeWidth=".04" strokeDasharray=".12 .08"/>
+        <path d={`M${-c/2} 0H${c/2}`} fill="none" className={l.cor === "branca" ? "stroke-foreground" : "stroke-warning"} strokeWidth={e} strokeDasharray={l.tracejada ? ".6 .4" : undefined}/>
+      </g>; })}
+    {textos.map(t => { const s = { tipo: "texto" as const, id: t.id }, ativo = marcado(s), h = t.altura_cm / 100, w = larguraTextoChao(t), vazio = !t.texto.trim();
+      return <g key={`texto-${t.id}`} role="button" tabIndex={0} aria-pressed={ativo} aria-label={`Texto no chão ${vazio ? "sem texto" : t.texto}`} transform={`translate(${t.x} ${t.z}) rotate(${-t.angulo*180/Math.PI})`} className="cursor-grab outline-none active:cursor-grabbing" onPointerDown={iniciar(s)} onKeyDown={teclas(s)}>
+        <rect x={-w/2 - .08} y={-h/2 - .08} width={w + .16} height={h + .16} rx=".05" fill="transparent" className={ativo ? "stroke-primary" : "stroke-transparent hover:stroke-border"} strokeWidth=".04" strokeDasharray=".12 .08"/>
+        <text textAnchor="middle" dominantBaseline="central" textLength={w} lengthAdjust="spacingAndGlyphs" className={`pointer-events-none font-extrabold ${vazio ? "fill-muted-foreground" : t.cor === "branca" ? "fill-foreground" : "fill-warning"}`} fontSize={h}>{vazio ? "TEXTO" : t.texto}</text>
+      </g>; })}
+    {previa && <path d={`M${previa.a.x} ${previa.a.z}L${previa.b.x} ${previa.b.z}`} fill="none" className="pointer-events-none stroke-primary" strokeWidth={Math.max(.1, tamanho*.004)} strokeLinecap="round"/>}
     {area && <rect x={area.x} y={area.z} width={area.w} height={area.h} className="pointer-events-none fill-primary/10 stroke-primary" strokeWidth={tamanho*.003} strokeDasharray={`${tamanho*.01} ${tamanho*.006}`}/>}
   </svg>;
 }

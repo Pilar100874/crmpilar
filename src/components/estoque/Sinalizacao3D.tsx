@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { CanvasTexture, Color, InstancedMesh, LinearFilter, Matrix4, Object3D, SRGBColorSpace } from "three";
 import { enderecoExibido, nivelExibido, posicaoExibida, medidasModulo, numeroRua, placasRua, posicaoNoChao, setorNoChao, type ConfigSetor, type LocalizacaoEstoque } from "@/lib/estoque/localizacoes";
+import { linhasChao, textosChao, trechosLinha } from "@/lib/estoque/marcacoesChao";
 import { corredoresDasRuas } from "@/lib/estoque/sinalizacao";
 import { longarinasDoModulo, numerosNiveisDoModulo, temLongarina, type AjusteLongarina } from "@/lib/estoque/longarinas";
 
@@ -209,4 +210,26 @@ export function EtiquetasLongarinas3D({ config, modulos, locais, longarinas, sel
     // Narrow positions shrink the whole label instead of squeezing its text.
     const largura = Math.min(ALTURA_ETIQUETA * t.proporcao, larguraMaxima);
     return <EtiquetasIguais key={`${texto}:${largura}`} textura={t.textura} largura={largura} altura={largura / t.proporcao} matrizes={matrizes}/>; })}</>;
+}
+
+/** Floor paint the user wrote or drew in the editor: texts and lines lying on the floor, part of the scene like the slot markings. */
+export function MarcacoesChao3D({ config, corAmarela, corBranca }: { config: ConfigSetor; corAmarela: Color; corBranca: Color }) {
+  const textos = useMemo(() => textosChao(config).filter(t => t.texto.trim()), [config]);
+  const linhas = useMemo(() => linhasChao(config), [config]);
+  const amarelos = useTexturasTexto(textos.filter(t => t.cor !== "branca").map(t => t.texto), corAmarela);
+  const brancos = useTexturasTexto(textos.filter(t => t.cor === "branca").map(t => t.texto), corBranca);
+  const invalidate = useThree(s => s.invalidate);
+  useEffect(() => { invalidate(); }, [textos, linhas, invalidate]);
+  if (!textos.length && !linhas.length) return null;
+  return <>
+    {linhas.map(l => <group key={`linha-${l.id}`} position={[l.x, 0.014, l.z]} rotation={[0, l.angulo, 0]}>
+      {trechosLinha(l).map((t, i) => <mesh key={i} position={[t.inicio + t.tamanho / 2, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+        <planeGeometry args={[t.tamanho, l.espessura_cm / 100]}/><meshBasicMaterial color={l.cor === "branca" ? corBranca : corAmarela} toneMapped={false}/>
+      </mesh>)}
+    </group>)}
+    {textos.map(t => { const tx = (t.cor === "branca" ? brancos : amarelos).get(t.texto); if (!tx) return null; const h = t.altura_cm / 100 * 1.25;
+      return <group key={`texto-${t.id}`} position={[t.x, 0.016, t.z]} rotation={[0, t.angulo, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><planeGeometry args={[h * tx.proporcao, h]}/><meshBasicMaterial map={tx.textura} transparent depthWrite={false} toneMapped={false}/></mesh>
+      </group>; })}
+  </>;
 }
