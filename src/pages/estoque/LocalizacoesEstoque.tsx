@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, PackagePlus, Route, Maximize2, Minimize2, Palette, X } from "lucide-react";
+import { Boxes, ChevronDown, Plus, Wand2, Pencil, Trash2, MapPin, Loader2, Box, ArrowRightLeft, LayoutGrid, PackageSearch, QrCode, SquareDashedMousePointer, PackagePlus, PackageCheck, Route, Maximize2, Minimize2, Palette, X } from "lucide-react";
 import { BARRA, BARRA_TOQUE, CAMADA, Grupo, laterais, painel, useAreaLarga } from "@/components/estoque/PainelFlutuante";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,7 @@ import { MovimentacaoLocalizacaoDialog } from "@/components/estoque/Movimentacao
 import { useSearchParams } from "react-router-dom";
 import { LocalizarProdutoPainel, type PedidoLocalizado } from "@/components/estoque/LocalizarProdutoPainel";
 import { PickingPainel, type TrajetoPicking } from "@/components/estoque/PickingPainel";
+import { VagasSeparacaoPainel } from "@/components/estoque/VagasSeparacaoPainel";
 import { LeituraEnderecoPainel } from "@/components/estoque/LeituraEnderecoPainel";
 import { ProdutosSemEnderecoPainel } from "@/components/estoque/ProdutosSemEnderecoPainel";
 import { ContagemAreaPainel } from "@/components/estoque/ContagemAreaPainel";
@@ -76,7 +77,7 @@ export default function LocalizacoesEstoque() {
   const [versaoPesquisa,setVersaoPesquisa]=useState(0);
   const [versaoLeitura,setVersaoLeitura]=useState(0);
   // Picking: the stops and slots of the open sector are painted and the walk is drawn on the map.
-  const [picking,setPicking]=useState<TrajetoPicking|null>(null);const [versaoPicking,setVersaoPicking]=useState(0);
+  const [picking,setPicking]=useState<TrajetoPicking|null>(null);const [versaoPicking,setVersaoPicking]=useState(0);const [vagasOcupadas,setVagasOcupadas]=useState(0);
   const limparPesquisas=useCallback((proxima:TipoPesquisaLocalizacoes|null=null)=>{
     const limpar=pesquisasParaLimpar(proxima);
     if(limpar.includes("endereco")){setBusca("");setPagina(0);}
@@ -311,6 +312,9 @@ export default function LocalizacoesEstoque() {
             </Grupo>
             <Grupo nome="Picking de pedidos" icone={Route} total={picking?.ids.length||undefined} aberto={abertos.includes("Picking de pedidos")} onAlternar={()=>alternarGrupo("Picking de pedidos")}>
               {estabelecimentoId&&<PickingPainel key={versaoPicking} estabelecimentoId={estabelecimentoId} setorId={setorId} setores={setores} versao={vinculos} selecionado={selecionado} onIniciar={()=>limparPesquisas("picking")} onTrajeto={setPicking} onAbrir={abrirLocalizado} onAtualizar={()=>{void carregarLocais().catch(()=>toast.warning("Atualize a lista para conferir a coleta."));}}/>}
+            </Grupo>
+            <Grupo nome="Vagas de separação" icone={PackageCheck} total={vagasOcupadas||undefined} aberto={abertos.includes("Vagas de separação")} onAlternar={()=>alternarGrupo("Vagas de separação")}>
+              {estabelecimentoId&&abertos.includes("Vagas de separação")&&<VagasSeparacaoPainel estabelecimentoId={estabelecimentoId} setores={setores} versao={vinculos} selecionado={selecionado} onAbrir={abrirLocalizado} onTotal={setVagasOcupadas}/>}
             </Grupo>
             <Grupo nome="Resumo" icone={LayoutGrid} aberto={abertos.includes("Resumo")} onAlternar={()=>alternarGrupo("Resumo")}>
               <p className="px-1 text-[11px] font-semibold text-primary">{setorNoChao(setor)?"Chão":"Porta-paletes"} · {LAYOUTS_ESTOQUE.find(l=>l.id===setor.layout)?.nome} · {setor.largura_modulo_cm??250} × {setor.profundidade_modulo_cm??120} cm</p>
