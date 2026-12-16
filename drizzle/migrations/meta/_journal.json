@@ -862,6 +862,13 @@
       "when": 1797438405814,
       "tag": "0122_estoque_coleta_so_vagas_de_separacao",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797447487951,
+      "tag": "0123_separacao_volta_ao_esvaziar_vaga",
+      "breakpoints": true
     }
   ]
 }

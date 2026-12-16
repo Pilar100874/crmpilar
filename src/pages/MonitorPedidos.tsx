@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, PackageCheck, RefreshCw, ShoppingCart } from "lucide-react";
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,6 +17,7 @@ import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
 import { brl, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias } from "@/lib/orcamento/pendenciasAprovacao";
+import { descreverSeparacao, sinalSeparacao, type SeparacaoLida } from "@/lib/orcamento/separacaoPedido";
 import { analisarAtendimento, ROTULO_SITUACAO_ITEM, ROTULO_SITUACAO_PEDIDO, type PedidoAnalisado, type SituacaoItem, type SituacaoPedido } from "@/lib/orcamento/atendimentoPedido";
 
 const sb = supabase as any;
@@ -28,23 +29,28 @@ const COR_ITEM: Record<SituacaoItem, string> = {
   sem_cobertura: "bg-destructive/10 text-destructive border-destructive/40",
 };
 const COR_PEDIDO: Record<SituacaoPedido, string> = { pronto: COR_ITEM.em_estoque, aguardando: COR_ITEM.em_producao, sem_cobertura: COR_ITEM.sem_cobertura };
-const FILTROS: { id: "todos" | SituacaoPedido; rotulo: string }[] = [
+type Filtro = "todos" | SituacaoPedido | "separado";
+const FILTROS: { id: Filtro; rotulo: string }[] = [
   { id: "todos", rotulo: "Todos" }, { id: "pronto", rotulo: "Prontos para faturar" },
   { id: "aguardando", rotulo: "Aguardando material" }, { id: "sem_cobertura", rotulo: "Sem cobertura" },
+  { id: "separado", rotulo: "Separados" },
 ];
+/** Filtros de material só valem no estágio Pedido; o de separados também em A faturar. */
+const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" ? FILTROS : aba === "a_faturar" ? FILTROS.filter((f) => f.id === "todos" || f.id === "separado") : [];
 
 async function carregarMonitor(estabelecimentoId: string) {
-  const [orc, saldos, ordens, compras] = await Promise.all([
+  const [orc, saldos, ordens, compras, separacoes] = await Promise.all([
     sb.from("orcamentos")
       .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, preco_unitario, preco_original, produtos(nome, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
     sb.from("compras_pedido_itens").select("id, produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto"),
+    sb.from("estoque_separacoes").select("orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
   ]);
-  const erro = orc.error || saldos.error || ordens.error || compras.error;
+  const erro = orc.error || saldos.error || ordens.error || compras.error || separacoes.error;
   if (erro) throw erro;
-  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[] };
+  return { orcamentos: (orc.data ?? []) as any[], saldos: (saldos.data ?? []) as any[], ordens: (ordens.data ?? []) as any[], compras: (compras.data ?? []) as any[], separacoes: (separacoes.data ?? []) as SeparacaoLida[] };
 }
 
 export default function MonitorPedidos() {
@@ -53,7 +59,7 @@ export default function MonitorPedidos() {
   const clienteQuery = useQueryClient();
   const [params, setParams] = useSearchParams();
   const aba = (ESTAGIOS_PEDIDO.find((e) => e.id === params.get("aba"))?.id ?? "aguardando_aprovacao") as EstagioPedido;
-  const filtro = (FILTROS.find((f) => f.id === params.get("situacao"))?.id ?? "todos") as "todos" | SituacaoPedido;
+  const filtro = (filtrosDaAba(aba).find((f) => f.id === params.get("situacao"))?.id ?? "todos") as Filtro;
   const busca = params.get("busca") ?? "";
   const aberto = params.get("pedido");
   const mudarParam = (chave: string, valor: string | null) => setParams((anterior) => {
@@ -86,6 +92,11 @@ export default function MonitorPedidos() {
     );
   }, [data]);
 
+  const separacaoDe = useMemo(() => {
+    const porPedido = new Map((data?.separacoes ?? []).map((s) => [s.orcamento_id, s]));
+    return (o: any) => sinalSeparacao(o.etapa, porPedido.get(o.id));
+  }, [data]);
+
   const porEstagio = useMemo(() => {
     const mapa = new Map<EstagioPedido, any[]>(ESTAGIOS_PEDIDO.map((e) => [e.id, []]));
     for (const o of data?.orcamentos ?? []) { const e = estagioDaEtapa(o.etapa); if (e) mapa.get(e)!.push(o); }
@@ -116,10 +127,11 @@ export default function MonitorPedidos() {
   const termo = busca.trim().toLowerCase();
   const lista = (porEstagio.get(aba) ?? []).filter((o) => {
     if (termo && !`${nomeEmpresa(o.empresas)} ${o.customers?.nome ?? ""} ${o.ordem_compra_cliente ?? ""} ${curto(o.id)}`.toLowerCase().includes(termo)) return false;
+    if (filtro === "separado") return separacaoDe(o)?.situacao === "separado";
     if (aba === "pedido" && filtro !== "todos") return analise.get(o.id)?.situacao === filtro;
     return true;
   });
-  const contagemSituacao = (s: SituacaoPedido) => (porEstagio.get("pedido") ?? []).filter((o) => analise.get(o.id)?.situacao === s).length;
+  const contagemSituacao = (s: Exclude<Filtro, "todos">) => (porEstagio.get(aba) ?? []).filter((o) => s === "separado" ? separacaoDe(o)?.situacao === "separado" : analise.get(o.id)?.situacao === s).length;
 
   return (
     <div className="min-w-0 space-y-4 p-3 sm:p-6" data-testid="monitor-pedidos">
@@ -148,7 +160,7 @@ export default function MonitorPedidos() {
 
       <div className="flex flex-wrap items-center gap-2">
         <Input aria-label="Buscar pedido" placeholder="Buscar por cliente, contato, ordem de compra ou número" className="h-9 min-w-0 flex-1 basis-56" value={busca} onChange={(e) => mudarParam("busca", e.target.value || null)} />
-        {aba === "pedido" && FILTROS.map((f) => (
+        {filtrosDaAba(aba).map((f) => (
           <Button key={f.id} size="sm" variant={filtro === f.id ? "default" : "outline"} onClick={() => mudarParam("situacao", f.id === "todos" ? null : f.id)}>
             {f.rotulo}{f.id !== "todos" && <span className="ml-1 tabular-nums opacity-80">({contagemSituacao(f.id)})</span>}
           </Button>
@@ -167,6 +179,7 @@ export default function MonitorPedidos() {
         {lista.map((o) => {
           const pendencias = lerPendencias(o.pendencias_aprovacao);
           const a = analise.get(o.id);
+          const separacao = separacaoDe(o);
           const expandido = aberto === o.id;
           return (
             <Card key={o.id} data-testid="linha-pedido" data-pedido={o.id}><CardContent className="space-y-2 p-3">
@@ -193,6 +206,16 @@ export default function MonitorPedidos() {
                 </div>
               )}
               {o.observacao_aprovacao && <p className="text-xs text-muted-foreground">Observação da aprovação: {o.observacao_aprovacao}</p>}
+
+              {separacao && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className={cn("inline-flex min-w-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium", separacao.situacao === "separado" ? COR_ITEM.em_estoque : COR_ITEM.em_producao)} data-testid="separacao-pedido">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">{descreverSeparacao(separacao)}</span>
+                  </span>
+                  {separacao.concluidaEm && <span className="text-muted-foreground">Separado em {dataBr(separacao.concluidaEm)}</span>}
+                  <Link to="/estoque/localizacoes" className="text-primary underline-offset-2 hover:underline">Ver no mapa</Link>
+                </div>
+              )}
 
               {a && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
