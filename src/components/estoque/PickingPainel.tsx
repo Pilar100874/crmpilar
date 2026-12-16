@@ -55,7 +55,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   useEffect(() => {
     let ativo = true;
     (async () => {
-      const { data, error } = await supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas(nome_fantasia,nome)")
+      const { data, error } = await supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
         .eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_PICKING]).order("created_at", { ascending: false }).limit(200);
       const lista = ((data as any[]) || []).map(o => ({ id: o.id, etapa: o.etapa, created_at: o.created_at, cliente: o.empresas?.nome_fantasia || o.empresas?.nome || o.customers?.nome || "Cliente não informado" }));
       const ativas = await supabase.from("estoque_separacoes").select("id,orcamento_id,vaga_id,status").eq("estabelecimento_id", estabelecimentoId).eq("status", "em_separacao").limit(1000);

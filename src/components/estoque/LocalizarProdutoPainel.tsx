@@ -58,7 +58,7 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
     if (modo !== "pedido" || pedidos) return;
     let ativo = true; setBuscando(true);
     (async () => {
-      const { data, error } = await supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas(nome_fantasia,nome)")
+      const { data, error } = await supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
         .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(200);
       if (!ativo) return;
       setBuscando(false); setErro(error ? "Não foi possível ler os pedidos." : "");

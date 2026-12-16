@@ -57,7 +57,7 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
     (async () => {
       const { data, error } = await supabase
         .from("orcamentos")
-        .select("id,etapa,created_at,customers(nome),empresas(nome_fantasia,nome)")
+        .select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
         .eq("estabelecimento_id", estabelecimentoId)
         .neq("etapa", "perdido")
         .order("created_at", { ascending: false })
