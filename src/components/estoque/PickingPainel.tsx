@@ -5,10 +5,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { codigoLocalizacao, ehChaoFixo, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
-import { letraPedido, planejarPicking, pontoEntrada, type ColetaFeita, type EstoqueEndereco, type ParadaPicking, type PedidoPicking, type Ponto, type VagaSeparacao } from "@/lib/estoque/picking";
+import { coletasPorPedido, letraPedido, planejarPicking, pontoEntrada, vagasPorProximidade, type ColetaFeita, type EstoqueEndereco, type ParadaPicking, type PedidoPicking, type Ponto, type VagaSeparacao } from "@/lib/estoque/picking";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
@@ -48,6 +49,8 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   const [recarga, setRecarga] = useState(0);
   const [confirmando, setConfirmando] = useState("");
   const [encerrar, setEncerrar] = useState<string | null>(null);
+  // Order → picking slot the user chose instead of the suggested (closest) one.
+  const [escolhidas, setEscolhidas] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let ativo = true;
@@ -131,8 +134,8 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
     if (!dados) return null;
     const reservas = Object.fromEntries(separacoes.filter(s => s.status === "em_separacao").map(s => [s.orcamento_id, s.vaga_id]));
     const entradas = Object.fromEntries(setores.map(s => [s.id, pontoEntrada(modulosAtivos(s).map(m => geometriaModulo(s, m.rua, m.modulo)))]));
-    return planejarPicking({ ...dados, reservas, setorAberto: setorId, entradas });
-  }, [dados, separacoes, setores, setorId]);
+    return planejarPicking({ ...dados, reservas, escolhidas, setorAberto: setorId, entradas });
+  }, [dados, separacoes, setores, setorId, escolhidas]);
 
   // The open sector's stops and picking slots are painted and the walk is drawn on its map.
   const trajeto = useMemo<TrajetoPicking | null>(() => {
@@ -143,6 +146,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   const chaveTrajeto = JSON.stringify(trajeto);
   useEffect(() => { onTrajeto(trajeto); }, [chaveTrajeto]);
 
+  const proximas = useMemo(() => coletasPorPedido(plano?.paradas ?? []), [plano]);
   const letra = (pedidoId: string) => letraPedido(ativos.indexOf(pedidoId));
   const produto = (pedidoId: string, produtoId: string) => dados?.pedidos.find(p => p.id === pedidoId)?.itens.find(i => i.produtoId === produtoId);
   const vagaDe = (pedidoId: string) => dados?.vagas.find(v => v.id === plano?.vagas[pedidoId]);
@@ -207,9 +211,18 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
         {ativos.map(id => { const v = vagaDe(id), separacao = separacaoDe(id); return <div key={id} className="flex items-center gap-1.5 py-0.5 text-[11px]">
           <span className="shrink-0 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">{letra(id)}</span>
           <span className="min-w-0 flex-1 truncate">{numeroPedido(id)}</span>
-          {v ? <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[11px] font-semibold" title="Ver a vaga no mapa" onClick={() => onAbrir(v.setorId, v.id)}><MapPin className="mr-1 h-3 w-3" />{v.codigo}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</Button> : <span className="shrink-0 font-medium text-destructive">sem vaga livre</span>}
+          {!v ? <span className="shrink-0 font-medium text-destructive">sem vaga livre</span>
+            // A slot already reserved for the order holds its material, so it can no longer change.
+            : separacao ? <span className="shrink-0 font-semibold">{curto(v.codigo)}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</span>
+            : (() => { const outras = new Set(ativos.filter(x => x !== id).map(x => plano.vagas[x])), opcoes = vagasPorProximidade(dados.vagas, proximas[id] ?? [], setorId).filter(o => !outras.has(o.id));
+              return <Select value={v.id} onValueChange={valor => setEscolhidas(a => ({ ...a, [id]: valor }))}>
+                <SelectTrigger className="h-7 w-auto min-w-0 max-w-[60%] shrink-0 gap-1 px-2 text-[11px] font-semibold" aria-label={`Vaga de separação do pedido ${numeroPedido(id)}`}><SelectValue>{curto(v.codigo)}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</SelectValue></SelectTrigger>
+                <SelectContent>{opcoes.map((o, n) => <SelectItem key={o.id} value={o.id} className="text-xs">{curto(o.codigo)}{o.setorId !== setorId ? ` · ${o.setor}` : ""}{n === 0 ? " · mais próxima" : ""}</SelectItem>)}</SelectContent>
+              </Select>; })()}
+          {v && <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" title="Ver a vaga no mapa" aria-label={`Ver a vaga do pedido ${numeroPedido(id)} no mapa`} onClick={() => onAbrir(v.setorId, v.id)}><MapPin className="h-3 w-3" /></Button>}
           {separacao && <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[10px]" onClick={() => setEncerrar(id)}>Encerrar</Button>}
         </div>; })}
+        {ativos.some(id => vagaDe(id) && !separacaoDe(id)) && <p className="pt-1 text-[10px] text-muted-foreground">O sistema sugere a vaga livre mais próxima da coleta; troque na lista se quiser outra.</p>}
         {semVaga.length > 0 && <p role="alert" className="flex gap-1.5 pt-1 text-[10px] text-destructive"><TriangleAlert className="h-3 w-3 shrink-0" />{dados.vagas.length ? "Todas as vagas de separação estão ocupadas. Libere uma vaga para coletar estes pedidos." : "Nenhuma vaga fixa está marcada como separação. Marque no Editar, nas propriedades da vaga fixa."}</p>}
       </div>
       {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">

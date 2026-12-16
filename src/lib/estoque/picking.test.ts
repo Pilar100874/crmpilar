@@ -37,6 +37,15 @@ describe("picking", () => {
     const vagas = [vaga("v1", false), vaga("v2"), vaga("v3")];
     expect(sugerirVagas(["a", "b", "c", "d"], { a: "v1" }, vagas)).toEqual({ a: "v1", b: "v2", c: "v3", d: null });
   });
+  it("sugere a vaga livre mais próxima de onde o pedido é coletado e respeita a escolhida pelo usuário", () => {
+    const vagas = [vaga("longe", true, "s1", 50, 0), vaga("perto", true, "s1", 2, 0), vaga("ocupada", false, "s1", 0, 0)];
+    const coletas = { a: [{ x: 0, z: 0, setorId: "s1" }], b: [{ x: 1, z: 0, setorId: "s1" }] };
+    expect(sugerirVagas(["a"], {}, vagas, "s1", { coletas })).toEqual({ a: "perto" });
+    expect(sugerirVagas(["a"], {}, vagas, "s1", { coletas, escolhidas: { a: "longe" } })).toEqual({ a: "longe" });
+    // An occupied slot can never be chosen, and a slot chosen for one order is not suggested to another.
+    expect(sugerirVagas(["a"], {}, vagas, "s1", { coletas, escolhidas: { a: "ocupada" } })).toEqual({ a: "perto" });
+    expect(sugerirVagas(["a", "b"], {}, vagas, "s1", { coletas, escolhidas: { b: "perto" } })).toEqual({ a: "longe", b: "perto" });
+  });
   it("separar pedidos juntos nunca anda mais que um por vez", () => {
     const plano = planejarPicking({
       pedidos: [pedido("a", item("p", 1), item("q", 1)), pedido("b", item("p", 1), item("q", 1))], coletas: [],
