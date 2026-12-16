@@ -216,9 +216,14 @@ serve(async (req) => {
     });
   } catch (error: any) {
     console.error("Error:", error.message);
+    const sessaoRecusada = error.message === "Unauthorized" || error.message === "Authorization header required";
     return new Response(
-      JSON.stringify({ error: error.message, success: false, emails: [] }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({
+        error: sessaoRecusada ? "Sua sessão expirou. Entre novamente para continuar." : error.message,
+        success: false,
+        emails: [],
+      }),
+      { status: sessaoRecusada ? 401 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });

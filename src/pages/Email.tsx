@@ -15,6 +15,7 @@ import { EmailLoadingBar } from "@/components/email/EmailLoadingBar";
 import { EmailFolderSidebar } from "@/components/email/EmailFolderSidebar";
 import { EmailPanel } from "@/components/email/EmailPanel";
 import { ComposeEmailDialog } from "@/components/email/ComposeEmailDialog";
+import { chamarFuncaoAutenticada } from "@/lib/chamarFuncaoAutenticada";
 
 interface Email {
   id: string;
@@ -273,14 +274,12 @@ export default function Email({ embeddedFolder }: EmailProps = {}) {
       setLoadingProgress(30);
       setLoadingMessage("Buscando emails...");
       
-      const { data, error } = await supabase.functions.invoke(functionName, {
-        body: { folder: 'INBOX', maxResults: 50 }
+      const data = await chamarFuncaoAutenticada<{ emails?: any[] }>(functionName, {
+        folder: 'INBOX', maxResults: 50
       });
       
       setLoadingProgress(70);
       setLoadingMessage("Processando mensagens...");
-      
-      if (error) throw error;
       
       let allEmails: Email[] = [];
       

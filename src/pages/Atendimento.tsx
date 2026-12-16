@@ -120,6 +120,7 @@ import { EmpresaExtrasOverlay } from "@/components/atendimento/EmpresaExtrasOver
 import { EnvioMassaWizardContent, EnvioMassaWizardPanel, ContactForBulkSend, ConfigCampanhaIa } from "@/components/envio-massa";
 import { ConsultaEstoqueDialog } from "@/components/atendimento/ConsultaEstoqueDialog";
 import { deveFecharDetalhesNoClique } from "@/lib/atendimento/fecharDetalhesAoClicarFora";
+import { chamarFuncaoAutenticada } from "@/lib/chamarFuncaoAutenticada";
 
 
 /** Painel de detalhes do cliente em tela central inteira, igual ao painel de tarefas da agenda. */
@@ -2290,11 +2291,11 @@ export default function Atendimento() {
       // Use OAuth (Gmail) if enabled
       if (googleEnabled) {
         try {
-          const { data: fetchedEmails, error: fetchError } = await supabase.functions.invoke('gmail-fetch-emails', {
-            body: { folder: 'INBOX', maxResults: 50 }
+          const fetchedEmails = await chamarFuncaoAutenticada<{ emails?: any[] }>('gmail-fetch-emails', {
+            folder: 'INBOX', maxResults: 50
           });
 
-          if (!fetchError && fetchedEmails?.emails) {
+          if (fetchedEmails?.emails) {
             emails = fetchedEmails.emails.map((email: any, index: number) => ({
               id: email.id || `email-${Date.now()}-${index}`,
               from_email: email.from_email,
@@ -2306,8 +2307,6 @@ export default function Atendimento() {
               starred: email.starred ?? false,
               folder: 'inbox',
             }));
-          } else if (fetchError) {
-            console.error("Erro ao buscar emails via Gmail OAuth:", fetchError);
           }
         } catch (gmailError) {
           console.error("Gmail OAuth fetch error:", gmailError);
@@ -2316,11 +2315,11 @@ export default function Atendimento() {
       // Use external server (SMTP/IMAP) if enabled
       else if (externalEnabled) {
         try {
-          const { data: fetchedEmails, error: fetchError } = await supabase.functions.invoke('fetch-emails-imap', {
-            body: { folder: 'INBOX', maxResults: 50 }
+          const fetchedEmails = await chamarFuncaoAutenticada<{ emails?: any[] }>('fetch-emails-imap', {
+            folder: 'INBOX', maxResults: 50
           });
 
-          if (!fetchError && fetchedEmails?.emails) {
+          if (fetchedEmails?.emails) {
             emails = fetchedEmails.emails.map((email: any, index: number) => ({
               id: email.id || `email-${Date.now()}-${index}`,
               from_email: email.from_email,
@@ -2332,8 +2331,6 @@ export default function Atendimento() {
               starred: email.starred ?? false,
               folder: 'inbox',
             }));
-          } else if (fetchError) {
-            console.error("Erro ao buscar emails via IMAP:", fetchError);
           }
         } catch (imapError) {
           console.error("IMAP fetch error:", imapError);

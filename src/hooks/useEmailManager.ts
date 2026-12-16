@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { chamarFuncaoAutenticada } from "@/lib/chamarFuncaoAutenticada";
 
 export interface Email {
   id: string;
@@ -80,11 +81,11 @@ export function useEmailManager(options?: UseEmailManagerOptions) {
       // Use OAuth (Gmail) if enabled
       if (googleEnabled) {
         try {
-          const { data: gmailData, error: fetchError } = await supabase.functions.invoke('gmail-fetch-emails', {
-            body: { folder: 'INBOX', maxResults: 50 }
+          const gmailData = await chamarFuncaoAutenticada<{ emails?: any[] }>('gmail-fetch-emails', {
+            folder: 'INBOX', maxResults: 50
           });
 
-          if (!fetchError && gmailData?.emails) {
+          if (gmailData?.emails) {
             fetchedEmails = gmailData.emails.map((email: any, index: number) => ({
               id: email.id || `email-${Date.now()}-${index}`,
               from_email: email.from_email,
@@ -104,11 +105,11 @@ export function useEmailManager(options?: UseEmailManagerOptions) {
       // Use external server (SMTP/IMAP) if enabled
       else if (externalEnabled) {
         try {
-          const { data: imapData, error: fetchError } = await supabase.functions.invoke('fetch-emails-imap', {
-            body: { folder: 'INBOX', maxResults: 50 }
+          const imapData = await chamarFuncaoAutenticada<{ emails?: any[] }>('fetch-emails-imap', {
+            folder: 'INBOX', maxResults: 50
           });
 
-          if (!fetchError && imapData?.emails) {
+          if (imapData?.emails) {
             fetchedEmails = imapData.emails.map((email: any, index: number) => ({
               id: email.id || `email-${Date.now()}-${index}`,
               from_email: email.from_email,
