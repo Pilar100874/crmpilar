@@ -25,12 +25,16 @@ interface Entrada {
   escolhidas?: Record<string, string>;
   /** Items (chaveItem) locked by other operators: left out of the plan. */
   travados?: Set<string>;
+  /** Address + product (chaveEndereco) the operator took less from than suggested: the rest is looked for elsewhere. */
+  evitar?: Set<string>;
 }
+/** Key of one product at one address. */
+export const chaveEndereco = (localizacaoId: string, produtoId: string) => `${localizacaoId}:${produtoId}`;
 const numeroPedido = (id: string) => `#${id.slice(0, 8)}`;
 const emLotes = <T,>(lista: T[], tamanho = 100) => Array.from({ length: Math.ceil(lista.length / tamanho) }, (_, i) => lista.slice(i * tamanho, (i + 1) * tamanho));
 
 /** Reads the orders released for picking and plans the walk of the chosen ones. Shared by the 3D panel and the step-by-step screen. */
-export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, travados }: Entrada) {
+export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, travados, evitar }: Entrada) {
   const [opcoes, setOpcoes] = useState<PedidoOpcao[] | null>(null);
   const [separacoes, setSeparacoes] = useState<Separacao[]>([]);
   const [dados, setDados] = useState<Dados | null>(null);
@@ -73,10 +77,10 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     (async () => {
       try {
         const ids = chave.split(",");
-        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,produtos(id,nome,codigo,unidade)").in("orcamento_id", ids).order("id").range(a, b));
+        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade)").in("orcamento_id", ids).order("id").range(a, b));
         const pedidos: PedidoPicking[] = ids.map(id => {
           const o = abertos.find(p => p.id === id);
-          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0 })) };
+          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original) })) };
         });
         const doPedido = separacoes.filter(s => ids.includes(s.orcamento_id));
         const coletas: ColetaFeita[] = [];
@@ -126,7 +130,8 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     const entradas = Object.fromEntries(setores.map(s => [s.id, pontoEntrada(modulosAtivos(s).map(m => geometriaModulo(s, m.rua, m.modulo)))]));
     // Items another operator is picking right now are left out of this plan.
     const pedidos = travados?.size ? dados.pedidos.map(p => ({ ...p, itens: p.itens.filter(i => !travados.has(chaveItem(p.id, i.produtoId))) })) : dados.pedidos;
-    return planejarPicking({ ...dados, pedidos, reservas, escolhidas, setorAberto: setorId, entradas });
-  }, [dados, separacoes, setores, setorId, escolhidas, travados]);
+    const estoque = evitar?.size ? dados.estoque.filter(e => !evitar.has(chaveEndereco(e.localizacaoId, e.produtoId))) : dados.estoque;
+    return planejarPicking({ ...dados, estoque, pedidos, reservas, escolhidas, setorAberto: setorId, entradas });
+  }, [dados, separacoes, setores, setorId, escolhidas, travados, evitar]);
   return { opcoes, separacoes, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar };
 }

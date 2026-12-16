@@ -46,3 +46,10 @@ describe("textos para o operador", () => {
     expect(descreverEtapa({ etapa: "conclusao", usuario_id: "zz", created_at: "" }, nomes)).toBe("usuário não identificado concluiu a separação");
   });
 });
+
+describe("registro do ajuste de quantidade", () => {
+  it("diz quem ajustou o item e de quanto para quanto", () => {
+    expect(descreverEtapa({ etapa: "ajuste", usuario_id: "u1", created_at: "2026-12-16T10:00:00Z", detalhes: { produto_id: "p1", de: 200, para: 180 } }, new Map([["u1", "Ana"]]), new Map([["p1", "Bobina"]])))
+      .toBe("Ana ajustou Bobina no pedido: de 200 para 180");
+  });
+});

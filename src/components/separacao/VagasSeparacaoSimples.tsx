@@ -1,3 +1,4 @@
+import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
 import { ChevronDown, Loader2, Printer, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
           <span className="block break-words text-base">{i.codigo ? `${i.codigo} · ` : ""}{i.nome}</span>
           <span className={`block text-sm tabular-nums ${i.pedido !== null && i.naVaga < i.pedido ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
             {i.pedido !== null ? `Pedido: ${numero(i.pedido)} ${i.unidade ?? ""} · na vaga: ${numero(i.naVaga)}` : `Na vaga: ${numero(i.naVaga)} ${i.unidade ?? ""} · não é deste pedido`}</span>
+          {i.pedido !== null && descreverAjuste(i.original, i.pedido, i.unidade) && <span className="mt-0.5 block text-sm font-semibold text-warning" data-testid="ajuste-separacao">Alterado na separação · {descreverAjuste(i.original, i.pedido, i.unidade)}</span>}
         </li>)}</ul>}
         {v.pedidoId && <div><p className="pb-1 text-sm font-semibold">Quem fez cada etapa</p><EtapasSeparacao pedidoId={v.pedidoId} produtos={produtos} /></div>}
         {v.pedidoId && <Button type="button" variant="outline" className="h-12 w-full text-base" aria-expanded={etiqueta === v.id} onClick={() => setEtiqueta(e => e === v.id ? "" : v.id)}><Printer className="mr-2 h-5 w-5" />Emitir etiquetas dos volumes</Button>}

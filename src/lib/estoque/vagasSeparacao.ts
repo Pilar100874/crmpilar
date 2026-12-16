@@ -2,10 +2,10 @@
 export interface VagaLida { id: string; codigo: string; setorId: string; setor: string }
 export interface MaterialNaVaga { localizacaoId: string; produtoId: string; nome: string; codigo?: string | null; unidade?: string | null; quantidade: number }
 export interface SeparacaoDaVaga { vagaId: string; pedidoId: string; cliente: string; etapa: string | null; status: string; criada: string; /** Names of who picked the order. */ separadoPor?: string[] }
-export interface ItemDoPedido { pedidoId: string; produtoId: string; nome: string; codigo?: string | null; unidade?: string | null; quantidade: number }
+export interface ItemDoPedido { pedidoId: string; produtoId: string; nome: string; codigo?: string | null; unidade?: string | null; quantidade: number; /** Asked by the customer, when picking changed the quantity. */ original?: number | null }
 
 export type SituacaoVaga = "livre" | "em_separacao" | "separado" | "sem_pedido";
-export interface ItemNaVaga { produtoId: string; nome: string; codigo?: string | null; unidade?: string | null; /** Asked by the order; null for material that is not in the order. */ pedido: number | null; naVaga: number }
+export interface ItemNaVaga { produtoId: string; nome: string; codigo?: string | null; unidade?: string | null; /** Asked by the order; null for material that is not in the order. */ pedido: number | null; naVaga: number; /** What the customer asked, when picking changed the order quantity. */ original?: number | null }
 export interface ResumoVaga extends VagaLida { situacao: SituacaoVaga; pedidoId: string | null; cliente: string | null; etapa: string | null; separadoPor: string[]; itens: ItemNaVaga[] }
 
 export const ROTULO_SITUACAO_VAGA: Record<SituacaoVaga, string> = { livre: "Livre", em_separacao: "Em separação", separado: "Separado", sem_pedido: "Material sem pedido" };
@@ -27,8 +27,8 @@ export function resumirVagas(vagas: VagaLida[], materiais: MaterialNaVaga[], sep
       const doPedido = new Map<string, ItemNaVaga>();
       for (const i of itens.filter(i => i.pedidoId === sep.pedidoId)) {
         const atual = doPedido.get(i.produtoId);
-        if (atual) atual.pedido = (atual.pedido ?? 0) + i.quantidade;
-        else doPedido.set(i.produtoId, { produtoId: i.produtoId, nome: i.nome, codigo: i.codigo, unidade: i.unidade, pedido: i.quantidade, naVaga: naVaga.get(i.produtoId)?.quantidade ?? 0 });
+        if (atual) { atual.pedido = (atual.pedido ?? 0) + i.quantidade; if (i.original != null || atual.original != null) atual.original = (atual.original ?? (atual.pedido - i.quantidade)) + (i.original ?? i.quantidade); }
+        else doPedido.set(i.produtoId, { produtoId: i.produtoId, nome: i.nome, codigo: i.codigo, unidade: i.unidade, pedido: i.quantidade, naVaga: naVaga.get(i.produtoId)?.quantidade ?? 0, original: i.original ?? null });
       }
       linhas.push(...doPedido.values());
     }

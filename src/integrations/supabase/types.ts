@@ -18848,6 +18848,9 @@ export type Database = {
           preco_unitario: number
           produto_id: string | null
           quantidade: number
+          quantidade_ajustada_em: string | null
+          quantidade_ajustada_por: string | null
+          quantidade_original: number | null
           sentido_carga: string
           subtotal: number
           updated_at: string | null
@@ -18862,6 +18865,9 @@ export type Database = {
           preco_unitario: number
           produto_id?: string | null
           quantidade: number
+          quantidade_ajustada_em?: string | null
+          quantidade_ajustada_por?: string | null
+          quantidade_original?: number | null
           sentido_carga?: string
           subtotal: number
           updated_at?: string | null
@@ -18875,6 +18881,9 @@ export type Database = {
           preco_unitario?: number
           produto_id?: string | null
           quantidade?: number
+          quantidade_ajustada_em?: string | null
+          quantidade_ajustada_por?: string | null
+          quantidade_original?: number | null
           sentido_carga?: string
           subtotal?: number
           updated_at?: string | null
@@ -35435,6 +35444,7 @@ export type Database = {
       }
       estoque_confirmar_coleta: {
         Args: {
+          p_fechar?: boolean
           p_orcamento: string
           p_origem: string
           p_produto: string
@@ -35507,6 +35517,10 @@ export type Database = {
         }
         Returns: number
       }
+      estoque_fechar_item_separacao: {
+        Args: { p_orcamento: string; p_produto: string }
+        Returns: Json
+      }
       estoque_mover_itens: {
         Args: { p_destino: string; p_itens: Json; p_origem: string }
         Returns: number
@@ -35520,7 +35534,15 @@ export type Database = {
         }
         Returns: number
       }
+      estoque_separacao_aplicar_quantidade: {
+        Args: { p_nova: number; p_orcamento: string; p_produto: string }
+        Returns: undefined
+      }
       estoque_travar_itens: { Args: { p_itens: Json }; Returns: Json }
+      estoque_unidade_por_medida: {
+        Args: { p_unidade: string }
+        Returns: boolean
+      }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }
       executar_regras_agenda: {
         Args: {

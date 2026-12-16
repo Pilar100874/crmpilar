@@ -40,7 +40,7 @@ export function partesEndereco(codigo: string): { rotulo: string; valor: string 
   return ["Rua", "Linha", "Módulo", "Nível", "Posição"].map((rotulo, i) => ({ rotulo, valor: m[i + 1] }));
 }
 
-export type EtapaSeparacao = "pedido_escolhido" | "vaga_definida" | "coleta" | "conclusao";
+export type EtapaSeparacao = "pedido_escolhido" | "vaga_definida" | "coleta" | "conclusao" | "ajuste";
 export interface RegistroEtapa { etapa: string; usuario_id: string; created_at: string; detalhes?: Record<string, unknown> | null }
 const numero = (valor: unknown) => Number(valor).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 /** One line of the step log: what was done and by whom. */
@@ -50,6 +50,7 @@ export function descreverEtapa(registro: RegistroEtapa, nomes: Map<string, strin
     case "pedido_escolhido": return `${quem} escolheu o pedido para separar${d.modo === "varios" ? " junto com outros" : ""}`;
     case "vaga_definida": return `${quem} definiu a vaga${d.codigo ? ` ${d.codigo}` : ""}${d.sugerida === false ? " (trocou a sugerida)" : d.sugerida ? " (sugerida pelo sistema)" : ""}`;
     case "coleta": return `${quem} coletou ${numero(d.quantidade)} de ${produtos.get(String(d.produto_id)) ?? "um item"}`;
+    case "ajuste": return `${quem} ajustou ${produtos.get(String(d.produto_id)) ?? "um item"} no pedido: de ${numero(d.de)} para ${numero(d.para)}`;
     case "conclusao": return `${quem} concluiu a separação`;
     default: return `${quem} registrou ${registro.etapa}`;
   }

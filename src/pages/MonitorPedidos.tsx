@@ -1,3 +1,4 @@
+import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" ? FILTROS : aba ==
 async function carregarMonitor(estabelecimentoId: string) {
   const [orc, saldos, ordens, compras, separacoes, desfeitas] = await Promise.all([
     sb.from("orcamentos")
-      .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, preco_unitario, preco_original, produtos(nome, produzido, estoque_saldo))")
+      .select("id, etapa, created_at, valor_total, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
@@ -247,6 +248,7 @@ export default function MonitorPedidos() {
                   <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador)}
                     title={acao.exigeAprovador && !aprovador ? "Somente administrador ou gestor" : undefined} onClick={() => acionar(o, acao)}>{acao.rotulo}</Button>
                 ))}
+                {(n => n > 0 && <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning" data-testid="pedido-alterado-separacao">{n === 1 ? "1 item alterado" : `${n} itens alterados`} na separação</span>)((o.orcamento_itens ?? []).filter((i: any) => descreverAjuste(i.quantidade_original, Number(i.quantidade) || 0)).length)}
                 <Button size="sm" variant="ghost" className="ml-auto" aria-expanded={expandido} onClick={() => mudarParam("pedido", expandido ? null : o.id)}>
                   {expandido ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}Itens ({(o.orcamento_itens ?? []).length})
                 </Button>
@@ -261,6 +263,7 @@ export default function MonitorPedidos() {
                       <div key={`${i.produto_id}-${n}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/40 px-2 py-1.5 text-sm">
                         <span className="min-w-0 flex-1 basis-48 truncate">{i.produtos?.nome ?? "Produto"}</span>
                         <span className="text-xs tabular-nums text-muted-foreground">{qtd(i.quantidade)} × {brl(i.preco_unitario)}{desconto > 0 && ` (−${desconto.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`}</span>
+                        {descreverAjuste(i.quantidade_original, Number(i.quantidade) || 0, i.produtos?.unidade) && <span className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning" data-testid="ajuste-separacao" title="Quantidade alterada na separação do pedido">{descreverAjuste(i.quantidade_original, Number(i.quantidade) || 0, i.produtos?.unidade)}</span>}
                         {item && (
                           <>
                             <span className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", COR_ITEM[item.situacao])}>{ROTULO_SITUACAO_ITEM[item.situacao]}</span>

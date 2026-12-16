@@ -37,8 +37,8 @@ export function useVagasSeparacao(estabelecimentoId: string, setores: SetorEstoq
         }
         const itens: ItemDoPedido[] = [];
         for (const lote of emLotes([...new Set(separacoes.map(s => s.pedidoId))])) {
-          const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,produtos(id,nome,codigo,unidade)").in("orcamento_id", lote).order("id").range(a, b));
-          itens.push(...linhas.filter(i => i.produtos).map(i => ({ pedidoId: i.orcamento_id, produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0 })));
+          const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade)").in("orcamento_id", lote).order("id").range(a, b));
+          itens.push(...linhas.filter(i => i.produtos).map(i => ({ pedidoId: i.orcamento_id, produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original) })));
         }
         if (!ativo) return;
         const resumo = resumirVagas(daLista.map(l => ({ id: l.id, setorId: l.setor_id, setor: configs.get(l.setor_id)!.nome, codigo: codigoLocalizacao(l, configs.get(l.setor_id)) })), materiais, separacoes, itens);

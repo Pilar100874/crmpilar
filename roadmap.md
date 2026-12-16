@@ -111,3 +111,9 @@
 - [x] Opção Prospecção automática no Disparo em massa: buscar empresas com IA, aprimorar pela Receita Federal, conferir carteira (cliente de outro usuário bloqueado), mensagem personalizada por WhatsApp e e-mail e envio um a um.
 - [x] Vínculo com quem fez o primeiro contato só depois de a mensagem sair; tarefa criada somente quando o cliente responde (pedido do usuário). Regras conferidas no banco em ensaio desfeito e telas conferidas até a prévia, sem enviar.
 - [ ] Conferir um envio real (WhatsApp e e-mail) e a tarefa criada na resposta: depende de o usuário disparar para uma empresa de verdade.
+
+## Separação com quantidade diferente do pedido
+- [x] Novo visual da tela de separação por etapas (conferido no celular e no computador com pedidos simulados).
+- [x] Pegar menos em um endereço e completar em outro, ou fechar o item com o que foi separado; acima do pedido só para peso ou medida (decisão do usuário). Regras conferidas no banco em ensaio desfeito.
+- [x] Pedido mostra a quantidade original e a separada no Monitor de Pedidos e nas vagas de separação.
+- [ ] Conferir um ajuste gravado de verdade aparecendo no Monitor de Pedidos: depende de o usuário separar um pedido real com quantidade diferente.

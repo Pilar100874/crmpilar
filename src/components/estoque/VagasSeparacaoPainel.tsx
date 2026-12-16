@@ -1,3 +1,4 @@
+import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Loader2, MapPin, Printer } from "lucide-react";
 import { useVagasSeparacao } from "@/hooks/useVagasSeparacao";
@@ -65,6 +66,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
             <span className={`block tabular-nums ${i.pedido !== null && i.naVaga < i.pedido ? "text-destructive" : "text-muted-foreground"}`}>
               {i.pedido !== null ? `Pedido: ${numero(i.pedido)} ${i.unidade ?? ""} · na vaga: ${numero(i.naVaga)}` : `Na vaga: ${numero(i.naVaga)} ${i.unidade ?? ""} · não é deste pedido`}
             </span>
+            {i.pedido !== null && descreverAjuste(i.original, i.pedido, i.unidade) && <span className="block font-medium text-warning" data-testid="ajuste-separacao">Alterado na separação · {descreverAjuste(i.original, i.pedido, i.unidade)}</span>}
           </li>)}
         </ul>}
         {etiqueta === v.id && v.pedidoId && <EtiquetaSeparacaoForm key={v.pedidoId} pedidoId={v.pedidoId} cliente={v.cliente ?? ""} vaga={v.codigo.replace("CHÃO · ", "")} />}
