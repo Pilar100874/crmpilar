@@ -25,6 +25,7 @@ import { possuiEnderecoVisita } from "./enderecoVisita";
 import { pendenciasOrcamento } from "./cadastroOrcamento";
 import { ehEmailAutomatico, emailIgnorado } from "./remetentesIgnorados";
 import { substituirVariaveis } from "@/components/envio-massa/emailMensagem";
+import { avaliarProspect, canaisDoProspect, preencherMensagem, resultadoDoEnvio } from "./prospeccaoAutomatica";
 import { cicloMedio, ganchoPotencial, ganchosPotenciais } from "@/lib/voz/publicoInteligente";
 import { validarMotivoPerda } from "@/lib/orcamento/motivoPerda";
 import { assinaturaCarga, compararFretes, cotacaoVigente, prepararCargaCotacao } from "@/lib/orcamento/freteTerceiros";
@@ -580,6 +581,24 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
       const fila = ["a", "b", "c"]; const enviados: string[] = []; let cancelado = false;
       for (const c of fila) { if (cancelado) break; enviados.push(c); if (c === "b") cancelado = true; }
       return [passo("Cancelar no 2º cliente impede o 3º", enviados.join(",") === "a,b")];
+    },
+  },
+  {
+    id: "prospeccao-automatica", modulo: "Disparo em massa",
+    titulo: "Prospecção automática",
+    oQueE: "Dentro do Disparo em massa: busca empresas novas, aprimora os dados na Receita Federal, confere a carteira e envia mensagem personalizada por WhatsApp e e-mail.",
+    regraNegocio: "Cliente que já é da carteira de outro usuário não recebe a prospecção, e a mesma empresa não é prospectada duas vezes. A empresa é cadastrada como prospect e fica vinculada a quem fez o primeiro contato somente quando a mensagem sai por algum canal. O envio não cria tarefa: a tarefa aparece na agenda desse usuário apenas quando o cliente responde por WhatsApp ou por e-mail (o e-mail é reconhecido ao abrir o Atendimento e ler a caixa de entrada). O WhatsApp sai com pausas entre as mensagens.",
+    comoUsar: ["Clique em Disparo em massa e escolha Prospecção automática.", "Use Buscar empresas para encontrar novas com IA ou marque as já encontradas (até 50).", "Clique em Aprimorar e conferir: veja o que veio da Receita Federal e quem está bloqueado por ser de outro usuário.", "Escolha os canais, escreva a mensagem com as variáveis e confira como fica para cada empresa.", "Envie e acompanhe um a um. Quando o cliente responder, a tarefa Continuar conversa aparece na sua agenda."],
+    alvo: "fila-disparo",
+    simular: () => {
+      const p = { id: "sim", nome: "Padaria Sol Ltda", nome_fantasia: "Padaria Sol", whatsapp: "(11) 98888-7777", email: null, cidade: "Embu" };
+      return [
+        passo("Cliente de outro usuário fica bloqueado", !avaliarProspect(p, { situacao: "outro_usuario", responsavel: "Ana" }).pode),
+        passo("Empresa nova pode ser prospectada", avaliarProspect(p, { situacao: "novo" }).pode),
+        passo("Sem e-mail, só o WhatsApp é usado", canaisDoProspect(p, ["whatsapp", "email"]).join() === "whatsapp"),
+        passo("Mensagem personalizada com os dados da empresa", preencherMensagem("Olá, {{contato}}! Sou {{meu_nome}}.", p, { nome: "Marcos" }) === "Olá, Padaria Sol! Sou Marcos."),
+        passo("Sem mensagem enviada não há primeiro contato nem vínculo", resultadoDoEnvio([{ canal: "whatsapp", ok: false }]).canais.length === 0),
+      ];
     },
   },
   {

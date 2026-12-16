@@ -3,8 +3,9 @@ import { somenteFornecedor } from "@/lib/empresas/papeis";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ChevronDown, Loader2, Mail, MessageCircle, Phone,
-  Rocket, Search, X, Bot,
+  Rocket, Search, X, Bot, Radar,
 } from "lucide-react";
+import { ProspeccaoAutomaticaPanel } from "./prospeccao/ProspeccaoAutomaticaPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -123,6 +124,7 @@ function FiltroMulti({ rotulo, opcoes, valor, onChange }: {
 
 export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial = "tudo", canalInicial = null, selecionadosIniciais = [] }: Props) {
   const [canal, setCanal] = useState<CanalDisparo | null>(canalInicial);
+  const [prospeccao, setProspeccao] = useState(false);
   const [contatos, setContatos] = useState<Contato[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [nomesUsuarios, setNomesUsuarios] = useState<Record<string, string>>({});
@@ -321,6 +323,8 @@ export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial 
   };
 
   const cfgCanal = CANAIS.find((c) => c.id === canal);
+  // A prospecção busca empresas novas, fora da carteira: ocupa o painel no lugar da escolha de contatos.
+  if (prospeccao) return <ProspeccaoAutomaticaPanel onVoltar={() => setProspeccao(false)} onClose={onClose} />;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -373,6 +377,19 @@ export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial 
               );
             })}
           </div>
+          <button
+            type="button"
+            data-tour="disparo-prospeccao"
+            onClick={() => setProspeccao(true)}
+            className="group mx-auto mt-3 flex w-full max-w-4xl flex-wrap items-center gap-4 rounded-2xl border border-border/60 bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Radar className="h-6 w-6 text-primary" /></div>
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="text-sm font-bold text-foreground">Prospecção automática</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Busca empresas novas, aprimora os dados na Receita Federal, confere a carteira e envia mensagem personalizada por WhatsApp e e-mail. Quem responder vira tarefa na sua agenda.</p>
+            </div>
+            <span className="text-xs font-semibold text-primary">Começar</span>
+          </button>
         </div>
       ) : (
         <>

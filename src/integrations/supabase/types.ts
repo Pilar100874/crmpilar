@@ -26893,6 +26893,110 @@ export type Database = {
           },
         ]
       }
+      prospeccao_contatos: {
+        Row: {
+          assunto: string | null
+          canais: string[]
+          canal_resposta: string | null
+          created_at: string
+          customer_id: string
+          empresa_id: string
+          enviado_em: string | null
+          erro: string | null
+          estabelecimento_id: string
+          id: string
+          mensagem: string | null
+          prospeccao_empresa_id: string | null
+          respondido_em: string | null
+          status: string
+          tarefa_id: string | null
+          updated_at: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assunto?: string | null
+          canais?: string[]
+          canal_resposta?: string | null
+          created_at?: string
+          customer_id: string
+          empresa_id: string
+          enviado_em?: string | null
+          erro?: string | null
+          estabelecimento_id: string
+          id?: string
+          mensagem?: string | null
+          prospeccao_empresa_id?: string | null
+          respondido_em?: string | null
+          status?: string
+          tarefa_id?: string | null
+          updated_at?: string
+          usuario_id: string
+        }
+        Update: {
+          assunto?: string | null
+          canais?: string[]
+          canal_resposta?: string | null
+          created_at?: string
+          customer_id?: string
+          empresa_id?: string
+          enviado_em?: string | null
+          erro?: string | null
+          estabelecimento_id?: string
+          id?: string
+          mensagem?: string | null
+          prospeccao_empresa_id?: string | null
+          respondido_em?: string | null
+          status?: string
+          tarefa_id?: string | null
+          updated_at?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prospeccao_contatos_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prospeccao_contatos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prospeccao_contatos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prospeccao_contatos_prospeccao_empresa_id_fkey"
+            columns: ["prospeccao_empresa_id"]
+            isOneToOne: false
+            referencedRelation: "prospeccao_empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prospeccao_contatos_tarefa_id_fkey"
+            columns: ["tarefa_id"]
+            isOneToOne: false
+            referencedRelation: "calendario_tarefas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prospeccao_contatos_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prospeccao_empresas: {
         Row: {
           bairro: string | null
@@ -36137,6 +36241,37 @@ export type Database = {
       producao_recalcular_minimo_peca: {
         Args: { p_produto: string }
         Returns: undefined
+      }
+      prospeccao_carteira: {
+        Args: {
+          _cnpj: string
+          _email: string
+          _estab: string
+          _fone: string
+          _usuario: string
+        }
+        Returns: Json
+      }
+      prospeccao_concluir_contato: {
+        Args: {
+          p_assunto: string
+          p_canais: string[]
+          p_contato: string
+          p_erro: string
+          p_mensagem: string
+        }
+        Returns: Json
+      }
+      prospeccao_conferir_carteira: { Args: { p_itens: Json }; Returns: Json }
+      prospeccao_fone: { Args: { _v: string }; Returns: string }
+      prospeccao_marcar_resposta: {
+        Args: { _canal: string; _contato: string }
+        Returns: string
+      }
+      prospeccao_preparar_contato: { Args: { p: Json }; Returns: Json }
+      prospeccao_registrar_respostas_email: {
+        Args: { p_emails: Json }
+        Returns: number
       }
       regra_sistema_config: {
         Args: { _chave: string; _estab: string }

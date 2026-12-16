@@ -106,3 +106,8 @@
 - [x] Marcar vagas fixas como separação no Editar; só elas recebem pedidos.
 - [x] Painel de picking: vários pedidos, trajeto mais curto, pedido de cada item e vaga de separação automática (conferido na tela com pedidos simulados).
 - [ ] Confirmar coleta movendo o material para a vaga do pedido: regra gravada no banco, mas não exercitada com pedido real (não há pedido liberado nem vaga marcada).
+
+## Prospecção automática no disparo em massa
+- [x] Opção Prospecção automática no Disparo em massa: buscar empresas com IA, aprimorar pela Receita Federal, conferir carteira (cliente de outro usuário bloqueado), mensagem personalizada por WhatsApp e e-mail e envio um a um.
+- [x] Vínculo com quem fez o primeiro contato só depois de a mensagem sair; tarefa criada somente quando o cliente responde (pedido do usuário). Regras conferidas no banco em ensaio desfeito e telas conferidas até a prévia, sem enviar.
+- [ ] Conferir um envio real (WhatsApp e e-mail) e a tarefa criada na resposta: depende de o usuário disparar para uma empresa de verdade.

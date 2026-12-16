@@ -883,6 +883,13 @@
       "when": 1797452121510,
       "tag": "0125_separacao_travas_e_etapas",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1797454004843,
+      "tag": "0126_prospeccao_automatica_disparo",
+      "breakpoints": true
     }
   ]
 }

@@ -30,6 +30,8 @@ import { ChamadaRecebidaDialog, type ContatoBinado } from "@/components/atendime
 import { lerPararAoReceber } from "@/components/atendimento/DiscadorModoDialog";
 import { DiscadorModoDialog } from "@/components/atendimento/DiscadorModoDialog";
 import { DisparoMassaPanel, CanalDisparo } from "@/components/atendimento/DisparoMassaPanel";
+import { remetentesRecebidos } from "@/lib/atendimento/prospeccaoAutomatica";
+import { registrarRespostasEmail } from "@/lib/atendimento/prospeccaoEnvio";
 import { NovoContatoDialog } from "@/components/NovoContatoDialog";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -5196,6 +5198,18 @@ ${recentMessages}
     window.addEventListener(EVENTO_TAREFAS_ALTERADAS, carregar);
     return () => { ativo = false; window.removeEventListener("atendimento:potenciais-alterados", carregar); window.removeEventListener(EVENTO_TAREFAS_ALTERADAS, carregar); };
   }, [estabelecimentoId, chaveContatosPotenciais]);
+
+  // Prospecção automática: resposta por e-mail só é vista ao ler a caixa de entrada; a tarefa nasce aqui.
+  const chaveRespostasProspeccao = useMemo(() => JSON.stringify(remetentesRecebidos(userEmails as any[])), [userEmails]);
+  useEffect(() => {
+    const recebidos = JSON.parse(chaveRespostasProspeccao) as { email: string; data: string | null }[];
+    if (recebidos.length === 0) return;
+    void registrarRespostasEmail(recebidos).then((criadas) => {
+      if (criadas === 0) return;
+      toast.success(criadas === 1 ? "Um cliente respondeu à prospecção. A tarefa está na sua agenda." : `${criadas} clientes responderam à prospecção. As tarefas estão na sua agenda.`);
+      window.dispatchEvent(new CustomEvent(EVENTO_TAREFAS_ALTERADAS));
+    });
+  }, [chaveRespostasProspeccao]);
 
   // Fontes da tela de disparo em massa (mesmas regras das abas Tudo/Agendados/Recebidos)
   const fontesDisparo = useMemo(() => ({
