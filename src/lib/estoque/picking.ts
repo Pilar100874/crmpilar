@@ -2,6 +2,8 @@
  * Picking plan for one or several orders: which address to take each product from, the shortest walk through
  * those addresses and the picking slot each order is put in. Pure: reading and writing stay with the caller.
  */
+import { criarNavegador, type Navegador, type Obstaculo } from "./rotaPicking";
+
 export interface Ponto { x: number; z: number }
 export interface ItemPedidoPicking { produtoId: string; nome: string; codigo: string | null; unidade: string | null; quantidade: number }
 export interface PedidoPicking { id: string; rotulo: string; itens: ItemPedidoPicking[] }
@@ -86,9 +88,10 @@ export function alocarColetas(pedidos: PedidoPicking[], coletas: ColetaFeita[], 
   return { paradas: [...paradas.values()], faltas };
 }
 
-const comprimento = (caminho: Ponto[]) => caminho.slice(1).reduce((s, p, i) => s + distancia(caminho[i], p), 0);
-/** Shortest walk found from `inicio` through every point, ending at `fim` when given: nearest neighbour improved by 2-opt. */
-export function ordenarPontos<T extends Ponto>(pontos: T[], inicio?: Ponto, fim?: Ponto): { ordem: T[]; distancia: number } {
+/** Shortest walk found from `inicio` through every point, ending at `fim` when given: nearest neighbour improved by 2-opt. `medir` is the walking distance between two points. */
+export function ordenarPontos<T extends Ponto>(pontos: T[], inicio?: Ponto, fim?: Ponto, medir: (a: Ponto, b: Ponto) => number = distancia): { ordem: T[]; distancia: number } {
+  const distancia = medir;
+  const comprimento = (caminho: Ponto[]) => caminho.slice(1).reduce((s, p, i) => s + medir(caminho[i], p), 0);
   if (!pontos.length) return { ordem: [], distancia: 0 };
   const restantes = [...pontos], ordem: T[] = [];
   let atual: Ponto = inicio ?? restantes[0];
@@ -158,6 +161,8 @@ export interface EntradaPicking {
   setorAberto?: string;
   /** Sector → where the picker enters it. */
   entradas: Record<string, Ponto | undefined>;
+  /** Sector → racks and floor slots the walk must go around; without them the walk is a straight line between stops. */
+  obstaculos?: Record<string, Obstaculo[] | undefined>;
 }
 export interface PlanoPicking {
   /** Stops in walking order; sectors one after the other, the open one first. */
@@ -170,18 +175,47 @@ export interface PlanoPicking {
   caminhos: Record<string, Ponto[]>;
 }
 
-function percorrer(paradas: ParadaPicking[], vagasUsadas: VagaSeparacao[], entrada: EntradaPicking) {
+const mesmoPonto = (a: Ponto, b: Ponto) => Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.z - b.z) < 1e-3;
+/** One navigator per sector with obstacles, shared by every route of the same plan. */
+function navegadores(entrada: EntradaPicking) {
+  const mapa = new Map<string, Navegador>();
+  for (const [setorId, obstaculos] of Object.entries(entrada.obstaculos ?? {})) {
+    if (!obstaculos?.length) continue;
+    const inicio = entrada.entradas[setorId];
+    mapa.set(setorId, criarNavegador(obstaculos, [...(inicio ? [inicio] : []), ...entrada.estoque.filter(e => e.setorId === setorId), ...entrada.vagas.filter(v => v.setorId === setorId)]));
+  }
+  return mapa;
+}
+
+/**
+ * Walks each sector from its entrance through the stops and then to every picking slot in use. With the sector's
+ * obstacles the picker stands in front of each address and every leg goes around racks and floor slots.
+ */
+function percorrer(paradas: ParadaPicking[], vagasUsadas: VagaSeparacao[], entrada: EntradaPicking, navs: Map<string, Navegador>) {
   const setores = [...new Set(paradas.map(p => p.setorId))].sort((a, b) => Number(b === entrada.setorAberto) - Number(a === entrada.setorAberto)
     || (paradas.find(p => p.setorId === a)!.setor).localeCompare(paradas.find(p => p.setorId === b)!.setor, "pt-BR") || a.localeCompare(b));
   const ordem: ParadaPicking[] = [], caminhos: Record<string, Ponto[]> = {};
   let total = 0;
   for (const setorId of setores) {
-    const destino = vagasUsadas.filter(v => v.setorId === setorId);
-    const fim = destino.length ? { x: destino.reduce((s, v) => s + v.x, 0) / destino.length, z: destino.reduce((s, v) => s + v.z, 0) / destino.length } : undefined;
-    const inicio = entrada.entradas[setorId];
-    const rota = ordenarPontos(paradas.filter(p => p.setorId === setorId), inicio, fim);
-    ordem.push(...rota.ordem); total += rota.distancia;
-    caminhos[setorId] = [...(inicio ? [inicio] : []), ...rota.ordem.map(p => ({ x: p.x, z: p.z })), ...(fim ? [fim] : [])];
+    const nav = navs.get(setorId);
+    const em = (p: Ponto): Ponto => nav ? nav.acesso(p) : { x: p.x, z: p.z };
+    const medir = nav ? nav.distancia : distancia;
+    const inicio = entrada.entradas[setorId] && em(entrada.entradas[setorId]!);
+    const nos = paradas.filter(p => p.setorId === setorId).map(parada => ({ ...em(parada), parada }));
+    const destinos = vagasUsadas.filter(v => v.setorId === setorId).map(em);
+    const centro = destinos.length ? { x: destinos.reduce((s, v) => s + v.x, 0) / destinos.length, z: destinos.reduce((s, v) => s + v.z, 0) / destinos.length } : undefined;
+    const fim = centro && [...destinos].sort((a, b) => distancia(a, centro) - distancia(b, centro))[0];
+    const rota = ordenarPontos(nos, inicio, fim, medir);
+    const ultimo = rota.ordem[rota.ordem.length - 1] ?? inicio;
+    const sequencia: Ponto[] = [...(inicio ? [inicio] : []), ...rota.ordem, ...ordenarPontos(destinos, ultimo, undefined, medir).ordem];
+    const pontos: Ponto[] = [];
+    sequencia.forEach((p, i) => {
+      const trecho = i && nav ? nav.caminho(sequencia[i - 1], p) : [{ x: p.x, z: p.z }];
+      if (i) total += medir(sequencia[i - 1], p);
+      for (const t of trecho) if (!pontos.length || !mesmoPonto(pontos[pontos.length - 1], t)) pontos.push({ x: t.x, z: t.z });
+    });
+    ordem.push(...rota.ordem.map(n => n.parada));
+    caminhos[setorId] = pontos;
   }
   return { ordem, total, caminhos };
 }
@@ -199,11 +233,12 @@ export function planejarPicking(entrada: EntradaPicking): PlanoPicking {
   const vagas = sugerirVagas(entrada.pedidos.map(p => p.id), entrada.reservas, entrada.vagas, entrada.setorAberto, { escolhidas: entrada.escolhidas, coletas: coletasPorPedido(paradas) });
   const vagaDe = (pedidoId: string) => entrada.vagas.find(v => v.id === vagas[pedidoId]);
   const usadas = (ids: string[]) => [...new Set(ids)].map(vagaDe).filter((v): v is VagaSeparacao => !!v);
-  const junto = percorrer(paradas, usadas(paradas.flatMap(p => p.linhas.map(l => l.pedidoId))), entrada);
+  const navs = navegadores(entrada);
+  const junto = percorrer(paradas, usadas(paradas.flatMap(p => p.linhas.map(l => l.pedidoId))), entrada, navs);
   let separada = 0;
   if (entrada.pedidos.length > 1) for (const pedido of entrada.pedidos) {
     const so = alocarColetas([pedido], entrada.coletas, entrada.estoque).paradas;
-    separada += percorrer(so, usadas([pedido.id]), entrada).total;
+    separada += percorrer(so, usadas([pedido.id]), entrada, navs).total;
   }
   return { paradas: junto.ordem, faltas, vagas, distancia: junto.total, distanciaSeparada: entrada.pedidos.length > 1 ? separada : junto.total, caminhos: junto.caminhos };
 }

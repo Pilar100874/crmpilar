@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
-import { codigoLocalizacao, ehChaoFixo, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
+import { POSICAO_CHAO_INICIAL, codigoLocalizacao, ehChaoFixo, ehVagaChao, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
 import { coletasPorPedido, letraPedido, planejarPicking, pontoEntrada, vagasPorProximidade, type ColetaFeita, type EstoqueEndereco, type ParadaPicking, type PedidoPicking, type Ponto, type VagaSeparacao } from "@/lib/estoque/picking";
+import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
@@ -17,7 +18,7 @@ export const ETAPAS_PICKING = ["pedido", "a_faturar"] as const;
 export interface TrajetoPicking { ids: string[]; pontos: Ponto[] }
 interface PedidoOpcao { id: string; etapa: string | null; created_at: string; cliente: string }
 interface Separacao { id: string; orcamento_id: string; vaga_id: string | null; status: string }
-interface Dados { pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[] }
+interface Dados { pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[]; /** Sector → racks and floor slots the walk goes around. */ obstaculos: Record<string, Obstaculo[]> }
 interface Props {
   estabelecimentoId: string;
   setorId: string;
@@ -110,8 +111,11 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
             estoque.push({ localizacaoId: l.localizacao_id, setorId: config.id, setor: config.nome, codigo: codigoLocalizacao(l.estoque_localizacoes, config), produtoId: l.produto_id, quantidade, x: g.x, z: g.z });
           }
         }
-        const fixas = (await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_localizacoes").select("id,setor_id,rua,modulo,nivel,posicao,temporaria")
-          .eq("estabelecimento_id", estabelecimentoId).eq("temporaria", false).gte("posicao", 2001).order("id").range(a, b))).filter(l => vagaDeSeparacao(configs.get(l.setor_id), l.posicao));
+        // Every floor slot (temporary and fixed) is read: all of them are obstacles of the walk, only the marked fixed ones are picking slots.
+        const noChao = (await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_localizacoes").select("id,setor_id,rua,modulo,nivel,posicao,temporaria")
+          .eq("estabelecimento_id", estabelecimentoId).gte("posicao", POSICAO_CHAO_INICIAL).order("id").range(a, b))).filter(ehVagaChao);
+        const obstaculos = Object.fromEntries([...configs.values()].map(c => [c.id, obstaculosDoSetor(c, noChao.filter(l => l.setor_id === c.id).map(l => l.posicao as number))]));
+        const fixas = noChao.filter(l => ehChaoFixo(l) && vagaDeSeparacao(configs.get(l.setor_id), l.posicao));
         const ocupadas = new Set<string>();
         for (const lote of emLotes(fixas.map(l => l.id as string))) {
           const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_produto_localizacoes").select("id,localizacao_id").in("localizacao_id", lote).order("id").range(a, b));
@@ -123,7 +127,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
           return { id: l.id, setorId: config.id, setor: config.nome, codigo: codigoLocalizacao(l, config), x: g.x, z: g.z, livre: !ocupadas.has(l.id) && !reservadas.has(l.id) };
         });
         if (!ativo) return;
-        setErro(""); setDados({ pedidos, coletas, estoque, vagas });
+        setErro(""); setDados({ pedidos, coletas, estoque, vagas, obstaculos });
       } catch { if (ativo) { setErro("Não foi possível montar o trajeto. Tente novamente."); setDados(null); } }
       finally { if (ativo) setCarregando(false); }
     })();
