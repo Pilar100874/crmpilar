@@ -8555,6 +8555,7 @@ ${recentMessages}
       />
 
       <EmpresaFormSheetEdit
+        centralizado
         open={!!editingEmpresaId}
         onOpenChange={(open) => {
           if (!open) {
