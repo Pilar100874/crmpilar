@@ -118,3 +118,4 @@
 - [x] Pedido mostra a quantidade original e a separada no Monitor de Pedidos e nas vagas de separação.
 - [ ] Conferir um ajuste gravado de verdade aparecendo no Monitor de Pedidos: depende de o usuário separar um pedido real com quantidade diferente.
 - [x] Mapa fora da tela fixa: botão abre o galpão em 3D com zoom; tela no padrão visual delicado do sistema (conferido no computador com pedidos simulados).
+- [x] Marcação "Exige leitura na separação" no cadastro do produto: sem bipar o código a coleta é recusada (tela conferida com pedido simulado; regra conferida no banco em ensaio desfeito).

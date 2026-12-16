@@ -10839,6 +10839,7 @@ export type Database = {
         Row: {
           estabelecimento_id: string
           id: string
+          leitura_em: string | null
           orcamento_id: string
           produto_id: string
           travado_em: string
@@ -10848,6 +10849,7 @@ export type Database = {
         Insert: {
           estabelecimento_id: string
           id?: string
+          leitura_em?: string | null
           orcamento_id: string
           produto_id: string
           travado_em?: string
@@ -10856,6 +10858,7 @@ export type Database = {
         Update: {
           estabelecimento_id?: string
           id?: string
+          leitura_em?: string | null
           orcamento_id?: string
           produto_id?: string
           travado_em?: string
@@ -26447,6 +26450,7 @@ export type Database = {
           estoque_minimo: number
           estoque_saldo: number | null
           ex_tipi: string | null
+          exige_leitura_separacao: boolean
           faixa_etaria: string | null
           ficha_producao: Json | null
           formato_geometrico: string
@@ -26528,6 +26532,7 @@ export type Database = {
           estoque_minimo?: number
           estoque_saldo?: number | null
           ex_tipi?: string | null
+          exige_leitura_separacao?: boolean
           faixa_etaria?: string | null
           ficha_producao?: Json | null
           formato_geometrico?: string
@@ -26608,6 +26613,7 @@ export type Database = {
           estoque_minimo?: number
           estoque_saldo?: number | null
           ex_tipi?: string | null
+          exige_leitura_separacao?: boolean
           faixa_etaria?: string | null
           ficha_producao?: Json | null
           formato_geometrico?: string
@@ -35533,6 +35539,14 @@ export type Database = {
           p_quantidade?: number
         }
         Returns: number
+      }
+      estoque_produto_confere_codigo: {
+        Args: { p_codigo: string; p_produto: string }
+        Returns: boolean
+      }
+      estoque_registrar_leitura: {
+        Args: { p_codigo: string; p_orcamento: string; p_produto: string }
+        Returns: boolean
       }
       estoque_separacao_aplicar_quantidade: {
         Args: { p_nova: number; p_orcamento: string; p_produto: string }

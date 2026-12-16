@@ -106,6 +106,7 @@ interface CustomFieldFilters {
 interface FormData {
   materia_prima: boolean;
   peca_manutencao: boolean;
+  exige_leitura_separacao: boolean;
   produzido: boolean;
   comercializavel: boolean;
   producao_observacoes: string;
@@ -188,6 +189,7 @@ interface FormData {
 const initialFormData: FormData = {
   materia_prima: false,
   peca_manutencao: false,
+  exige_leitura_separacao: false,
   produzido: false,
   comercializavel: true,
   producao_observacoes: '',
@@ -851,6 +853,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         ficha_producao: ficha as unknown as Json,
         materia_prima: formData.materia_prima,
         peca_manutencao: formData.peca_manutencao,
+        exige_leitura_separacao: formData.exige_leitura_separacao,
         produzido: formData.produzido,
         comercializavel: formData.comercializavel,
         producao_observacoes: formData.producao_observacoes || null,
@@ -1081,6 +1084,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       nome: produto.nome,
       materia_prima: produto.materia_prima ?? false,
       peca_manutencao: (produto as any).peca_manutencao ?? false,
+      exige_leitura_separacao: (produto as any).exige_leitura_separacao ?? false,
       produzido: produto.produzido ?? false,
       comercializavel: produto.comercializavel ?? true,
       producao_observacoes: produto.producao_observacoes || '',
@@ -2244,11 +2248,12 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               { campo: 'peca_manutencao', nome: 'Peça para manutenção' },
               { campo: 'comercializavel', nome: 'Comercializável' },
               { campo: 'produzido', nome: 'Produzido' },
+              { campo: 'exige_leitura_separacao', nome: 'Exige leitura na separação', ajuda: 'Só pode ser separado depois de bipar o QR ou o código de barras do produto.' },
               { campo: 'ativo', nome: formData.ativo ? 'Ativo' : 'Inativo' },
             ] as const).map(flag => (
               <div key={flag.campo} className="flex min-w-0 items-center gap-2">
                 <Switch id={`produto-${flag.campo}`} checked={formData[flag.campo]} onCheckedChange={checked => setFormData(prev => ({ ...prev, [flag.campo]: checked }))} className="shrink-0" />
-                <Label htmlFor={`produto-${flag.campo}`} className="break-words text-xs font-normal sm:text-sm">{flag.nome}</Label>
+                <Label htmlFor={`produto-${flag.campo}`} title={'ajuda' in flag ? flag.ajuda : undefined} className="break-words text-xs font-normal sm:text-sm">{flag.nome}</Label>
               </div>
             ))}
           </div>

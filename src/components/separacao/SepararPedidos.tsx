@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Box, CalendarDays, Check, CircleCheck, Layers, Loader2, MapPin, Minus, Package, PencilLine, Plus, Search, SkipForward, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, CalendarDays, Camera, Check, CircleCheck, Layers, Loader2, MapPin, Minus, Package, PencilLine, Plus, ScanLine, Search, SkipForward, TriangleAlert, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { QRScanner } from "@/components/ferramentas/QRScanner";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,7 @@ import { chaveEndereco, usePickingPedidos } from "@/hooks/usePickingPedidos";
 import { useTravasSeparacao } from "@/hooks/useTravasSeparacao";
 import { geometriaModulo, modulosAtivos, type SetorEstoque } from "@/lib/estoque/localizacoes";
 import { avaliarColeta, unidadePorMedida } from "@/lib/estoque/ajusteSeparacao";
+import { produtosLidos } from "@/lib/estoque/leituraProduto";
 import { coletasPorPedido, letraPedido, necessidades, pontoEntrada, vagasPorProximidade, type LinhaColeta, type ParadaPicking, type Ponto } from "@/lib/estoque/picking";
 import { criarNavegador } from "@/lib/estoque/rotaPicking";
 import { chaveItem, filtrarPedidos, partesEndereco } from "@/lib/estoque/travasSeparacao";
@@ -52,6 +54,13 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   /** Addresses he took less from than suggested: the rest is looked for elsewhere. */
   const [evitar, setEvitar] = useState<Set<string>>(new Set());
   const [ajustes, setAjustes] = useState<AjusteFeito[]>([]);
+  /** Products (stop + product) whose code the operator already read at the stop he is at. */
+  const [lidos, setLidos] = useState<Set<string>>(new Set());
+  const [codigoLido, setCodigoLido] = useState("");
+  const [erroLeitura, setErroLeitura] = useState("");
+  const [camera, setCamera] = useState(false);
+  const [lendo, setLendo] = useState(false);
+  const limparLeitura = () => { setLidos(new Set()); setCodigoLido(""); setErroLeitura(""); setCamera(false); };
 
   const { travados, deOutros, travar, liberar } = useTravasSeparacao(estabelecimentoId, usuarioId);
   const { opcoes, separacoes, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, escolhidos, escolhidas, travados, evitar });
@@ -172,7 +181,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
       if (novos.length) { setAjustes(a => [...a, ...novos]); novos.forEach(n => toast.info(`Pedido ajustado: ${n.nome} de ${com(n.de, n.unidade)} para ${com(n.para, n.unidade)}`)); }
       if (deixados.length) setEvitar(a => new Set([...a, ...deixados]));
       if (destinos.size) setEntrega({ setorId: alvo.setorId, de: { x: alvo.x, z: alvo.z }, origem: alvo.codigo, itens: [...destinos].map(([pedidoId, vagaId]) => ({ pedidoId, vagaId })) });
-      setDigitadas({}); setFechados({}); setAtualId(""); recarregar();
+      setDigitadas({}); setFechados({}); limparLeitura(); setAtualId(""); recarregar();
     }
   }
   /** Closes an item with what was already picked: the order follows the picked quantity. */
@@ -185,9 +194,35 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     if (r && Number(r.de) !== Number(r.para)) setAjustes(a => [...a, { pedidoId, nome: p?.nome ?? "Item", unidade: p?.unidade ?? null, de: Number(r.de), para: Number(r.para) }]);
     recarregar();
   }
+  /** Products of the stop that may only be picked after their code is read, once each even when several orders ask it. */
+  const exigemLeitura = (alvo: ParadaPicking) => {
+    const mapa = new Map<string, { id: string; nome: string; codigos: string[]; pedidos: string[] }>();
+    for (const l of alvo.linhas) { const p = produto(l.pedidoId, l.produtoId); if (!p?.exigeLeitura || !plano?.vagas[l.pedidoId]) continue;
+      const atual = mapa.get(l.produtoId); if (atual) atual.pedidos.push(l.pedidoId); else mapa.set(l.produtoId, { id: l.produtoId, nome: p.nome, codigos: p.codigos ?? [], pedidos: [l.pedidoId] }); }
+    return [...mapa.values()];
+  };
+  const chaveLido = (paradaId: string, produtoId: string) => `${paradaId}|${produtoId}`;
+  /** A code read by a reader, the camera or typed: frees the product it belongs to and records who read it. */
+  async function lerCodigo(alvo: ParadaPicking, texto: string) {
+    if (lendo || !texto.trim()) return;
+    setCamera(false);
+    const achados = produtosLidos(texto, exigemLeitura(alvo));
+    if (!achados.length) { setErroLeitura("Este código não é de um produto desta parada que exige leitura."); return; }
+    setLendo(true);
+    try {
+      for (const a of achados) for (const pedidoId of a.pedidos) {
+        const { error } = await supabase.rpc("estoque_registrar_leitura" as any, { p_orcamento: pedidoId, p_produto: a.id, p_codigo: texto.trim() } as any);
+        if (error) throw error;
+      }
+      setLidos(atual => new Set([...atual, ...achados.map(a => chaveLido(alvo.localizacaoId, a.id))]));
+      setCodigoLido(""); setErroLeitura("");
+      toast.success(`Código lido: ${achados.map(a => a.nome).join(", ")}`);
+    } catch (e) { setErroLeitura(`Não foi possível registrar a leitura. ${mensagem(e)}`); }
+    finally { setLendo(false); }
+  }
   function pular() {
     const i = paradas.findIndex(p => p.localizacaoId === parada?.localizacaoId);
-    setDigitadas({}); setFechados({});
+    setDigitadas({}); setFechados({}); limparLeitura();
     setAtualId(paradas[(i + 1) % paradas.length]?.localizacaoId ?? "");
   }
   function coloquei() {
@@ -195,7 +230,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     if (ultima) setPosicao({ setorId: ultima.setorId, x: ultima.x, z: ultima.z });
     setEntrega(null);
   }
-  function recomecar() { setEscolhidos([]); setEscolhidas({}); setEntrega(null); setAtualId(""); setPosicao(null); setDigitadas({}); setFechados({}); setEvitar(new Set()); setAjustes([]); irPara(1); setModo(null); }
+  function recomecar() { setEscolhidos([]); setEscolhidas({}); setEntrega(null); setAtualId(""); setPosicao(null); setDigitadas({}); setFechados({}); setEvitar(new Set()); setAjustes([]); limparLeitura(); irPara(1); setModo(null); }
 
   const visiveis = filtrarPedidos(abertos, filtro);
   const semVaga = plano ? ativos.filter(id => !plano.vagas[id]) : [];
@@ -316,6 +351,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         const avaliadas = coletaveis.map(l => avaliar(parada, l)), acima = acimaDoEndereco(parada);
         const invalido = avaliadas.some(a => a.erro) || acima.size > 0, nadaPego = avaliadas.every(a => a.situacao === "nada");
         const pronta = travaPronta === chaveTrava;
+        const exigem = exigemLeitura(parada), semLeitura = exigem.filter(e => !lidos.has(chaveLido(parada.localizacaoId, e.id)));
+        const faltaLer = semLeitura.filter(e => coletaveis.some(l => l.produtoId === e.id && avaliar(parada, l).situacao !== "nada"));
         return <div className="space-y-3">
             <div className="rounded-lg border border-primary bg-primary/10 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary"><MapPin className="h-4 w-4" />Vá até</p>{botaoMapa}</div>
@@ -323,6 +360,17 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               {partes && <p className="mt-2 flex flex-wrap gap-1.5">{partes.map(p => <span key={p.rotulo} className="rounded-lg bg-background px-2 py-0.5 text-sm"><span className="text-muted-foreground">{p.rotulo} </span><strong>{p.valor}</strong></span>)}</p>}
               <p className="mt-1 text-sm text-muted-foreground">Setor {parada.setor}</p>
             </div>
+            {exigem.length > 0 && <div className={cn("p-3", CARTAO, semLeitura.length ? "border-warning/60 bg-warning/5" : "border-success/50 bg-success/5")} data-testid="leitura-produto">
+              <p className="flex items-center gap-1.5 text-sm font-semibold"><ScanLine className="h-4 w-4 text-primary" />Leia o código antes de separar</p>
+              <p className="text-sm text-muted-foreground">{semLeitura.length ? `Falta ler: ${semLeitura.map(e => e.nome).join(", ")}. Use o leitor, a câmera ou digite o código.` : "Todos os produtos que exigem leitura já foram lidos."}</p>
+              {semLeitura.length > 0 && <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); void lerCodigo(parada, codigoLido); }}>
+                <Input autoFocus autoComplete="off" className="h-9 min-w-0 flex-1 basis-40 text-sm" aria-label="Código lido do produto" placeholder="Bipe ou digite o código" value={codigoLido} onChange={e => { setCodigoLido(e.target.value); setErroLeitura(""); }} />
+                <Button type="submit" size="sm" disabled={lendo || !codigoLido.trim()}>{lendo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}Conferir</Button>
+                <Button type="button" size="sm" variant="outline" aria-pressed={camera} onClick={() => setCamera(v => !v)}><Camera className="mr-1.5 h-4 w-4" />Usar a câmera</Button>
+              </form>}
+              {erroLeitura && <p role="alert" className="mt-2 flex gap-2 text-sm font-medium text-destructive"><TriangleAlert className="h-4 w-4 shrink-0" />{erroLeitura}</p>}
+              {camera && semLeitura.length > 0 && <div className="mt-2"><QRScanner onScan={texto => void lerCodigo(parada, texto)} onClose={() => setCamera(false)} /></div>}
+            </div>}
             <div><p className="text-sm font-semibold">Pegue aqui</p><p className="text-sm text-muted-foreground">Se pegar uma quantidade diferente, corrija o número antes de confirmar.</p></div>
             <ul className="grid gap-2 lg:grid-cols-2">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId), a = avaliar(parada, l), unidade = p?.unidade;
               const texto = digitadas[a.k] ?? escrever(l.quantidade), definir = (valor: string) => setDigitadas(d => ({ ...d, [a.k]: valor }));
@@ -335,6 +383,9 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                     <span className="block break-words text-sm text-muted-foreground">Pedido {numeroPedido(l.pedidoId)} · {cliente(l.pedidoId)}</span></span></p>
                 <p className="mt-2 flex flex-wrap gap-1.5 text-sm"><span className="rounded-lg bg-primary/10 px-2 py-0.5 font-semibold text-primary">Sugerido: {com(l.quantidade, unidade)}</span><span className="rounded-lg bg-muted px-2 py-0.5">Pedido precisa de {com(a.falta, unidade)}</span><span className="rounded-lg bg-muted px-2 py-0.5">Há {com(a.ha, unidade)} aqui</span></p>
                 {v ? <>
+                  {p?.exigeLeitura && (lidos.has(chaveLido(parada.localizacaoId, l.produtoId))
+                    ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success"><Check className="h-3.5 w-3.5" />Código lido</p>
+                    : <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning"><ScanLine className="h-3.5 w-3.5" />Aguardando a leitura do código</p>)}
                   <Label htmlFor={`qtd-${a.k}`} className="mt-3 block">Quanto você pegou?</Label>
                   <div className="mt-1 flex items-center gap-2">
                     <Button type="button" variant="outline" className="h-9 w-9 shrink-0 p-0" aria-label={`Diminuir a quantidade de ${rotulo}`} onClick={() => passo(-1)}><Minus className="h-4 w-4" /></Button>
@@ -359,7 +410,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               </li>; })}</ul>
             {comOutros.length > 0 && <p className="flex gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground"><Users className="h-4 w-4 shrink-0" /><span>{comOutros.length === 1 ? "1 item está" : `${comOutros.length} itens estão`} sendo pego por {[...new Set(comOutros.map(c => c.quem))].join(", ")} e não aparece no seu caminho.</span></p>}
             <div className="sticky bottom-0 z-10 space-y-2 bg-background/95 py-3 backdrop-blur">
-              <Button type="button" className="h-10 w-full text-sm" disabled={salvando || !coletaveis.length || !pronta || invalido} onClick={() => void confirmar(parada)}>{salvando || !pronta ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}{nadaPego ? "Não peguei nada aqui" : "Confirmar o que peguei"}</Button>
+              {faltaLer.length > 0 && <p className="text-sm text-warning" data-testid="falta-leitura">Leia o código de {faltaLer.map(e => e.nome).join(", ")} para confirmar.</p>}
+              <Button type="button" className="h-10 w-full text-sm" disabled={salvando || !coletaveis.length || !pronta || invalido || faltaLer.length > 0} onClick={() => void confirmar(parada)}>{salvando || !pronta ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}{nadaPego ? "Não peguei nada aqui" : "Confirmar o que peguei"}</Button>
               {paradas.length > 1 && <Button type="button" variant="outline" className="h-9 w-full text-sm" disabled={salvando} onClick={pular}><SkipForward className="mr-2 h-4 w-4" />Pular esta parada por enquanto</Button>}
             </div>
           <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no setor ${parada.setor}. Use os botões do mapa para aproximar, afastar e mudar a vista.`}

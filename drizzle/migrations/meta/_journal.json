@@ -897,6 +897,13 @@
       "when": 1797454839928,
       "tag": "0127_separacao_quantidade_ajustada",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1797455880577,
+      "tag": "0128_produto_exige_leitura_separacao",
+      "breakpoints": true
     }
   ]
 }

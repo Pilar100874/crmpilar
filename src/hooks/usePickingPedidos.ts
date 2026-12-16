@@ -4,6 +4,7 @@ import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { POSICAO_CHAO_INICIAL, codigoLocalizacao, ehChaoFixo, ehVagaChao, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
 import { planejarPicking, pontoEntrada, type ColetaFeita, type EstoqueEndereco, type PedidoPicking, type VagaSeparacao } from "@/lib/estoque/picking";
 import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
+import { codigosDoProduto } from "@/lib/estoque/leituraProduto";
 import { chaveItem } from "@/lib/estoque/travasSeparacao";
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
@@ -77,10 +78,10 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     (async () => {
       try {
         const ids = chave.split(",");
-        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade)").in("orcamento_id", ids).order("id").range(a, b));
+        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin)").in("orcamento_id", ids).order("id").range(a, b));
         const pedidos: PedidoPicking[] = ids.map(id => {
           const o = abertos.find(p => p.id === id);
-          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original) })) };
+          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original), exigeLeitura: !!i.produtos.exige_leitura_separacao, codigos: codigosDoProduto(i.produtos) })) };
         });
         const doPedido = separacoes.filter(s => ids.includes(s.orcamento_id));
         const coletas: ColetaFeita[] = [];
