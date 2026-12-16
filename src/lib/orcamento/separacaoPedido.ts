@@ -11,9 +11,12 @@ export interface SeparacaoLida {
   concluida_em?: string | null;
   /** Nomes de quem fez a separação. */
   separadoPor?: string[];
-  vaga?: { rua: number; modulo: number; nivel: number; posicao: number; temporaria: boolean; setor?: (ComPlanta & { nome?: string | null }) | null } | null;
+  vaga?: VagaLidaPedido | null;
+  /** Slots of the order, one per sector it was picked from. */
+  vagas?: { vaga?: VagaLidaPedido | null }[] | null;
 }
-export interface SinalSeparacao { situacao: SituacaoSeparacao; posicao: string | null; setor: string | null; concluidaEm: string | null; separadoPor: string[] }
+type VagaLidaPedido = { rua: number; modulo: number; nivel: number; posicao: number; temporaria: boolean; setor?: (ComPlanta & { nome?: string | null }) | null };
+export interface SinalSeparacao { situacao: SituacaoSeparacao; posicao: string | null; setor: string | null; concluidaEm: string | null; separadoPor: string[]; /** Every slot holding the order, one per sector. */ posicoes: { posicao: string; setor: string | null }[] }
 
 export const ROTULO_SEPARACAO: Record<SituacaoSeparacao, string> = { em_separacao: "Em separação", separado: "Separado" };
 /** Só pedidos liberados (Pedido e A faturar) mostram a separação. */
@@ -22,10 +25,13 @@ const ETAPAS_COM_SEPARACAO = ["pedido", "a_faturar"];
 export function sinalSeparacao(etapa: string | null | undefined, s?: SeparacaoLida | null): SinalSeparacao | null {
   if (!s || !ETAPAS_COM_SEPARACAO.includes(etapa ?? "")) return null;
   const situacao: SituacaoSeparacao = s.status === "concluida" ? "separado" : "em_separacao";
+  const lidas = (s.vagas ?? []).map(v => v.vaga).filter((v): v is VagaLidaPedido => !!v);
+  const posicoes = (lidas.length ? lidas : s.vaga ? [s.vaga] : []).map(v => ({ posicao: codigoLocalizacao(v, v.setor ?? undefined), setor: v.setor?.nome ?? null }))
+    .sort((a, b) => (a.setor ?? "").localeCompare(b.setor ?? "", "pt-BR") || a.posicao.localeCompare(b.posicao, "pt-BR", { numeric: true }));
   return {
-    situacao,
-    posicao: s.vaga ? codigoLocalizacao(s.vaga, s.vaga.setor ?? undefined) : null,
-    setor: s.vaga?.setor?.nome ?? null,
+    situacao, posicoes,
+    posicao: posicoes[0]?.posicao ?? null,
+    setor: posicoes[0]?.setor ?? null,
     concluidaEm: situacao === "separado" ? s.concluida_em ?? null : null,
     separadoPor: s.separadoPor ?? [],
   };
@@ -34,6 +40,7 @@ export function sinalSeparacao(etapa: string | null | undefined, s?: SeparacaoLi
 /** Texto do sinal: "Separado · posição CHÃO · F01 (setor SL)". */
 export function descreverSeparacao(s: SinalSeparacao) {
   if (!s.posicao) return `${ROTULO_SEPARACAO[s.situacao]} · posição não informada`;
+  if ((s.posicoes?.length ?? 0) > 1) return `${ROTULO_SEPARACAO[s.situacao]} · posições ${s.posicoes.map(p => `${p.posicao}${p.setor ? ` (setor ${p.setor})` : ""}`).join(" e ")}`;
   return `${ROTULO_SEPARACAO[s.situacao]} · posição ${s.posicao}${s.setor ? ` (setor ${s.setor})` : ""}`;
 }
 

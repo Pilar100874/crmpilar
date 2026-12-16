@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { POSICAO_CHAO_INICIAL, codigoLocalizacao, ehChaoFixo, ehVagaChao, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
-import { planejarPicking, pontoEntrada, type ColetaFeita, type EstoqueEndereco, type PedidoPicking, type VagaSeparacao } from "@/lib/estoque/picking";
+import { chaveVaga, planejarPicking, pontoEntrada, type ColetaFeita, type EstoqueEndereco, type PedidoPicking, type VagaSeparacao } from "@/lib/estoque/picking";
 import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { codigosDoProduto } from "@/lib/estoque/leituraProduto";
 import { chaveItem } from "@/lib/estoque/travasSeparacao";
@@ -22,7 +22,7 @@ interface Entrada {
   versao?: unknown;
   /** Orders marked to be picked together. */
   escolhidos: string[];
-  /** Order → picking slot the user chose instead of the suggested one. */
+  /** Order × sector (chaveVaga) → picking slot the user chose instead of the suggested one. */
   escolhidas?: Record<string, string>;
   /** Items (chaveItem) locked by other operators: left out of the plan. */
   travados?: Set<string>;
@@ -38,6 +38,8 @@ const emLotes = <T,>(lista: T[], tamanho = 100) => Array.from({ length: Math.cei
 export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, travados, evitar }: Entrada) {
   const [opcoes, setOpcoes] = useState<PedidoOpcao[] | null>(null);
   const [separacoes, setSeparacoes] = useState<Separacao[]>([]);
+  /** Picking slot of each order in each sector. */
+  const [vagasSeparacao, setVagasSeparacao] = useState<{ separacao_id: string; setor_id: string; vaga_id: string }[]>([]);
   const [dados, setDados] = useState<Dados | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
@@ -60,7 +62,14 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
       if (!ativo) return;
       if (falhou) { setErro("Não foi possível ler os pedidos."); setOpcoes([]); return; }
       const todas = new Map<string, Separacao>([...(ativas.data as Separacao[]), ...daLista].map(s => [s.id, s]));
-      setSeparacoes([...todas.values()]); setOpcoes(lista);
+      const vagasLidas: { separacao_id: string; setor_id: string; vaga_id: string }[] = [];
+      for (const lote of emLotes([...todas.keys()])) {
+        const r = await supabase.from("estoque_separacao_vagas").select("id,separacao_id,setor_id,vaga_id").in("separacao_id", lote).order("id").limit(1000);
+        if (r.error) { if (ativo) { setErro("Não foi possível ler os pedidos."); setOpcoes([]); } return; }
+        vagasLidas.push(...(r.data as typeof vagasLidas));
+      }
+      if (!ativo) return;
+      setVagasSeparacao(vagasLidas); setSeparacoes([...todas.values()]); setOpcoes(lista);
     })();
     return () => { ativo = false; };
   }, [estabelecimentoId, recarga]);
@@ -112,7 +121,8 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
           const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_produto_localizacoes").select("id,localizacao_id").in("localizacao_id", lote).order("id").range(a, b));
           linhas.forEach(l => ocupadas.add(l.localizacao_id));
         }
-        const reservadas = new Set(separacoes.filter(s => s.status === "em_separacao" && s.vaga_id).map(s => s.vaga_id));
+        const emAberto = new Set(separacoes.filter(s => s.status === "em_separacao").map(s => s.id));
+        const reservadas = new Set<string | null>([...separacoes.filter(s => emAberto.has(s.id) && s.vaga_id).map(s => s.vaga_id), ...vagasSeparacao.filter(v => emAberto.has(v.separacao_id)).map(v => v.vaga_id)]);
         const vagas: VagaSeparacao[] = fixas.map(l => {
           const config = configs.get(l.setor_id)!, g = geometriaPosicao(config, l);
           return { id: l.id, setorId: config.id, setor: config.nome, codigo: codigoLocalizacao(l, config), x: g.x, z: g.z, livre: !ocupadas.has(l.id) && !reservadas.has(l.id) };
@@ -123,16 +133,20 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
       finally { if (ativo) setCarregando(false); }
     })();
     return () => { ativo = false; };
-  }, [chave, estabelecimentoId, versao, separacoes, configs]);
+  }, [chave, estabelecimentoId, versao, separacoes, vagasSeparacao, configs]);
 
+  /** Order × sector (chaveVaga) → slot that already holds material of the order in that sector. */
+  const reservas = useMemo(() => {
+    const pedidoDe = new Map(separacoes.filter(s => s.status === "em_separacao").map(s => [s.id, s.orcamento_id]));
+    return Object.fromEntries(vagasSeparacao.filter(v => pedidoDe.has(v.separacao_id)).map(v => [chaveVaga(pedidoDe.get(v.separacao_id)!, v.setor_id), v.vaga_id])) as Record<string, string>;
+  }, [separacoes, vagasSeparacao]);
   const plano = useMemo(() => {
     if (!dados) return null;
-    const reservas = Object.fromEntries(separacoes.filter(s => s.status === "em_separacao").map(s => [s.orcamento_id, s.vaga_id]));
     const entradas = Object.fromEntries(setores.map(s => [s.id, pontoEntrada(modulosAtivos(s).map(m => geometriaModulo(s, m.rua, m.modulo)))]));
     // Items another operator is picking right now are left out of this plan.
     const pedidos = travados?.size ? dados.pedidos.map(p => ({ ...p, itens: p.itens.filter(i => !travados.has(chaveItem(p.id, i.produtoId))) })) : dados.pedidos;
     const estoque = evitar?.size ? dados.estoque.filter(e => !evitar.has(chaveEndereco(e.localizacaoId, e.produtoId))) : dados.estoque;
     return planejarPicking({ ...dados, estoque, pedidos, reservas, escolhidas, setorAberto: setorId, entradas });
-  }, [dados, separacoes, setores, setorId, escolhidas, travados, evitar]);
-  return { opcoes, separacoes, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar };
+  }, [dados, reservas, setores, setorId, escolhidas, travados, evitar]);
+  return { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar };
 }

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { POSICAO_CHAO_INICIAL, codigoLocalizacao, ehChaoFixo, ehVagaChao, geometriaModulo, geometriaPosicao, modulosAtivos, vagaDeSeparacao, type SetorEstoque } from "@/lib/estoque/localizacoes";
-import { coletasPorPedido, letraPedido, planejarPicking, pontoEntrada, vagasPorProximidade, type ColetaFeita, type EstoqueEndereco, type ParadaPicking, type PedidoPicking, type Ponto, type VagaSeparacao } from "@/lib/estoque/picking";
+import { chaveVaga, coletasPorPedido, letraPedido, paresDeVaga, planejarPicking, pontoEntrada, vagasPorProximidade, type ColetaFeita, type EstoqueEndereco, type ParadaPicking, type PedidoPicking, type Ponto, type VagaSeparacao } from "@/lib/estoque/picking";
 import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { usePickingPedidos } from "@/hooks/usePickingPedidos";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
@@ -43,7 +43,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   // Order → picking slot the user chose instead of the suggested (closest) one.
   const [escolhidas, setEscolhidas] = useState<Record<string, string>>({});
 
-  const { opcoes, separacoes, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas });
+  const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas });
   const setRecarga = (_: unknown) => recarregar();
 
   // The open sector's stops and picking slots are painted and the walk is drawn on its map.
@@ -58,7 +58,9 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   const proximas = useMemo(() => coletasPorPedido(plano?.paradas ?? []), [plano]);
   const letra = (pedidoId: string) => letraPedido(ativos.indexOf(pedidoId));
   const produto = (pedidoId: string, produtoId: string) => dados?.pedidos.find(p => p.id === pedidoId)?.itens.find(i => i.produtoId === produtoId);
-  const vagaDe = (pedidoId: string) => dados?.vagas.find(v => v.id === plano?.vagas[pedidoId]);
+  const vagaDe = (pedidoId: string, setor: string) => dados?.vagas.find(v => v.id === plano?.vagas[chaveVaga(pedidoId, setor)]);
+  /** Every order × sector that needs a picking slot: the material never crosses sectors. */
+  const pares = useMemo(() => paresDeVaga(plano?.paradas ?? []), [plano]);
   const separacaoDe = (pedidoId: string) => separacoes.find(s => s.orcamento_id === pedidoId && s.status === "em_separacao");
   const alternar = (id: string) => { onIniciar(); setEscolhidos(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]); };
 
@@ -66,11 +68,11 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
     if (!plano) return;
     setConfirmando(parada.localizacaoId);
     // Items of an order that has no picking slot yet stay in the plan for later.
-    const linhas = parada.linhas.filter(l => plano.vagas[l.pedidoId]);
+    const linhas = parada.linhas.filter(l => plano.vagas[chaveVaga(l.pedidoId, parada.setorId)]);
     let feitas = 0;
     try {
       for (const l of linhas) {
-        const { error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: parada.localizacaoId, p_quantidade: l.quantidade, p_vaga: plano.vagas[l.pedidoId] ?? undefined });
+        const { error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: parada.localizacaoId, p_quantidade: l.quantidade, p_vaga: plano.vagas[chaveVaga(l.pedidoId, parada.setorId)] ?? undefined });
         if (error) throw error;
         feitas++;
       }
@@ -89,7 +91,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
 
   const filtro = texto.toLocaleLowerCase("pt-BR").trim();
   const visiveis = abertos.filter(p => ativos.includes(p.id) || !filtro || `${numeroPedido(p.id)} ${p.cliente}`.toLocaleLowerCase("pt-BR").includes(filtro)).slice(0, 30);
-  const semVaga = plano ? ativos.filter(id => !plano.vagas[id]) : [];
+  const semVaga = plano ? pares.filter(p => !plano.vagas[chaveVaga(p.pedidoId, p.setorId)]) : [];
   const economia = plano ? plano.distanciaSeparada - plano.distancia : 0;
 
   return <div className="space-y-2 py-1 pr-1">
@@ -116,35 +118,35 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
         {!plano.paradas.length && <p className="pt-0.5 text-muted-foreground">Nada a coletar: não há material destes pedidos nos endereços.</p>}
       </div>
       <div className="rounded-lg bg-muted/50 p-2">
-        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Vaga de separação de cada pedido</p>
-        {ativos.map(id => { const v = vagaDe(id), separacao = separacaoDe(id); return <div key={id} className="flex items-center gap-1.5 py-0.5 text-[11px]">
+        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Vaga de separação de cada pedido, por setor</p>
+        {pares.map(par => { const id = par.pedidoId, k = chaveVaga(id, par.setorId), v = vagaDe(id, par.setorId), separacao = reservas[k] ? separacaoDe(id) : undefined, primeiro = pares.find(x => x.pedidoId === id) === par; return <div key={k} className="flex items-center gap-1.5 py-0.5 text-[11px]">
           <span className="shrink-0 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">{letra(id)}</span>
           <span className="min-w-0 flex-1 truncate">{numeroPedido(id)}</span>
-          {!v ? <span className="shrink-0 font-medium text-destructive">sem vaga livre</span>
+          {!v ? <span className="shrink-0 font-medium text-destructive">sem vaga livre em {setores.find(x => x.id === par.setorId)?.nome ?? "outro setor"}</span>
             // A slot already reserved for the order holds its material, so it can no longer change.
             : separacao ? <span className="shrink-0 font-semibold">{curto(v.codigo)}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</span>
-            : (() => { const outras = new Set(ativos.filter(x => x !== id).map(x => plano.vagas[x])), opcoes = vagasPorProximidade(dados.vagas, proximas[id] ?? [], setorId).filter(o => !outras.has(o.id));
-              return <Select value={v.id} onValueChange={valor => setEscolhidas(a => ({ ...a, [id]: valor }))}>
+            : (() => { const outras = new Set(Object.entries(plano.vagas).filter(([chave]) => chave !== k).map(([, vaga]) => vaga)), opcoes = vagasPorProximidade(dados.vagas.filter(x => x.setorId === par.setorId), proximas[k] ?? [], setorId).filter(o => !outras.has(o.id));
+              return <Select value={v.id} onValueChange={valor => setEscolhidas(a => ({ ...a, [k]: valor }))}>
                 <SelectTrigger className="h-7 w-auto min-w-0 max-w-[60%] shrink-0 gap-1 px-2 text-[11px] font-semibold" aria-label={`Vaga de separação do pedido ${numeroPedido(id)}`}><SelectValue>{curto(v.codigo)}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</SelectValue></SelectTrigger>
                 <SelectContent>{opcoes.map((o, n) => <SelectItem key={o.id} value={o.id} className="text-xs">{curto(o.codigo)}{o.setorId !== setorId ? ` · ${o.setor}` : ""}{n === 0 ? " · mais próxima" : ""}</SelectItem>)}</SelectContent>
               </Select>; })()}
           {v && <Button type="button" variant="ghost" size="icon" className="h-6 w-6 shrink-0" title="Ver a vaga no mapa" aria-label={`Ver a vaga do pedido ${numeroPedido(id)} no mapa`} onClick={() => onAbrir(v.setorId, v.id)}><MapPin className="h-3 w-3" /></Button>}
-          {separacao && <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[10px]" onClick={() => setEncerrar(id)}>Encerrar</Button>}
+          {separacao && primeiro && <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[10px]" onClick={() => setEncerrar(id)}>Encerrar</Button>}
         </div>; })}
-        {ativos.some(id => vagaDe(id) && !separacaoDe(id)) && <p className="pt-1 text-[10px] text-muted-foreground">O sistema sugere a vaga livre mais próxima da coleta; troque na lista se quiser outra.</p>}
-        {semVaga.length > 0 && <p role="alert" className="flex gap-1.5 pt-1 text-[10px] text-destructive"><TriangleAlert className="h-3 w-3 shrink-0" />{dados.vagas.length ? "Todas as vagas de separação estão ocupadas. Libere uma vaga para coletar estes pedidos." : "Nenhuma vaga fixa está marcada como separação. Marque no Editar, nas propriedades da vaga fixa."}</p>}
+        {pares.some(p => vagaDe(p.pedidoId, p.setorId) && !reservas[chaveVaga(p.pedidoId, p.setorId)]) && <p className="pt-1 text-[10px] text-muted-foreground">O sistema sugere a vaga livre mais próxima da coleta; troque na lista se quiser outra.</p>}
+        {semVaga.length > 0 && <p role="alert" className="flex gap-1.5 pt-1 text-[10px] text-destructive"><TriangleAlert className="h-3 w-3 shrink-0" />{dados.vagas.length ? "Falta vaga de separação livre em um dos setores. O material fica no setor de onde sai: libere ou marque uma vaga nesse setor." : "Nenhuma vaga fixa está marcada como separação. Marque no Editar, nas propriedades da vaga fixa."}</p>}
       </div>
       {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">
         <p className="font-semibold">Falta material nos endereços</p>
         {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <p key={`${f.pedidoId}${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {numero(f.quantidade)}{p?.unidade ? ` ${p.unidade}` : ""}</p>; })}
       </div>}
-      {plano.paradas.map((parada, i) => { const semVagaNaParada = parada.linhas.filter(l => !plano.vagas[l.pedidoId]).length, bloqueada = semVagaNaParada === parada.linhas.length; return <div key={parada.localizacaoId} className={`min-w-0 rounded-lg border p-2 ${selecionado === parada.localizacaoId ? "border-primary bg-accent" : "border-transparent bg-muted/50"}`}>
+      {plano.paradas.map((parada, i) => { const semVagaNaParada = parada.linhas.filter(l => !plano.vagas[chaveVaga(l.pedidoId, parada.setorId)]).length, bloqueada = semVagaNaParada === parada.linhas.length; return <div key={parada.localizacaoId} className={`min-w-0 rounded-lg border p-2 ${selecionado === parada.localizacaoId ? "border-primary bg-accent" : "border-transparent bg-muted/50"}`}>
         <button type="button" className="flex w-full items-center gap-2 text-left" title="Ver este endereço no mapa" onClick={() => onAbrir(parada.setorId, parada.localizacaoId)}>
           <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold text-background">{i + 1}</span>
           <span className="min-w-0 flex-1"><span className="block break-words text-xs font-semibold">{parada.codigo}</span>{parada.setorId !== setorId && <span className="block truncate text-[10px] text-muted-foreground">Setor {parada.setor}</span>}</span>
           {i === 0 && <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Próxima</span>}
         </button>
-        <ul className="mt-1.5 space-y-1">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId); return <li key={`${l.pedidoId}${l.produtoId}`} className="flex items-start gap-1.5 text-[11px]">
+        <ul className="mt-1.5 space-y-1">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId); return <li key={`${l.pedidoId}${l.produtoId}`} className="flex items-start gap-1.5 text-[11px]">
           <span className="mt-0.5 shrink-0 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground" title={`Pedido ${numeroPedido(l.pedidoId)}`}>{letra(l.pedidoId)}</span>
           <span className="min-w-0 flex-1"><span className="block break-words"><strong>{numero(l.quantidade)}{p?.unidade ? ` ${p.unidade}` : ""}</strong> · {p?.nome}</span>
             <span className="block text-[10px] text-muted-foreground">Pedido {numeroPedido(l.pedidoId)} → colocar em {v ? curto(v.codigo) : "— sem vaga"}</span></span>

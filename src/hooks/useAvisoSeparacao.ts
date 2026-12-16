@@ -17,10 +17,11 @@ export function useAvisoSeparacao(origens: string[], codigoDe: (id: string) => s
     queryFn: async () => {
       const lidas: any[] = [];
       for (const lote of emLotes(ids)) {
-        const { data, error } = await supabase.from("estoque_separacoes")
-          .select("id,vaga_id,orcamento_id,status,criado_por,orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome))").in("vaga_id", lote);
+        // An order holds one slot in each sector it was picked from.
+        const { data, error } = await (supabase as any).from("estoque_separacao_vagas")
+          .select("id,vaga_id,separacao:estoque_separacoes(id,orcamento_id,status,criado_por,orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)))").in("vaga_id", lote);
         if (error) throw error;
-        lidas.push(...(data ?? []));
+        lidas.push(...((data ?? []) as any[]).filter(v => v.separacao).map(v => ({ ...v.separacao, vaga_id: v.vaga_id })));
       }
       const abertas = lidas.filter(s => ETAPAS.includes(s.orcamentos?.etapa ?? ""));
       const quem = await lerQuemSeparou(abertas);

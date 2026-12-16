@@ -22,10 +22,11 @@ export function useVagasSeparacao(estabelecimentoId: string, setores: SetorEstoq
         const fixas = (await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_localizacoes").select("id,setor_id,rua,modulo,nivel,posicao,temporaria")
           .eq("estabelecimento_id", estabelecimentoId).gte("posicao", POSICAO_CHAO_FIXA_INICIAL).order("id").range(a, b))).filter(ehChaoFixo);
         const lidas = await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_separacoes")
-          .select("id,vaga_id,orcamento_id,status,created_at,criado_por,orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome))")
+          .select("id,vaga_id,orcamento_id,status,created_at,criado_por,vagas:estoque_separacao_vagas(vaga_id),orcamentos(etapa,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome))")
           .eq("estabelecimento_id", estabelecimentoId).not("vaga_id", "is", null).order("id").range(a, b));
         const quem = await lerQuemSeparou(lidas);
-        const separacoes: SeparacaoDaVaga[] = lidas.map(s => ({ separadoPor: quem.get(s.id) ?? [], vagaId: s.vaga_id, pedidoId: s.orcamento_id, status: s.status, criada: s.created_at, etapa: s.orcamentos?.etapa ?? null,
+        // An order holds one slot in each sector it was picked from.
+        const separacoes: SeparacaoDaVaga[] = lidas.flatMap(s => [...new Set<string>([...(s.vagas ?? []).map((v: { vaga_id: string }) => v.vaga_id), s.vaga_id])].map(vagaId => ({ ...s, vaga_id: vagaId }))).map(s => ({ separadoPor: quem.get(s.id) ?? [], vagaId: s.vaga_id, pedidoId: s.orcamento_id, status: s.status, criada: s.created_at, etapa: s.orcamentos?.etapa ?? null,
           cliente: s.orcamentos?.empresas?.nome_fantasia || s.orcamentos?.empresas?.nome || s.orcamentos?.customers?.nome || "Cliente não informado" }));
         // Marked slots, plus any slot an order was placed in before the mark was removed.
         const usadas = new Set(separacoes.map(s => s.vagaId));

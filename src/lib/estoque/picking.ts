@@ -128,35 +128,51 @@ export function vagasPorProximidade(vagas: VagaSeparacao[], coletas: (Ponto & { 
   return vagas.filter(v => v.livre).sort((a, b) => comparar(proximidade(a), proximidade(b)) || Number(b.setorId === setorAberto) - Number(a.setorId === setorAberto) || ordemCodigo(a, b));
 }
 
+/** An order has one picking slot in each sector it is picked from: the material never crosses sectors. */
+export interface ParVaga { pedidoId: string; setorId: string }
+export const chaveVaga = (pedidoId: string, setorId: string) => `${pedidoId}|${setorId}`;
+/** Every order × sector the stops pick from, in walking order. */
+export function paresDeVaga(paradas: Pick<ParadaPicking, "setorId" | "linhas">[]): ParVaga[] {
+  const vistos = new Set<string>(), pares: ParVaga[] = [];
+  for (const p of paradas) for (const l of p.linhas) {
+    const k = chaveVaga(l.pedidoId, p.setorId);
+    if (!vistos.has(k)) { vistos.add(k); pares.push({ pedidoId: l.pedidoId, setorId: p.setorId }); }
+  }
+  return pares;
+}
+
 /**
- * The picking slot of each order: the one already reserved for it, then the one the user chose (while it is free),
- * otherwise the free slot closest to where the order's material is collected. Null when none is left.
+ * The picking slot of each order in each sector (keys from chaveVaga): the one already reserved for it there, then the one
+ * the user chose (while it is free), otherwise the free slot of that sector closest to where the order's material is collected.
+ * Null when the sector has none left.
  */
-export function sugerirVagas(pedidoIds: string[], reservas: Record<string, string | null | undefined>, vagas: VagaSeparacao[], setorAberto?: string,
+export function sugerirVagas(pares: ParVaga[], reservas: Record<string, string | null | undefined>, vagas: VagaSeparacao[], setorAberto?: string,
   opcoes: { escolhidas?: Record<string, string | null | undefined>; coletas?: Record<string, (Ponto & { setorId: string })[]> } = {}): Record<string, string | null> {
   const resultado: Record<string, string | null> = {};
   const usadas = new Set<string>();
-  const reservada = (id: string) => reservas[id] && vagas.some(v => v.id === reservas[id]) ? reservas[id]! : null;
-  for (const id of pedidoIds) { const r = reservada(id); if (r) { resultado[id] = r; usadas.add(r); } }
+  const chave = (p: ParVaga) => chaveVaga(p.pedidoId, p.setorId);
+  const doSetor = (p: ParVaga) => vagas.filter(v => v.setorId === p.setorId);
+  for (const p of pares) { const r = reservas[chave(p)]; if (r && doSetor(p).some(v => v.id === r)) { resultado[chave(p)] = r; usadas.add(r); } }
   // Chosen slots are taken before any suggestion, so a suggestion never steals a slot the user picked for another order.
-  for (const id of pedidoIds) {
-    const escolhida = opcoes.escolhidas?.[id];
-    if (resultado[id] || !escolhida || usadas.has(escolhida) || !vagas.some(v => v.id === escolhida && v.livre)) continue;
-    resultado[id] = escolhida; usadas.add(escolhida);
+  for (const p of pares) {
+    const k = chave(p), escolhida = opcoes.escolhidas?.[k];
+    if (resultado[k] || !escolhida || usadas.has(escolhida) || !doSetor(p).some(v => v.id === escolhida && v.livre)) continue;
+    resultado[k] = escolhida; usadas.add(escolhida);
   }
-  for (const id of pedidoIds) {
-    if (resultado[id]) continue;
-    const proxima = vagasPorProximidade(vagas, opcoes.coletas?.[id] ?? [], setorAberto).find(v => !usadas.has(v.id));
-    resultado[id] = proxima?.id ?? null; if (proxima) usadas.add(proxima.id);
+  for (const p of pares) {
+    const k = chave(p);
+    if (resultado[k]) continue;
+    const proxima = vagasPorProximidade(doSetor(p), opcoes.coletas?.[k] ?? [], setorAberto).find(v => !usadas.has(v.id));
+    resultado[k] = proxima?.id ?? null; if (proxima) usadas.add(proxima.id);
   }
   return resultado;
 }
 
 export interface EntradaPicking {
   pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[];
-  /** Order → slot already reserved for it. */
+  /** Order × sector (chaveVaga) → slot already reserved for it there. */
   reservas: Record<string, string | null | undefined>;
-  /** Order → slot the user chose instead of the suggested one. */
+  /** Order × sector (chaveVaga) → slot the user chose instead of the suggested one. */
   escolhidas?: Record<string, string | null | undefined>;
   setorAberto?: string;
   /** Sector → where the picker enters it. */
@@ -166,7 +182,9 @@ export interface EntradaPicking {
 }
 export interface PlanoPicking {
   /** Stops in walking order; sectors one after the other, the open one first. */
-  paradas: ParadaPicking[]; faltas: FaltaPicking[]; vagas: Record<string, string | null>;
+  paradas: ParadaPicking[]; faltas: FaltaPicking[];
+  /** Order × sector (chaveVaga) → picking slot of the order in that sector. */
+  vagas: Record<string, string | null>;
   /** Metres walked inside the sectors, including taking the material to the picking slots. */
   distancia: number;
   /** The same orders picked one at a time, for comparison. */
@@ -220,25 +238,24 @@ function percorrer(paradas: ParadaPicking[], vagasUsadas: VagaSeparacao[], entra
   return { ordem, total, caminhos };
 }
 
-/** Where each order's material is collected, to find the picking slot closest to it. */
+/** Where each order's material is collected in each sector (keys from chaveVaga), to find the picking slot closest to it. */
 export function coletasPorPedido(paradas: ParadaPicking[]) {
   const mapa: Record<string, (Ponto & { setorId: string })[]> = {};
-  for (const p of paradas) for (const id of new Set(p.linhas.map(l => l.pedidoId))) (mapa[id] ??= []).push({ x: p.x, z: p.z, setorId: p.setorId });
+  for (const p of paradas) for (const id of new Set(p.linhas.map(l => l.pedidoId))) (mapa[chaveVaga(id, p.setorId)] ??= []).push({ x: p.x, z: p.z, setorId: p.setorId });
   return mapa;
 }
 
 /** The whole plan: addresses, walking order, slot of each order and how much shorter it is than picking order by order. */
 export function planejarPicking(entrada: EntradaPicking): PlanoPicking {
   const { paradas, faltas } = alocarColetas(entrada.pedidos, entrada.coletas, entrada.estoque);
-  const vagas = sugerirVagas(entrada.pedidos.map(p => p.id), entrada.reservas, entrada.vagas, entrada.setorAberto, { escolhidas: entrada.escolhidas, coletas: coletasPorPedido(paradas) });
-  const vagaDe = (pedidoId: string) => entrada.vagas.find(v => v.id === vagas[pedidoId]);
-  const usadas = (ids: string[]) => [...new Set(ids)].map(vagaDe).filter((v): v is VagaSeparacao => !!v);
+  const vagas = sugerirVagas(paresDeVaga(paradas), entrada.reservas, entrada.vagas, entrada.setorAberto, { escolhidas: entrada.escolhidas, coletas: coletasPorPedido(paradas) });
+  const usadas = (lista: ParadaPicking[]) => [...new Set(paresDeVaga(lista).map(p => vagas[chaveVaga(p.pedidoId, p.setorId)]))].map(id => entrada.vagas.find(v => v.id === id)).filter((v): v is VagaSeparacao => !!v);
   const navs = navegadores(entrada);
-  const junto = percorrer(paradas, usadas(paradas.flatMap(p => p.linhas.map(l => l.pedidoId))), entrada, navs);
+  const junto = percorrer(paradas, usadas(paradas), entrada, navs);
   let separada = 0;
   if (entrada.pedidos.length > 1) for (const pedido of entrada.pedidos) {
     const so = alocarColetas([pedido], entrada.coletas, entrada.estoque).paradas;
-    separada += percorrer(so, usadas([pedido.id]), entrada, navs).total;
+    separada += percorrer(so, usadas(so), entrada, navs).total;
   }
   return { paradas: junto.ordem, faltas, vagas, distancia: junto.total, distanciaSeparada: entrada.pedidos.length > 1 ? separada : junto.total, caminhos: junto.caminhos };
 }

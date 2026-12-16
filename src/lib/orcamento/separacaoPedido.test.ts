@@ -40,3 +40,12 @@ describe("quem fez a separação, no monitor de pedidos", () => {
     expect(descreverSeparacaoDesfeita("pedido", null, "16/12/2026")).toBe("");
   });
 });
+
+describe("pedido separado em mais de um setor", () => {
+  it("mostra a posição de cada setor", () => {
+    const outra = { ...vaga, posicao: 2002, setor: { nome: "Bobinas", planta_modulos: {} } };
+    const s = sinalSeparacao("pedido", { orcamento_id: "a", status: "concluida", vaga, vagas: [{ vaga }, { vaga: outra }] });
+    expect(s?.posicoes).toHaveLength(2);
+    expect(descreverSeparacao(s!)).toBe("Separado · posições CHÃO · F02 (setor Bobinas) e CHÃO · F01 (setor SL)");
+  });
+});

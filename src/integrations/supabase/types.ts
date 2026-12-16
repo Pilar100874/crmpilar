@@ -10881,6 +10881,56 @@ export type Database = {
           },
         ]
       }
+      estoque_separacao_vagas: {
+        Row: {
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          separacao_id: string
+          setor_id: string
+          vaga_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          separacao_id: string
+          setor_id: string
+          vaga_id: string
+        }
+        Update: {
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          separacao_id?: string
+          setor_id?: string
+          vaga_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_vagas_separacao_id_fkey"
+            columns: ["separacao_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_separacoes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_vagas_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_setores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_vagas_vaga_id_fkey"
+            columns: ["vaga_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_separacoes: {
         Row: {
           concluida_em: string | null
@@ -11001,6 +11051,7 @@ export type Database = {
           profundidade_modulo_cm: number
           ruas: number
           tipo_armazenagem: string
+          unidade_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -11019,6 +11070,7 @@ export type Database = {
           profundidade_modulo_cm?: number
           ruas: number
           tipo_armazenagem?: string
+          unidade_id?: string | null
         }
         Update: {
           altura_util_cm?: number
@@ -11036,6 +11088,7 @@ export type Database = {
           profundidade_modulo_cm?: number
           ruas?: number
           tipo_armazenagem?: string
+          unidade_id?: string | null
         }
         Relationships: [
           {
@@ -11050,6 +11103,13 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_setores_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
             referencedColumns: ["id"]
           },
         ]
@@ -35566,9 +35626,14 @@ export type Database = {
         Args: { p_nova: number; p_orcamento: string; p_produto: string }
         Returns: undefined
       }
+      estoque_setor_visivel: { Args: { p_unidade: string }; Returns: boolean }
       estoque_travar_itens: { Args: { p_itens: Json }; Returns: Json }
       estoque_unidade_por_medida: {
         Args: { p_unidade: string }
+        Returns: boolean
+      }
+      estoque_ve_todos_setores: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }

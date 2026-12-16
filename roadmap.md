@@ -124,3 +124,8 @@
 - [x] Parar a separação e continuar em outro momento (conferido na tela com pedido simulado).
 - [x] Faturar só o que foi separado: o que faltou vira pedido de saldo, que pode ser excluído (decisão do usuário). Regra conferida no banco em ensaio desfeito; janela conferida na tela com pedido simulado.
 - [ ] Conferir um faturamento parcial de verdade até a nota fiscal: depende de o usuário separar parte de um pedido real.
+
+## Setores por unidade e pedido em vários setores
+- [x] Cada setor do estoque pertence a uma unidade; administrador vê todos, os demais só os da sua unidade (regra conferida no banco em ensaio desfeito; tela conferida com usuário não administrador).
+- [x] Pedido com itens em mais de um setor: uma vaga de separação em cada setor, sem o material atravessar de um setor para outro (decisão do usuário); conferido por teste e na tela com um setor.
+- [ ] Conferir na tela um pedido com itens em dois setores e a troca de unidade pelo administrador: hoje só existe o setor SL e a conferência foi feita com usuário não administrador.

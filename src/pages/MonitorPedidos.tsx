@@ -50,7 +50,7 @@ async function carregarMonitor(estabelecimentoId: string) {
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
     sb.from("compras_pedido_itens").select("id, produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto"),
-    sb.from("estoque_separacoes").select("id, criado_por, orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
+    sb.from("estoque_separacoes").select("id, criado_por, orcamento_id, status, concluida_em, vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos)), vagas:estoque_separacao_vagas(vaga:estoque_localizacoes(rua, modulo, nivel, posicao, temporaria, setor:estoque_setores(nome, planta_modulos, tipo_armazenagem, posicoes, modulos)))").eq("estabelecimento_id", estabelecimentoId).order("id").limit(1000),
     // Newest first: only the last undone picking of each order is shown.
     sb.from("estoque_separacoes_historico").select("id, orcamento_id, situacao, separado_por, desfeita_por, desfeita_em").eq("estabelecimento_id", estabelecimentoId).order("desfeita_em", { ascending: false }).order("id").limit(500),
   ]);

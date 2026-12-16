@@ -22,7 +22,7 @@ import { geometriaSelecao, moverSelecao, nomeVaga, PlantaSetorEditor, ZOOM_PLANT
 
 import { criarHistoricoArmazenamento, registrarArmazenamento, desfazerArmazenamento, restauracaoAtingeOcupados, type EstadoArmazenamento } from "@/lib/estoque/historicoArmazenamento";
 
-interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onRestaurarLongarinas?: (ajustes: AjusteLongarina[]) => void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; largo: boolean }
+interface Props { vinculados?: ReadonlySet<string>; form: ConfigSetor; editando: boolean; onChange: (form: ConfigSetor) => void; locaisSalvos?: LocalizacaoEstoque[]; longarinas?: AjusteLongarina[]; longarinasCena?: AjusteLongarina[]; salvando?: boolean; onPreviaLongarina?: (ajuste: AjusteLongarina) => void; onRestaurarLongarinas?: (ajustes: AjusteLongarina[]) => void; onCancelar: () => void; onSalvar: () => void; /** Starts a brand-new sector from inside the editor. */ onCriarRapidamente?: () => void; extras?: React.ReactNode; etiquetas?: React.ReactNode; /** Unit the sector belongs to, shown beside its name. */ unidade?: React.ReactNode; largo: boolean }
 type ItemBiblioteca = "modulo" | "fixa" | "temporaria" | "rua" | "texto" | "linha";
 const vazio = new Set<string>();
 const graus = (r: number) => Math.round(((r * 180 / Math.PI) % 360 + 360) % 360);
@@ -40,7 +40,7 @@ function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode
   return <section className="space-y-3 rounded-lg border border-border bg-muted/60 p-3"><h4 className="flex items-center gap-2 text-sm font-medium"><span className="h-4 w-1 rounded-full bg-primary"/>{titulo}</h4>{children}</section>;
 }
 
-export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onRestaurarLongarinas, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, etiquetas, largo }: Props) {
+export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locaisSalvos = [], longarinas = [], longarinasCena, salvando = false, onPreviaLongarina, onRestaurarLongarinas, vinculados = vazio, onCancelar, onSalvar, onCriarRapidamente, extras, etiquetas, unidade, largo }: Props) {
   const [vista, setVista] = useState<"planta" | "3d">("planta");
   const [zoom, setZoom] = useState(1);
   const [enquadrar, setEnquadrar] = useState(0);
@@ -257,6 +257,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
       <div ref={barra} className={largo ? BARRA : `${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><Warehouse className="h-4 w-4"/></span><span className="hidden lg:inline">{editando ? "Editar armazenamento" : "Criar armazenamento"}</span></span>
       <div className="min-w-0 max-sm:flex-1 sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do setor</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
+      {unidade}
       {!editando && <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
         {([["porta_paletes", "Porta-paletes", Warehouse], ["chao", "Chão", Grid2X2]] as const).map(([tipo, nome, Icon]) => <Button key={tipo} size="sm" disabled={editando} variant={(form.tipo_armazenagem ?? "porta_paletes") === tipo ? "secondary" : "ghost"} aria-pressed={(form.tipo_armazenagem ?? "porta_paletes") === tipo} onClick={() => atualizar({ tipo_armazenagem: tipo, niveis: tipo === "chao" ? 1 : Math.max(form.niveis, 1) })}><Icon className="mr-1.5 h-4 w-4"/>{nome}</Button>)}
       </div>}
