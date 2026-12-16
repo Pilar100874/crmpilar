@@ -117,3 +117,4 @@
 - [x] Pegar menos em um endereço e completar em outro, ou fechar o item com o que foi separado; acima do pedido só para peso ou medida (decisão do usuário). Regras conferidas no banco em ensaio desfeito.
 - [x] Pedido mostra a quantidade original e a separada no Monitor de Pedidos e nas vagas de separação.
 - [ ] Conferir um ajuste gravado de verdade aparecendo no Monitor de Pedidos: depende de o usuário separar um pedido real com quantidade diferente.
+- [x] Mapa fora da tela fixa: botão abre o galpão em 3D com zoom; tela no padrão visual delicado do sistema (conferido no computador com pedidos simulados).

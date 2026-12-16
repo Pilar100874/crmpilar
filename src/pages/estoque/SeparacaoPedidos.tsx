@@ -49,19 +49,19 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
   const pronto = !!estabelecimentoId && !!usuarioId && !!setores;
   return <div className={avulsa ? "min-h-screen bg-background" : "min-w-0"} data-testid="separacao-pedidos">
     <header className={`flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-3 ${avulsa ? "sticky top-0 z-10" : "rounded-t-xl"}`}>
-      {tela && <Button type="button" variant="outline" className="h-12 shrink-0 text-base" onClick={() => abrir(null)}><ArrowLeft className="mr-2 h-5 w-5" />Início</Button>}
-      <h1 className="min-w-0 flex-1 break-words text-xl font-bold">{atual?.titulo ?? "Separação de pedidos"}</h1>
+      {tela && <Button type="button" variant="outline" className="h-9 shrink-0 text-sm" onClick={() => abrir(null)}><ArrowLeft className="mr-2 h-4 w-4" />Início</Button>}
+      <h1 className="min-w-0 flex-1 break-words text-lg font-semibold">{atual?.titulo ?? "Separação de pedidos"}</h1>
       {operador && <p className="text-sm text-muted-foreground" data-testid="operador">Operador: <strong className="text-foreground">{operador}</strong></p>}
-      {avulsa && !tela && <Button type="button" variant="ghost" className="h-12" onClick={() => void sair()}><LogOut className="mr-2 h-5 w-5" />Sair</Button>}
+      {avulsa && !tela && <Button type="button" variant="ghost" className="h-9" onClick={() => void sair()}><LogOut className="mr-2 h-4 w-4" />Sair</Button>}
     </header>
-    <main className="p-3 sm:p-4">
+    <main className="p-3 sm:p-3">
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
-      {!pronto && !erro && <p className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Abrindo...</p>}
+      {!pronto && !erro && <p className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo...</p>}
       {pronto && !tela && <div className="mx-auto grid w-full max-w-3xl gap-3">
-        <p className="text-base text-muted-foreground">O que você quer fazer?</p>
-        {TELAS.map(t => <button key={t.id} type="button" onClick={() => abrir(t.id)} className="flex min-h-24 items-center gap-4 rounded-xl border-2 border-border bg-card p-4 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10"><t.icone className="h-8 w-8 text-primary" /></span>
-          <span className="min-w-0"><span className="block text-xl font-bold">{t.titulo}</span><span className="block text-sm text-muted-foreground">{t.ajuda}</span></span>
+        <p className="text-sm text-muted-foreground">O que você quer fazer?</p>
+        {TELAS.map(t => <button key={t.id} type="button" onClick={() => abrir(t.id)} className="flex min-h-0 items-center gap-4 rounded-lg border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10"><t.icone className="h-5 w-5 text-primary" /></span>
+          <span className="min-w-0"><span className="block text-base font-bold">{t.titulo}</span><span className="block text-sm text-muted-foreground">{t.ajuda}</span></span>
         </button>)}
       </div>}
       {pronto && tela === "separar" && <SepararPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} setores={setores!} onInicio={() => abrir(null)} />}

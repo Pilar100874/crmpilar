@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Loader2, MapPin, Search, X } from "lucide-react";
+import { Box, Loader2, MapPin, Search, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { codigoLocalizacao, geometriaPosicao, type SetorEstoque } from "@/lib/estoque/localizacoes";
-import { obstaculosDoSetor } from "@/lib/estoque/rotaPicking";
 import { partesEndereco } from "@/lib/estoque/travasSeparacao";
-import { MapaSeparacao } from "./MapaSeparacao";
+import { Mapa3DSeparacao } from "./Mapa3DSeparacao";
 
 interface Produto { id: string; nome: string; codigo: string | null; unidade: string | null }
 interface Endereco { id: string; setorId: string; setor: string; codigo: string; quantidade: number | null; x: number; z: number }
@@ -25,6 +24,7 @@ export function LocalizarProdutoSimples({ estabelecimentoId, setores }: { estabe
   const [enderecos, setEnderecos] = useState<Endereco[] | null>(null);
   const [erro, setErro] = useState("");
   const [aberto, setAberto] = useState("");
+  const [mapaAberto, setMapaAberto] = useState(false);
   const configs = useMemo(() => new Map(setores.map(s => [s.id, s])), [setores]);
   const digitar = (valor: string) => setParametros(p => { const novo = new URLSearchParams(p); if (valor) novo.set("q", valor); else novo.delete("q"); return novo; }, { replace: true });
 
@@ -60,36 +60,36 @@ export function LocalizarProdutoSimples({ estabelecimentoId, setores }: { estabe
 
   const total = (enderecos ?? []).reduce((s, e) => s + (e.quantidade ?? 0), 0);
   const escolhido = enderecos?.find(e => e.id === aberto);
-  const obstaculos = useMemo(() => escolhido && configs.get(escolhido.setorId) ? obstaculosDoSetor(configs.get(escolhido.setorId)!) : [], [escolhido, configs]);
 
   return <div className="mx-auto w-full max-w-5xl space-y-3" data-testid="localizar-produto-simples">
     {!produto && <>
-      <div><Label htmlFor="busca-produto" className="text-base">Qual produto você procura?</Label>
-        <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
-          <Input id="busca-produto" autoFocus className="h-14 pl-11 text-lg" placeholder="Digite o nome ou o código" value={texto} onChange={e => digitar(e.target.value)} /></div></div>
-      {buscando && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Procurando...</p>}
-      {!buscando && texto.trim().length >= 2 && !opcoes.length && !erro && <p className="rounded-lg bg-muted p-4 text-muted-foreground">Nenhum produto com esse nome ou código.</p>}
-      <ul className="space-y-2">{opcoes.map(p => <li key={p.id}><button type="button" onClick={() => setProduto(p)} className="flex min-h-16 w-full flex-col justify-center rounded-xl border-2 border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
-        <span className="break-words text-base font-semibold">{p.nome}</span>{p.codigo && <span className="text-sm text-muted-foreground">Código {p.codigo}</span>}</button></li>)}</ul>
+      <div><Label htmlFor="busca-produto" className="text-sm">Qual produto você procura?</Label>
+        <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input id="busca-produto" autoFocus className="h-9 pl-9 text-sm" placeholder="Digite o nome ou o código" value={texto} onChange={e => digitar(e.target.value)} /></div></div>
+      {buscando && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Procurando...</p>}
+      {!buscando && texto.trim().length >= 2 && !opcoes.length && !erro && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Nenhum produto com esse nome ou código.</p>}
+      <ul className="space-y-2">{opcoes.map(p => <li key={p.id}><button type="button" onClick={() => setProduto(p)} className="flex min-h-0 w-full flex-col justify-center rounded-lg border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
+        <span className="break-words text-sm font-semibold">{p.nome}</span>{p.codigo && <span className="text-sm text-muted-foreground">Código {p.codigo}</span>}</button></li>)}</ul>
     </>}
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
     {produto && <>
-      <div className="flex items-start gap-3 rounded-xl border-2 border-primary bg-primary/10 p-4">
-        <span className="min-w-0 flex-1"><span className="block break-words text-xl font-bold">{produto.nome}</span>{produto.codigo && <span className="block text-sm text-muted-foreground">Código {produto.codigo}</span>}
-          {enderecos && <span className="mt-1 block text-base font-semibold text-primary">{enderecos.length ? `${numero(total)}${produto.unidade ? ` ${produto.unidade}` : ""} em ${enderecos.length} ${enderecos.length === 1 ? "endereço" : "endereços"}` : "Este produto não está em nenhum endereço"}</span>}</span>
-        <Button type="button" variant="outline" className="h-12 shrink-0" onClick={() => setProduto(null)}><X className="mr-2 h-5 w-5" />Outro produto</Button>
+      <div className="flex items-start gap-3 rounded-lg border border-primary bg-primary/10 p-3">
+        <span className="min-w-0 flex-1"><span className="block break-words text-base font-bold">{produto.nome}</span>{produto.codigo && <span className="block text-sm text-muted-foreground">Código {produto.codigo}</span>}
+          {enderecos && <span className="mt-1 block text-sm font-semibold text-primary">{enderecos.length ? `${numero(total)}${produto.unidade ? ` ${produto.unidade}` : ""} em ${enderecos.length} ${enderecos.length === 1 ? "endereço" : "endereços"}` : "Este produto não está em nenhum endereço"}</span>}</span>
+        <Button type="button" variant="outline" className="h-9 shrink-0" onClick={() => setProduto(null)}><X className="mr-2 h-4 w-4" />Outro produto</Button>
       </div>
-      {!enderecos && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Procurando nos endereços...</p>}
-      {enderecos && enderecos.length > 0 && <div className="grid gap-3 lg:grid-cols-2">
-        <ul className="space-y-2">{enderecos.map(e => { const partes = partesEndereco(e.codigo), marcado = e.id === aberto; return <li key={e.id}>
-          <button type="button" aria-pressed={marcado} onClick={() => setAberto(e.id)} className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left ${marcado ? "border-primary bg-primary/10" : "border-border bg-card"}`}>
-            <MapPin className={`h-6 w-6 shrink-0 ${marcado ? "text-primary" : "text-muted-foreground"}`} />
-            <span className="min-w-0 flex-1"><span className="block break-words text-lg font-bold">{e.codigo}</span>
+      {!enderecos && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Procurando nos endereços...</p>}
+      {enderecos && enderecos.length > 0 && <>
+        <ul className="grid gap-2 lg:grid-cols-2">{enderecos.map(e => { const partes = partesEndereco(e.codigo), marcado = e.id === aberto; return <li key={e.id} className={`flex items-center gap-2 rounded-lg border p-3 ${marcado ? "border-primary bg-primary/10" : "border-border bg-card"}`}>
+          <button type="button" aria-pressed={marcado} onClick={() => setAberto(e.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            <MapPin className={`h-4 w-4 shrink-0 ${marcado ? "text-primary" : "text-muted-foreground"}`} />
+            <span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold">{e.codigo}</span>
               <span className="block break-words text-sm text-muted-foreground">Setor {e.setor}{partes ? ` · ${partes.map(p => `${p.rotulo} ${p.valor}`).join(" · ")}` : ""}</span></span>
-            <span className="shrink-0 text-right text-lg font-bold tabular-nums">{e.quantidade === null ? "sem quantidade" : `${numero(e.quantidade)}${produto.unidade ? ` ${produto.unidade}` : ""}`}</span>
-          </button></li>; })}</ul>
-        {escolhido && <MapaSeparacao obstaculos={obstaculos} trecho={[]} marcas={[{ x: escolhido.x, z: escolhido.z, rotulo: escolhido.codigo.replace("CHÃO · ", ""), tipo: "destino" }]} animar descricao={`Lugar do endereço ${escolhido.codigo} no setor ${escolhido.setor}`} />}
-      </div>}
+            <span className="shrink-0 text-right text-sm font-bold tabular-nums">{e.quantidade === null ? "sem quantidade" : `${numero(e.quantidade)}${produto.unidade ? ` ${produto.unidade}` : ""}`}</span>
+          </button>
+          <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Ver o endereço ${e.codigo} no mapa 3D`} onClick={() => { setAberto(e.id); setMapaAberto(true); }}><Box className="mr-1.5 h-4 w-4" />Mapa 3D</Button></li>; })}</ul>
+        <Mapa3DSeparacao aberto={mapaAberto && !!escolhido} onFechar={() => setMapaAberto(false)} setor={escolhido ? configs.get(escolhido.setorId) : undefined} titulo={`Endereço ${escolhido?.codigo ?? ""}`} descricao={`Lugar do endereço no setor ${escolhido?.setor ?? ""}. Use os botões do mapa para aproximar, afastar e mudar a vista.`} selecionado={escolhido?.id} />
+      </>}
     </>}
   </div>;
 }
