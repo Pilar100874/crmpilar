@@ -10539,6 +10539,51 @@ export type Database = {
           },
         ]
       }
+      estoque_embalagens: {
+        Row: {
+          altura_cm: number
+          ativo: boolean
+          comprimento_cm: number
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          largura_cm: number
+          nome: string
+          peso_kg: number
+        }
+        ComputedFields: never
+        Insert: {
+          altura_cm: number
+          ativo?: boolean
+          comprimento_cm: number
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          largura_cm: number
+          nome: string
+          peso_kg?: number
+        }
+        Update: {
+          altura_cm?: number
+          ativo?: boolean
+          comprimento_cm?: number
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          largura_cm?: number
+          nome?: string
+          peso_kg?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_embalagens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_localizacoes: {
         Row: {
           capacidade: number | null
@@ -10973,6 +11018,127 @@ export type Database = {
             columns: ["vaga_id"]
             isOneToOne: false
             referencedRelation: "estoque_localizacoes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_separacao_volume_itens: {
+        Row: {
+          conferido_por: string | null
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          lido: boolean
+          produto_id: string
+          quantidade: number
+          volume_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conferido_por?: string | null
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          lido?: boolean
+          produto_id: string
+          quantidade: number
+          volume_id: string
+        }
+        Update: {
+          conferido_por?: string | null
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          lido?: boolean
+          produto_id?: string
+          quantidade?: number
+          volume_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_volume_itens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_volume_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_volume_itens_volume_id_fkey"
+            columns: ["volume_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_separacao_volumes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_separacao_volumes: {
+        Row: {
+          created_at: string
+          criado_por: string | null
+          embalagem_id: string | null
+          embalagem_nome: string | null
+          estabelecimento_id: string
+          fechado_em: string | null
+          fechado_por: string | null
+          id: string
+          numero: number
+          orcamento_id: string
+          peso_kg: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string | null
+          embalagem_id?: string | null
+          embalagem_nome?: string | null
+          estabelecimento_id: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          numero: number
+          orcamento_id: string
+          peso_kg?: number | null
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string | null
+          embalagem_id?: string | null
+          embalagem_nome?: string | null
+          estabelecimento_id?: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          numero?: number
+          orcamento_id?: string
+          peso_kg?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_volumes_embalagem_id_fkey"
+            columns: ["embalagem_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_embalagens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_volumes_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_volumes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
         ]

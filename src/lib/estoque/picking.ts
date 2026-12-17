@@ -5,7 +5,7 @@
 import { criarNavegador, type Navegador, type Obstaculo } from "./rotaPicking";
 
 export interface Ponto { x: number; z: number }
-export interface ItemPedidoPicking { produtoId: string; nome: string; codigo: string | null; unidade: string | null; quantidade: number; /** Asked by the customer, when picking changed the quantity. */ original?: number | null; /** The product may only be picked after its code was read. */ exigeLeitura?: boolean; /** Codes that identify the product when read. */ codigos?: string[] }
+export interface ItemPedidoPicking { produtoId: string; nome: string; codigo: string | null; unidade: string | null; quantidade: number; /** Asked by the customer, when picking changed the quantity. */ original?: number | null; /** The product may only be picked after its code was read. */ exigeLeitura?: boolean; /** Codes that identify the product when read. */ codigos?: string[]; foto?: string | null }
 export interface PedidoPicking { id: string; rotulo: string; itens: ItemPedidoPicking[] }
 /** What was already collected for an order, so a resumed picking only asks for the rest. */
 export interface ColetaFeita { pedidoId: string; produtoId: string; quantidade: number }

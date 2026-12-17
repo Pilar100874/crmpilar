@@ -53,6 +53,8 @@ export function descreverEtapa(registro: RegistroEtapa, nomes: Map<string, strin
     case "ajuste": return `${quem} ajustou ${produtos.get(String(d.produto_id)) ?? "um item"} no pedido: de ${numero(d.de)} para ${numero(d.para)}`;
     case "leitura": return `${quem} leu o código de ${produtos.get(String(d.produto_id)) ?? "um item"}`;
     case "conclusao": return `${quem} concluiu a separação`;
+    case "embalagem": return `${quem} fechou o volume ${d.numero ?? ""}${d.embalagem ? ` (${d.embalagem})` : ""}${Number(d.peso_kg) > 0 ? ` com ${numero(d.peso_kg)} kg` : ""}`;
+    case "etiqueta": return `${quem} emitiu ${Number(d.volumes) === 1 ? "a etiqueta do volume" : `as etiquetas de ${numero(d.volumes)} volumes`}`;
     case "pausa": return `${quem} parou a separação para continuar depois`;
     case "faturamento_parcial": return `${quem} liberou para faturar só o que estava separado; o que faltou virou pedido de saldo`;
     default: return `${quem} registrou ${registro.etapa}`;

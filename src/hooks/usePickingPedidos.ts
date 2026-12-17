@@ -87,10 +87,10 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     (async () => {
       try {
         const ids = chave.split(",");
-        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin)").in("orcamento_id", ids).order("id").range(a, b));
+        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade,foto_url,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin)").in("orcamento_id", ids).order("id").range(a, b));
         const pedidos: PedidoPicking[] = ids.map(id => {
           const o = abertos.find(p => p.id === id);
-          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original), exigeLeitura: !!i.produtos.exige_leitura_separacao, codigos: codigosDoProduto(i.produtos) })) };
+          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original), exigeLeitura: !!i.produtos.exige_leitura_separacao, codigos: codigosDoProduto(i.produtos), foto: i.produtos.foto_url })) };
         });
         const doPedido = separacoes.filter(s => ids.includes(s.orcamento_id));
         const coletas: ColetaFeita[] = [];

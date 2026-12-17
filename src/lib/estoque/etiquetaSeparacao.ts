@@ -1,9 +1,12 @@
 import jsPDF from "jspdf";
+import QRCode from "qrcode";
 
 /** Volume labels of a picked order: one label per volume, numbered 1/5, 2/5... when there is more than one. */
 export const MAX_VOLUMES_ETIQUETA = 500;
 export interface DadosEtiquetaSeparacao { pedido: string; cliente: string; ordemCompra?: string | null; nfe?: string | null; vaga?: string | null; volumes: number }
-export interface EtiquetaVolume { pedido: string; cliente: string; ordemCompra: string; nfe: string; vaga: string; volumes: number; /** "2/5"; empty for a single volume. */ sequencia: string }
+export interface EtiquetaVolume { pedido: string; cliente: string; ordemCompra: string; nfe: string; vaga: string; volumes: number; /** "2/5"; empty for a single volume. */ sequencia: string; /** Filled when the volume was packed at the packing bench. */ peso?: string; embalagem?: string; conteudo?: string; /** Text of the QR code that opens the order's packing. */ qr?: string }
+/** One packed volume of the order, as closed at the packing bench. */
+export interface VolumeEmbalado { pesoKg?: number | null; embalagem?: string | null; /** Number of different products inside. */ itens?: number }
 export type FormatoEtiquetaSeparacao = "termica" | "a4";
 
 /** Whole number of volumes between 1 and the limit, or null when the typed value cannot be printed. */
@@ -16,6 +19,13 @@ export function etiquetasDaSeparacao(d: DadosEtiquetaSeparacao): EtiquetaVolume[
   const total = volumesValidos(d.volumes);
   if (!total) return [];
   return Array.from({ length: total }, (_, i) => ({ pedido: limpo(d.pedido), cliente: limpo(d.cliente), ordemCompra: limpo(d.ordemCompra), nfe: limpo(d.nfe), vaga: limpo(d.vaga), volumes: total, sequencia: total > 1 ? `${i + 1}/${total}` : "" }));
+}
+/** Labels of the volumes packed at the bench: one per closed volume, with its weight, package and content. */
+export function etiquetasDosVolumes(d: Omit<DadosEtiquetaSeparacao, "volumes">, volumes: VolumeEmbalado[], qr?: string): EtiquetaVolume[] {
+  return etiquetasDaSeparacao({ ...d, volumes: volumes.length }).map((e, i) => {
+    const v = volumes[i], peso = Number(v.pesoKg);
+    return { ...e, peso: peso > 0 ? `${peso.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "", embalagem: limpo(v.embalagem), conteudo: v.itens ? (v.itens === 1 ? "1 item" : `${v.itens} itens`) : "", qr: limpo(qr) };
+  });
 }
 /** NF-e number of the order: an authorized note wins over the others; cancelled notes and drafts without number never appear. */
 export function numeroNfeDoPedido(notas: { numero?: string | number | null; serie?: string | number | null; situacao?: string | null; created_at?: string | null }[]): string {
@@ -46,15 +56,23 @@ function desenhar(doc: jsPDF, e: EtiquetaVolume, x: number, y: number, w: number
     doc.text(valor, x + m, linha + 7);
     linha += 11.5;
   }
+  const detalhe = [e.peso && `PESO ${e.peso}`, e.embalagem, e.conteudo].filter(Boolean).join(" · ");
+  if (detalhe) { doc.setFont("helvetica", "bold"); ajustar(doc, detalhe, metade - 2, 8, 5); doc.text(detalhe, x + m, Math.min(linha + 2.5, y + h - m - 4)); }
   if (e.vaga) { rotulo(`VAGA ${e.vaga}`, x + m, y + h - m); }
   // Right block: which volume this is and how many the order has.
   const bx = x + m + metade, bw = largura - metade, by = y + m + 8 + nome.length * 5.5, bh = y + h - m - by;
   doc.rect(bx, by, bw, bh);
   rotulo(e.sequencia ? "VOLUME" : "VOLUMES", bx + bw / 2, by + 5, true);
   const grande = e.sequencia || "1";
-  doc.setFont("helvetica", "bold"); ajustar(doc, grande, bw - 4, Math.min(44, bh * 1.6), 10);
-  doc.text(grande, bx + bw / 2, by + bh / 2 + 1, { align: "center", baseline: "middle" });
-  rotulo(e.volumes === 1 ? "1 volume" : `${e.volumes} volumes`, bx + bw / 2, by + bh - 2.5, true);
+  // With a QR code the number takes the upper part of the block and the code sits below it.
+  const lado = e.qr ? Math.min(bw - 8, bh * 0.42) : 0, altoNumero = bh - (lado ? lado + 4 : 0);
+  doc.setFont("helvetica", "bold"); ajustar(doc, grande, bw - 4, Math.min(44, altoNumero * 1.6), 10);
+  doc.text(grande, bx + bw / 2, by + altoNumero / 2 + 1.5, { align: "center", baseline: "middle" });
+  if (e.qr) {
+    const qr = QRCode.create(e.qr, { errorCorrectionLevel: "M" }), n = qr.modules.size, celula = lado / n, qx = bx + (bw - lado) / 2, qy = by + bh - lado - 2.5;
+    doc.setFillColor(0, 0, 0);
+    for (let l = 0; l < n; l++) for (let c = 0; c < n; c++) if (qr.modules.data[l * n + c]) doc.rect(qx + c * celula, qy + l * celula, celula + 0.02, celula + 0.02, "F");
+  } else rotulo(e.volumes === 1 ? "1 volume" : `${e.volumes} volumes`, bx + bw / 2, by + bh - 2.5, true);
 }
 export function gerarPdfEtiquetasSeparacao(etiquetas: EtiquetaVolume[], formato: FormatoEtiquetaSeparacao) {
   if (formato === "termica") {
