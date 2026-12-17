@@ -10493,6 +10493,52 @@ export type Database = {
         }
         Relationships: []
       }
+      estoque_depositos: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          nome: string
+          unidade_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          nome: string
+          unidade_id: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          nome?: string
+          unidade_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_depositos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_depositos_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_localizacoes: {
         Row: {
           capacidade: number | null
@@ -11039,6 +11085,7 @@ export type Database = {
           altura_util_cm: number
           created_at: string
           criado_por: string
+          deposito_id: string | null
           estabelecimento_id: string
           id: string
           largura_modulo_cm: number
@@ -11058,6 +11105,7 @@ export type Database = {
           altura_util_cm?: number
           created_at?: string
           criado_por: string
+          deposito_id?: string | null
           estabelecimento_id: string
           id?: string
           largura_modulo_cm?: number
@@ -11076,6 +11124,7 @@ export type Database = {
           altura_util_cm?: number
           created_at?: string
           criado_por?: string
+          deposito_id?: string | null
           estabelecimento_id?: string
           id?: string
           largura_modulo_cm?: number
@@ -11096,6 +11145,13 @@ export type Database = {
             columns: ["criado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_setores_deposito_id_fkey"
+            columns: ["deposito_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_depositos"
             referencedColumns: ["id"]
           },
           {
@@ -33012,6 +33068,40 @@ export type Database = {
           },
         ]
       }
+      usuario_unidades_liberadas: {
+        Row: {
+          created_at: string
+          unidade_id: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          unidade_id: string
+          usuario_id: string
+        }
+        Update: {
+          created_at?: string
+          unidade_id?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usuario_unidades_liberadas_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usuario_unidades_liberadas_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usuarios: {
         Row: {
           ativo: boolean
@@ -36079,6 +36169,14 @@ export type Database = {
           similarity: number
         }[]
       }
+      minhas_unidades_disponiveis: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          atual: boolean
+          id: string
+          nome: string
+        }[]
+      }
       nfe_config_salvar: {
         Args: {
           p_ambiente: string
@@ -36410,6 +36508,7 @@ export type Database = {
         Args: { p_maquinas: string[]; p_produto: string }
         Returns: undefined
       }
+      selecionar_minha_unidade: { Args: { p_unidade: string }; Returns: string }
       semear_minhas_regras_sistema: {
         Args: Record<PropertyKey, never>
         Returns: undefined

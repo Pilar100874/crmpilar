@@ -10,7 +10,10 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Building2 } from "lucide-react";
+import { Building2, MapPin } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { CHAVE_UNIDADES_DISPONIVEIS, podeTrocarUnidade, selecionarUnidade, useUnidadesDisponiveis } from "@/lib/unidade/unidadeSelecionada";
 
 interface Estabelecimento {
   id: string;
@@ -28,6 +31,17 @@ export function EstabelecimentoSelector({ open, onSelectEstabelecimento, onClose
   const [estabelecimentos, setEstabelecimentos] = useState<Estabelecimento[]>([]);
   const [selectedEstabelecimento, setSelectedEstabelecimento] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
+  const { unidades, unidadeId: unidadeAtual } = useUnidadesDisponiveis();
+  const [unidadeEscolhida, setUnidadeEscolhida] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (open) {
+      queryClient.invalidateQueries({ queryKey: CHAVE_UNIDADES_DISPONIVEIS });
+      setUnidadeEscolhida(unidadeAtual ?? "");
+    }
+  }, [open, unidadeAtual, queryClient]);
 
   useEffect(() => {
     if (open) {
@@ -74,11 +88,19 @@ export function EstabelecimentoSelector({ open, onSelectEstabelecimento, onClose
     setIsLoading(false);
   };
 
-  const handleConfirm = () => {
-    if (selectedEstabelecimento) {
-      localStorage.setItem("selectedEstabelecimentoId", selectedEstabelecimento);
-      onSelectEstabelecimento(selectedEstabelecimento);
+  const handleConfirm = async () => {
+    if (!selectedEstabelecimento) return;
+    if (unidadeEscolhida && unidadeEscolhida !== unidadeAtual) {
+      setSalvando(true);
+      const erro = await selecionarUnidade(unidadeEscolhida);
+      setSalvando(false);
+      if (erro) {
+        toast.error("Não foi possível trocar de unidade", { description: erro });
+        return;
+      }
     }
+    localStorage.setItem("selectedEstabelecimentoId", selectedEstabelecimento);
+    onSelectEstabelecimento(selectedEstabelecimento);
   };
 
   const formatCNPJ = (cnpj: string) => {
@@ -99,10 +121,10 @@ export function EstabelecimentoSelector({ open, onSelectEstabelecimento, onClose
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Building2 className="w-5 h-5" />
-            Selecionar Estabelecimento
+            Selecionar estabelecimento e unidade
           </DialogTitle>
           <DialogDescription>
-            Escolha o estabelecimento para gerenciar os dados
+            Escolha o estabelecimento e a unidade que você quer ver. Estoque, depósitos, faturamento e as demais telas abrem nessa unidade.
           </DialogDescription>
         </DialogHeader>
 
@@ -138,12 +160,38 @@ export function EstabelecimentoSelector({ open, onSelectEstabelecimento, onClose
             )}
           </div>
 
+          {unidades.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="unidade-selecionada">Unidade</Label>
+              {podeTrocarUnidade(unidades) ? (
+                <Select value={unidadeEscolhida || undefined} onValueChange={setUnidadeEscolhida}>
+                  <SelectTrigger id="unidade-selecionada">
+                    <SelectValue placeholder="Selecione a unidade" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unidades.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <>
+                  <div id="unidade-selecionada" className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                    <MapPin className="h-4 w-4 text-primary" />
+                    <span className="truncate">{unidades[0].nome}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Para ver outra unidade, peça ao administrador para liberá-la no seu cadastro.</p>
+                </>
+              )}
+            </div>
+          )}
+
           <Button
             onClick={handleConfirm}
-            disabled={!selectedEstabelecimento || isLoading || estabelecimentos.length === 0}
+            disabled={!selectedEstabelecimento || isLoading || salvando || estabelecimentos.length === 0}
             className="w-full"
           >
-            {isLoading ? "Carregando..." : "Confirmar Seleção"}
+            {isLoading ? "Carregando..." : salvando ? "Salvando..." : "Confirmar seleção"}
           </Button>
         </div>
       </DialogContent>

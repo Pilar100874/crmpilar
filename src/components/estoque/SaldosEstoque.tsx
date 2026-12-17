@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { baixarCsv, carregarTodosPaginado, qtd } from "@/lib/estoque/contexto";
 import { filtrarEOrdenarSaldos, paginarLista, type FiltroSituacaoSaldo, type OrdenacaoSaldo } from "@/lib/estoque/listagemEstoque";
 import { PaginacaoEstoque } from "./PaginacaoEstoque";
+import { useFilialPadrao } from "@/lib/unidade/unidadeSelecionada";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = {
@@ -42,6 +43,7 @@ export function SaldosEstoque({ produtos, ctx, onMudou }: { produtos: any[]; ctx
   const [mov, setMov] = useState<any | null>(null);
   const [salvando, setSalvando] = useState(false);
 
+  useFilialPadrao(unidades, setFilialId);
   const carregarPorFilial = async () => {
     if (!ctx.estabelecimentoId) return;
     const [uRes, saldosRows] = await Promise.all([

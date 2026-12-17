@@ -110,6 +110,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
   const [senhaEmail, setSenhaEmail] = useState("");
   const [usarAutenticacao, setUsarAutenticacao] = useState(true);
   const [unidadeId, setUnidadeId] = useState("");
+  const [unidadesLiberadas, setUnidadesLiberadas] = useState<string[]>([]);
   const [grupoAcessoId, setGrupoAcessoId] = useState("");
   const [selectedEstabelecimentoId, setSelectedEstabelecimentoId] = useState("");
   const [segmentosSelecionados, setSegmentosSelecionados] = useState<string[]>([]);
@@ -444,6 +445,8 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
         return;
       }
 
+      await salvarUnidadesLiberadas(editingId);
+
       // Atualizar segmentos
       await supabase
         .from("usuario_segmentos")
@@ -637,11 +640,37 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
         }
       }
 
+      if (data) await salvarUnidadesLiberadas(data.id);
       if (data) await garantirAcessoLogin(data.id);
 
       toast({ title: "Usuário criado com sucesso!" });
       resetForm();
       fetchUsuarios();
+    }
+  };
+
+  /**
+   * Saves which units the user may pick in the main menu. The unit in use is always released.
+   * Only the difference is written, so an editor who changed nothing here never hits the admin-only rule.
+   */
+  const salvarUnidadesLiberadas = async (usuarioId: string) => {
+    const sb = supabase as any;
+    const desejadas = new Set([...unidadesLiberadas, ...(unidadeId ? [unidadeId] : [])]);
+    const { data: atuais } = await sb.from("usuario_unidades_liberadas").select("unidade_id").eq("usuario_id", usuarioId);
+    const salvas = new Set<string>(((atuais ?? []) as { unidade_id: string }[]).map((l) => l.unidade_id));
+    const incluir = [...desejadas].filter((u) => !salvas.has(u));
+    const retirar = [...salvas].filter((u) => !desejadas.has(u));
+    // The unit in use alone is implicit: nothing to store until another unit is released.
+    if (salvas.size === 0 && desejadas.size <= 1) return;
+    let erro: { message: string } | null = null;
+    if (retirar.length) erro = (await sb.from("usuario_unidades_liberadas").delete().eq("usuario_id", usuarioId).in("unidade_id", retirar)).error;
+    if (!erro && incluir.length) erro = (await sb.from("usuario_unidades_liberadas").insert(incluir.map((u) => ({ usuario_id: usuarioId, unidade_id: u })))).error;
+    if (erro) {
+      toast({
+        title: "Unidades liberadas não foram salvas",
+        description: "Somente administradores podem liberar unidades para um usuário.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -753,6 +782,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setSenhaEmail("");
     setUsarAutenticacao(true);
     setUnidadeId("");
+    setUnidadesLiberadas([]);
     setGrupoAcessoId("");
     setSelectedEstabelecimentoId("");
     setSegmentosSelecionados([]);
@@ -788,6 +818,9 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setSenhaEmail(usuario.senha_email || "");
     setUsarAutenticacao(usuario.usar_autenticacao ?? true);
     setUnidadeId(usuario.unidade_id || "");
+    setUnidadesLiberadas([]);
+    (supabase as any).from("usuario_unidades_liberadas").select("unidade_id").eq("usuario_id", usuario.id)
+      .then(({ data }: { data: { unidade_id: string }[] | null }) => setUnidadesLiberadas((data ?? []).map((l) => l.unidade_id)));
     setGrupoAcessoId(usuario.grupo_acesso_id || "");
     setSelectedEstabelecimentoId(usuario.estabelecimento_id || "");
     setHoraInicial(usuario.hora_inicial || "08:00");
@@ -1333,6 +1366,34 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
                 </SelectContent>
               </Select>
             </div>
+
+            {unidades.length > 1 && (
+              <div className="sm:col-span-2 lg:col-span-3" data-testid="unidades-liberadas">
+                <Label>Unidades que pode escolher</Label>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  No menu principal o usuário escolhe entre as unidades marcadas e passa a ver estoque, depósitos e faturamento da escolhida. A unidade acima fica sempre liberada.
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {unidades.map((unidade) => {
+                    const fixa = unidade.id === unidadeId;
+                    return (
+                      <label key={unidade.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={fixa || unidadesLiberadas.includes(unidade.id)}
+                          disabled={fixa}
+                          onCheckedChange={(marcado) =>
+                            setUnidadesLiberadas((atuais) =>
+                              marcado ? [...new Set([...atuais, unidade.id])] : atuais.filter((u) => u !== unidade.id),
+                            )
+                          }
+                        />
+                        {unidade.nome}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <Label htmlFor="usuario-grupo">Grupo de Acesso *</Label>

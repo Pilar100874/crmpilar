@@ -918,6 +918,20 @@
       "when": 1797457050850,
       "tag": "0130_setores_por_unidade_vaga_por_setor",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797515757982,
+      "tag": "0131_depositos_por_unidade_e_troca_de_unidade",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797515808530,
+      "tag": "0132_unidades_liberadas_por_usuario",
+      "breakpoints": true
     }
   ]
 }

@@ -129,3 +129,10 @@
 - [x] Cada setor do estoque pertence a uma unidade; administrador vê todos, os demais só os da sua unidade (regra conferida no banco em ensaio desfeito; tela conferida com usuário não administrador).
 - [x] Pedido com itens em mais de um setor: uma vaga de separação em cada setor, sem o material atravessar de um setor para outro (decisão do usuário); conferido por teste e na tela com um setor.
 - [ ] Conferir na tela um pedido com itens em dois setores e a troca de unidade pelo administrador: hoje só existe o setor SL e a conferência foi feita com usuário não administrador.
+
+## Depósitos e unidade escolhida
+- [x] Nomes dos depósitos cadastrados em cada unidade (criar e excluir conferidos na tela, na unidade SP Embu).
+- [x] Escolha da unidade no seletor de estabelecimento do menu principal; estoque, entradas e telas fiscais abrem na unidade escolhida (janela conferida na tela, sem trocar de unidade).
+- [x] Unidades liberadas por usuário no cadastro de usuários (decisão do usuário).
+- [ ] Conferir a troca de unidade por um usuário não administrador com unidades liberadas: depende de o administrador liberar unidades para alguém.
+- [ ] Pedidos por unidade: os pedidos ainda não guardam a unidade, então Monitor de Pedidos e Faturar pedidos não filtram por ela; aguarda o usuário dizer como o pedido recebe a unidade.

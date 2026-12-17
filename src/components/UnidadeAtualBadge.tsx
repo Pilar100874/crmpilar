@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Building2, AlertTriangle, Check, ChevronDown, Loader2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useUnidadeAtual } from "@/lib/unidadeAtual";
+import { podeTrocarUnidade, selecionarUnidade, useUnidadesDisponiveis } from "@/lib/unidade/unidadeSelecionada";
 import { toast } from "@/hooks/use-toast";
 import {
   DropdownMenu,
@@ -20,11 +19,12 @@ interface UnidadeOpcao {
 /**
  * Mostra a unidade/filial na qual o usuário está operando.
  * Os módulos de portaria só permitem movimentações dessa unidade.
- * Administradores podem trocar de unidade pelo próprio badge.
+ * Quem tem mais de uma unidade liberada pode trocar pelo próprio badge.
  */
 export default function UnidadeAtualBadge({ className = "" }: { className?: string }) {
-  const { unidadeId, unidadeNome, isAdmin, carregando } = useUnidadeAtual();
-  const [unidades, setUnidades] = useState<UnidadeOpcao[]>([]);
+  const { unidades: disponiveis, unidadeId, unidadeNome, carregando } = useUnidadesDisponiveis();
+  const isAdmin = podeTrocarUnidade(disponiveis);
+  const unidades: UnidadeOpcao[] = disponiveis;
   const [selecionada, setSelecionada] = useState<{ id: string | null; nome: string | null }>({
     id: null,
     nome: null,
@@ -35,38 +35,18 @@ export default function UnidadeAtualBadge({ className = "" }: { className?: stri
     setSelecionada({ id: unidadeId, nome: unidadeNome });
   }, [unidadeId, unidadeNome]);
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    (async () => {
-      const { data } = await supabase
-        .from("unidades")
-        .select("id, nome")
-        .order("nome", { ascending: true });
-      setUnidades((data ?? []) as UnidadeOpcao[]);
-    })();
-  }, [isAdmin]);
-
   const trocarUnidade = async (u: UnidadeOpcao) => {
     if (u.id === selecionada.id) return;
     setSalvando(true);
-    const { data: auth } = await supabase.auth.getUser();
-    const authId = auth?.user?.id;
-    if (!authId) {
-      setSalvando(false);
-      return;
-    }
-    const { error } = await supabase
-      .from("usuarios")
-      .update({ unidade_id: u.id })
-      .eq("auth_user_id", authId);
+    const erro = await selecionarUnidade(u.id);
     setSalvando(false);
-    if (error) {
-      toast({ title: "Não foi possível trocar de unidade", description: error.message, variant: "destructive" });
+    if (erro) {
+      toast({ title: "Não foi possível trocar de unidade", description: erro, variant: "destructive" });
       return;
     }
     setSelecionada({ id: u.id, nome: u.nome });
     toast({ title: "Unidade alterada", description: `Você está operando em ${u.nome}.` });
-    // Recarrega para que todas as telas do módulo usem a nova unidade
+    // Recarrega para que todas as telas usem a nova unidade
     setTimeout(() => window.location.reload(), 400);
   };
 
@@ -79,7 +59,7 @@ export default function UnidadeAtualBadge({ className = "" }: { className?: stri
           <button
             type="button"
             className={`inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs text-muted-foreground hover:bg-accent transition-colors ${className}`}
-            title="Trocar unidade de operação (administradores acessam todas)"
+            title="Trocar a unidade que você está vendo"
           >
             {salvando ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -107,7 +87,7 @@ export default function UnidadeAtualBadge({ className = "" }: { className?: stri
           )}
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-            Como administrador você visualiza todas as unidades; novos registros são criados na unidade selecionada.
+            As telas abrem na unidade selecionada e os novos registros são criados nela.
           </DropdownMenuLabel>
         </DropdownMenuContent>
       </DropdownMenu>

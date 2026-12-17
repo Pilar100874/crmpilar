@@ -11,12 +11,14 @@ import { paginarLista } from "@/lib/estoque/listagemEstoque";
 import { PaginacaoEstoque } from "@/components/estoque/PaginacaoEstoque";
 
 import {TituloFiscal} from '@/components/fiscal/TituloFiscal';
+import { useFilialPadrao } from "@/lib/unidade/unidadeSelecionada";
 const sb = supabase as any;
 export default function PainelEntradas({ embedded = false }: { embedded?: boolean }) {
   const ctx = useContextoInterno();
   const [notas, setNotas] = useState<any[]>([]);
   const [unidades, setUnidades] = useState<any[]>([]);
   const [filialId, setFilialId] = useState("todas");
+  useFilialPadrao(unidades, setFilialId);
   const [busca, setBusca] = useState("");
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState(25);

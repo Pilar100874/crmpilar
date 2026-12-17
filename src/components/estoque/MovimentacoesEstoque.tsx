@@ -7,6 +7,7 @@ import { ArrowDownCircle, ArrowLeftRight, ArrowUpCircle, Building2, Search } fro
 import { qtd } from "@/lib/estoque/contexto";
 import { paginarLista } from "@/lib/estoque/listagemEstoque";
 import { PaginacaoEstoque } from "./PaginacaoEstoque";
+import { useFilialPadrao } from "@/lib/unidade/unidadeSelecionada";
 import { SeletorProdutoBusca } from "./SeletorProdutoBusca";
 
 const sb = supabase as any;
@@ -32,6 +33,7 @@ interface Unidade {
 export function MovimentacoesEstoque({ produtos, ctx }: { produtos: any[]; ctx: any }) {
   const [unidades, setUnidades] = useState<Unidade[]>([]);
   const [filialId, setFilialId] = useState("todas");
+  useFilialPadrao(unidades, setFilialId);
   const [produtoId, setProdutoId] = useState("todos");
   const [tipo, setTipo] = useState("todos");
   const [busca, setBusca] = useState("");

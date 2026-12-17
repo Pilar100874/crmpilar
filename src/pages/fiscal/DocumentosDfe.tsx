@@ -15,11 +15,13 @@ import {paginarLista} from '@/lib/estoque/listagemEstoque';
 import {PaginacaoEstoque} from '@/components/estoque/PaginacaoEstoque';
 import {FiscalEmissionEngine} from '@/lib/fiscal/servicoFiscal';
 import {TituloFiscal} from '@/components/fiscal/TituloFiscal';
+import { useFilialPadrao } from "@/lib/unidade/unidadeSelecionada";
 const sb=supabase as any;
 const MANIFESTACOES=[['ciencia','Ciência da operação'],['confirmacao','Confirmação da operação'],['desconhecimento','Desconhecimento da operação'],['nao_realizada','Operação não realizada']];
 export default function DocumentosDfe({embedded=false}:{embedded?:boolean}){
   const ctx=useContextoInterno();
   const [unidades,setUnidades]=useState<any[]>([]),[unidade,setUnidade]=useState(''),[ambiente,setAmbiente]=useState('producao'),[controle,setControle]=useState<any>(null),[docs,setDocs]=useState<any[]>([]),[notas,setNotas]=useState<any[]>([]),[busca,setBusca]=useState(''),[pagina,setPagina]=useState(1),[porPagina,setPorPagina]=useState(25),[busy,setBusy]=useState(false),[evento,setEvento]=useState<any>(null),[tipo,setTipo]=useState('ciencia'),[texto,setTexto]=useState('');
+  useFilialPadrao(unidades,u=>setUnidade(v=>v||u));
   const carregar=async()=>{if(!unidade)return;const [c,d,n]=await Promise.all([sb.from('fiscal_dfe_controle').select('*').eq('unidade_id',unidade).eq('ambiente',ambiente).maybeSingle(),sb.from('fiscal_dfe_documentos').select('*').eq('unidade_id',unidade).eq('ambiente',ambiente).order('nsu',{ascending:false}).limit(500),sb.from('notas_fiscais').select('id,chave,status').eq('estabelecimento_id',ctx.estabelecimentoId).eq('tipo','entrada')]);setControle(c.data);setDocs(d.data??[]);setNotas(n.data??[]);};
   useEffect(()=>{if(ctx.estabelecimentoId)sb.from('unidades').select('id,nome,cnpj,cidade,uf').eq('estabelecimento_id',ctx.estabelecimentoId).order('nome').then(({data}:any)=>setUnidades(data??[]));},[ctx.estabelecimentoId]);
   useEffect(()=>{carregar();},[unidade,ambiente]);

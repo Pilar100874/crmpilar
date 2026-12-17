@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { UnidadeDepositos } from "./UnidadeDepositos";
 import { Trash2, Edit, Plus, Search, Building2 } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { useAddressLookup } from "@/hooks/useAddressLookup";
@@ -394,6 +395,7 @@ export const UnidadesCRUD = ({ estabelecimentoId }: UnidadesCRUDProps) => {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="dados">Dados da unidade</TabsTrigger>
           <TabsTrigger value="fiscal">Fiscal</TabsTrigger>
+          <TabsTrigger value="depositos">Depósitos</TabsTrigger>
         </TabsList>
         <TabsContent value="dados" forceMount className="data-[state=inactive]:hidden">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -579,6 +581,9 @@ export const UnidadesCRUD = ({ estabelecimentoId }: UnidadesCRUDProps) => {
         ) : (
           <p className="text-xs text-muted-foreground">Salve a unidade para poder importar o certificado digital.</p>
         )}
+        </TabsContent>
+        <TabsContent value="depositos" className="pt-2">
+          <UnidadeDepositos unidadeId={editingId} estabelecimentoId={(unidades.find((u) => u.id === editingId) as any)?.estabelecimento_id ?? estabelecimentoId ?? null} />
         </TabsContent>
         </Tabs>
 

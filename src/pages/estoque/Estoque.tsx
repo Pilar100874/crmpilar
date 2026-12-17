@@ -22,6 +22,7 @@ import { errosDesmembramento, expandirPartes, percentuaisIguais, type ParteEntra
 import { lerNfeXml } from "@/lib/fiscal/nfeXml";
 import { brl, carregarTodosPaginado, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { paginarLista } from "@/lib/estoque/listagemEstoque";
+import { useFilialPadrao } from "@/lib/unidade/unidadeSelecionada";
 
 const sb = supabase as any;
 const ORIGENS: Record<string, string> = { ajuste: "Ajuste", saldo_inicial: "Saldo inicial", compra_nfe: "Compra (NF-e)", venda: "Venda faturada", producao_entrada: "Produção (entrada)", producao_consumo: "Consumo na produção", perda: "Perda/avaria", devolucao: "Devolução", inventario: "Inventário" };
@@ -70,6 +71,7 @@ function EntradaNfe({ produtos, ctx, onMudou }: any) {
   const navigate=useNavigate(); const location=useLocation();
   const [unidades,setUnidades]=useState<any[]>([]); const [unidadeId,setUnidadeId]=useState("");
   const [filialFiltro,setFilialFiltro]=useState("todas"); const [buscaNota,setBuscaNota]=useState("");
+  useFilialPadrao(unidades,u=>{setFilialFiltro(u);setUnidadeId(v=>v||u);});
   const [pagina, setPagina] = useState(1); const [porPagina, setPorPagina] = useState(25);
   useEffect(()=>{if(!ctx.estabelecimentoId)return;sb.from("unidades").select("id,nome,cnpj,cidade,uf").eq("estabelecimento_id",ctx.estabelecimentoId).order("nome").then(({data}:any)=>setUnidades(data??[]));},[ctx.estabelecimentoId]);
   const [notas, setNotas] = useState<any[]>([]);
