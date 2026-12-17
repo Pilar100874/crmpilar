@@ -108,7 +108,7 @@ export default function LocalizacoesEstoque() {
   useEffect(()=>{if(!maximizado)return;const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]'))setMaximizado(false);};window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[maximizado]);
   const setor=setores.find(s=>s.id===setorId);
   // The warehouse filter narrows the sector list; a warehouse without sectors still shows, so its first sector can be drawn.
-  const [depositoId,setDepositoId]=useState("");const depositosAtivos=depositos.filter(d=>d.ativo||d.id===depositoId);const depositoAtual=depositos.find(d=>d.id===depositoId);
+  const [depositoId,setDepositoId]=useState("");const depositosAtivos=depositos.filter(d=>(d.ativo||d.id===depositoId)&&(!minhaUnidade||d.unidade_id===minhaUnidade));const depositoAtual=depositos.find(d=>d.id===depositoId);
   const setoresVisiveis=depositoId?setores.filter(s=>s.deposito_id===depositoId):setores;
   const escolherDeposito=(valor:string)=>{const id=valor==="todos"?"":valor;setDepositoId(id);const lista=id?setores.filter(s=>s.deposito_id===id):setores;if(!lista.some(s=>s.id===setorId))setSetorId(lista[0]?.id||"");};
   const depositoDoSetor=setor?(setor.deposito_id??null):undefined;
@@ -289,7 +289,7 @@ export default function LocalizacoesEstoque() {
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
       {depositosAtivos.length>0&&<Select value={depositoId||"todos"} onValueChange={escolherDeposito}>
         <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-auto max-sm:flex-1 sm:w-48" aria-label="Depósito"><SelectValue placeholder="Depósito"/></SelectTrigger>
-        <SelectContent><SelectItem value="todos">Todos os depósitos</SelectItem>{depositosAtivos.map(d=><SelectItem key={d.id} value={d.id}>{d.nome}{verTodos&&nomeUnidade(d.unidade_id)?` · ${nomeUnidade(d.unidade_id)}`:""}</SelectItem>)}</SelectContent>
+        <SelectContent><SelectItem value="todos">Todos os depósitos</SelectItem>{depositosAtivos.map(d=><SelectItem key={d.id} value={d.id}>{d.nome}{!minhaUnidade&&nomeUnidade(d.unidade_id)?` · ${nomeUnidade(d.unidade_id)}`:""}</SelectItem>)}</SelectContent>
       </Select>}
       <Select value={setorId||undefined} onValueChange={setSetorId}>
         <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-auto max-sm:flex-1 sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
