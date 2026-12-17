@@ -150,3 +150,7 @@
 ## Embalagem como a referência
 - [x] Caixa em 3D que gira, com os produtos arrumados por simulação, aviso do que não cabe e sugestão da menor embalagem.
 - [x] Queda dos itens ao colocar e fechamento animado (abas, fita, etiqueta); conferido com pedido simulado.
+
+## Cancelar separação
+- [x] Cancelar a separação pelo Monitor de Pedidos e pelas Vagas de separação (3D e tela do operador); material fica na vaga; ensaiado no banco sem gravar.
+- [x] Pontos da revisão da simulação de embalagem: peso de toda a pilha, limite de unidades sem falso "não cabe", simulação sem travar a leitura, embalagem sugerida só pelo botão Usar.

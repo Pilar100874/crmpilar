@@ -37,11 +37,11 @@ export function sinalSeparacao(etapa: string | null | undefined, s?: SeparacaoLi
   };
 }
 
-/** Texto do sinal: "Separado · posição CHÃO · F01 (setor SL)". */
+/** Texto do sinal: "Separado · posição CHÃO · F01 (depósito SL)". */
 export function descreverSeparacao(s: SinalSeparacao) {
   if (!s.posicao) return `${ROTULO_SEPARACAO[s.situacao]} · posição não informada`;
   if ((s.posicoes?.length ?? 0) > 1) return `${ROTULO_SEPARACAO[s.situacao]} · posições ${s.posicoes.map(p => `${p.posicao}${p.setor ? ` (depósito ${p.setor})` : ""}`).join(" e ")}`;
-  return `${ROTULO_SEPARACAO[s.situacao]} · posição ${s.posicao}${s.setor ? ` (setor ${s.setor})` : ""}`;
+  return `${ROTULO_SEPARACAO[s.situacao]} · posição ${s.posicao}${s.setor ? ` (depósito ${s.setor})` : ""}`;
 }
 
 /** Quem separou: "Separado por Ana" ou, com a coleta ainda aberta, "Separando: Ana". Vazio quando não há registro. */
@@ -56,4 +56,11 @@ export function descreverSeparacaoDesfeita(etapa: string | null | undefined, d: 
   if (!d || !ETAPAS_COM_SEPARACAO.includes(etapa ?? "")) return "";
   const quem = d.separadoPor.length ? ` · ${d.situacao === "concluida" ? "tinha sido separado" : "estava sendo separado"} por ${d.separadoPor.join(", ")}` : "";
   return `Separação desfeita em ${data}${d.desfeitaPor ? ` por ${d.desfeitaPor}` : ""}${quem}`;
+}
+
+/** Why the picking of an order cannot be cancelled, or null when it can. The database function checks the same. */
+export function motivoNaoCancelarSeparacao(p: { etapa: string | null | undefined; faturadoParcial?: boolean }): string | null {
+  if (!ETAPAS_COM_SEPARACAO.includes(p.etapa ?? "")) return "Só é possível cancelar a separação de pedidos em Pedido ou A faturar.";
+  if (p.faturadoParcial) return "Este pedido já foi faturado parcialmente: a separação não pode ser cancelada.";
+  return null;
 }

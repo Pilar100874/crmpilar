@@ -49,3 +49,13 @@ describe("pedido separado em mais de um setor", () => {
     expect(descreverSeparacao(s!)).toBe("Separado · posições CHÃO · F02 (depósito Bobinas) e CHÃO · F01 (depósito SL)");
   });
 });
+
+describe("cancelar a separação", () => {
+  it("permite em Pedido e A faturar, e não depois de faturar parcialmente ou finalizar", async () => {
+    const { motivoNaoCancelarSeparacao } = await import("./separacaoPedido");
+    expect(motivoNaoCancelarSeparacao({ etapa: "pedido" })).toBeNull();
+    expect(motivoNaoCancelarSeparacao({ etapa: "a_faturar" })).toBeNull();
+    expect(motivoNaoCancelarSeparacao({ etapa: "a_faturar", faturadoParcial: true })).toContain("faturado parcialmente");
+    expect(motivoNaoCancelarSeparacao({ etapa: "finalizado" })).toContain("Pedido ou A faturar");
+  });
+});

@@ -960,6 +960,13 @@
       "when": 1797526660911,
       "tag": "0136_embalagem_incremento_atomico_peso",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797532118556,
+      "tag": "0137_cancelar_separacao_pedido",
+      "breakpoints": true
     }
   ]
 }

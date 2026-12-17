@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arranjarNaCaixa, cabeTudo, medidasDoProduto, sugerirEmbalagem, type MedidasProduto } from "./arranjoCaixa";
+import { MAX_UNIDADES_SIMULADAS, arranjarNaCaixa, cabeTudo, medidasDoProduto, sugerirEmbalagem, type MedidasProduto } from "./arranjoCaixa";
 
 const m = (c: number, l: number, a: number, extra: Partial<MedidasProduto> = {}): MedidasProduto => ({ comprimento: c, largura: l, altura: a, pesoKg: 1, podeTombar: false, aceitaEmCima: true, pesoMaxEmCima: null, ...extra });
 const caixa = (c: number, l: number, a: number) => ({ comprimento_cm: c, largura_cm: l, altura_cm: a });
@@ -30,6 +30,14 @@ describe("arranjo dos produtos na embalagem", () => {
     expect(r.colocadas.find(u => u.produtoId === "frag")!.z).toBe(20);
     const leve = arranjarNaCaixa(caixa(10, 10, 20), [{ produtoId: "a", quantidade: 2, medidas: m(10, 10, 10, { pesoKg: 5, pesoMaxEmCima: 2 }) }]);
     expect(leve.fora).toEqual({ a: 1 });
+  });
+  it("soma o peso de toda a pilha sobre a unidade de baixo", () => {
+    const r = arranjarNaCaixa(caixa(10, 10, 30), [{ produtoId: "base", quantidade: 1, medidas: m(10, 10, 10, { pesoKg: 9, pesoMaxEmCima: 2 }) }, { produtoId: "b", quantidade: 1, medidas: m(10, 10, 9, { pesoKg: 1.5 }) }, { produtoId: "c", quantidade: 1, medidas: m(10, 10, 8, { pesoKg: 1.4 }) }]);
+    expect(r.colocadas).toHaveLength(2); expect(r.fora).toEqual({ c: 1 });
+  });
+  it("acima do limite de unidades simuladas não diz que não cabe", () => {
+    const r = arranjarNaCaixa(caixa(60, 40, 40), [{ produtoId: "p", quantidade: MAX_UNIDADES_SIMULADAS + 30, medidas: m(2, 2, 2) }]);
+    expect(r.fora).toEqual({}); expect(r.naoSimuladas).toEqual({ p: 30 }); expect(r.limite).toBe(true); expect(cabeTudo(r)).toBe(false);
   });
   it("deixa fora da simulação o produto sem medidas ou vendido por peso", () => {
     const r = arranjarNaCaixa(caixa(40, 30, 20), [{ produtoId: "sem", quantidade: 2, medidas: null }, { produtoId: "kg", quantidade: 1.5, medidas: m(5, 5, 5) }]);

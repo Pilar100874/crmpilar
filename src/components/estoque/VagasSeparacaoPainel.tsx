@@ -1,6 +1,8 @@
 import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Loader2, MapPin, Printer } from "lucide-react";
+import { Ban, ChevronDown, Loader2, MapPin, Printer } from "lucide-react";
+import { CancelarSeparacao } from "./CancelarSeparacao";
+import { motivoNaoCancelarSeparacao } from "@/lib/orcamento/separacaoPedido";
 import { useVagasSeparacao } from "@/hooks/useVagasSeparacao";
 import { EtiquetaSeparacaoForm } from "./EtiquetaSeparacaoForm";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,7 +34,7 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
   const [abertas, setAbertas] = useState<string[]>([]);
   const [etiqueta, setEtiqueta] = useState<string | null>(null);
 
-  const { vagas, erro } = useVagasSeparacao(estabelecimentoId, setores, versao);
+  const { vagas, erro, recarregar } = useVagasSeparacao(estabelecimentoId, setores, versao);
   const ocupadas = vagas ? vagas.filter(v => v.situacao !== "livre").length : null;
   useEffect(() => { if (ocupadas !== null) onTotal(ocupadas); }, [ocupadas]);
 
@@ -58,6 +60,8 @@ export function VagasSeparacaoPainel({ estabelecimentoId, setores, versao, selec
             {v.situacao === "sem_pedido" && <span className="mt-0.5 block text-[10px] text-muted-foreground">Há material aqui sem pedido em separação.</span>}
           </button>
           {v.pedidoId && <button type="button" aria-pressed={etiqueta === v.id} aria-label={`Emitir etiquetas do pedido da vaga ${v.codigo}`} title="Emitir etiquetas" onClick={() => setEtiqueta(e => e === v.id ? null : v.id)} className={`shrink-0 rounded-md p-1 hover:bg-accent hover:text-foreground ${etiqueta === v.id ? "bg-accent text-foreground" : "text-muted-foreground"}`}><Printer className="h-3.5 w-3.5" /></button>}
+          {v.pedidoId && !motivoNaoCancelarSeparacao({ etapa: v.etapa }) && <CancelarSeparacao pedidoId={v.pedidoId} cliente={v.cliente} onFeito={recarregar}>{(abrir, cancelando) =>
+            <button type="button" disabled={cancelando} aria-label={`Cancelar a separação do pedido da vaga ${v.codigo}`} title="Cancelar separação" onClick={abrir} className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Ban className="h-3.5 w-3.5" /></button>}</CancelarSeparacao>}
           <button type="button" aria-label={`Ver a vaga ${v.codigo} no mapa`} title="Ver no mapa" onClick={() => onAbrir(v.setorId, v.id)} className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"><MapPin className="h-3.5 w-3.5" /></button>
         </div>
         {aberta && temItens && <ul className="space-y-1 border-t border-border p-1.5">

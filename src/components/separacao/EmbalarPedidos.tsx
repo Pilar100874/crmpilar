@@ -141,19 +141,25 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   const nomeDe = (id: string) => itens.find(i => i.produtoId === id)?.nome ?? "item";
   const corDoProduto = useCallback((id: string) => Math.max(0, itens.findIndex(i => i.produtoId === id)), [itens]);
   const caixaDoVolume = embalagemDe(volume);
+  // The simulation is keyed on what is inside, not on object identity, so reloading after each reading does not run it again.
+  const medidasDe = (id: string) => itens.find(p => p.produtoId === id)?.medidas ?? null;
+  const chaveVolume = volume && caixaDoVolume ? JSON.stringify([[caixaDoVolume.comprimento_cm, caixaDoVolume.largura_cm, caixaDoVolume.altura_cm], volume.itens.map(i => ({ produtoId: i.produtoId, quantidade: i.quantidade, medidas: medidasDe(i.produtoId) }))]) : "";
   /** Where each unit of the shown volume sits inside its package. */
   const arranjo = useMemo(() => {
-    if (!volume || !caixaDoVolume) return null;
-    return arranjarNaCaixa(caixaDoVolume, volume.itens.map(i => ({ produtoId: i.produtoId, quantidade: i.quantidade, medidas: itens.find(p => p.produtoId === i.produtoId)?.medidas ?? null })));
-  }, [volume, caixaDoVolume, itens]);
+    if (!chaveVolume) return null;
+    const [[comprimento_cm, largura_cm, altura_cm], lista] = JSON.parse(chaveVolume) as [number[], ItemArranjo[]];
+    return arranjarNaCaixa({ comprimento_cm, largura_cm, altura_cm }, lista);
+  }, [chaveVolume]);
+  const conteudo = new Map<string, number>();
+  aberto?.itens.forEach(i => conteudo.set(i.produtoId, (conteudo.get(i.produtoId) ?? 0) + i.quantidade));
+  faltas.forEach(f => { if (f.falta > 0) conteudo.set(f.produtoId, (conteudo.get(f.produtoId) ?? 0) + f.falta); });
+  const chaveSugestao = JSON.stringify([embalagens.filter(e => e.ativo).map(e => [e.id, e.comprimento_cm, e.largura_cm, e.altura_cm]), [...conteudo].map(([produtoId, quantidade]) => ({ produtoId, quantidade, medidas: medidasDe(produtoId) }))]);
   /** Best package for what is in the open volume plus everything still loose. */
   const sugestao = useMemo(() => {
-    const conteudo = new Map<string, number>();
-    aberto?.itens.forEach(i => conteudo.set(i.produtoId, (conteudo.get(i.produtoId) ?? 0) + i.quantidade));
-    faltas.forEach(f => { if (f.falta > 0) conteudo.set(f.produtoId, (conteudo.get(f.produtoId) ?? 0) + f.falta); });
-    const lista: ItemArranjo[] = [...conteudo].map(([produtoId, quantidade]) => ({ produtoId, quantidade, medidas: itens.find(p => p.produtoId === produtoId)?.medidas ?? null }));
-    return sugerirEmbalagem(embalagens.filter(e => e.ativo), lista);
-  }, [aberto, faltas, itens, embalagens]);
+    const [caixas, lista] = JSON.parse(chaveSugestao) as [[string, number, number, number][], ItemArranjo[]];
+    return sugerirEmbalagem(caixas.map(([id, comprimento_cm, largura_cm, altura_cm]) => ({ id, comprimento_cm, largura_cm, altura_cm })), lista);
+  }, [chaveSugestao]);
+  const caixaSugerida = embalagens.find(e => e.id === sugestao?.embalagem.id);
   const foraDaCaixa = arranjo ? Object.entries(arranjo.fora) : [];
   const etapa = resumo.pronto ? (etiquetado ? 4 : 3) : resumo.tudoEmbalado ? 2 : volumes.some(v => v.itens.length) ? 1 : 0;
 
@@ -166,7 +172,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   /** Opens a new volume; the package can be changed while it is open. */
   async function novoVolume(embalagemId?: string): Promise<string | null> {
     if (volumes.length >= MAX_VOLUMES_PEDIDO) { toast.error(`O pedido já tem ${MAX_VOLUMES_PEDIDO} volumes.`); return null; }
-    const e = embalagens.find(x => x.id === embalagemId) ?? sugestao?.embalagem ?? embalagemDe(volumes[volumes.length - 1]) ?? ativas[0];
+    const e = embalagens.find(x => x.id === embalagemId) ?? embalagemDe(volumes[volumes.length - 1]) ?? ativas[0];
     const { data, error } = await sb.from("estoque_separacao_volumes").insert({ estabelecimento_id: estabelecimentoId, orcamento_id: pedidoId, numero: proximoNumero(volumes), embalagem_id: e?.id ?? null, embalagem_nome: e?.nome ?? null }).select("id").single();
     if (error) { toast.error(`Não foi possível abrir o volume. ${mensagem(error)}`); return null; }
     setVolumeId(data.id); setPeso("");
@@ -284,6 +290,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             <p className="flex items-center gap-2 text-muted-foreground"><span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-background"><span className={cn("block h-full rounded-full", foraDaCaixa.length ? "bg-warning" : "bg-success")} style={{ width: `${Math.round(arranjo.ocupacao * 100)}%` }} /></span>
               <span className="shrink-0 tabular-nums">{Math.round(arranjo.ocupacao * 100)}% da embalagem ocupada</span></p>
             {foraDaCaixa.length > 0 && <p role="status" className="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 font-medium text-warning"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Pela simulação não {foraDaCaixa.length === 1 && foraDaCaixa[0][1] === 1 ? "cabe" : "cabem"} nesta embalagem: {foraDaCaixa.map(([id, n]) => `${n} × ${nomeDe(id)}`).join(", ")}. Troque a embalagem ou passe para outro volume.</span></p>}
+            {arranjo.limite && <p className="text-muted-foreground">São muitas unidades neste volume: a simulação mostra só as primeiras {arranjo.colocadas.length}.</p>}
             {arranjo.semMedida.length > 0 && <p className="text-muted-foreground">Fora da simulação (sem medidas no cadastro ou vendido por peso): {arranjo.semMedida.map(nomeDe).join(", ")}.</p>}
           </div>}
           <div className={volume && caixaDoVolume ? "mt-2" : ""}>
@@ -320,10 +327,10 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !volume.itens.length} onClick={() => void fechar()} data-testid="fechar-volume">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar volume</Button>
               <Button type="button" variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive" aria-label={`Excluir o volume ${volume.numero}`} title="Excluir este volume" disabled={salvando} onClick={() => setExcluir({ tipo: "volume", volume })}><Trash2 className="h-4 w-4" /></Button></>}
         </div>}
-        {sugestao && (!volume || !volume.fechadoEm) && (aberto ? sugestao.embalagem.id !== aberto.embalagemId : !resumo.tudoEmbalado) && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-2 text-xs" data-testid="sugestao-embalagem">
+        {sugestao && caixaSugerida && (!volume || !volume.fechadoEm) && (aberto ? caixaSugerida.id !== aberto.embalagemId : !resumo.tudoEmbalado) && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-2 text-xs" data-testid="sugestao-embalagem">
           <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1 break-words">Embalagem sugerida: <strong>{sugestao.embalagem.nome}</strong> ({medidasDaEmbalagem(sugestao.embalagem)}). {sugestao.cabeTudo ? `Cabe tudo o que falta embalar, ocupando ${Math.round(sugestao.arranjo.ocupacao * 100)}%.` : "Nenhuma embalagem leva tudo: esta é a que leva mais, e o resto vai em outro volume."}</span>
-          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={salvando} onClick={() => void (aberto ? trocarEmbalagem(aberto, sugestao.embalagem.id) : novoVolume(sugestao.embalagem.id).then(id => { if (id) recarregar(); }))}>Usar</Button>
+          <span className="min-w-0 flex-1 break-words">Embalagem sugerida: <strong>{caixaSugerida.nome}</strong> ({medidasDaEmbalagem(caixaSugerida)}). {sugestao.arranjo.limite ? `São muitas unidades: a simulação considerou só as primeiras ${sugestao.arranjo.colocadas.length}.` : sugestao.cabeTudo ? `Cabe ${sugestao.foraDaSimulacao.length ? "o que tem medidas no cadastro" : "tudo o que falta embalar"}, ocupando ${Math.round(sugestao.arranjo.ocupacao * 100)}%.` : "Nenhuma embalagem leva tudo: esta é a que leva mais, e o resto vai em outro volume."}{sugestao.foraDaSimulacao.length ? ` Fora da simulação: ${sugestao.foraDaSimulacao.map(nomeDe).join(", ")}.` : ""}</span>
+          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={salvando} onClick={() => void (aberto ? trocarEmbalagem(aberto, caixaSugerida.id) : novoVolume(caixaSugerida.id).then(id => { if (id) recarregar(); }))}>Usar</Button>
         </p>}
         {volume && !volume.fechadoEm && volume.itens.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Peso estimado: {numero(estimado)} kg (embalagem vazia mais os itens). Se pesar na balança, digite o peso.{semPeso.length ? ` Sem peso no cadastro: ${semPeso.map(p => p.nome).join(", ")}.` : ""}</p>}
         <div className="mt-3 border-t border-border pt-2">

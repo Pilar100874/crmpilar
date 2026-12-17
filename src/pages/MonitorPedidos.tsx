@@ -2,8 +2,9 @@ import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart, Trash2 } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
+import { CancelarSeparacao } from "@/components/estoque/CancelarSeparacao";
 import { FaturarParcialDialog } from "@/components/separacao/FaturarParcialDialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -20,7 +21,7 @@ import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
 import { brl, carregarTodosPaginado, dataBr, nomeEmpresa, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { acoesDoEstagio, ESTAGIOS_PEDIDO, estagioDaEtapa, estagioDoPedido, type AcaoEstagio, type EstagioPedido } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias } from "@/lib/orcamento/pendenciasAprovacao";
-import { descreverQuemSeparou, descreverSeparacao, descreverSeparacaoDesfeita, sinalSeparacao, type SeparacaoDesfeita, type SeparacaoLida } from "@/lib/orcamento/separacaoPedido";
+import { descreverQuemSeparou, descreverSeparacao, descreverSeparacaoDesfeita, sinalSeparacao, type SeparacaoDesfeita, type SeparacaoLida, motivoNaoCancelarSeparacao } from "@/lib/orcamento/separacaoPedido";
 import { progressoSeparacao, type ColetaProgresso } from "@/lib/orcamento/progressoSeparacao";
 import { lerNomesUsuarios, lerQuemSeparou } from "@/lib/estoque/quemSeparou";
 import { analisarAtendimento, ROTULO_SITUACAO_ITEM, ROTULO_SITUACAO_PEDIDO, type PedidoAnalisado, type SituacaoItem, type SituacaoPedido } from "@/lib/orcamento/atendimentoPedido";
@@ -258,6 +259,8 @@ export default function MonitorPedidos() {
                   {separacao.concluidaEm && <span className="text-muted-foreground">Separado em {dataBr(separacao.concluidaEm)}</span>}
                   {descreverQuemSeparou(separacao) && <span className="min-w-0 break-words text-muted-foreground" data-testid="quem-separou">{descreverQuemSeparou(separacao)}</span>}
                   <Link to="/estoque/localizacoes" className="text-primary underline-offset-2 hover:underline">Ver no mapa</Link>
+                  {!motivoNaoCancelarSeparacao({ etapa: o.etapa, faturadoParcial: !!o.faturado_parcial_em }) && <CancelarSeparacao pedidoId={o.id} onFeito={() => clienteQuery.invalidateQueries({ queryKey: ["monitor-pedidos"] })}>{(abrir, cancelando) =>
+                    <button type="button" disabled={cancelando} onClick={abrir} className="inline-flex items-center gap-1 text-destructive underline-offset-2 hover:underline" data-testid="cancelar-separacao"><Ban className="h-3.5 w-3.5" />Cancelar separação</button>}</CancelarSeparacao>}
                 </div>
               )}
 

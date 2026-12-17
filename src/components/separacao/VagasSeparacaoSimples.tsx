@@ -1,6 +1,8 @@
 import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
-import { ChevronDown, Loader2, Printer, RefreshCw } from "lucide-react";
+import { Ban, ChevronDown, Loader2, Printer, RefreshCw } from "lucide-react";
+import { CancelarSeparacao } from "@/components/estoque/CancelarSeparacao";
+import { motivoNaoCancelarSeparacao } from "@/lib/orcamento/separacaoPedido";
 import { Button } from "@/components/ui/button";
 import { EtiquetaSeparacaoForm } from "@/components/estoque/EtiquetaSeparacaoForm";
 import { useVagasSeparacao } from "@/hooks/useVagasSeparacao";
@@ -53,6 +55,8 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
         </li>)}</ul>}
         {v.pedidoId && <div><p className="pb-1 text-sm font-semibold">Quem fez cada etapa</p><EtapasSeparacao pedidoId={v.pedidoId} produtos={produtos} /></div>}
         {v.pedidoId && <Button type="button" variant="outline" className="h-9 w-full text-sm" aria-expanded={etiqueta === v.id} onClick={() => setEtiqueta(e => e === v.id ? "" : v.id)}><Printer className="mr-2 h-4 w-4" />Emitir etiquetas dos volumes</Button>}
+        {v.pedidoId && !motivoNaoCancelarSeparacao({ etapa: v.etapa }) && <CancelarSeparacao pedidoId={v.pedidoId} cliente={v.cliente} onFeito={recarregar}>{(abrir, cancelando) =>
+          <Button type="button" variant="ghost" className="h-9 w-full text-sm text-destructive hover:text-destructive" disabled={cancelando} onClick={abrir}><Ban className="mr-2 h-4 w-4" />Cancelar separação</Button>}</CancelarSeparacao>}
         {etiqueta === v.id && v.pedidoId && <EtiquetaSeparacaoForm key={v.pedidoId} pedidoId={v.pedidoId} cliente={v.cliente ?? ""} vaga={v.codigo.replace("CHÃO · ", "")} />}
       </div>}
     </li>; })}</ul>
