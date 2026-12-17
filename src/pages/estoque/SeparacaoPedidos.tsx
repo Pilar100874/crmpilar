@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Loader2, LogOut, PackageCheck, Route, Search, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, LogOut, PackageCheck, PackageOpen, Route, Search, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { EmbalarPedidos } from "@/components/separacao/EmbalarPedidos";
 import { LocalizarProdutoSimples } from "@/components/separacao/LocalizarProdutoSimples";
 import { SepararPedidos } from "@/components/separacao/SepararPedidos";
 import { VagasSeparacaoSimples } from "@/components/separacao/VagasSeparacaoSimples";
 import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
 import type { SetorEstoque } from "@/lib/estoque/localizacoes";
 
-type Tela = "separar" | "vagas" | "localizar";
+type Tela = "separar" | "embalar" | "vagas" | "localizar";
 const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = [
   { id: "separar", titulo: "Separar pedidos", ajuda: "Passo a passo: escolha o pedido e siga o caminho até cada item.", icone: Route },
+  { id: "embalar", titulo: "Embalar e etiquetar", ajuda: "Confira os itens separados, monte os volumes e emita uma etiqueta por volume.", icone: PackageOpen },
   { id: "vagas", titulo: "Vagas de separação", ajuda: "Veja o que há em cada vaga: pedido, cliente e itens.", icone: PackageCheck },
   { id: "localizar", titulo: "Localizar produto", ajuda: "Descubra em qual endereço está um produto.", icone: Search },
 ];
@@ -57,14 +59,16 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
     <main className="p-3 sm:p-3">
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
       {!pronto && !erro && <p className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo...</p>}
-      {pronto && !tela && <div className="mx-auto grid w-full max-w-3xl gap-3">
+      {pronto && !tela && <div className="mx-auto w-full max-w-3xl space-y-3">
         <p className="text-sm text-muted-foreground">O que você quer fazer?</p>
-        {TELAS.map(t => <button key={t.id} type="button" onClick={() => abrir(t.id)} className="flex min-h-0 items-center gap-4 rounded-lg border border-border bg-card p-3 text-left hover:border-primary focus-visible:border-primary focus-visible:outline-none">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10"><t.icone className="h-5 w-5 text-primary" /></span>
-          <span className="min-w-0"><span className="block text-base font-bold">{t.titulo}</span><span className="block text-sm text-muted-foreground">{t.ajuda}</span></span>
-        </button>)}
+        <div className="grid gap-3 sm:grid-cols-2">{TELAS.map(t => <button key={t.id} type="button" onClick={() => abrir(t.id)} className="group flex min-h-0 items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left shadow-sm transition-colors hover:border-primary focus-visible:border-primary focus-visible:outline-none">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10"><t.icone className="h-5 w-5 text-primary" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{t.titulo}</span><span className="block text-sm text-muted-foreground">{t.ajuda}</span></span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+        </button>)}</div>
       </div>}
       {pronto && tela === "separar" && <SepararPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} setores={setores!} onInicio={() => abrir(null)} />}
+      {pronto && tela === "embalar" && <EmbalarPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} />}
       {pronto && tela === "vagas" && <VagasSeparacaoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
       {pronto && tela === "localizar" && <LocalizarProdutoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
     </main>

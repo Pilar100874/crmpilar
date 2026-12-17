@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MAX_VOLUMES_ETIQUETA, etiquetasDaSeparacao, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, volumesValidos, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
+import { MAX_VOLUMES_ETIQUETA, etiquetasDaSeparacao, etiquetasDosVolumes, type VolumeEmbalado, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, volumesValidos, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
 import { resumoCarga } from "@/lib/orcamento/transporteFob";
 
 const FORMATOS: { id: FormatoEtiquetaSeparacao; nome: string }[] = [{ id: "termica", nome: "Etiqueta 100 × 75 mm" }, { id: "a4", nome: "Folha A4 · 8 por folha" }];
@@ -20,13 +20,16 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
   const [nfe, setNfe] = useState("");
   const [formato, setFormato] = useState<FormatoEtiquetaSeparacao>("termica");
   const [gerando, setGerando] = useState(false);
+  /** Volumes closed at the packing bench: when the number typed matches them, the labels carry their weight and package. */
+  const [embalados, setEmbalados] = useState<VolumeEmbalado[]>([]);
 
   useEffect(() => {
     let ativo = true;
     (async () => {
-      const [pedido, notas] = await Promise.all([
+      const [pedido, notas, fechados] = await Promise.all([
         supabase.from("orcamentos").select("ordem_compra_cliente,orcamento_itens(quantidade,sentido_carga,produtos(*))").eq("id", pedidoId).maybeSingle(),
         supabase.from("notas_fiscais").select("numero,serie,situacao,volumes,created_at").eq("orcamento_id", pedidoId).eq("tipo", "saida"),
+        (supabase as any).from("estoque_separacao_volumes").select("numero,peso_kg,embalagem_nome,fechado_em,estoque_separacao_volume_itens(produto_id)").eq("orcamento_id", pedidoId).not("fechado_em", "is", null).order("numero").limit(500),
       ]);
       if (!ativo) return;
       if (pedido.error) toast.warning("Não foi possível ler os dados do pedido. Preencha os campos da etiqueta.");
@@ -36,7 +39,10 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
       const daNota = lista.find(n => n.situacao !== "cancelada" && Number(n.volumes) > 0)?.volumes;
       let estimado = 0;
       try { estimado = resumoCarga((p?.orcamento_itens ?? []).filter((i: any) => i.produtos).map((i: any) => ({ produto: i.produtos, quantidade: Number(i.quantidade), sentidoCarga: i.sentido_carga }))).volumes; } catch { estimado = 0; }
-      const sugerido = volumesValidos(daNota) ?? volumesValidos(Math.ceil(estimado));
+      const daBancada: VolumeEmbalado[] = ((fechados.data as any[]) ?? []).map(v => ({ pesoKg: v.peso_kg, embalagem: v.embalagem_nome, itens: (v.estoque_separacao_volume_itens ?? []).length }));
+      setEmbalados(daBancada);
+      // Volumes closed at the packing bench win; then the invoice; then the estimate from the order items.
+      const sugerido = volumesValidos(daBancada.length) ?? volumesValidos(daNota) ?? volumesValidos(Math.ceil(estimado));
       setVolumes(sugerido ? String(sugerido) : ""); setOrdemCompra(p?.ordem_compra_cliente ?? ""); setNfe(numero); setCarregando(false);
     })();
     return () => { ativo = false; };
@@ -48,7 +54,8 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
     setGerando(true);
     setTimeout(() => {
       try {
-        const etiquetas = etiquetasDaSeparacao({ pedido: numeroPedido(pedidoId), cliente, ordemCompra, nfe, vaga, volumes: total });
+        const dados = { pedido: numeroPedido(pedidoId), cliente, ordemCompra, nfe, vaga };
+        const etiquetas = embalados.length === total ? etiquetasDosVolumes(dados, embalados) : etiquetasDaSeparacao({ ...dados, volumes: total });
         gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-pedido-${pedidoId.slice(0, 8)}.pdf`);
         toast.success(total === 1 ? "1 etiqueta gerada." : `${total} etiquetas geradas.`);
       } catch { toast.error("Não foi possível gerar as etiquetas."); }
@@ -70,6 +77,7 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
     <div className="space-y-1"><Label className={rotulo}>Formato</Label>
       <Select value={formato} onValueChange={v => setFormato(v as FormatoEtiquetaSeparacao)}><SelectTrigger className={campo} aria-label="Formato da etiqueta"><SelectValue /></SelectTrigger><SelectContent>{FORMATOS.map(f => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}</SelectContent></Select></div>
     {!total && <p role="alert" className="text-[10px] text-destructive">Informe o número de volumes (1 a {MAX_VOLUMES_ETIQUETA}).</p>}
+    {embalados.length > 0 && <p className="text-[10px] text-muted-foreground">{embalados.length === total ? "Volumes montados na embalagem: as etiquetas saem com o peso e a embalagem de cada um." : `A embalagem fechou ${embalados.length} ${embalados.length === 1 ? "volume" : "volumes"}; com outro número as etiquetas saem sem peso.`}</p>}
     {!!total && <p className="text-[10px] text-muted-foreground">{total === 1 ? "Uma etiqueta, sem numeração." : `${total} etiquetas, numeradas de 1/${total} a ${total}/${total}.`}</p>}
     <Button type="button" size="sm" className="h-8 w-full text-xs" disabled={!total || gerando} onClick={gerar}>{gerando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Printer className="mr-1.5 h-3.5 w-3.5" />}Gerar etiquetas</Button>
   </div>;

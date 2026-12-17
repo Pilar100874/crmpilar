@@ -30,8 +30,8 @@ const PREFERENCIA = "separacao:mapa";
 const modoSalvo = (): Modo => { try { return localStorage.getItem(PREFERENCIA) === "simples" ? "simples" : "3d"; } catch { return "3d"; } };
 const curto = (codigo: string) => codigo.replace("CHÃO · ", "");
 
-/** The sector's map in a window, opened on request, with only two choices: the 3D warehouse or the simple top-view drawing. Read-only. */
-export function Mapa3DSeparacao({ aberto, onFechar, setor, titulo, descricao, selecionado, destacados, trajeto }: Props) {
+/** The sector's map with only two choices: the 3D warehouse or the simple top-view drawing. Read-only; `aberto` delays loading until it is shown. */
+export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, selecionado, destacados, trajeto }: Omit<Props, "onFechar">) {
   const [cena, setCena] = useState<Cena | null>(null);
   const [erro, setErro] = useState(false);
   const [modo, setModo] = useState<Modo>(modoSalvo);
@@ -68,9 +68,7 @@ export function Mapa3DSeparacao({ aberto, onFechar, setor, titulo, descricao, se
   }, [cena, setor, selecionado, destacados, trajeto]);
   const abrindo = <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o galpão...</p>;
 
-  return <Dialog open={aberto} onOpenChange={v => { if (!v) onFechar(); }}>
-    <DialogContent className="max-h-[92vh] w-[calc(100vw-1rem)] max-w-5xl gap-2 overflow-y-auto p-3 sm:p-4" data-testid="mapa-3d-separacao">
-      <DialogHeader className="pr-6 text-left"><DialogTitle className="break-words text-base">{titulo}</DialogTitle><DialogDescription className="text-xs">{descricao}</DialogDescription></DialogHeader>
+  return <div className="flex min-w-0 flex-col gap-2" data-testid="mapa-separacao-conteudo">
       <div className="flex gap-1 self-start rounded-lg bg-muted/60 p-0.5" role="group" aria-label="Como ver o mapa">
         <Button type="button" size="sm" variant={modo === "3d" ? "secondary" : "ghost"} aria-pressed={modo === "3d"} onClick={() => escolher("3d")}><Box className="mr-1.5 h-4 w-4" />Ver em 3D</Button>
         <Button type="button" size="sm" variant={modo === "simples" ? "secondary" : "ghost"} aria-pressed={modo === "simples"} onClick={() => escolher("simples")}><MapaIcone className="mr-1.5 h-4 w-4" />Ver sem 3D</Button>
@@ -81,6 +79,15 @@ export function Mapa3DSeparacao({ aberto, onFechar, setor, titulo, descricao, se
         <Canvas3D semControles config={setor} locais={cena!.locais} vinculados={cena!.ocupados} longarinas={cena!.longarinas} selecionado={selecionado} destacados={pintados} trajeto={trajeto} />
       </Suspense>}
       {!erro && pronta && setor && modo === "simples" && simples && <MapaSeparacao obstaculos={simples.obstaculos} trecho={trajeto ?? []} marcas={simples.marcas} descricao={`${titulo}. ${descricao}`} />}
+  </div>;
+}
+
+/** The same map in a window, opened on request (phones and screens without room for a fixed map). */
+export function Mapa3DSeparacao({ onFechar, ...mapa }: Props) {
+  return <Dialog open={mapa.aberto} onOpenChange={v => { if (!v) onFechar(); }}>
+    <DialogContent className="max-h-[92vh] w-[calc(100vw-1rem)] max-w-5xl gap-2 overflow-y-auto p-3 sm:p-4" data-testid="mapa-3d-separacao">
+      <DialogHeader className="pr-6 text-left"><DialogTitle className="break-words text-base">{mapa.titulo}</DialogTitle><DialogDescription className="text-xs">{mapa.descricao}</DialogDescription></DialogHeader>
+      <MapaSeparacaoConteudo {...mapa} />
     </DialogContent>
   </Dialog>;
 }

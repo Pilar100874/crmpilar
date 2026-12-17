@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Box, CalendarDays, Camera, Check, CircleCheck, CirclePause, Layers, Loader2, MapPin, Minus, Package, PencilLine, Plus, ScanLine, Search, SkipForward, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, CalendarDays, Check, CircleCheck, CirclePause, Layers, ListChecks, Loader2, MapPin, Minus, Package, PackageOpen, PencilLine, Plus, Route, ScanLine, Search, SkipForward, TrendingDown, TriangleAlert, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { QRScanner } from "@/components/ferramentas/QRScanner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,12 +14,13 @@ import { chaveEndereco, usePickingPedidos } from "@/hooks/usePickingPedidos";
 import { useTravasSeparacao } from "@/hooks/useTravasSeparacao";
 import { geometriaModulo, modulosAtivos, type SetorEstoque } from "@/lib/estoque/localizacoes";
 import { avaliarColeta, unidadePorMedida } from "@/lib/estoque/ajusteSeparacao";
-import { produtosLidos } from "@/lib/estoque/leituraProduto";
+import { leituraConfere, produtosLidos } from "@/lib/estoque/leituraProduto";
 import { chaveVaga, coletasPorPedido, letraPedido, necessidades, paresDeVaga, pontoEntrada, vagasPorProximidade, type LinhaColeta, type ParadaPicking, type Ponto } from "@/lib/estoque/picking";
 import { criarNavegador } from "@/lib/estoque/rotaPicking";
 import { chaveItem, filtrarPedidos, partesEndereco } from "@/lib/estoque/travasSeparacao";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
-import { Mapa3DSeparacao } from "./Mapa3DSeparacao";
+import { Mapa3DSeparacao, MapaSeparacaoConteudo } from "./Mapa3DSeparacao";
+import { CodigoBarras, FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido, useTelaLarga } from "./PainelEstacao";
 import { FaturarParcialDialog } from "./FaturarParcialDialog";
 import { descreverProgresso, dividirPedido } from "@/lib/estoque/separacaoParcial";
 
@@ -28,7 +29,7 @@ type Modo = "um" | "varios";
 interface Entrega { setorId: string; de: Ponto; origem: string; itens: { pedidoId: string; vagaId: string }[] }
 interface AjusteFeito { pedidoId: string; nome: string; unidade: string | null; de: number; para: number }
 const ETAPAS = ["Como separar", "Escolher pedido", "Onde colocar", "Separar"];
-const CARTAO = "rounded-lg border border-border bg-card shadow-sm";
+const CARTAO = "rounded-xl border border-border bg-card shadow-sm";
 const ler = (texto: string) => texto.trim() === "" ? NaN : Number(texto.replace(/\./g, "").replace(",", "."));
 const escrever = (valor: number) => String(Math.round(valor * 1000) / 1000).replace(".", ",");
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
@@ -58,16 +59,16 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const [ajustes, setAjustes] = useState<AjusteFeito[]>([]);
   /** Products (stop + product) whose code the operator already read at the stop he is at. */
   const [lidos, setLidos] = useState<Set<string>>(new Set());
-  const [codigoLido, setCodigoLido] = useState("");
-  const [erroLeitura, setErroLeitura] = useState("");
-  const [camera, setCamera] = useState(false);
   const [lendo, setLendo] = useState(false);
+  /** The comparison between picking the orders together and one at a time is open. */
+  const [comparar, setComparar] = useState(false);
+  const telaLarga = useTelaLarga();
   /** The operator stopped on purpose: what is picked stays in the slot and the order can be resumed later. */
   const [pausado, setPausado] = useState(false);
   const [parcial, setParcial] = useState<string | null>(null);
   /** Orders released for invoicing with only what was picked → their balance order. */
   const [parciais, setParciais] = useState<Record<string, string>>({});
-  const limparLeitura = () => { setLidos(new Set()); setCodigoLido(""); setErroLeitura(""); setCamera(false); };
+  const limparLeitura = () => setLidos(new Set());
 
   const { travados, deOutros, travar, liberar } = useTravasSeparacao(estabelecimentoId, usuarioId);
   const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, escolhidos, escolhidas, travados, evitar });
@@ -205,32 +206,35 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     if (r && Number(r.de) !== Number(r.para)) setAjustes(a => [...a, { pedidoId, nome: p?.nome ?? "Item", unidade: p?.unidade ?? null, de: Number(r.de), para: Number(r.para) }]);
     recarregar();
   }
-  /** Products of the stop that may only be picked after their code is read, once each even when several orders ask it. */
-  const exigemLeitura = (alvo: ParadaPicking) => {
-    const mapa = new Map<string, { id: string; nome: string; codigos: string[]; pedidos: string[] }>();
-    for (const l of alvo.linhas) { const p = produto(l.pedidoId, l.produtoId); if (!p?.exigeLeitura || !plano?.vagas[chaveVaga(l.pedidoId, alvo.setorId)]) continue;
-      const atual = mapa.get(l.produtoId); if (atual) atual.pedidos.push(l.pedidoId); else mapa.set(l.produtoId, { id: l.produtoId, nome: p.nome, codigos: p.codigos ?? [], pedidos: [l.pedidoId] }); }
+  /** Products of the stop, once each even when several orders ask it; `exige` marks the ones that may only be picked after their code is read. */
+  const produtosDaParada = (alvo: ParadaPicking) => {
+    const mapa = new Map<string, { id: string; nome: string; codigo: string | null; codigos: string[]; pedidos: string[]; exige: boolean; foto?: string | null; quantidade: number; unidade: string | null }>();
+    for (const l of alvo.linhas) { const p = produto(l.pedidoId, l.produtoId); if (!p || !plano?.vagas[chaveVaga(l.pedidoId, alvo.setorId)]) continue;
+      const atual = mapa.get(l.produtoId); if (atual) { atual.pedidos.push(l.pedidoId); atual.quantidade += l.quantidade; } else mapa.set(l.produtoId, { id: l.produtoId, nome: p.nome, codigo: p.codigo, codigos: p.codigos ?? [], pedidos: [l.pedidoId], exige: !!p.exigeLeitura, foto: p.foto, quantidade: l.quantidade, unidade: p.unidade }); }
     return [...mapa.values()];
   };
   const chaveLido = (paradaId: string, produtoId: string) => `${paradaId}|${produtoId}`;
-  /** A code read by a reader, the camera or typed: frees the product it belongs to and records who read it. */
-  async function lerCodigo(alvo: ParadaPicking, texto: string) {
-    if (lendo || !texto.trim()) return;
-    setCamera(false);
-    const achados = produtosLidos(texto, exigemLeitura(alvo));
-    if (!achados.length) { setErroLeitura("Este código não é de um produto desta parada que exige leitura."); return; }
+  /** A code read by a reader, the camera or typed: confers the product it belongs to, and records who read it when the product requires reading. Returns what is wrong with the code, if anything. */
+  async function lerCodigo(alvo: ParadaPicking, texto: string): Promise<string | void> {
+    if (lendo) return;
+    const achados = produtosLidos(texto, produtosDaParada(alvo));
+    if (!achados.length) {
+      for (const outra of paradas) if (outra !== alvo) for (const l of outra.linhas) { const p = produto(l.pedidoId, l.produtoId);
+        if (p && leituraConfere(texto, { id: p.produtoId, codigos: p.codigos ?? [] })) return `Item errado: este código é de ${p.nome}, que fica em ${outra.codigo}.`; }
+      return "Item errado: este código não é de nenhum item desta parada.";
+    }
     setLendo(true);
     try {
-      for (const a of achados) for (const pedidoId of a.pedidos) {
+      for (const a of achados.filter(x => x.exige)) for (const pedidoId of a.pedidos) {
         const { error } = await supabase.rpc("estoque_registrar_leitura" as any, { p_orcamento: pedidoId, p_produto: a.id, p_codigo: texto.trim() } as any);
         if (error) throw error;
       }
       setLidos(atual => new Set([...atual, ...achados.map(a => chaveLido(alvo.localizacaoId, a.id))]));
-      setCodigoLido(""); setErroLeitura("");
-      toast.success(`Código lido: ${achados.map(a => a.nome).join(", ")}`);
-    } catch (e) { setErroLeitura(`Não foi possível registrar a leitura. ${mensagem(e)}`); }
+      toast.success(`Código conferido: ${achados.map(a => a.nome).join(", ")}`);
+    } catch (e) { return `Não foi possível registrar a leitura. ${mensagem(e)}`; }
     finally { setLendo(false); }
   }
+  function irParaParada(id: string) { setDigitadas({}); setFechados({}); limparLeitura(); setAtualId(id); }
   function pular() {
     const i = paradas.findIndex(p => p.localizacaoId === parada?.localizacaoId);
     setDigitadas({}); setFechados({}); limparLeitura();
@@ -262,7 +266,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     <ul className="mt-1 space-y-0.5">{itens.map((a, i) => <li key={i} className="break-words text-sm">{letra(a.pedidoId)} · {a.nome}: pedido original <strong>{com(a.de, a.unidade)}</strong>, separado <strong>{com(a.para, a.unidade)}</strong></li>)}</ul>
   </div>;
 
-  return <div className="mx-auto w-full max-w-5xl space-y-4" data-testid="separar-pedidos">
+  return <div className={cn("mx-auto w-full space-y-4", etapa === 4 ? "max-w-6xl" : "max-w-5xl")} data-testid="separar-pedidos">
     <ol className={`flex items-start px-1 py-3 ${CARTAO}`} aria-label="Etapas da separação">{ETAPAS.map((nome, i) => { const n = i + 1, feita = n < etapa, atual = n === etapa; return <li key={nome} aria-current={atual ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 px-1 text-center">
       {i > 0 && <span aria-hidden className={`absolute right-1/2 top-[14px] h-0.5 w-full -translate-y-1/2 ${n <= etapa ? "bg-primary" : "bg-border"}`} />}
       <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-sm font-bold ${atual ? "border-primary bg-primary text-primary-foreground shadow-md" : feita ? "border-primary bg-background text-primary" : "border-border bg-background text-muted-foreground"}`}>{feita ? <Check className="h-4 w-4" /> : n}</span>
@@ -371,41 +375,61 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         const avaliadas = coletaveis.map(l => avaliar(parada, l)), acima = acimaDoEndereco(parada);
         const invalido = avaliadas.some(a => a.erro) || acima.size > 0, nadaPego = avaliadas.every(a => a.situacao === "nada");
         const pronta = travaPronta === chaveTrava;
-        const exigem = exigemLeitura(parada), semLeitura = exigem.filter(e => !lidos.has(chaveLido(parada.localizacaoId, e.id)));
+        const todos = produtosDaParada(parada), exigem = todos.filter(t => t.exige), semLeitura = exigem.filter(e => !lidos.has(chaveLido(parada.localizacaoId, e.id)));
+        const conferidos = todos.filter(t => lidos.has(chaveLido(parada.localizacaoId, t.id))).length, foco = todos.find(t => !lidos.has(chaveLido(parada.localizacaoId, t.id))) ?? todos[0];
+        const codigoFoco = foco?.codigos.find(c => /^\d{13}$/.test(c)) ?? foco?.codigos[0];
+        const indice = paradas.indexOf(parada), trajetoParada = de ? andar(parada.setorId, de, parada) : undefined;
+        const economia = Math.round(plano.distanciaSeparada - plano.distancia), setorDaParada = setores.find(x => x.id === parada.setorId);
+        const tituloMapa = `Endereço ${parada.codigo}`, descricaoMapa = `Caminho até o endereço no depósito ${parada.setor}.`, destacadosMapa = vagasDaParada.map(v => v.vaga!.id);
         const faltaLer = semLeitura.filter(e => coletaveis.some(l => l.produtoId === e.id && avaliar(parada, l).situacao !== "nada"));
-        return <div className="space-y-3">
-            <div className="rounded-lg border border-primary bg-primary/10 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary"><MapPin className="h-4 w-4" />Vá até</p>{botaoMapa}</div>
-              <p className="break-words text-xl font-bold tracking-tight" data-testid="endereco-parada">{parada.codigo}</p>
-              {partes && <p className="mt-2 flex flex-wrap gap-1.5">{partes.map(p => <span key={p.rotulo} className="rounded-lg bg-background px-2 py-0.5 text-sm"><span className="text-muted-foreground">{p.rotulo} </span><strong>{p.valor}</strong></span>)}</p>}
-              <p className="mt-1 text-sm text-muted-foreground">Depósito {parada.setor}</p>
-            </div>
-            {exigem.length > 0 && <div className={cn("p-3", CARTAO, semLeitura.length ? "border-warning/60 bg-warning/5" : "border-success/50 bg-success/5")} data-testid="leitura-produto">
-              <p className="flex items-center gap-1.5 text-sm font-semibold"><ScanLine className="h-4 w-4 text-primary" />Leia o código antes de separar</p>
-              <p className="text-sm text-muted-foreground">{semLeitura.length ? `Falta ler: ${semLeitura.map(e => e.nome).join(", ")}. Use o leitor, a câmera ou digite o código.` : "Todos os produtos que exigem leitura já foram lidos."}</p>
-              {semLeitura.length > 0 && <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); void lerCodigo(parada, codigoLido); }}>
-                <Input autoFocus autoComplete="off" className="h-9 min-w-0 flex-1 basis-40 text-sm" aria-label="Código lido do produto" placeholder="Bipe ou digite o código" value={codigoLido} onChange={e => { setCodigoLido(e.target.value); setErroLeitura(""); }} />
-                <Button type="submit" size="sm" disabled={lendo || !codigoLido.trim()}>{lendo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}Conferir</Button>
-                <Button type="button" size="sm" variant="outline" aria-pressed={camera} onClick={() => setCamera(v => !v)}><Camera className="mr-1.5 h-4 w-4" />Usar a câmera</Button>
-              </form>}
-              {erroLeitura && <p role="alert" className="mt-2 flex gap-2 text-sm font-medium text-destructive"><TriangleAlert className="h-4 w-4 shrink-0" />{erroLeitura}</p>}
-              {camera && semLeitura.length > 0 && <div className="mt-2"><QRScanner onScan={texto => void lerCodigo(parada, texto)} onClose={() => setCamera(false)} /></div>}
-            </div>}
-            <div><p className="text-sm font-semibold">Pegue aqui</p><p className="text-sm text-muted-foreground">Se pegar uma quantidade diferente, corrija o número antes de confirmar.</p></div>
+        return <div className="space-y-3" data-testid="estacao-separacao">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <PainelEstacao icone={Route} titulo="Trajeto" lateral={telaLarga ? undefined : botaoMapa} data-testid="painel-trajeto">
+              {telaLarga && <MapaSeparacaoConteudo aberto setor={setorDaParada} titulo={tituloMapa} descricao={descricaoMapa} selecionado={parada.localizacaoId} destacados={destacadosMapa} trajeto={trajetoParada} />}
+              <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5", telaLarga && "mt-2")}>
+                <ol className="flex min-w-0 flex-1 flex-wrap items-center gap-1" aria-label="Paradas do trajeto">{paradas.slice(0, 14).map((p, i) => <li key={p.localizacaoId} className="flex items-center gap-1">
+                  {i > 0 && <span aria-hidden className="h-px w-2 bg-border" />}
+                  <button type="button" title={p.codigo} aria-label={`Parada ${i + 1}: ${p.codigo}`} aria-current={p === parada ? "step" : undefined} disabled={salvando} onClick={() => irParaParada(p.localizacaoId)}
+                    className={cn("inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors", p === parada ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
+                    <span className="tabular-nums">{i + 1}</span>{p === parada && <span className="truncate">{curto(p.codigo)}</span>}</button>
+                </li>)}{paradas.length > 14 && <li className="text-xs text-muted-foreground">+{paradas.length - 14}</li>}</ol>
+                <span className="text-sm font-semibold tabular-nums" title="Caminhada total do trajeto">{Math.round(plano.distancia).toLocaleString("pt-BR")} m</span>
+                {economia > 0 && <button type="button" onClick={() => setComparar(true)} className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success hover:bg-success/20" data-testid="economia-trajeto"><TrendingDown className="h-3.5 w-3.5" />{economia.toLocaleString("pt-BR")} m a menos</button>}
+              </div>
+            </PainelEstacao>
+            <PainelEstacao icone={ScanLine} titulo="Leitor do item" data-testid="leitura-produto" lateral={<SeloEstado tom={semLeitura.length ? "aviso" : conferidos === todos.length && todos.length > 0 ? "ok" : "pronto"}>{semLeitura.length ? "Leitura obrigatória" : conferidos === todos.length && todos.length > 0 ? "Conferido" : "Pronto"}</SeloEstado>}>
+              <div className="rounded-xl border border-primary/40 bg-primary/5 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary"><MapPin className="h-4 w-4" />Vá até</p>
+                <p className="break-words text-xl font-bold tracking-tight" data-testid="endereco-parada">{parada.codigo}</p>
+                {partes && <p className="mt-2 flex flex-wrap gap-1.5">{partes.map(p => <span key={p.rotulo} className="rounded-lg bg-background px-2 py-0.5 text-sm"><span className="text-muted-foreground">{p.rotulo} </span><strong>{p.valor}</strong></span>)}</p>}
+                <p className="mt-1 text-sm text-muted-foreground">Depósito {parada.setor}</p>
+              </div>
+              {foco && <div className="mt-3 flex items-center gap-3" data-testid="item-em-foco">
+                <FotoProduto src={foco.foto} nome={foco.nome} grande />
+                <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold leading-tight">{foco.nome}</p>
+                  <p className="text-xs text-muted-foreground">{foco.codigo ? `Código ${foco.codigo} · ` : ""}há {com(noEndereco(parada.localizacaoId, foco.id), foco.unidade)} aqui</p></div>
+                <span className="shrink-0 rounded-lg bg-muted px-2 py-1 text-sm font-bold tabular-nums">× {com(foco.quantidade, foco.unidade)}</span>
+              </div>}
+              {codigoFoco && <div className="mt-2"><CodigoBarras codigo={codigoFoco} /></div>}
+              <div className="mt-3"><LeitorCodigo key={parada.localizacaoId} rotulo="Código lido do produto" desabilitado={!todos.length} onLer={texto => lerCodigo(parada, texto)}
+                ajuda={semLeitura.length ? `Falta ler: ${semLeitura.map(e => e.nome).join(", ")}. Use o leitor, a câmera ou digite o código.` : todos.length > conferidos ? "Bipe o código de barras ou o QR do produto para conferir se é o item certo." : "Todos os itens desta parada foram conferidos."} /></div>
+            </PainelEstacao>
+          </div>
+          <PainelEstacao icone={ListChecks} titulo="Lista de separação" data-testid="lista-separacao" lateral={<span className="flex items-center gap-2 text-xs text-muted-foreground"><span className="tabular-nums">Parada {indice + 1} de {paradas.length}</span><span className="w-24"><Segmentos total={paradas.length} feitos={indice} rotulo="Paradas já feitas" /></span></span>}>
+            <p className="mb-2 text-sm text-muted-foreground">Pegue aqui. Se pegar uma quantidade diferente, corrija o número antes de confirmar.</p>
             <ul className="grid gap-2 lg:grid-cols-2">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId), a = avaliar(parada, l), unidade = p?.unidade;
               const texto = digitadas[a.k] ?? escrever(l.quantidade), definir = (valor: string) => setDigitadas(d => ({ ...d, [a.k]: valor }));
               const passo = (delta: number) => definir(escrever(Math.max(0, (Number.isFinite(a.digitada) ? a.digitada : 0) + delta)));
               const erroLinha = a.erro ?? (acima.has(l.produtoId) ? `Somando os pedidos, passa do que há neste endereço (${com(a.ha, unidade)}).` : "");
               const depois = a.pedida - a.falta + (Number.isFinite(a.digitada) ? a.digitada : 0), rotulo = `${p?.nome ?? "item"} do pedido ${letra(l.pedidoId)}`;
               return <li key={a.k} className={cn("p-3", CARTAO, erroLinha && "border-destructive")} data-testid="linha-coleta">
-                <p className="flex items-start gap-3">{selo(l.pedidoId, true)}
-                  <span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold leading-tight">{p?.nome}</span>{p?.codigo && <span className="block text-sm text-muted-foreground">Código {p.codigo}</span>}
+                <p className="flex items-start gap-3"><FotoProduto src={p?.foto} nome={p?.nome ?? "item"} />
+                  <span className="min-w-0 flex-1"><span className="flex items-start gap-2">{selo(l.pedidoId)}<span className="min-w-0 break-words text-sm font-bold leading-tight">{p?.nome}</span></span>{p?.codigo && <span className="block text-sm text-muted-foreground">Código {p.codigo}</span>}
                     <span className="block break-words text-sm text-muted-foreground">Pedido {numeroPedido(l.pedidoId)} · {cliente(l.pedidoId)}</span></span></p>
                 <p className="mt-2 flex flex-wrap gap-1.5 text-sm"><span className="rounded-lg bg-primary/10 px-2 py-0.5 font-semibold text-primary">Sugerido: {com(l.quantidade, unidade)}</span><span className="rounded-lg bg-muted px-2 py-0.5">Pedido precisa de {com(a.falta, unidade)}</span><span className="rounded-lg bg-muted px-2 py-0.5">Há {com(a.ha, unidade)} aqui</span></p>
                 {v ? <>
-                  {p?.exigeLeitura && (lidos.has(chaveLido(parada.localizacaoId, l.produtoId))
-                    ? <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success"><Check className="h-3.5 w-3.5" />Código lido</p>
-                    : <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning"><ScanLine className="h-3.5 w-3.5" />Aguardando a leitura do código</p>)}
+                  {lidos.has(chaveLido(parada.localizacaoId, l.produtoId)) ? <p className="mt-2"><SeloLido /></p>
+                    : p?.exigeLeitura && <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning"><ScanLine className="h-3.5 w-3.5" />Aguardando a leitura do código</p>}
                   <Label htmlFor={`qtd-${a.k}`} className="mt-3 block">Quanto você pegou?</Label>
                   <div className="mt-1 flex items-center gap-2">
                     <Button type="button" variant="outline" className="h-9 w-9 shrink-0 p-0" aria-label={`Diminuir a quantidade de ${rotulo}`} onClick={() => passo(-1)}><Minus className="h-4 w-4" /></Button>
@@ -428,6 +452,16 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                 </> : <p className="mt-2 text-sm font-semibold text-destructive">Sem vaga livre neste depósito: este item fica para depois</p>}
                 {v && !erroLinha && unidadePorMedida(unidade) && a.situacao !== "mais" && <p className="mt-1 text-xs text-muted-foreground">Produto por peso ou medida: se der mais ou menos que o pedido, digite o que pesou.</p>}
               </li>; })}</ul>
+            {paradas.length > 1 && <div className="mt-3 border-t border-border pt-2" data-testid="proximas-paradas">
+              <p className="pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Próximas paradas</p>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{paradas.filter(p => p !== parada).slice(0, 8).map(p => { const primeiro = produto(p.linhas[0].pedidoId, p.linhas[0].produtoId); return <li key={p.localizacaoId}>
+                <button type="button" disabled={salvando} onClick={() => irParaParada(p.localizacaoId)} className="flex w-full items-center gap-2 rounded-xl border border-border bg-background p-2 text-left hover:border-primary/50">
+                  <FotoProduto src={primeiro?.foto} nome={primeiro?.nome ?? "item"} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{primeiro?.nome}{p.linhas.length > 1 ? ` +${p.linhas.length - 1}` : ""}</span>
+                    <span className="block truncate text-xs text-muted-foreground">Parada {String(paradas.indexOf(p) + 1).padStart(2, "0")} · {curto(p.codigo)}</span></span>
+                </button></li>; })}</ul>
+            </div>}
+          </PainelEstacao>
             {comOutros.length > 0 && <p className="flex gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground"><Users className="h-4 w-4 shrink-0" /><span>{comOutros.length === 1 ? "1 item está" : `${comOutros.length} itens estão`} sendo pego por {[...new Set(comOutros.map(c => c.quem))].join(", ")} e não aparece no seu caminho.</span></p>}
             <div className="sticky bottom-0 z-10 space-y-2 bg-background/95 py-3 backdrop-blur">
               {faltaLer.length > 0 && <p className="text-sm text-warning" data-testid="falta-leitura">Leia o código de {faltaLer.map(e => e.nome).join(", ")} para confirmar.</p>}
@@ -435,8 +469,20 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               {paradas.length > 1 && <Button type="button" variant="outline" className="h-9 w-full text-sm" disabled={salvando} onClick={pular}><SkipForward className="mr-2 h-4 w-4" />Pular esta parada por enquanto</Button>}
               <Button type="button" variant="ghost" className="h-9 w-full text-sm" disabled={salvando} onClick={() => void pausar()}><CirclePause className="mr-2 h-4 w-4" />Parar agora e continuar depois</Button>
             </div>
-          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no depósito ${parada.setor}.`}
-            selecionado={parada.localizacaoId} destacados={vagasDaParada.map(v => v.vaga!.id)} trajeto={de ? andar(parada.setorId, de, parada) : undefined} />
+          {!telaLarga && <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setorDaParada} titulo={tituloMapa} descricao={descricaoMapa} selecionado={parada.localizacaoId} destacados={destacadosMapa} trajeto={trajetoParada} />}
+          <Dialog open={comparar} onOpenChange={setComparar}>
+            <DialogContent className="w-[calc(100vw-1rem)] max-w-md" data-testid="comparar-trajeto">
+              <DialogHeader className="text-left"><DialogTitle className="text-base">Comparação do trajeto</DialogTitle><DialogDescription>Caminhada dentro dos depósitos, já contando levar o material até as vagas de separação.</DialogDescription></DialogHeader>
+              <div className="grid grid-cols-2 gap-2">
+                {([["Um pedido de cada vez", plano.distanciaSeparada, false], ["Juntos, pelo trajeto sugerido", plano.distancia, true]] as const).map(([nome, metros, melhor]) => <div key={nome} className={cn("rounded-xl border p-3", melhor ? "border-primary/40 bg-primary/5" : "border-border bg-muted/40")}>
+                  <p className={cn("text-xs", melhor ? "font-medium text-primary" : "text-muted-foreground")}>{nome}</p>
+                  <p className="text-2xl font-bold tabular-nums">{Math.round(metros).toLocaleString("pt-BR")} m</p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full", melhor ? "bg-primary" : "bg-muted-foreground/50")} style={{ width: `${Math.max(4, (metros / Math.max(plano.distanciaSeparada, 1)) * 100)}%` }} /></div>
+                </div>)}
+              </div>
+              <p className="text-sm font-semibold">{economia.toLocaleString("pt-BR")} m a menos · {Math.round((economia / Math.max(plano.distanciaSeparada, 1)) * 100)}% mais curto</p>
+            </DialogContent>
+          </Dialog>
         </div>;
       })()}
 
@@ -457,6 +503,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                 {separado > 1e-6 ? <Button type="button" variant="outline" className="mt-2 h-9 w-full whitespace-normal text-sm" disabled={salvando} onClick={() => void fecharItem(f.pedidoId, f.produtoId)}>{salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PencilLine className="mr-2 h-4 w-4 shrink-0" />}Fechar este item com {com(separado, p?.unidade)}</Button>
                   : <p className="mt-1 text-sm text-muted-foreground">Nada deste item foi separado; ele continua pendente no pedido.</p>}
               </div>; })}
+            {s && (pronto || !!saldoId) && <Button type="button" size="sm" className="mt-2" onClick={() => setParametros({ tela: "embalar", pedido: id })} data-testid="ir-para-embalagem"><PackageOpen className="mr-1.5 h-4 w-4" />Embalar e etiquetar<ArrowRight className="ml-1.5 h-4 w-4" /></Button>}
             {divisao && divisao.total > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="progresso-pedido">
               <p className="text-sm text-muted-foreground">{descreverProgresso(divisao)}</p>
               {divisao.pode && !outros.length && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}
