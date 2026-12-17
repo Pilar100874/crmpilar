@@ -52,4 +52,4 @@
 - Product editor layout uses a scoped width container for its grids and wrapping selectors, so embedded desktop panels and mobile tabs remain legible without horizontal clipping.
 - Storage editor undo snapshots the sector draft, beam overrides and library dimensions; pointer previews form one step and beams persist only with confirmed sector Save, so undo never rewrites saved inventory.
 <!-- LOVABLE:END -->
-- The unit a user is viewing is `usuarios.unidade_id`, changed only through the `selecionar_minha_unidade` RPC and listed by `minhas_unidades_disponiveis`; screens start their unit filter with `useFilialPadrao` (src/lib/unidade/unidadeSelecionada.ts), so RLS helpers and screen filters follow one source.
+- The viewed unit is `usuarios.unidade_id`, changed only via the `selecionar_minha_unidade` RPC; screens start unit filters with `useFilialPadrao`, so RLS and filters share one source.
