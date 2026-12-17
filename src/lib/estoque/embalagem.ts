@@ -1,7 +1,8 @@
 /** Packing a picked order into volumes: what is still to pack, the weight of a volume and whether a quantity may enter it. Pure; the database checks the same limits. */
+import type { MedidasProduto } from "./arranjoCaixa";
 export const MAX_VOLUMES_PEDIDO = 500;
 export interface Embalagem { id: string; nome: string; comprimento_cm: number; largura_cm: number; altura_cm: number; /** Weight of the empty package. */ peso_kg: number; ativo: boolean }
-export interface ItemSeparado { produtoId: string; nome: string; codigo: string | null; unidade: string | null; /** Picked for the order. */ separado: number; pesoUnitario: number | null; exigeLeitura: boolean; codigos: string[]; foto?: string | null }
+export interface ItemSeparado { produtoId: string; nome: string; codigo: string | null; unidade: string | null; /** Picked for the order. */ separado: number; pesoUnitario: number | null; exigeLeitura: boolean; codigos: string[]; foto?: string | null; /** Measures of one unit for the packing simulation; null when the register has none. */ medidas?: MedidasProduto | null }
 export interface ItemVolume { produtoId: string; quantidade: number; lido: boolean }
 export interface VolumePedido { id: string; numero: number; embalagemId: string | null; embalagemNome: string | null; pesoKg: number | null; fechadoEm: string | null; itens: ItemVolume[] }
 export interface FaltaEmbalar { produtoId: string; separado: number; embalado: number; falta: number }

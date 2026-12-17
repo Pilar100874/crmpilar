@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronDown, ClipboardList, Loader2, LockOpen, PackageCheck, PackageOpen, Plus, Printer, Scale, Search, ShieldCheck, Sticker, Trash2, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ClipboardList, Lightbulb, Loader2, LockOpen, PackageCheck, PackageOpen, Plus, Printer, Scale, Search, ShieldCheck, Sticker, Trash2, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,8 @@ import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { MAX_VOLUMES_PEDIDO, avaliarItemVolume, faltaEmbalar, medidasDaEmbalagem, litrosDaEmbalagem, pesoDoVolume, pesoParaFechar, proximoNumero, resumoEmbalagem, semPesoNoVolume, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "@/lib/estoque/embalagem";
 import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
 import { codigosDoProduto, produtosLidos } from "@/lib/estoque/leituraProduto";
-import { CaixaEmbalagem } from "./CaixaEmbalagem";
+import { arranjarNaCaixa, medidasDoProduto, sugerirEmbalagem, type ItemArranjo } from "@/lib/estoque/arranjoCaixa";
+import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
 import { FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; separado: boolean; volumes: number; fechados: number }
@@ -100,7 +101,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
         coletas.forEach(c => somas.set(c.produto_id, (somas.get(c.produto_id) ?? 0) + (Number(c.quantidade) || 0)));
         const produtos: any[] = [];
         for (const lote of emLotes([...somas.keys()])) {
-          const r = await sb.from("produtos").select("id,nome,codigo,unidade,foto_url,peso_unitario,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin").in("id", lote);
+          const r = await sb.from("produtos").select("id,nome,codigo,unidade,foto_url,peso_unitario,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin,formato_geometrico,comprimento,largura,altura,diametro,permite_girar_qualquer_angulo,permite_empilhamento_acima,peso_maximo_empilhamento_kg").in("id", lote);
           if (r.error) throw r.error; produtos.push(...r.data);
         }
         const [vol, notas] = await Promise.all([
@@ -110,7 +111,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
         if (vol.error) throw vol.error;
         if (!ativo) return;
         setPedido({
-          itens: produtos.map(p => ({ produtoId: p.id, nome: p.nome, codigo: p.codigo, unidade: p.unidade, separado: Math.round((somas.get(p.id) ?? 0) * 1000) / 1000, pesoUnitario: p.peso_unitario == null ? null : Number(p.peso_unitario), exigeLeitura: !!p.exige_leitura_separacao, codigos: codigosDoProduto(p), foto: p.foto_url })).sort((a, b) => a.nome.localeCompare(b.nome)),
+          itens: produtos.map(p => ({ produtoId: p.id, nome: p.nome, codigo: p.codigo, unidade: p.unidade, separado: Math.round((somas.get(p.id) ?? 0) * 1000) / 1000, pesoUnitario: p.peso_unitario == null ? null : Number(p.peso_unitario), exigeLeitura: !!p.exige_leitura_separacao, codigos: codigosDoProduto(p), foto: p.foto_url, medidas: medidasDoProduto(p) })).sort((a, b) => a.nome.localeCompare(b.nome)),
           volumes: (vol.data as any[]).map(v => ({ id: v.id, numero: v.numero, embalagemId: v.embalagem_id, embalagemNome: v.embalagem_nome, pesoKg: v.peso_kg == null ? null : Number(v.peso_kg), fechadoEm: v.fechado_em, itens: (v.estoque_separacao_volume_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, quantidade: Number(i.quantidade), lido: !!i.lido })) })),
           nfe: numeroNfeDoPedido(notas.data ?? []),
         });
@@ -137,6 +138,23 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   const estimado = volume ? pesoDoVolume(volume, itens, embalagens) : 0;
   const semPeso = volume ? semPesoNoVolume(volume, itens) : [];
   const paraEtiqueta = volumesParaEtiqueta(volumes);
+  const nomeDe = (id: string) => itens.find(i => i.produtoId === id)?.nome ?? "item";
+  const corDoProduto = useCallback((id: string) => Math.max(0, itens.findIndex(i => i.produtoId === id)), [itens]);
+  const caixaDoVolume = embalagemDe(volume);
+  /** Where each unit of the shown volume sits inside its package. */
+  const arranjo = useMemo(() => {
+    if (!volume || !caixaDoVolume) return null;
+    return arranjarNaCaixa(caixaDoVolume, volume.itens.map(i => ({ produtoId: i.produtoId, quantidade: i.quantidade, medidas: itens.find(p => p.produtoId === i.produtoId)?.medidas ?? null })));
+  }, [volume, caixaDoVolume, itens]);
+  /** Best package for what is in the open volume plus everything still loose. */
+  const sugestao = useMemo(() => {
+    const conteudo = new Map<string, number>();
+    aberto?.itens.forEach(i => conteudo.set(i.produtoId, (conteudo.get(i.produtoId) ?? 0) + i.quantidade));
+    faltas.forEach(f => { if (f.falta > 0) conteudo.set(f.produtoId, (conteudo.get(f.produtoId) ?? 0) + f.falta); });
+    const lista: ItemArranjo[] = [...conteudo].map(([produtoId, quantidade]) => ({ produtoId, quantidade, medidas: itens.find(p => p.produtoId === produtoId)?.medidas ?? null }));
+    return sugerirEmbalagem(embalagens.filter(e => e.ativo), lista);
+  }, [aberto, faltas, itens, embalagens]);
+  const foraDaCaixa = arranjo ? Object.entries(arranjo.fora) : [];
   const etapa = resumo.pronto ? (etiquetado ? 4 : 3) : resumo.tudoEmbalado ? 2 : volumes.some(v => v.itens.length) ? 1 : 0;
 
   async function executar(acao: () => Promise<{ error: unknown } | void>, falha: string) {
@@ -148,7 +166,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   /** Opens a new volume; the package can be changed while it is open. */
   async function novoVolume(embalagemId?: string): Promise<string | null> {
     if (volumes.length >= MAX_VOLUMES_PEDIDO) { toast.error(`O pedido já tem ${MAX_VOLUMES_PEDIDO} volumes.`); return null; }
-    const e = embalagens.find(x => x.id === embalagemId) ?? embalagemDe(volumes[volumes.length - 1]) ?? ativas[0];
+    const e = embalagens.find(x => x.id === embalagemId) ?? sugestao?.embalagem ?? embalagemDe(volumes[volumes.length - 1]) ?? ativas[0];
     const { data, error } = await sb.from("estoque_separacao_volumes").insert({ estabelecimento_id: estabelecimentoId, orcamento_id: pedidoId, numero: proximoNumero(volumes), embalagem_id: e?.id ?? null, embalagem_nome: e?.nome ?? null }).select("id").single();
     if (error) { toast.error(`Não foi possível abrir o volume. ${mensagem(error)}`); return null; }
     setVolumeId(data.id); setPeso("");
@@ -258,7 +276,17 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={salvando || !!aberto || resumo.tudoEmbalado} title={aberto ? "Feche o volume aberto antes de abrir outro" : resumo.tudoEmbalado ? "Tudo já está embalado" : undefined} onClick={() => void novoVolume().then(id => { if (id) recarregar(); })}><Plus className="mr-1 h-3.5 w-3.5" />Novo volume</Button>
         </div>
         <div className="rounded-xl bg-muted/40 p-3 sm:p-5">
-          <CaixaEmbalagem fechado={!!volume?.fechadoEm} nome={volume?.embalagemNome ?? "Volume do pedido"} medidas={embalagemDe(volume) ? medidasDaEmbalagem(embalagemDe(volume)!) : undefined}>
+          {volume && caixaDoVolume && arranjo && <Caixa3D identidade={volume.id} caixa={caixaDoVolume} unidades={arranjo.colocadas} corDoProduto={corDoProduto} fechado={!!volume.fechadoEm}
+            rotulo={{ titulo: atual?.cliente ?? "", subtitulo: `Pedido ${numeroPedido(pedidoId)}`, numero: paraEtiqueta.includes(volume) ? `${paraEtiqueta.indexOf(volume) + 1}/${paraEtiqueta.length}` : String(volume.numero) }}
+            descricao={`${volume.fechadoEm ? "Embalagem fechada" : "Embalagem aberta"}: ${caixaDoVolume.nome}, ${medidasDaEmbalagem(caixaDoVolume)}, com ${arranjo.colocadas.length} ${arranjo.colocadas.length === 1 ? "unidade arrumada" : "unidades arrumadas"}`} />}
+          {volume && !caixaDoVolume && <p className="rounded-lg bg-background/70 p-3 text-center text-sm text-muted-foreground">Escolha a embalagem deste volume para ver a simulação dos produtos dentro dela.</p>}
+          {volume && arranjo && !volume.fechadoEm && volume.itens.length > 0 && <div className="mt-2 space-y-1 text-xs" data-testid="simulacao-embalagem">
+            <p className="flex items-center gap-2 text-muted-foreground"><span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-background"><span className={cn("block h-full rounded-full", foraDaCaixa.length ? "bg-warning" : "bg-success")} style={{ width: `${Math.round(arranjo.ocupacao * 100)}%` }} /></span>
+              <span className="shrink-0 tabular-nums">{Math.round(arranjo.ocupacao * 100)}% da embalagem ocupada</span></p>
+            {foraDaCaixa.length > 0 && <p role="status" className="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 font-medium text-warning"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Pela simulação não {foraDaCaixa.length === 1 && foraDaCaixa[0][1] === 1 ? "cabe" : "cabem"} nesta embalagem: {foraDaCaixa.map(([id, n]) => `${n} × ${nomeDe(id)}`).join(", ")}. Troque a embalagem ou passe para outro volume.</span></p>}
+            {arranjo.semMedida.length > 0 && <p className="text-muted-foreground">Fora da simulação (sem medidas no cadastro ou vendido por peso): {arranjo.semMedida.map(nomeDe).join(", ")}.</p>}
+          </div>}
+          <div className={volume && caixaDoVolume ? "mt-2" : ""}>
           {!volume ? <p className="py-8 text-center text-sm text-muted-foreground">Nenhum volume aberto. Leia o código de um item ou toque em <strong>Colocar</strong> na conferência para começar o primeiro volume.</p>
             : volume.fechadoEm ? <div className="mx-auto w-full max-w-sm overflow-hidden rounded-lg border-2 border-border bg-accent/40" data-testid="volume-fechado">
               <div className="h-3 bg-primary/70" aria-hidden />
@@ -273,11 +301,11 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">{volume.itens.map(i => { const p = itens.find(x => x.produtoId === i.produtoId); return <li key={i.produtoId} className="relative rounded-lg border border-border bg-card p-2 text-center">
                 <button type="button" className="absolute right-1 top-1 rounded-md p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Tirar ${p?.nome ?? "item"} do volume`} disabled={salvando} onClick={() => setExcluir({ tipo: "item", volume, produtoId: i.produtoId, nome: p?.nome ?? "item" })}><X className="h-3.5 w-3.5" /></button>
                 <span className="flex justify-center"><FotoProduto src={p?.foto} nome={p?.nome ?? "item"} /></span>
-                <span className="mt-1 block truncate text-xs font-medium" title={p?.nome}>{p?.nome}</span>
+                <span className="mt-1 flex items-center justify-center gap-1 text-xs font-medium" title={p?.nome}><span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: `hsl(var(${TOKENS_ITENS[corDoProduto(i.produtoId) % TOKENS_ITENS.length]}))` }} /><span className="truncate">{p?.nome}</span></span>
                 <span className="block text-xs font-bold tabular-nums">× {numero(i.quantidade)} {p?.unidade ?? ""}</span>
               </li>; })}</ul>
             </div>}
-          </CaixaEmbalagem>
+          </div>
           {volume && <p className="mt-2 text-center text-xs text-muted-foreground">{embalagemDe(volume) ? `${embalagemDe(volume)!.nome} · ${medidasDaEmbalagem(embalagemDe(volume)!)} · ${numero(litrosDaEmbalagem(embalagemDe(volume)!))} L` : volume.embalagemNome ?? "Sem tipo de embalagem definido"}</p>}
         </div>
         {volume && <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -292,6 +320,11 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !volume.itens.length} onClick={() => void fechar()} data-testid="fechar-volume">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar volume</Button>
               <Button type="button" variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive" aria-label={`Excluir o volume ${volume.numero}`} title="Excluir este volume" disabled={salvando} onClick={() => setExcluir({ tipo: "volume", volume })}><Trash2 className="h-4 w-4" /></Button></>}
         </div>}
+        {sugestao && (!volume || !volume.fechadoEm) && (aberto ? sugestao.embalagem.id !== aberto.embalagemId : !resumo.tudoEmbalado) && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-primary/5 p-2 text-xs" data-testid="sugestao-embalagem">
+          <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 break-words">Embalagem sugerida: <strong>{sugestao.embalagem.nome}</strong> ({medidasDaEmbalagem(sugestao.embalagem)}). {sugestao.cabeTudo ? `Cabe tudo o que falta embalar, ocupando ${Math.round(sugestao.arranjo.ocupacao * 100)}%.` : "Nenhuma embalagem leva tudo: esta é a que leva mais, e o resto vai em outro volume."}</span>
+          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={salvando} onClick={() => void (aberto ? trocarEmbalagem(aberto, sugestao.embalagem.id) : novoVolume(sugestao.embalagem.id).then(id => { if (id) recarregar(); }))}>Usar</Button>
+        </p>}
         {volume && !volume.fechadoEm && volume.itens.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Peso estimado: {numero(estimado)} kg (embalagem vazia mais os itens). Se pesar na balança, digite o peso.{semPeso.length ? ` Sem peso no cadastro: ${semPeso.map(p => p.nome).join(", ")}.` : ""}</p>}
         <div className="mt-3 border-t border-border pt-2">
           <button type="button" aria-expanded={tipos} onClick={() => setTipos(v => !v)} className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground hover:text-foreground">Tipos de embalagem ({embalagens.length})<ChevronDown className={cn("h-4 w-4 transition-transform", tipos && "rotate-180")} /></button>

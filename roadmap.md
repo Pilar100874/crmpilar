@@ -146,3 +146,7 @@
 ## Revisão da embalagem
 - [x] Somar adições com o saldo atual do volume; chamada conferida com tela desatualizada e outro operador simulado.
 - [x] Preservar peso medido ao reabrir e pedir nova conferência quando os itens ou a embalagem mudarem; testes e tela com pedidos simulados conferidos.
+
+## Embalagem como a referência
+- [x] Caixa em 3D que gira, com os produtos arrumados por simulação, aviso do que não cabe e sugestão da menor embalagem.
+- [x] Queda dos itens ao colocar e fechamento animado (abas, fita, etiqueta); conferido com pedido simulado.
