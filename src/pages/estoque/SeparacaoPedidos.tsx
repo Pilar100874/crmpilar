@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Loader2, LogOut, PackageCheck, PackageOpen, Route, Search, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Layers, Loader2, LogOut, PackageCheck, PackageOpen, Route, Search, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { EmbalarPedidos } from "@/components/separacao/EmbalarPedidos";
+import { MontarPalete } from "@/components/separacao/MontarPalete";
 import { LocalizarProdutoSimples } from "@/components/separacao/LocalizarProdutoSimples";
 import { SepararPedidos } from "@/components/separacao/SepararPedidos";
 import { VagasSeparacaoSimples } from "@/components/separacao/VagasSeparacaoSimples";
 import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
 import type { SetorEstoque } from "@/lib/estoque/localizacoes";
 
-type Tela = "separar" | "embalar" | "vagas" | "localizar";
+type Tela = "separar" | "embalar" | "palete" | "vagas" | "localizar";
 const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = [
   { id: "separar", titulo: "Separar pedidos", ajuda: "Passo a passo: escolha o pedido e siga o caminho até cada item.", icone: Route },
   { id: "embalar", titulo: "Embalar e etiquetar", ajuda: "Confira os itens separados, monte os volumes e emita uma etiqueta por volume.", icone: PackageOpen },
+  { id: "palete", titulo: "Montar palete", ajuda: "Etapa opcional: empilhe caixas e produtos soltos no palete, com orientação e simulação em 3D.", icone: Layers },
   { id: "vagas", titulo: "Vagas de separação", ajuda: "Veja o que há em cada vaga: pedido, cliente e itens.", icone: PackageCheck },
   { id: "localizar", titulo: "Localizar produto", ajuda: "Descubra em qual endereço está um produto.", icone: Search },
 ];
@@ -52,7 +54,7 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
   return <div className={avulsa ? "min-h-screen bg-background" : "min-w-0"} data-testid="separacao-pedidos">
     <header className={`flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-3 ${avulsa ? "sticky top-0 z-10" : "rounded-t-xl"}`}>
       {tela && <Button type="button" variant="outline" className="h-9 shrink-0 text-sm" onClick={() => abrir(null)}><ArrowLeft className="mr-2 h-4 w-4" />Início</Button>}
-      <h1 className="min-w-0 flex-1 break-words text-lg font-semibold">{atual?.titulo ?? "Separação de pedidos"}</h1>
+      <h1 className="min-w-[9rem] flex-1 break-words text-lg font-semibold">{atual?.titulo ?? "Separação de pedidos"}</h1>
       {operador && <p className="text-sm text-muted-foreground" data-testid="operador">Operador: <strong className="text-foreground">{operador}</strong></p>}
       {avulsa && !tela && <Button type="button" variant="ghost" className="h-9" onClick={() => void sair()}><LogOut className="mr-2 h-4 w-4" />Sair</Button>}
     </header>
@@ -69,6 +71,7 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
       </div>}
       {pronto && tela === "separar" && <SepararPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} setores={setores!} onInicio={() => abrir(null)} />}
       {pronto && tela === "embalar" && <EmbalarPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} />}
+      {pronto && tela === "palete" && <MontarPalete estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} />}
       {pronto && tela === "vagas" && <VagasSeparacaoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
       {pronto && tela === "localizar" && <LocalizarProdutoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
     </main>

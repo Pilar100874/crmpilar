@@ -10550,6 +10550,7 @@ export type Database = {
           largura_cm: number
           nome: string
           peso_kg: number
+          tipo: string
         }
         ComputedFields: never
         Insert: {
@@ -10562,6 +10563,7 @@ export type Database = {
           largura_cm: number
           nome: string
           peso_kg?: number
+          tipo?: string
         }
         Update: {
           altura_cm?: number
@@ -10573,6 +10575,7 @@ export type Database = {
           largura_cm?: number
           nome?: string
           peso_kg?: number
+          tipo?: string
         }
         Relationships: [
           {
@@ -10925,6 +10928,134 @@ export type Database = {
           usuario_id?: string
         }
         Relationships: []
+      }
+      estoque_separacao_palete_itens: {
+        Row: {
+          colocado_por: string | null
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          palete_id: string
+          produto_id: string | null
+          quantidade: number
+          volume_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          colocado_por?: string | null
+          created_at?: string
+          estabelecimento_id: string
+          id?: string
+          palete_id: string
+          produto_id?: string | null
+          quantidade: number
+          volume_id?: string | null
+        }
+        Update: {
+          colocado_por?: string | null
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          palete_id?: string
+          produto_id?: string | null
+          quantidade?: number
+          volume_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_palete_itens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_palete_itens_palete_id_fkey"
+            columns: ["palete_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_separacao_paletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_palete_itens_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_palete_itens_volume_id_fkey"
+            columns: ["volume_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_separacao_volumes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      estoque_separacao_paletes: {
+        Row: {
+          base_id: string | null
+          base_nome: string | null
+          created_at: string
+          criado_por: string | null
+          estabelecimento_id: string
+          fechado_em: string | null
+          fechado_por: string | null
+          id: string
+          numero: number
+          orcamento_id: string
+          peso_kg: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          base_id?: string | null
+          base_nome?: string | null
+          created_at?: string
+          criado_por?: string | null
+          estabelecimento_id: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          numero: number
+          orcamento_id: string
+          peso_kg?: number | null
+        }
+        Update: {
+          base_id?: string | null
+          base_nome?: string | null
+          created_at?: string
+          criado_por?: string | null
+          estabelecimento_id?: string
+          fechado_em?: string | null
+          fechado_por?: string | null
+          id?: string
+          numero?: number
+          orcamento_id?: string
+          peso_kg?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_separacao_paletes_base_id_fkey"
+            columns: ["base_id"]
+            isOneToOne: false
+            referencedRelation: "estoque_embalagens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_paletes_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_paletes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       estoque_separacao_travas: {
         Row: {
@@ -35874,6 +36005,15 @@ export type Database = {
           p_origem: string
           p_produto?: string
           p_quantidade?: number
+        }
+        Returns: number
+      }
+      estoque_palete_adicionar: {
+        Args: {
+          p_palete: string
+          p_produto?: string
+          p_quantidade?: number
+          p_volume?: string
         }
         Returns: number
       }

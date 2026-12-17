@@ -1,6 +1,6 @@
 /** Canvas drawing of a carton on the packing bench: open with the simulated units inside, then flaps, tape and label as it closes. Orthographic, so every face is a parallelogram and no WebGL context is needed. */
 export type Vec = [number, number, number]; // length, width, height in cm, centred on the carton floor
-export interface UnidadeCena { x: number; y: number; z: number; cx: number; cy: number; cz: number; /** Index in CoresCaixa.itens. */ cor: number; /** 0 = still above the carton, 1 = resting in place. */ queda: number }
+export interface UnidadeCena { x: number; y: number; z: number; cx: number; cy: number; cz: number; /** Index in CoresCaixa.itens. */ cor: number; /** 0 = still above the carton, 1 = resting in place. */ queda: number; /** Pallet scene only: text shown on the unit, a closed box drawn as cardboard, and the unit of the current assembly step. */ rotulo?: string; caixa?: boolean; destaque?: boolean }
 /** Colours as "H S% L%" triplets read from the theme tokens. */
 export interface CoresCaixa { papelao: string; fita: string; fundo: string; texto: string; suave: string; itens: string[] }
 export interface CenaCaixa {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronDown, ClipboardList, Lightbulb, Loader2, LockOpen, PackageCheck, PackageOpen, Plus, Printer, Scale, Search, ShieldCheck, Sticker, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ClipboardList, Layers, Lightbulb, Loader2, LockOpen, PackageCheck, PackageOpen, Plus, Printer, Scale, Search, ShieldCheck, Sticker, Trash2, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -9,16 +9,16 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { MAX_VOLUMES_PEDIDO, avaliarItemVolume, faltaEmbalar, medidasDaEmbalagem, litrosDaEmbalagem, pesoDoVolume, pesoParaFechar, proximoNumero, resumoEmbalagem, semPesoNoVolume, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "@/lib/estoque/embalagem";
 import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
-import { codigosDoProduto, produtosLidos } from "@/lib/estoque/leituraProduto";
-import { arranjarNaCaixa, medidasDoProduto, sugerirEmbalagem, type ItemArranjo } from "@/lib/estoque/arranjoCaixa";
+import { produtosLidos } from "@/lib/estoque/leituraProduto";
+import { carregarPedidoSeparado, emLotes, soltoEmPaletes, type PedidoSeparado } from "@/lib/estoque/pedidoSeparado";
+import { arranjarNaCaixa, sugerirEmbalagem, type ItemArranjo } from "@/lib/estoque/arranjoCaixa";
 import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
 import { FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; separado: boolean; volumes: number; fechados: number }
-interface Pedido { itens: ItemSeparado[]; volumes: VolumePedido[]; nfe: string }
+type Pedido = PedidoSeparado;
 type Excluir = { tipo: "item"; volume: VolumePedido; produtoId: string; nome: string } | { tipo: "volume"; volume: VolumePedido } | { tipo: "embalagem"; embalagem: Embalagem };
 const FORMATOS: { id: FormatoEtiquetaSeparacao; nome: string }[] = [{ id: "termica", nome: "Etiqueta 100 × 75 mm" }, { id: "a4", nome: "Folha A4 · 8 por folha" }];
 const ETAPAS = ["Carregar", "Conferir", "Fechar", "Etiquetar"];
@@ -27,7 +27,6 @@ const numeroPedido = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const ler = (texto: string) => texto.trim() === "" ? NaN : Number(texto.replace(/\./g, "").replace(",", "."));
 const mensagem = (e: unknown) => e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Tente novamente.";
-const emLotes = <T,>(lista: T[], tamanho = 100) => Array.from({ length: Math.ceil(lista.length / tamanho) }, (_, i) => lista.slice(i * tamanho, (i + 1) * tamanho));
 /** Labels printed from a preview address would open the preview, so they always point at the published app. */
 const origemEtiqueta = () => /localhost|lovable\.app|lovableproject\.com/.test(window.location.hostname) ? "https://crm.pilar.com.br" : window.location.origin;
 
@@ -63,7 +62,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
       try {
         const [sep, emb] = await Promise.all([
           sb.from("estoque_separacoes").select("id,orcamento_id,status,created_at").eq("estabelecimento_id", estabelecimentoId).order("created_at", { ascending: false }).order("id").limit(300),
-          sb.from("estoque_embalagens").select("*").eq("estabelecimento_id", estabelecimentoId).order("nome").limit(200),
+          sb.from("estoque_embalagens").select("*").eq("estabelecimento_id", estabelecimentoId).eq("tipo", "caixa").order("nome").limit(200),
         ]);
         if (sep.error || emb.error) throw sep.error ?? emb.error;
         const ids = [...new Set((sep.data as any[]).map(s => s.orcamento_id as string))];
@@ -92,29 +91,9 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     let ativo = true;
     (async () => {
       try {
-        const sep = await sb.from("estoque_separacoes").select("id").eq("orcamento_id", pedidoId).limit(50);
-        if (sep.error) throw sep.error;
-        const coletas: any[] = [];
-        for (const lote of emLotes((sep.data as any[]).map(s => s.id as string)))
-          coletas.push(...await carregarTodosPaginado<any>((a, b) => sb.from("estoque_separacao_coletas").select("id,produto_id,quantidade").in("separacao_id", lote).order("id").range(a, b)));
-        const somas = new Map<string, number>();
-        coletas.forEach(c => somas.set(c.produto_id, (somas.get(c.produto_id) ?? 0) + (Number(c.quantidade) || 0)));
-        const produtos: any[] = [];
-        for (const lote of emLotes([...somas.keys()])) {
-          const r = await sb.from("produtos").select("id,nome,codigo,unidade,foto_url,peso_unitario,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin,formato_geometrico,comprimento,largura,altura,diametro,permite_girar_qualquer_angulo,permite_empilhamento_acima,peso_maximo_empilhamento_kg").in("id", lote);
-          if (r.error) throw r.error; produtos.push(...r.data);
-        }
-        const [vol, notas] = await Promise.all([
-          sb.from("estoque_separacao_volumes").select("id,numero,embalagem_id,embalagem_nome,peso_kg,fechado_em,estoque_separacao_volume_itens(produto_id,quantidade,lido)").eq("orcamento_id", pedidoId).order("numero").limit(MAX_VOLUMES_PEDIDO),
-          sb.from("notas_fiscais").select("numero,serie,situacao,created_at").eq("orcamento_id", pedidoId).eq("tipo", "saida"),
-        ]);
-        if (vol.error) throw vol.error;
+        const dados = await carregarPedidoSeparado(pedidoId);
         if (!ativo) return;
-        setPedido({
-          itens: produtos.map(p => ({ produtoId: p.id, nome: p.nome, codigo: p.codigo, unidade: p.unidade, separado: Math.round((somas.get(p.id) ?? 0) * 1000) / 1000, pesoUnitario: p.peso_unitario == null ? null : Number(p.peso_unitario), exigeLeitura: !!p.exige_leitura_separacao, codigos: codigosDoProduto(p), foto: p.foto_url, medidas: medidasDoProduto(p) })).sort((a, b) => a.nome.localeCompare(b.nome)),
-          volumes: (vol.data as any[]).map(v => ({ id: v.id, numero: v.numero, embalagemId: v.embalagem_id, embalagemNome: v.embalagem_nome, pesoKg: v.peso_kg == null ? null : Number(v.peso_kg), fechadoEm: v.fechado_em, itens: (v.estoque_separacao_volume_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, quantidade: Number(i.quantidade), lido: !!i.lido })) })),
-          nfe: numeroNfeDoPedido(notas.data ?? []),
-        });
+        setPedido(dados);
         setErro("");
       } catch { if (ativo) { setErro("Não foi possível ler o pedido. Verifique a internet e tente de novo."); setPedido(null); } }
     })();
@@ -124,8 +103,10 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
 
   const atual = fila?.find(p => p.id === pedidoId);
   const itens = pedido?.itens ?? [], volumes = pedido?.volumes ?? [];
-  const faltas = useMemo(() => faltaEmbalar(itens, volumes), [itens, volumes]);
-  const resumo = useMemo(() => resumoEmbalagem(itens, volumes), [itens, volumes]);
+  /** What went loose onto a pallet (optional second step) no longer waits for a box. */
+  const solto = useMemo(() => soltoEmPaletes(pedido?.paletes ?? []), [pedido?.paletes]);
+  const faltas = useMemo(() => faltaEmbalar(itens, volumes, solto), [itens, volumes, solto]);
+  const resumo = useMemo(() => resumoEmbalagem(itens, volumes, solto), [itens, volumes, solto]);
   const aberto = volumes.find(v => !v.fechadoEm);
   const volume = volumes.find(v => v.id === volumeId) ?? aberto ?? volumes[volumes.length - 1];
   useEffect(() => { setPeso(volume?.pesoKg == null ? "" : numero(volume.pesoKg)); }, [volume?.id, volume?.pesoKg]);
@@ -358,7 +339,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             <div className="flex items-center gap-2">
               <FotoProduto src={i.foto} nome={i.nome} />
               <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-tight">{i.nome}</span>
-                <span className="block text-xs text-muted-foreground">{i.codigo ? `${i.codigo} · ` : ""}separado {numero(i.separado)} {i.unidade ?? ""} · embalado {numero(f.embalado)}</span></span>
+                <span className="block text-xs text-muted-foreground">{i.codigo ? `${i.codigo} · ` : ""}separado {numero(i.separado)} {i.unidade ?? ""} · embalado {numero(f.embalado)}{f.noPalete > 0 ? ` · solto em palete ${numero(f.noPalete)}` : ""}</span></span>
               {feito ? <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground" aria-label="Item todo embalado"><Check className="h-3.5 w-3.5" /></span>
                 : <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-bold tabular-nums">faltam {numero(f.falta)}</span>}
             </div>
@@ -381,6 +362,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             <Select value={formato} onValueChange={v => setFormato(v as FormatoEtiquetaSeparacao)}><SelectTrigger className="h-9 min-w-0 flex-1 basis-40 text-sm" aria-label="Formato da etiqueta"><SelectValue /></SelectTrigger><SelectContent>{FORMATOS.map(f => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}</SelectContent></Select>
             <Button type="button" variant={resumo.pronto ? "default" : "outline"} className="h-9 text-sm" onClick={() => void emitirEtiquetas()}>{etiquetado ? <Sticker className="mr-1.5 h-4 w-4" /> : <Printer className="mr-1.5 h-4 w-4" />}{paraEtiqueta.length === 1 ? "Emitir etiqueta" : `Emitir ${paraEtiqueta.length} etiquetas`}</Button>
           </div>
+          <Button type="button" variant="outline" className="h-9 w-full text-sm" data-testid="ir-montar-palete" onClick={() => setParametros({ tela: "palete", pedido: pedidoId })}><Layers className="mr-1.5 h-4 w-4" />Montar no palete (opcional)</Button>
           {resumo.pronto && proximo && <Button type="button" variant="outline" className="h-9 w-full text-sm" onClick={() => abrirPedido(proximo.id)}>Próximo pedido<ArrowRight className="ml-1.5 h-4 w-4" /></Button>}
         </div>}
       </PainelEstacao>

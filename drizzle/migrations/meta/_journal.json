@@ -967,6 +967,20 @@
       "when": 1797532118556,
       "tag": "0137_cancelar_separacao_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797532550068,
+      "tag": "0138_montagem_palete_separacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1797532818854,
+      "tag": "0139_palete_ajustes_exclusao",
+      "breakpoints": true
     }
   ]
 }
