@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX estoque_separacao_palete_unico_aberto ON public.estoque_separacao_paletes (orcamento_id) WHERE fechado_em IS NULL;

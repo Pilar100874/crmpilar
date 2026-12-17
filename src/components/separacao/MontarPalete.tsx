@@ -15,17 +15,12 @@ import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, type FormatoEtiquetaSe
 import { MAX_PALETES_PEDIDO, alturaDaCarga, avaliarSoltoPalete, caixasLivres, camadasDoPalete, ehCaixa, idCaixa, itensDoPalete, ordemDeMontagem, pesoDoPalete, proximoPalete, soltoDisponivel, type BasePalete, type ItemPalete, type PaletePedido } from "@/lib/estoque/montagemPalete";
 import { carregarPedidoSeparado, emLotes, type PedidoSeparado } from "@/lib/estoque/pedidoSeparado";
 import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
+import { FORMATOS, ler, mensagem, numero, numeroPedido, origemEtiqueta } from "./comum";
 import { FotoProduto, PainelEstacao, SeloEstado } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; paletes: number; fechados: number }
 type Excluir = { tipo: "item"; palete: PaletePedido; item: ItemPalete; nome: string } | { tipo: "palete"; palete: PaletePedido } | { tipo: "base"; base: BasePalete };
-const FORMATOS: { id: FormatoEtiquetaSeparacao; nome: string }[] = [{ id: "termica", nome: "Etiqueta 100 × 75 mm" }, { id: "a4", nome: "Folha A4 · 8 por folha" }];
 const sb = supabase as any;
-const numeroPedido = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
-const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-const ler = (texto: string) => texto.trim() === "" ? NaN : Number(texto.replace(/\./g, "").replace(",", "."));
-const mensagem = (e: unknown) => e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Tente novamente.";
-const origemEtiqueta = () => /localhost|lovable\.app|lovableproject\.com/.test(window.location.hostname) ? "https://crm.pilar.com.br" : window.location.origin;
 const medidasDaBase = (b: BasePalete) => `${b.comprimento_cm} × ${b.largura_cm} cm · carga até ${b.altura_cm} cm`;
 
 /** Optional second step after packing: closed boxes and/or loose picked products are stacked on pallets, with a simulated stacking guide, a 3D view of the assembly and one label per pallet. */

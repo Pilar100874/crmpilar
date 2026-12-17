@@ -15,20 +15,14 @@ import { produtosLidos } from "@/lib/estoque/leituraProduto";
 import { carregarPedidoSeparado, emLotes, soltoEmPaletes, type PedidoSeparado } from "@/lib/estoque/pedidoSeparado";
 import { arranjarNaCaixa, sugerirEmbalagem, type ItemArranjo } from "@/lib/estoque/arranjoCaixa";
 import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
+import { FORMATOS, ler, mensagem, numero, numeroPedido, origemEtiqueta } from "./comum";
 import { FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; separado: boolean; volumes: number; fechados: number }
 type Pedido = PedidoSeparado;
 type Excluir = { tipo: "item"; volume: VolumePedido; produtoId: string; nome: string } | { tipo: "volume"; volume: VolumePedido } | { tipo: "embalagem"; embalagem: Embalagem };
-const FORMATOS: { id: FormatoEtiquetaSeparacao; nome: string }[] = [{ id: "termica", nome: "Etiqueta 100 × 75 mm" }, { id: "a4", nome: "Folha A4 · 8 por folha" }];
 const ETAPAS = ["Carregar", "Conferir", "Fechar", "Etiquetar"];
 const sb = supabase as any;
-const numeroPedido = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
-const numero = (valor: number) => valor.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
-const ler = (texto: string) => texto.trim() === "" ? NaN : Number(texto.replace(/\./g, "").replace(",", "."));
-const mensagem = (e: unknown) => e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Tente novamente.";
-/** Labels printed from a preview address would open the preview, so they always point at the published app. */
-const origemEtiqueta = () => /localhost|lovable\.app|lovableproject\.com/.test(window.location.hostname) ? "https://crm.pilar.com.br" : window.location.origin;
 
 /** Packing bench: the picked order is checked item by item (reader, camera or by hand) into volumes, each volume is closed with its package and weight, and one label per volume is printed. */
 export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimentoId: string; usuarioId: string }) {
@@ -362,9 +356,9 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
             <Select value={formato} onValueChange={v => setFormato(v as FormatoEtiquetaSeparacao)}><SelectTrigger className="h-9 min-w-0 flex-1 basis-40 text-sm" aria-label="Formato da etiqueta"><SelectValue /></SelectTrigger><SelectContent>{FORMATOS.map(f => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}</SelectContent></Select>
             <Button type="button" variant={resumo.pronto ? "default" : "outline"} className="h-9 text-sm" onClick={() => void emitirEtiquetas()}>{etiquetado ? <Sticker className="mr-1.5 h-4 w-4" /> : <Printer className="mr-1.5 h-4 w-4" />}{paraEtiqueta.length === 1 ? "Emitir etiqueta" : `Emitir ${paraEtiqueta.length} etiquetas`}</Button>
           </div>
-          <Button type="button" variant="outline" className="h-9 w-full text-sm" data-testid="ir-montar-palete" onClick={() => setParametros({ tela: "palete", pedido: pedidoId })}><Layers className="mr-1.5 h-4 w-4" />Montar no palete (opcional)</Button>
           {resumo.pronto && proximo && <Button type="button" variant="outline" className="h-9 w-full text-sm" onClick={() => abrirPedido(proximo.id)}>Próximo pedido<ArrowRight className="ml-1.5 h-4 w-4" /></Button>}
         </div>}
+        <Button type="button" variant="outline" className="mt-3 h-9 w-full text-sm" data-testid="ir-montar-palete" onClick={() => setParametros({ tela: "palete", pedido: pedidoId })}><Layers className="mr-1.5 h-4 w-4" />Montar no palete (opcional)</Button>
       </PainelEstacao>
     </div>}
     {listaPedidos}

@@ -981,6 +981,13 @@
       "when": 1797532818854,
       "tag": "0139_palete_ajustes_exclusao",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797533437124,
+      "tag": "0140_palete_unico_aberto",
+      "breakpoints": true
     }
   ]
 }
