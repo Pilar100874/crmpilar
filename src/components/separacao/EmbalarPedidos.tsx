@@ -13,6 +13,7 @@ import { carregarTodosPaginado } from "@/lib/estoque/contexto";
 import { MAX_VOLUMES_PEDIDO, avaliarItemVolume, faltaEmbalar, medidasDaEmbalagem, litrosDaEmbalagem, pesoDoVolume, proximoNumero, resumoEmbalagem, semPesoNoVolume, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "@/lib/estoque/embalagem";
 import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
 import { codigosDoProduto, produtosLidos } from "@/lib/estoque/leituraProduto";
+import { CaixaEmbalagem } from "./CaixaEmbalagem";
 import { FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; separado: boolean; volumes: number; fechados: number }
@@ -45,6 +46,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   const [digitadas, setDigitadas] = useState<Record<string, string>>({});
   /** Products whose code was read at the bench for the volume being packed. */
   const [lidos, setLidos] = useState<Set<string>>(new Set());
+  const [codigosLidos, setCodigosLidos] = useState<Record<string, string>>({});
   const [peso, setPeso] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Excluir | null>(null);
@@ -117,7 +119,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     })();
     return () => { ativo = false; };
   }, [pedidoId, versao]);
-  useEffect(() => { setVolumeId(""); setDigitadas({}); setLidos(new Set()); setPeso(""); setEtiquetado(false); }, [pedidoId]);
+  useEffect(() => { setPedido(null); setVolumeId(""); setDigitadas({}); setLidos(new Set()); setPeso(""); setEtiquetado(false); }, [pedidoId]);
 
   const atual = fila?.find(p => p.id === pedidoId);
   const itens = pedido?.itens ?? [], volumes = pedido?.volumes ?? [];
@@ -148,7 +150,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     return data.id;
   }
   /** Puts a quantity of a product into the open volume, opening one when there is none. */
-  async function colocar(produtoId: string, lido: boolean): Promise<string | void> {
+  async function colocar(produtoId: string, lido: boolean, codigo?: string): Promise<string | void> {
     const item = itens.find(i => i.produtoId === produtoId), falta = faltas.find(f => f.produtoId === produtoId)?.falta ?? 0;
     if (!item) return "Produto não encontrado neste pedido.";
     const digitada = digitadas[produtoId] === undefined ? falta : ler(digitadas[produtoId]);
@@ -159,8 +161,8 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
       const destino = aberto?.id ?? await novoVolume();
       if (!destino) return "Não foi possível abrir um volume.";
       const ja = aberto?.itens.find(i => i.produtoId === produtoId);
-      const r = ja ? await sb.from("estoque_separacao_volume_itens").update({ quantidade: ja.quantidade + digitada, lido: ja.lido || lido }).eq("volume_id", destino).eq("produto_id", produtoId)
-        : await sb.from("estoque_separacao_volume_itens").insert({ estabelecimento_id: estabelecimentoId, volume_id: destino, produto_id: produtoId, quantidade: digitada, lido });
+      const r = ja ? await sb.from("estoque_separacao_volume_itens").update({ quantidade: ja.quantidade + digitada, lido: ja.lido || lido, codigo_lido: codigo ?? codigosLidos[produtoId] ?? null }).eq("volume_id", destino).eq("produto_id", produtoId)
+        : await sb.from("estoque_separacao_volume_itens").insert({ estabelecimento_id: estabelecimentoId, volume_id: destino, produto_id: produtoId, quantidade: digitada, lido, codigo_lido: codigo ?? codigosLidos[produtoId] ?? null });
       if (r.error) return `Não foi possível colocar no volume. ${mensagem(r.error)}`;
       setDigitadas(d => { const novo = { ...d }; delete novo[produtoId]; return novo; });
       setVolumeId(destino); recarregar();
@@ -170,8 +172,8 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   async function lerCodigo(texto: string): Promise<string | void> {
     const achado = produtosLidos(texto, itens.map(i => ({ ...i, id: i.produtoId })))[0];
     if (!achado) return "Item errado: este código não é de nenhum item separado para este pedido.";
-    setLidos(a => new Set([...a, achado.produtoId]));
-    const falha = await colocar(achado.produtoId, true);
+    setLidos(a => new Set([...a, achado.produtoId])); setCodigosLidos(a => ({ ...a, [achado.produtoId]: texto }));
+    const falha = await colocar(achado.produtoId, true, texto);
     if (!falha) toast.success(`Conferido: ${achado.nome}`);
     return falha;
   }
@@ -242,7 +244,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     </div>
     {!pedido && !erro && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o pedido...</p>}
     {pedido && !itens.length && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Este pedido não tem material separado. Separe o pedido antes de embalar.</p>}
-    {pedido && itens.length > 0 && <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    {pedido && itens.length > 0 && <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <PainelEstacao icone={PackageOpen} titulo="Bancada de embalagem" data-testid="bancada-embalagem" lateral={volume ? <SeloEstado tom={volume.fechadoEm ? "ok" : volume.itens.length ? "aviso" : "pronto"}>{volume.fechadoEm ? "Fechado" : volume.itens.length ? "Montando" : "Vazio"}</SeloEstado> : undefined}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Volumes do pedido">
           {volumes.map(v => <button key={v.id} type="button" aria-pressed={v.id === volume?.id} onClick={() => { setVolumeId(v.id); setPeso(""); }} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", v.id === volume?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
@@ -250,6 +252,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={salvando || !!aberto || resumo.tudoEmbalado} title={aberto ? "Feche o volume aberto antes de abrir outro" : resumo.tudoEmbalado ? "Tudo já está embalado" : undefined} onClick={() => void novoVolume().then(id => { if (id) recarregar(); })}><Plus className="mr-1 h-3.5 w-3.5" />Novo volume</Button>
         </div>
         <div className="rounded-xl bg-muted/40 p-3 sm:p-5">
+          <CaixaEmbalagem fechado={!!volume?.fechadoEm} nome={volume?.embalagemNome ?? "Volume do pedido"} medidas={embalagemDe(volume) ? medidasDaEmbalagem(embalagemDe(volume)!) : undefined}>
           {!volume ? <p className="py-8 text-center text-sm text-muted-foreground">Nenhum volume aberto. Leia o código de um item ou toque em <strong>Colocar</strong> na conferência para começar o primeiro volume.</p>
             : volume.fechadoEm ? <div className="mx-auto w-full max-w-sm overflow-hidden rounded-lg border-2 border-border bg-accent/40" data-testid="volume-fechado">
               <div className="h-3 bg-primary/70" aria-hidden />
@@ -268,6 +271,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
                 <span className="block text-xs font-bold tabular-nums">× {numero(i.quantidade)} {p?.unidade ?? ""}</span>
               </li>; })}</ul>
             </div>}
+          </CaixaEmbalagem>
           {volume && <p className="mt-2 text-center text-xs text-muted-foreground">{embalagemDe(volume) ? `${embalagemDe(volume)!.nome} · ${medidasDaEmbalagem(embalagemDe(volume)!)} · ${numero(litrosDaEmbalagem(embalagemDe(volume)!))} L` : volume.embalagemNome ?? "Sem tipo de embalagem definido"}</p>}
         </div>
         {volume && <div className="mt-3 flex flex-wrap items-end gap-3">

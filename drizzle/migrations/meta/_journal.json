@@ -946,6 +946,13 @@
       "when": 1797519636312,
       "tag": "0134_embalagem_volumes_separacao",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1797526295610,
+      "tag": "0135_embalagem_validar_codigo_e_serializar",
+      "breakpoints": true
     }
   ]
 }

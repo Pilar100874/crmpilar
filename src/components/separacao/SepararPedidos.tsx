@@ -383,7 +383,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         const tituloMapa = `Endereço ${parada.codigo}`, descricaoMapa = `Caminho até o endereço no depósito ${parada.setor}.`, destacadosMapa = vagasDaParada.map(v => v.vaga!.id);
         const faltaLer = semLeitura.filter(e => coletaveis.some(l => l.produtoId === e.id && avaliar(parada, l).situacao !== "nada"));
         return <div className="space-y-3" data-testid="estacao-separacao">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <PainelEstacao icone={Route} titulo="Trajeto" lateral={telaLarga ? undefined : botaoMapa} data-testid="painel-trajeto">
               {telaLarga && <MapaSeparacaoConteudo aberto setor={setorDaParada} titulo={tituloMapa} descricao={descricaoMapa} selecionado={parada.localizacaoId} destacados={destacadosMapa} trajeto={trajetoParada} />}
               <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5", telaLarga && "mt-2")}>

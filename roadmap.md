@@ -136,3 +136,9 @@
 - [x] Unidades liberadas por usuário no cadastro de usuários (decisão do usuário).
 - [ ] Conferir a troca de unidade por um usuário não administrador com unidades liberadas: depende de o administrador liberar unidades para alguém.
 - [ ] Pedidos por unidade: os pedidos ainda não guardam a unidade, então Monitor de Pedidos e Faturar pedidos não filtram por ela; aguarda o usuário dizer como o pedido recebe a unidade.
+
+## Estação de separação e embalagem — referências Pickfold
+- [x] Separação com leitor do item, lista compacta e mapa fixo no computador/tablet, por botão no celular.
+- [x] Embalagem dos pedidos separados: cadastro de tipos, conferência por leitura, volumes, peso e etiquetas individuais.
+- [x] Testes de quantidades, leitura obrigatória, volumes e etiquetas; conferência da estação e da embalagem com pedidos simulados.
+- [ ] Leitor físico, câmera e balança em aparelho real: depende dos equipamentos do usuário.

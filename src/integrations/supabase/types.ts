@@ -11024,6 +11024,7 @@ export type Database = {
       }
       estoque_separacao_volume_itens: {
         Row: {
+          codigo_lido: string | null
           conferido_por: string | null
           created_at: string
           estabelecimento_id: string
@@ -11035,6 +11036,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          codigo_lido?: string | null
           conferido_por?: string | null
           created_at?: string
           estabelecimento_id: string
@@ -11045,6 +11047,7 @@ export type Database = {
           volume_id: string
         }
         Update: {
+          codigo_lido?: string | null
           conferido_por?: string | null
           created_at?: string
           estabelecimento_id?: string
