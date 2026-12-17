@@ -106,7 +106,14 @@ export default function LocalizacoesEstoque() {
   const abrirLocalizado=useCallback((setorDestino:string,id:string)=>{if(setorDestino===setorId)setSelecionado(id);else{selecaoPendente.current=id;setSetorId(setorDestino);}},[setorId]);
   const alternarGrupo=(nome:string)=>setAbertos(a=>a.includes(nome)?a.filter(n=>n!==nome):[...a,nome]);
   useEffect(()=>{if(!maximizado)return;const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector('[role="dialog"],[role="alertdialog"],[role="listbox"]'))setMaximizado(false);};window.addEventListener("keydown",esc);return()=>window.removeEventListener("keydown",esc);},[maximizado]);
-  const setor=setores.find(s=>s.id===setorId);const local=locais.find(l=>l.id===selecionado);
+  const setor=setores.find(s=>s.id===setorId);
+  // The warehouse filter narrows the sector list; a warehouse without sectors still shows, so its first sector can be drawn.
+  const [depositoId,setDepositoId]=useState("");const depositosAtivos=depositos.filter(d=>d.ativo||d.id===depositoId);const depositoAtual=depositos.find(d=>d.id===depositoId);
+  const setoresVisiveis=depositoId?setores.filter(s=>s.deposito_id===depositoId):setores;
+  const escolherDeposito=(valor:string)=>{const id=valor==="todos"?"":valor;setDepositoId(id);const lista=id?setores.filter(s=>s.deposito_id===id):setores;if(!lista.some(s=>s.id===setorId))setSetorId(lista[0]?.id||"");};
+  const depositoDoSetor=setor?(setor.deposito_id??null):undefined;
+  useEffect(()=>{if(depositoId&&depositoDoSetor!==undefined&&depositoDoSetor!==depositoId)setDepositoId("");},[depositoDoSetor,depositoId]);
+  const local=locais.find(l=>l.id===selecionado);
   const longarinasCena=useMemo(()=>previasLongarinas.reduce(comAjusteLongarina,previaLongarina?comAjusteLongarina(longarinas,previaLongarina):longarinas),[longarinas,previaLongarina,previasLongarinas]);
   useEffect(()=>{if(!dialogo)setPreviasLongarinas([]);},[dialogo]);
   // Levels are numbered again on every beam change (remove, add, move), so the codes shown never keep a gap.
@@ -269,7 +276,7 @@ export default function LocalizacoesEstoque() {
   const avisoSeparacaoVarios=useAvisoSeparacao(destinoVarios?origensParaMover(multiplos,vinculados,destinoVarios):[],id=>{const l=locais.find(x=>x.id===id);return l?codigoLocalizacao(l,setor).replace("CHÃO · ",""):"selecionada";},!!destinoVarios);
   const escolherDestinoDigitado=()=>{const texto=destinoDigitado.trim().toLowerCase();if(!texto)return;const achado=locais.find(l=>codigoLocalizacao(l,setor).toLowerCase()===texto);if(achado){setDestinoVarios(achado.id);setDestinoDigitado("");}else toast.error("Endereço não encontrado neste setor.");};
   const soltarNoMapa=useMemo(()=>movendoDe?(origem:string,destino:string)=>{if(origem===movendoDe)setMovimento({origem,destino});}:undefined,[movendoDe]);
-  const novoSetor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setConfirmarNovo(false);setEditando(false);setForm({...inicial,unidade_id:minhaUnidade});setDialogo(true);};
+  const novoSetor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setConfirmarNovo(false);setEditando(false);setForm({...inicial,unidade_id:depositoAtual?.unidade_id??minhaUnidade,deposito_id:depositoAtual?.id??null});setDialogo(true);};
   const pedirNovoSetor=()=>{if(editando&&setor&&(previasLongarinas.length>0||JSON.stringify(form)!==JSON.stringify({...inicial,...setor})))setConfirmarNovo(true);else novoSetor();};
   const editor=()=>{setPreviasLongarinas([]);setPreviaLongarina(null);setForm(setor?{...inicial,...setor}:inicial);setEditando(!!setor);setDialogo(true);};
   const botaoMaximizar=<Button type="button" size="sm" variant={maximizado?"secondary":"outline"} className="h-9 gap-1.5 px-2.5" onClick={()=>setMaximizado(v=>!v)}>{maximizado?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}<span className="max-sm:sr-only">{maximizado?"Restaurar":"Maximizar"}</span></Button>;
@@ -280,9 +287,13 @@ export default function LocalizacoesEstoque() {
     <div className={CAMADA}>
       <div className={largo?BARRA:`${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"><Boxes className="h-4 w-4"/></span>
+      {depositosAtivos.length>0&&<Select value={depositoId||"todos"} onValueChange={escolherDeposito}>
+        <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-auto max-sm:flex-1 sm:w-48" aria-label="Depósito"><SelectValue placeholder="Depósito"/></SelectTrigger>
+        <SelectContent><SelectItem value="todos">Todos os depósitos</SelectItem>{depositosAtivos.map(d=><SelectItem key={d.id} value={d.id}>{d.nome}{verTodos&&nomeUnidade(d.unidade_id)?` · ${nomeUnidade(d.unidade_id)}`:""}</SelectItem>)}</SelectContent>
+      </Select>}
       <Select value={setorId||undefined} onValueChange={setSetorId}>
         <SelectTrigger className="h-9 min-w-0 rounded-lg max-sm:w-auto max-sm:flex-1 sm:w-56" aria-label="Setor"><SelectValue placeholder="Selecione um setor"/></SelectTrigger>
-        <SelectContent>{setores.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}{nomeDeposito(s.deposito_id)?` · ${nomeDeposito(s.deposito_id)}`:""}{nomeUnidade(s.unidade_id)?` · ${nomeUnidade(s.unidade_id)}`:verTodos&&unidades.length>0?" · sem unidade":""}</SelectItem>)}</SelectContent>
+        <SelectContent>{setoresVisiveis.map(s=><SelectItem key={s.id} value={s.id}>{s.nome}{nomeDeposito(s.deposito_id)?` · ${nomeDeposito(s.deposito_id)}`:""}{nomeUnidade(s.unidade_id)?` · ${nomeUnidade(s.unidade_id)}`:verTodos&&unidades.length>0?" · sem unidade":""}</SelectItem>)}</SelectContent>
       </Select>
         {setor&&<><Button size="sm" variant="outline" className="h-9 rounded-lg" title="Editar setor e layout" aria-label="Editar setor e layout" onClick={()=>setConfirmar("editar")}><Pencil className="h-4 w-4 sm:mr-2"/><span className="max-sm:sr-only">Editar</span></Button>
         <Button size="icon" variant="outline" className="h-9 w-9 rounded-lg" title="Excluir setor" aria-label="Excluir setor" disabled={carregando||!!vinculos.length} onClick={()=>setExcluir({tipo:"setor",id:setor.id,nome:setor.nome})}><Trash2 className="h-4 w-4"/></Button></>}
@@ -295,7 +306,7 @@ export default function LocalizacoesEstoque() {
       {falha&&<div role="alert" className={`${aviso} border-destructive text-destructive`}>{falha}<Button variant="outline" size="sm" className="ml-2" disabled={carregando} onClick={tentarCarregarNovamente}>Tentar novamente</Button></div>}
       {!estabelecimentoId&&<p className={aviso}>Aguardando identificação da empresa e do usuário interno.</p>}
       {carregando&&<div className={aviso}><Loader2 className="h-6 w-6 animate-spin"/></div>}
-      {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">Nenhum setor cadastrado</h2><p className="text-xs text-muted-foreground">Desenhe o primeiro setor em poucos passos.</p><Button size="sm" disabled={!usuarioId} onClick={novoSetor}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button></div>}
+      {!carregando&&!setor&&!falha&&<div className={`${aviso} my-auto flex flex-col items-center gap-3 px-10 py-8 text-center`}><Boxes className="h-12 w-12 text-muted-foreground"/><h2 className="text-lg font-semibold">{depositoAtual?`O depósito ${depositoAtual.nome} ainda não tem setor`:"Nenhum setor cadastrado"}</h2><p className="text-xs text-muted-foreground">{depositoAtual?"Desenhe o primeiro setor deste depósito em poucos passos.":"Desenhe o primeiro setor em poucos passos."}</p><Button size="sm" disabled={!usuarioId} onClick={novoSetor}><Wand2 className="mr-2 h-4 w-4"/>Criar rapidamente</Button></div>}
       {origemMovimento&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/><span className="min-w-0">Movendo de <strong>{codigoLocalizacao(origemMovimento,setor)}</strong>: arraste o produto até o novo endereço, clique no destino ou digite.</span><Button size="sm" variant="outline" onClick={()=>setMovimento({origem:movendoDe,destino:""})}>Digitar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoDe("")}>Cancelar</Button></div>}
       {multiplos.length>0&&!movendoDe&&setor&&<div role="status" className={`${aviso} flex flex-wrap items-center justify-center gap-2 border-primary`}><ArrowRightLeft className="h-4 w-4 shrink-0 text-primary"/>
         {movendoVarios?<><span className="min-w-0">Movendo o conteúdo de <strong>{origensVarios.length}</strong> {origensVarios.length===1?"posição":"posições"}: clique no endereço de destino ou digite.</span><Input aria-label="Endereço de destino" className="h-9 w-48 max-w-full" placeholder="Código do destino" value={destinoDigitado} onChange={e=>setDestinoDigitado(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")escolherDestinoDigitado();}}/><Button size="sm" variant="outline" disabled={!destinoDigitado.trim()} onClick={escolherDestinoDigitado}>Usar endereço</Button><Button size="sm" variant="ghost" onClick={()=>setMovendoVarios(false)}>Cancelar</Button></>
