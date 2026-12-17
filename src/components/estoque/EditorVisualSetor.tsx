@@ -162,7 +162,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     // A rack removed earlier left a hole in the grid: the new one takes that place before the sector grows.
     const livre = Object.keys(form.planta_modulos ?? {}).map(k => /^(\d+):(\d+)$/.exec(k)).find(r => r && moduloRemovido(form, +r[1], +r[2]) && +r[1] <= form.ruas && +r[2] <= form.modulos);
     if (livre) { onChange(moverModuloPlanta(form, +livre[1], +livre[2], x, z, 0)); selecionar({ tipo: "modulo", rua: +livre[1], modulo: +livre[2] }); return; }
-    if (form.modulos >= 30 || form.ruas * (form.modulos + 1) * form.niveis * form.posicoes > 2000) { toast.error("Limite de módulos do setor atingido."); return; }
+    if (form.modulos >= 30 || form.ruas * (form.modulos + 1) * form.niveis * form.posicoes > 2000) { toast.error("Limite de módulos do depósito atingido."); return; }
     const modulo = form.modulos + 1;
     // Ao crescer um setor salvo, os módulos existentes ficam onde estão.
     const base = { ...(editando ? congelarPlanta(form, salvas) : form), modulos: modulo };
@@ -201,9 +201,9 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     if (!copiados.length) return;
     const passo = 0.5 * (colagens.current + 1);
     const r = colarGrupo(form, copiados, { vagasSalvas: salvas, congelar: editando, dx: passo, dz: passo });
-    if (!r.novos.length) { toast.error("Limite do setor atingido: não há espaço para colar."); return; }
+    if (!r.novos.length) { toast.error("Limite do depósito atingido: não há espaço para colar."); return; }
     colagens.current++; onChange(r.config); setSelecionados(r.novos); setNivel(1);
-    const avisos = [r.semEspaco ? `${r.semEspaco} não ${r.semEspaco === 1 ? "coube" : "couberam"} no limite do setor` : "", r.modulosExtras ? `${r.modulosExtras} ${r.modulosExtras === 1 ? "módulo a mais foi criado" : "módulos a mais foram criados"} para completar as ruas` : ""].filter(Boolean);
+    const avisos = [r.semEspaco ? `${r.semEspaco} não ${r.semEspaco === 1 ? "coube" : "couberam"} no limite do depósito` : "", r.modulosExtras ? `${r.modulosExtras} ${r.modulosExtras === 1 ? "módulo a mais foi criado" : "módulos a mais foram criados"} para completar as ruas` : ""].filter(Boolean);
     toast[avisos.length ? "info" : "success"](`${r.novos.length} ${r.novos.length === 1 ? "objeto colado" : "objetos colados"}${avisos.length ? ` · ${avisos.join(" · ")}` : ""}.`);
   };
   const bloqueadosGrupo = selecionados.filter(o => imoveis.has(chaveObjeto(o))).length;
@@ -211,7 +211,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
   const removiveisGrupo = excluirGrupo(form, livresGrupo, salvas).removidos;
   // Signs, texts and lines hold no address: deleting them is described as such.
   const soSinalizacao = selecionados.length > 0 && selecionados.every(objetoLivre);
-  const pedirExclusao = () => { if (!removiveisGrupo) { toast.info(livresGrupo.length ? "O setor precisa manter ao menos um porta-paletes ou área." : "Posições com material não podem ser excluídas: mova ou retire os produtos antes."); return; } setConfirmarExclusao(true); };
+  const pedirExclusao = () => { if (!removiveisGrupo) { toast.info(livresGrupo.length ? "O depósito precisa manter ao menos um porta-paletes ou área." : "Posições com material não podem ser excluídas: mova ou retire os produtos antes."); return; } setConfirmarExclusao(true); };
   const excluirSelecionados = () => { const r = excluirGrupo(form, livresGrupo, salvas); onChange(r.config); setSelecionados([]); setConfirmarExclusao(false); toast.success(`${r.removidos} ${soSinalizacao ? (r.removidos === 1 ? "item excluído" : "itens excluídos") : r.removidos === 1 ? "posição excluída" : "posições excluídas"} do desenho. Salve para confirmar.`); };
   const selecionarPor3d = (id: string) => { const l = locais.find(x => x.id === id); if (!l) return; if (ehVagaChao(l)) setSelecao({ tipo: "vaga", posicao: l.posicao }); else { setSelecao({ tipo: "modulo", rua: l.rua, modulo: l.modulo }); setNivel(l.nivel); } };
   const restaurarModulo = (rua: number, modulo: number) => { const planta = { ...form.planta_modulos }; delete planta[`${rua}:${modulo}`]; onChange({ ...form, planta_modulos: planta }); };
@@ -256,7 +256,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     <div className={CAMADA}>
       <div ref={barra} className={largo ? BARRA : `${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><Warehouse className="h-4 w-4"/></span><span className="hidden lg:inline">{editando ? "Editar armazenamento" : "Criar armazenamento"}</span></span>
-      <div className="min-w-0 max-sm:flex-1 sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do setor</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
+      <div className="min-w-0 max-sm:flex-1 sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do depósito</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
       {unidade}
       {!editando && <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
         {([["porta_paletes", "Porta-paletes", Warehouse], ["chao", "Chão", Grid2X2]] as const).map(([tipo, nome, Icon]) => <Button key={tipo} size="sm" disabled={editando} variant={(form.tipo_armazenagem ?? "porta_paletes") === tipo ? "secondary" : "ghost"} aria-pressed={(form.tipo_armazenagem ?? "porta_paletes") === tipo} onClick={() => atualizar({ tipo_armazenagem: tipo, niveis: tipo === "chao" ? 1 : Math.max(form.niveis, 1) })}><Icon className="mr-1.5 h-4 w-4"/>{nome}</Button>)}
@@ -270,7 +270,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
           {vista === "planta" && <Button type="button" size="sm" variant={desenhando ? "secondary" : "ghost"} aria-pressed={desenhando} title="Pressione na planta e arraste para traçar uma linha no chão (Esc para sair)" onClick={() => setDesenhando(v => !v)}><PenLine className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Desenhar linha</span></Button>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button type="button" size="sm" variant="ghost" disabled={!selecionados.length} title="Copiar o que está selecionado (Ctrl+C)" onClick={copiar}><Copy className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Copiar</span></Button><Button type="button" size="sm" variant="ghost" disabled={!copiados.length} title="Colar o que foi copiado (Ctrl+V)" onClick={colar}><ClipboardPaste className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Colar{copiados.length > 1 ? ` (${copiados.length})` : ""}</span></Button></div>}
           {vista === "planta" && <div className="flex items-center gap-1"><Button size="icon" variant="ghost" className="h-8 w-8 max-sm:hidden" aria-label="Diminuir zoom da planta" disabled={zoom <= ZOOM_PLANTA.min} onClick={() => setZoom(v => Math.max(ZOOM_PLANTA.min, v / 1.25))}><Minus className="h-4 w-4"/></Button><Button type="button" size="sm" variant="ghost" className="h-8 w-12 px-0 text-xs tabular-nums" title="Enquadrar a planta inteira" aria-label="Enquadrar a planta inteira" onClick={() => { setZoom(1); setEnquadrar(n => n + 1); }}>{Math.round(zoom * 100)}%</Button><Button size="icon" variant="ghost" className="h-8 w-8 max-sm:hidden" aria-label="Aumentar zoom da planta" disabled={zoom >= ZOOM_PLANTA.max} onClick={() => setZoom(v => Math.min(ZOOM_PLANTA.max, v * 1.25))}><Plus className="h-4 w-4"/></Button></div>}
-        <div className="ml-auto flex items-center gap-1.5"><Button type="button" size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Desfazer alteração" title="Desfazer alteração (Ctrl+Z / ⌘Z)" disabled={salvando || !historico.anteriores.length} onClick={desfazer}><Undo2 className="h-4 w-4"/></Button>{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo setor" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}<span aria-hidden className="sm:hidden">{editando ? "Salvar" : "Criar"}</span><span className="max-sm:sr-only">{editando ? "Salvar alterações" : "Criar endereços"}</span></Button></div>
+        <div className="ml-auto flex items-center gap-1.5"><Button type="button" size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Desfazer alteração" title="Desfazer alteração (Ctrl+Z / ⌘Z)" disabled={salvando || !historico.anteriores.length} onClick={desfazer}><Undo2 className="h-4 w-4"/></Button>{onCriarRapidamente && <Button type="button" size="sm" variant="outline" disabled={salvando} title="Criar um novo depósito" onClick={onCriarRapidamente}><Wand2 className="h-4 w-4 sm:mr-1.5"/><span className="max-sm:sr-only">Criar rapidamente</span></Button>}{extras}<Button type="button" size="sm" variant="outline" disabled={salvando} onClick={onCancelar}>Cancelar</Button><Button type="button" size="sm" disabled={salvando || !!erro} onClick={onSalvar}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}<span aria-hidden className="sm:hidden">{editando ? "Salvar" : "Criar"}</span><span className="max-sm:sr-only">{editando ? "Salvar alterações" : "Criar endereços"}</span></Button></div>
       </div>
       {(erro || foraGalpao > 0) && <div className="pointer-events-auto max-w-full self-center rounded-xl border bg-card/95 px-3 py-1.5 shadow">
         {erro && <p role="alert" className="text-xs text-destructive">{erro}</p>}
@@ -310,7 +310,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
             <Label htmlFor={`visual-${campo}`} className="text-xs">{nome}</Label>
             <div className="flex shrink-0 items-center gap-1"><Button size="icon" variant="outline" className="h-7 w-7" disabled={editando || form[campo] <= 1} aria-label={`Diminuir ${nome.toLowerCase()}`} onClick={() => mudarDimensao(campo, form[campo] - 1)}><Minus className="h-3 w-3"/></Button><Input id={`visual-${campo}`} type="number" className="h-7 w-11 px-1 text-center text-xs" min={1} max={max} disabled={medidasBloqueadas && (campo === "niveis" || campo === "posicoes")} value={form[campo]} onChange={e => mudarDimensao(campo, Number(e.target.value))}/><Button size="icon" variant="outline" className="h-7 w-7" disabled={form[campo] >= max || (medidasBloqueadas && (campo === "niveis" || campo === "posicoes"))} aria-label={`Aumentar ${nome.toLowerCase()}`} onClick={() => mudarDimensao(campo, form[campo] + 1)}><Plus className="h-3 w-3"/></Button></div>
           </div>)}
-          {editando && <p className="text-[11px] text-muted-foreground">Em setor salvo as quantidades só aumentam; os novos endereços entram ao salvar.</p>}
+          {editando && <p className="text-[11px] text-muted-foreground">Em depósito salvo as quantidades só aumentam; os novos endereços entram ao salvar.</p>}
           {novos > 0 && <p className="text-[11px] font-medium text-primary">+{novos} endereços ao salvar</p>}
             </div>}
             {g.nome === "Sequência" && <SequenciaPainel config={form} vagas={vagas} onChange={onChange} onSelecionar={setSelecionados}/>}
@@ -490,7 +490,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
               {chao && <Campo id="modulo-altura" disabled={medidasBloqueadas} nome="Altura pilha" unidade="cm" valor={form.altura_util_cm ?? 300} onChange={v => atualizar({ altura_util_cm: v })}/>}
             </div></Bloco>
             {!chao && <Bloco titulo="Desenho do porta-paletes">
-              {!editando ? <p className="text-xs text-muted-foreground">Salve o setor para mover, excluir ou adicionar travessas deste módulo.</p>
+              {!editando ? <p className="text-xs text-muted-foreground">Salve o depósito para mover, excluir ou adicionar travessas deste módulo.</p>
                 : onPreviaLongarina && onRestaurarLongarinas && <ElevacaoPortaPaletes ocupado={objetoBloqueado} config={form} locais={locaisSalvos.filter(l => !ehVagaChao(l) && l.rua === selecao.rua && l.modulo === selecao.modulo)} longarinas={longarinasCena ?? longarinas} salvando={salvando} onPrevia={previaLongarina}/>}
             </Bloco>}
           </>}
@@ -499,6 +499,6 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
       </aside>}
       </div>
     </div>
-    <DeleteConfirmDialog open={confirmarExclusao} onOpenChange={setConfirmarExclusao} title="Excluir selecionados?" description={soSinalizacao ? `${removiveisGrupo} ${removiveisGrupo === 1 ? "item de sinalização será excluído" : "itens de sinalização serão excluídos"} do desenho. Nenhum endereço muda. A exclusão vale ao salvar o setor.` : `${removiveisGrupo} ${removiveisGrupo === 1 ? "posição sem material será excluída" : "posições sem material serão excluídas"} com seus endereços. A exclusão vale ao salvar o setor.${selecionados.length - removiveisGrupo > 0 ? ` As outras ${selecionados.length - removiveisGrupo} selecionadas (com material, ou a última do setor) permanecem.` : ""}`} onConfirm={excluirSelecionados}/>
+    <DeleteConfirmDialog open={confirmarExclusao} onOpenChange={setConfirmarExclusao} title="Excluir selecionados?" description={soSinalizacao ? `${removiveisGrupo} ${removiveisGrupo === 1 ? "item de sinalização será excluído" : "itens de sinalização serão excluídos"} do desenho. Nenhum endereço muda. A exclusão vale ao salvar o depósito.` : `${removiveisGrupo} ${removiveisGrupo === 1 ? "posição sem material será excluída" : "posições sem material serão excluídas"} com seus endereços. A exclusão vale ao salvar o depósito.${selecionados.length - removiveisGrupo > 0 ? ` As outras ${selecionados.length - removiveisGrupo} selecionadas (com material, ou a última do setor) permanecem.` : ""}`} onConfirm={excluirSelecionados}/>
   </div>;
 }

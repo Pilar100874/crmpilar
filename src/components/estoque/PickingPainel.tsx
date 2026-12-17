@@ -118,11 +118,11 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
         {!plano.paradas.length && <p className="pt-0.5 text-muted-foreground">Nada a coletar: não há material destes pedidos nos endereços.</p>}
       </div>
       <div className="rounded-lg bg-muted/50 p-2">
-        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Vaga de separação de cada pedido, por setor</p>
+        <p className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Vaga de separação de cada pedido, por depósito</p>
         {pares.map(par => { const id = par.pedidoId, k = chaveVaga(id, par.setorId), v = vagaDe(id, par.setorId), separacao = reservas[k] ? separacaoDe(id) : undefined, primeiro = pares.find(x => x.pedidoId === id) === par; return <div key={k} className="flex items-center gap-1.5 py-0.5 text-[11px]">
           <span className="shrink-0 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">{letra(id)}</span>
           <span className="min-w-0 flex-1 truncate">{numeroPedido(id)}</span>
-          {!v ? <span className="shrink-0 font-medium text-destructive">sem vaga livre em {setores.find(x => x.id === par.setorId)?.nome ?? "outro setor"}</span>
+          {!v ? <span className="shrink-0 font-medium text-destructive">sem vaga livre em {setores.find(x => x.id === par.setorId)?.nome ?? "outro depósito"}</span>
             // A slot already reserved for the order holds its material, so it can no longer change.
             : separacao ? <span className="shrink-0 font-semibold">{curto(v.codigo)}{v.setorId !== setorId ? ` · ${v.setor}` : ""}</span>
             : (() => { const outras = new Set(Object.entries(plano.vagas).filter(([chave]) => chave !== k).map(([, vaga]) => vaga)), opcoes = vagasPorProximidade(dados.vagas.filter(x => x.setorId === par.setorId), proximas[k] ?? [], setorId).filter(o => !outras.has(o.id));
@@ -134,7 +134,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
           {separacao && primeiro && <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-[10px]" onClick={() => setEncerrar(id)}>Encerrar</Button>}
         </div>; })}
         {pares.some(p => vagaDe(p.pedidoId, p.setorId) && !reservas[chaveVaga(p.pedidoId, p.setorId)]) && <p className="pt-1 text-[10px] text-muted-foreground">O sistema sugere a vaga livre mais próxima da coleta; troque na lista se quiser outra.</p>}
-        {semVaga.length > 0 && <p role="alert" className="flex gap-1.5 pt-1 text-[10px] text-destructive"><TriangleAlert className="h-3 w-3 shrink-0" />{dados.vagas.length ? "Falta vaga de separação livre em um dos setores. O material fica no setor de onde sai: libere ou marque uma vaga nesse setor." : "Nenhuma vaga fixa está marcada como separação. Marque no Editar, nas propriedades da vaga fixa."}</p>}
+        {semVaga.length > 0 && <p role="alert" className="flex gap-1.5 pt-1 text-[10px] text-destructive"><TriangleAlert className="h-3 w-3 shrink-0" />{dados.vagas.length ? "Falta vaga de separação livre em um dos depósitos. O material fica no depósito de onde sai: libere ou marque uma vaga nesse depósito." : "Nenhuma vaga fixa está marcada como separação. Marque no Editar, nas propriedades da vaga fixa."}</p>}
       </div>
       {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">
         <p className="font-semibold">Falta material nos endereços</p>
@@ -143,7 +143,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
       {plano.paradas.map((parada, i) => { const semVagaNaParada = parada.linhas.filter(l => !plano.vagas[chaveVaga(l.pedidoId, parada.setorId)]).length, bloqueada = semVagaNaParada === parada.linhas.length; return <div key={parada.localizacaoId} className={`min-w-0 rounded-lg border p-2 ${selecionado === parada.localizacaoId ? "border-primary bg-accent" : "border-transparent bg-muted/50"}`}>
         <button type="button" className="flex w-full items-center gap-2 text-left" title="Ver este endereço no mapa" onClick={() => onAbrir(parada.setorId, parada.localizacaoId)}>
           <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold text-background">{i + 1}</span>
-          <span className="min-w-0 flex-1"><span className="block break-words text-xs font-semibold">{parada.codigo}</span>{parada.setorId !== setorId && <span className="block truncate text-[10px] text-muted-foreground">Setor {parada.setor}</span>}</span>
+          <span className="min-w-0 flex-1"><span className="block break-words text-xs font-semibold">{parada.codigo}</span>{parada.setorId !== setorId && <span className="block truncate text-[10px] text-muted-foreground">Depósito {parada.setor}</span>}</span>
           {i === 0 && <span className="shrink-0 rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Próxima</span>}
         </button>
         <ul className="mt-1.5 space-y-1">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId); return <li key={`${l.pedidoId}${l.produtoId}`} className="flex items-start gap-1.5 text-[11px]">
@@ -156,7 +156,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
         </Button>
         {semVagaNaParada > 0 && <p className="pt-1 text-[10px] text-destructive">{bloqueada ? "Sem vaga de separação para os pedidos desta parada." : "Os itens de pedido sem vaga ficam para depois."}</p>}
       </div>; })}
-      {plano.paradas.some(p => p.setorId !== setorId) && <p className="px-1 text-[10px] text-muted-foreground">O mapa mostra o trajeto do setor aberto; clique numa parada para ir ao setor dela.</p>}
+      {plano.paradas.some(p => p.setorId !== setorId) && <p className="px-1 text-[10px] text-muted-foreground">O mapa mostra o trajeto do depósito aberto; clique numa parada para ir ao depósito dela.</p>}
       <p className="flex gap-1.5 px-1 text-[10px] text-muted-foreground"><PackageCheck className="h-3 w-3 shrink-0" />Ao confirmar, o material sai do endereço e passa para a vaga de separação do pedido.</p>
     </div>}
     <AlertDialog open={!!encerrar} onOpenChange={aberto => { if (!aberto) setEncerrar(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Encerrar a separação deste pedido?</AlertDialogTitle><AlertDialogDescription>O pedido sai da lista de separação e não poderá mais receber coletas. O material já colocado na vaga continua lá até ser retirado.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Voltar</AlertDialogCancel><AlertDialogAction onClick={() => void encerrarSeparacao()}>Encerrar</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

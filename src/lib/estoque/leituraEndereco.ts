@@ -4,7 +4,7 @@ import type { VinculoWMS } from "./referenciasProdutos";
 /** How much of the warehouse one QR label (or reading) covers. */
 export type EscopoLeitura = "setor" | "rua" | "coluna" | "nivel" | "posicao";
 export const ESCOPOS_LEITURA: { id: EscopoLeitura; nome: string }[] = [
-  { id: "posicao", nome: "Posição" }, { id: "nivel", nome: "Nível" }, { id: "coluna", nome: "Coluna" }, { id: "rua", nome: "Linha" }, { id: "setor", nome: "Setor" },
+  { id: "posicao", nome: "Posição" }, { id: "nivel", nome: "Nível" }, { id: "coluna", nome: "Coluna" }, { id: "rua", nome: "Linha" }, { id: "setor", nome: "Depósito" },
 ];
 /** A rack target narrows by rua > modulo (coluna) > nivel > posicao; a floor slot is `chao`. */
 export interface AlvoLeitura { setorId: string; /** A whole line as shown to people (the lines the user formed in the editor); `rua` alone is the legacy creation line. */ linha?: number; rua?: number; modulo?: number; nivel?: number; posicao?: number; chao?: number }
@@ -76,11 +76,11 @@ export function enderecosDoAlvo<T extends LocalizacaoEstoque>(a: AlvoLeitura, lo
   });
 }
 /** `c` is the plan of the target sector: with it the label follows the sequence defined in the editor. */
-export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Setor", c?: ComPlanta) {
+export function rotuloAlvo(a: AlvoLeitura, nomeSetor = "Depósito", c?: ComPlanta) {
   const e = a.rua ? enderecoExibido(c, a.rua, a.modulo ?? 1) : { linha: a.linha ?? 0, modulo: 0 }, linha = e.linha;
   if (a.chao) return codigoLocalizacao({ rua: 1, modulo: 1, nivel: 1, posicao: a.chao, temporaria: a.chao < 2001 }, c);
   if (a.linha) return `Linha ${dois(a.linha)}`;
-  if (!a.rua) return `Setor ${nomeSetor}`;
+  if (!a.rua) return `Depósito ${nomeSetor}`;
   if (!a.modulo) return `Linha ${dois(linha)}`;
   const base = `R${dois(c?.tipo_armazenagem === "chao" ? linha : numeroRua(c, linha))}-L${dois(linha)}-M${dois(e.modulo)}`;
   if (!a.nivel) return base;
@@ -121,7 +121,7 @@ export function resumoLeitura(enderecos: LocalizacaoEstoque[], vinculos: Vinculo
 export type TipoEtiqueta = "posicao" | "coluna" | "rua" | "setor";
 export interface EtiquetaEndereco { titulo: string; detalhe: string; alvo: AlvoLeitura }
 export function etiquetasDoSetor(setorId: string, nomeSetor: string, locais: LocalizacaoEstoque[], tipo: TipoEtiqueta, filtro: { rua?: number; modulo?: number } = {}, c?: ComPlanta): EtiquetaEndereco[] {
-  if (tipo === "setor") return [{ titulo: nomeSetor, detalhe: "Setor inteiro", alvo: { setorId } }];
+  if (tipo === "setor") return [{ titulo: nomeSetor, detalhe: "Depósito inteiro", alvo: { setorId } }];
   const vistos = new Map<string, EtiquetaEndereco>();
   for (const l of locais) {
     const chao = ehVagaChao(l);

@@ -84,11 +84,11 @@ export function LocalizarProdutoSimples({ estabelecimentoId, setores }: { estabe
           <button type="button" aria-pressed={marcado} onClick={() => setAberto(e.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <MapPin className={`h-4 w-4 shrink-0 ${marcado ? "text-primary" : "text-muted-foreground"}`} />
             <span className="min-w-0 flex-1"><span className="block break-words text-sm font-bold">{e.codigo}</span>
-              <span className="block break-words text-sm text-muted-foreground">Setor {e.setor}{partes ? ` · ${partes.map(p => `${p.rotulo} ${p.valor}`).join(" · ")}` : ""}</span></span>
+              <span className="block break-words text-sm text-muted-foreground">Depósito {e.setor}{partes ? ` · ${partes.map(p => `${p.rotulo} ${p.valor}`).join(" · ")}` : ""}</span></span>
             <span className="shrink-0 text-right text-sm font-bold tabular-nums">{e.quantidade === null ? "sem quantidade" : `${numero(e.quantidade)}${produto.unidade ? ` ${produto.unidade}` : ""}`}</span>
           </button>
           <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Ver o endereço ${e.codigo} no mapa`} onClick={() => { setAberto(e.id); setMapaAberto(true); }}><Box className="mr-1.5 h-4 w-4" />Ver no mapa</Button></li>; })}</ul>
-        <Mapa3DSeparacao aberto={mapaAberto && !!escolhido} onFechar={() => setMapaAberto(false)} setor={escolhido ? configs.get(escolhido.setorId) : undefined} titulo={`Endereço ${escolhido?.codigo ?? ""}`} descricao={`Lugar do endereço no setor ${escolhido?.setor ?? ""}.`} selecionado={escolhido?.id} />
+        <Mapa3DSeparacao aberto={mapaAberto && !!escolhido} onFechar={() => setMapaAberto(false)} setor={escolhido ? configs.get(escolhido.setorId) : undefined} titulo={`Endereço ${escolhido?.codigo ?? ""}`} descricao={`Lugar do endereço no depósito ${escolhido?.setor ?? ""}.`} selecionado={escolhido?.id} />
       </>}
     </>}
   </div>;

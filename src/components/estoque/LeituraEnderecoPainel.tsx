@@ -46,7 +46,7 @@ export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor,
       <Button type="submit" size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={!digitado.trim()}>Ler</Button>
     </form>
     {erro && <p role="alert" className="px-1 text-[11px] text-destructive">{erro}</p>}
-    {alvo && !setorCarregado && <p className="px-1 text-[11px] text-muted-foreground">Abrindo o setor da etiqueta...</p>}
+    {alvo && !setorCarregado && <p className="px-1 text-[11px] text-muted-foreground">Abrindo o depósito da etiqueta...</p>}
     {alvo && ativo && setorCarregado && <div className="min-w-0 space-y-2 rounded-lg bg-muted/50 p-2" aria-label="Conteúdo lido">
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0"><p className="break-words text-xs font-semibold">{rotuloAlvo(ativo, nomeSetor, config)}</p><p className="text-[10px] text-muted-foreground">{enderecos.length} {enderecos.length === 1 ? "endereço" : "endereços"} · {resumo.enderecos.length} com produtos</p></div>
@@ -55,7 +55,7 @@ export function LeituraEnderecoPainel({ alvo, escopo, setorCarregado, nomeSetor,
       <div className="flex flex-wrap gap-1" role="group" aria-label="Ler por">
         {ESCOPOS_LEITURA.filter(e => escoposDisponiveis(alvo).includes(e.id)).map(e => <Button key={e.id} type="button" size="sm" className="h-6 px-2 text-[10px]" variant={(escopo ?? escopoDoAlvo(alvo)) === e.id ? "secondary" : "ghost"} aria-pressed={(escopo ?? escopoDoAlvo(alvo)) === e.id} onClick={() => onEscopo(e.id)}>{e.nome}</Button>)}
       </div>
-      {!enderecos.length ? <p className="text-[11px] text-destructive">Este endereço não existe mais neste setor.</p>
+      {!enderecos.length ? <p className="text-[11px] text-destructive">Este endereço não existe mais neste depósito.</p>
         : !resumo.produtos.length ? <p className="text-[11px] text-muted-foreground">Nenhum produto {enderecos.length === 1 ? "nesta posição" : "neste trecho"}.</p>
         : <>
           <table className="w-full table-fixed text-[11px]" aria-label="Produtos no trecho lido">

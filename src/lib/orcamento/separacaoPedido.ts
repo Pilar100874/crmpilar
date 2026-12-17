@@ -40,7 +40,7 @@ export function sinalSeparacao(etapa: string | null | undefined, s?: SeparacaoLi
 /** Texto do sinal: "Separado · posição CHÃO · F01 (setor SL)". */
 export function descreverSeparacao(s: SinalSeparacao) {
   if (!s.posicao) return `${ROTULO_SEPARACAO[s.situacao]} · posição não informada`;
-  if ((s.posicoes?.length ?? 0) > 1) return `${ROTULO_SEPARACAO[s.situacao]} · posições ${s.posicoes.map(p => `${p.posicao}${p.setor ? ` (setor ${p.setor})` : ""}`).join(" e ")}`;
+  if ((s.posicoes?.length ?? 0) > 1) return `${ROTULO_SEPARACAO[s.situacao]} · posições ${s.posicoes.map(p => `${p.posicao}${p.setor ? ` (depósito ${p.setor})` : ""}`).join(" e ")}`;
   return `${ROTULO_SEPARACAO[s.situacao]} · posição ${s.posicao}${s.setor ? ` (setor ${s.setor})` : ""}`;
 }
 

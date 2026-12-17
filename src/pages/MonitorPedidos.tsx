@@ -300,13 +300,13 @@ export default function MonitorPedidos() {
                   <span className="font-medium">Separação {progresso.percentual}%</span>
                   <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-success" style={{ width: `${Math.min(100, progresso.percentual)}%` }} /></span>
                   {progresso.temSaldo && <span className="text-muted-foreground">{(n => n === 1 ? "1 item ficou" : `${n} itens ficaram`)(progresso.linhas.filter((l) => l.saldo > 0).length)} de saldo</span>}
-                  {!expandido && <span className="text-muted-foreground">Abra os itens para ver por setor</span>}
+                  {!expandido && <span className="text-muted-foreground">Abra os itens para ver por depósito</span>}
                 </div>
               )}
 
               {expandido && mostraProgresso && (
                 <div className="space-y-1 rounded-md border p-2" data-testid="separacao-por-setor">
-                  <p className="text-xs font-medium">Separação por item e por setor</p>
+                  <p className="text-xs font-medium">Separação por item e por depósito</p>
                   {progresso.linhas.map((l) => (
                     <div key={l.produtoId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="linha-progresso">
                       <span className="min-w-0 flex-1 basis-40 truncate">{l.nome}</span>

@@ -36,7 +36,7 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
       <button type="button" disabled={!temDetalhe} aria-expanded={temDetalhe ? expandida : undefined} onClick={() => setAberta(a => a === v.id ? "" : v.id)} className="flex w-full items-start gap-3 p-3 text-left disabled:cursor-default">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2"><strong className="text-lg">{v.codigo.replace("CHÃO · ", "Vaga ")}</strong><span className={`rounded-full border px-2.5 py-0.5 text-sm font-semibold ${COR[v.situacao]}`}>{ROTULO_SITUACAO_VAGA[v.situacao]}</span></span>
-          <span className="block text-sm text-muted-foreground">Setor {v.setor}</span>
+          <span className="block text-sm text-muted-foreground">Depósito {v.setor}</span>
           {v.pedidoId && <span className="mt-1 block break-words text-sm font-semibold">{v.cliente}</span>}
           {v.pedidoId && <span className="block text-sm text-muted-foreground">Pedido #{v.pedidoId.slice(0, 8)} · {(n => `${n} ${n === 1 ? "item" : "itens"}`)(v.itens.filter(i => i.pedido !== null).length)}</span>}
           {v.pedidoId && v.separadoPor.length > 0 && <span className="block break-words text-sm text-muted-foreground">{v.situacao === "separado" ? "Separado por" : "Separando:"} {v.separadoPor.join(", ")}</span>}

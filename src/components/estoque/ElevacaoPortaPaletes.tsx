@@ -45,7 +45,7 @@ export function ElevacaoPortaPaletes({ config, locais, longarinas, salvando, onP
     const p = desenho.createSVGPoint(); p.x = x; p.y = y;
     return Math.round((base - p.matrixTransform(m.inverse()).y) / 5) * 5;
   };
-  if (!local) return <p className="text-xs text-muted-foreground">Salve o setor para editar as longarinas deste módulo.</p>;
+  if (!local) return <p className="text-xs text-muted-foreground">Salve o depósito para editar as longarinas deste módulo.</p>;
 
   return <div className="space-y-3">
     {ocupado && <p role="status" className="text-xs text-warning">Porta-paletes ocupado: mova ou retire os produtos antes de alterar as longarinas.</p>}

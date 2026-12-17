@@ -311,15 +311,15 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
 
     {etapa === 3 && <section className="space-y-3" aria-labelledby="titulo-etapa">
       <div><h2 id="titulo-etapa" className="text-base font-semibold">Onde colocar o pedido separado</h2>
-        <p className="text-sm text-muted-foreground">O sistema já escolheu a vaga livre mais perto. Se preferir outra, troque. Pedido com itens em mais de um setor ganha uma vaga em cada setor.</p></div>
+        <p className="text-sm text-muted-foreground">O sistema já escolheu a vaga livre mais perto. Se preferir outra, troque. Pedido com itens em mais de um depósito ganha uma vaga em cada depósito.</p></div>
       {(carregando || !plano || !dados) && !erro && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Montando o caminho...</p>}
       {plano && dados && !carregando && <>
         <ul className="grid gap-2 lg:grid-cols-2">{pares.map(par => { const id = par.pedidoId, k = chaveVaga(id, par.setorId), v = vagaDe(id, par.setorId), reservada = !!reservas[k], nomeSetor = setores.find(x => x.id === par.setorId)?.nome ?? "";
           const outras = new Set(Object.entries(plano.vagas).filter(([chave]) => chave !== k).map(([, vaga]) => vaga)), livres = vagasPorProximidade(vagasDoSetor(par.setorId), proximas[k] ?? []).filter(o => !outras.has(o.id));
           return <li key={k} className={`p-3 ${CARTAO}`} data-testid="vaga-do-pedido">
             <p className="flex items-center gap-2">{selo(id)}<span className="min-w-0 break-words text-sm font-semibold">{cliente(id)}</span></p>
-            <p className="mt-0.5 text-sm text-muted-foreground">Pedido {numeroPedido(id)} · itens do setor <strong className="text-foreground">{nomeSetor}</strong></p>
-            {!v ? <p role="alert" className="mt-2 flex gap-2 font-medium text-destructive"><TriangleAlert className="h-4 w-4 shrink-0" />Sem vaga de separação livre no setor {nomeSetor}.</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Pedido {numeroPedido(id)} · itens do depósito <strong className="text-foreground">{nomeSetor}</strong></p>
+            {!v ? <p role="alert" className="mt-2 flex gap-2 font-medium text-destructive"><TriangleAlert className="h-4 w-4 shrink-0" />Sem vaga de separação livre no depósito {nomeSetor}.</p>
               : reservada ? <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-bold text-success"><MapPin className="h-4 w-4" />Vaga {curto(v.codigo)} · {v.setor}<span className="text-sm font-normal text-muted-foreground">(já tem material deste pedido)</span></p>
               : <div className="mt-2"><Label>Vaga de separação</Label>
                 <Select value={v.id} onValueChange={valor => setEscolhidas(a => ({ ...a, [k]: valor }))}>
@@ -327,7 +327,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                   <SelectContent>{livres.map((o, n) => <SelectItem key={o.id} value={o.id} className="py-1.5 text-sm">Vaga {curto(o.codigo)} · {o.setor}{n === 0 ? " · mais perto (sugerida)" : ""}</SelectItem>)}</SelectContent>
                 </Select></div>}
           </li>; })}</ul>
-        {semVaga.length > 0 && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{dados.vagas.length ? "Falta vaga de separação livre em um dos setores. O material fica no setor de onde sai: peça para liberar ou marcar uma vaga nesse setor." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
+        {semVaga.length > 0 && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{dados.vagas.length ? "Falta vaga de separação livre em um dos depósitos. O material fica no depósito de onde sai: peça para liberar ou marcar uma vaga nesse depósito." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
         {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"><p className="font-semibold">Falta material nos endereços</p>
           {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <p key={`${f.pedidoId}${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {com(f.quantidade, p?.unidade)}</p>; })}
           <p className="mt-1 text-foreground">Você pode separar o que houver e, no fim, fechar o item com a quantidade separada.</p></div>}
@@ -353,7 +353,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
             <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted-foreground">Você pegou o material em {entrega.origem}. Agora coloque cada pedido na sua vaga:</p>{botaoMapa}</div>
             <ul className="space-y-2">{destinos.map(d => <li key={d.pedidoId} className="flex items-center gap-3 rounded-lg border border-success/50 bg-success/10 p-3">
               {selo(d.pedidoId, true)}
-              <span className="min-w-0 flex-1"><span className="block text-lg font-bold text-success">Vaga {d.codigo}</span><span className="block break-words text-sm text-muted-foreground">{cliente(d.pedidoId)} · pedido {numeroPedido(d.pedidoId)}{d.vaga && d.vaga.setorId !== entrega.setorId ? ` · setor ${d.vaga.setor}` : ""}</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-lg font-bold text-success">Vaga {d.codigo}</span><span className="block break-words text-sm text-muted-foreground">{cliente(d.pedidoId)} · pedido {numeroPedido(d.pedidoId)}{d.vaga && d.vaga.setorId !== entrega.setorId ? ` · depósito ${d.vaga.setor}` : ""}</span></span>
             </li>)}</ul>
             {listaAjustes(ajustes.filter(a => entrega.itens.some(i => i.pedidoId === a.pedidoId)))}
             <Button type="button" className="h-10 w-full text-sm" onClick={coloquei}><Check className="mr-2 h-4 w-4" />Coloquei na vaga</Button>
@@ -378,7 +378,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary"><MapPin className="h-4 w-4" />Vá até</p>{botaoMapa}</div>
               <p className="break-words text-xl font-bold tracking-tight" data-testid="endereco-parada">{parada.codigo}</p>
               {partes && <p className="mt-2 flex flex-wrap gap-1.5">{partes.map(p => <span key={p.rotulo} className="rounded-lg bg-background px-2 py-0.5 text-sm"><span className="text-muted-foreground">{p.rotulo} </span><strong>{p.valor}</strong></span>)}</p>}
-              <p className="mt-1 text-sm text-muted-foreground">Setor {parada.setor}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Depósito {parada.setor}</p>
             </div>
             {exigem.length > 0 && <div className={cn("p-3", CARTAO, semLeitura.length ? "border-warning/60 bg-warning/5" : "border-success/50 bg-success/5")} data-testid="leitura-produto">
               <p className="flex items-center gap-1.5 text-sm font-semibold"><ScanLine className="h-4 w-4 text-primary" />Leia o código antes de separar</p>
@@ -425,7 +425,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                   </fieldset>}
                   {!erroLinha && a.situacao === "igual" && l.quantidade < a.falta - 1e-6 && <p className="mt-2 text-sm text-muted-foreground">O resto deste item está em outro endereço.</p>}
                   <p className="mt-2 text-sm font-semibold text-success">Depois coloque na vaga {curto(v.codigo)}</p>
-                </> : <p className="mt-2 text-sm font-semibold text-destructive">Sem vaga livre neste setor: este item fica para depois</p>}
+                </> : <p className="mt-2 text-sm font-semibold text-destructive">Sem vaga livre neste depósito: este item fica para depois</p>}
                 {v && !erroLinha && unidadePorMedida(unidade) && a.situacao !== "mais" && <p className="mt-1 text-xs text-muted-foreground">Produto por peso ou medida: se der mais ou menos que o pedido, digite o que pesou.</p>}
               </li>; })}</ul>
             {comOutros.length > 0 && <p className="flex gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground"><Users className="h-4 w-4 shrink-0" /><span>{comOutros.length === 1 ? "1 item está" : `${comOutros.length} itens estão`} sendo pego por {[...new Set(comOutros.map(c => c.quem))].join(", ")} e não aparece no seu caminho.</span></p>}
@@ -435,7 +435,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               {paradas.length > 1 && <Button type="button" variant="outline" className="h-9 w-full text-sm" disabled={salvando} onClick={pular}><SkipForward className="mr-2 h-4 w-4" />Pular esta parada por enquanto</Button>}
               <Button type="button" variant="ghost" className="h-9 w-full text-sm" disabled={salvando} onClick={() => void pausar()}><CirclePause className="mr-2 h-4 w-4" />Parar agora e continuar depois</Button>
             </div>
-          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no setor ${parada.setor}.`}
+          <Mapa3DSeparacao aberto={mapaAberto} onFechar={() => setMapaAberto(false)} setor={setores.find(x => x.id === parada.setorId)} titulo={`Endereço ${parada.codigo}`} descricao={`Caminho até o endereço no depósito ${parada.setor}.`}
             selecionado={parada.localizacaoId} destacados={vagasDaParada.map(v => v.vaga!.id)} trajeto={de ? andar(parada.setorId, de, parada) : undefined} />
         </div>;
       })()}

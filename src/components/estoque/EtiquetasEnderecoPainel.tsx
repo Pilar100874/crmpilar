@@ -10,7 +10,7 @@ import { ehVagaChao, enderecoExibido, type ComPlanta, type LocalizacaoEstoque } 
 import { etiquetasDoSetor, urlLeitura, type EtiquetaEndereco, type TipoEtiqueta } from "@/lib/estoque/leituraEndereco";
 
 const TIPOS: { id: TipoEtiqueta; nome: string }[] = [
-  { id: "posicao", nome: "Uma por posição" }, { id: "coluna", nome: "Uma por coluna (módulo)" }, { id: "rua", nome: "Uma por linha" }, { id: "setor", nome: "Setor inteiro" },
+  { id: "posicao", nome: "Uma por posição" }, { id: "coluna", nome: "Uma por coluna (módulo)" }, { id: "rua", nome: "Uma por linha" }, { id: "setor", nome: "Depósito inteiro" },
 ];
 const FORMATOS = [{ id: "a4", nome: "Folha A4 · 24 por folha" }, { id: "termica", nome: "Etiqueta 100 × 50 mm" }] as const;
 const LIMITE = 3000;

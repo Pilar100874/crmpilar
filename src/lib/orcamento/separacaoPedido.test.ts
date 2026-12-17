@@ -7,7 +7,7 @@ describe("sinal de separação no monitor de pedidos", () => {
   it("pedido com a separação concluída aparece como separado, com a posição", () => {
     const s = sinalSeparacao("pedido", { orcamento_id: "a", status: "concluida", concluida_em: "2026-12-16T10:00:00Z", vaga });
     expect(s?.situacao).toBe("separado");
-    expect(descreverSeparacao(s!)).toBe("Separado · posição CHÃO · F01 (setor SL)");
+    expect(descreverSeparacao(s!)).toBe("Separado · posição CHÃO · F01 (depósito SL)");
   });
   it("separação ainda aberta aparece como em separação", () => {
     const s = sinalSeparacao("a_faturar", { orcamento_id: "a", status: "em_separacao", vaga });
@@ -46,6 +46,6 @@ describe("pedido separado em mais de um setor", () => {
     const outra = { ...vaga, posicao: 2002, setor: { nome: "Bobinas", planta_modulos: {} } };
     const s = sinalSeparacao("pedido", { orcamento_id: "a", status: "concluida", vaga, vagas: [{ vaga }, { vaga: outra }] });
     expect(s?.posicoes).toHaveLength(2);
-    expect(descreverSeparacao(s!)).toBe("Separado · posições CHÃO · F02 (setor Bobinas) e CHÃO · F01 (setor SL)");
+    expect(descreverSeparacao(s!)).toBe("Separado · posições CHÃO · F02 (depósito Bobinas) e CHÃO · F01 (depósito SL)");
   });
 });

@@ -145,7 +145,7 @@ export function medidasPosicao(c: ConfigSetor, l: Pick<LocalizacaoEstoque,"tempo
   return { largura: m.profundidade, profundidade: m.largura / c.posicoes };
 }
 export function validarSetor(c: ConfigSetor): string | null {
-  if (!c.nome.trim() || c.nome.trim().length > 80) return "Informe um setor com até 80 caracteres.";
+  if (!c.nome.trim() || c.nome.trim().length > 80) return "Informe um depósito com até 80 caracteres.";
   if (!LAYOUTS_ESTOQUE.some(l => l.id === c.layout)) return "Escolha um layout válido.";
   if (c.tipo_armazenagem && !["porta_paletes", "chao"].includes(c.tipo_armazenagem)) return "Escolha o tipo de armazenamento.";
   if (setorNoChao(c) && c.niveis !== 1) return "Áreas no chão possuem um nível de endereços.";
@@ -155,7 +155,7 @@ export function validarSetor(c: ConfigSetor): string | null {
   for (const [campo, max] of [["ruas",20],["modulos",30],["niveis",10],["posicoes",10]] as const) {
     if (!Number.isInteger(c[campo]) || c[campo] < 1 || c[campo] > max) return `Informe ${campo} entre 1 e ${max}.`;
   }
-  if (c.ruas * c.modulos * c.niveis * c.posicoes > 2000) return "Crie até 2.000 posições por setor.";
+  if (c.ruas * c.modulos * c.niveis * c.posicoes > 2000) return "Crie até 2.000 posições por depósito.";
   return null;
 }
 export const DIMENSOES_SETOR = [["ruas",20],["modulos",30],["niveis",10],["posicoes",10]] as const;

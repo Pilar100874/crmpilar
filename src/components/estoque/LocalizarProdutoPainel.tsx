@@ -89,7 +89,7 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
       setErro("");
       setLinhas(((data as any[]) || []).map(d => ({
         produto_id: d.produto_id, localizacao_id: d.localizacao_id, quantidade: d.quantidade == null ? null : Number(d.quantidade),
-        setor_id: d.estoque_localizacoes.setor_id, setor: d.estoque_localizacoes.estoque_setores?.nome || "Setor",
+        setor_id: d.estoque_localizacoes.setor_id, setor: d.estoque_localizacoes.estoque_setores?.nome || "Depósito",
         endereco: d.estoque_localizacoes, planta: d.estoque_localizacoes.estoque_setores?.planta_modulos ?? undefined, posicoesPorNivel: d.estoque_localizacoes.estoque_setores?.posicoes ?? undefined, modulosPorLinha: d.estoque_localizacoes.estoque_setores?.modulos ?? undefined, tipo: d.estoque_localizacoes.estoque_setores?.tipo_armazenagem ?? undefined,
       })));
     })();
@@ -167,14 +167,14 @@ export function LocalizarProdutoPainel({ estabelecimentoId, setorId, versao, sel
             <thead><tr className="border-b text-left text-[10px] uppercase tracking-wide text-muted-foreground"><th className="py-1 font-medium">Localização</th><th className="w-20 py-1 text-right font-medium">Quantidade</th></tr></thead>
             <tbody>{s.linhas.map(l => <tr key={l.localizacao_id} className={`cursor-pointer border-b border-border/50 hover:bg-accent ${selecionado === l.localizacao_id ? "bg-accent" : ""}`} tabIndex={0} title="Ver este endereço no mapa"
               onClick={() => onAbrir(l.setor_id, l.localizacao_id)} onKeyDown={e => { if (e.key === "Enter") onAbrir(l.setor_id, l.localizacao_id); }}>
-              <td className="py-1.5 pr-1"><span className="flex min-w-0 items-center gap-1.5"><span className={`h-2 w-2 shrink-0 rounded-sm ${l.setor_id === setorId ? "bg-galpao-localizado" : "border border-muted-foreground"}`} /><span className="min-w-0"><span className="block break-words">{l.codigo}</span>{outrosSetores && <span className="block truncate text-[10px] text-muted-foreground">Setor {l.setor}</span>}</span></span></td>
+              <td className="py-1.5 pr-1"><span className="flex min-w-0 items-center gap-1.5"><span className={`h-2 w-2 shrink-0 rounded-sm ${l.setor_id === setorId ? "bg-galpao-localizado" : "border border-muted-foreground"}`} /><span className="min-w-0"><span className="block break-words">{l.codigo}</span>{outrosSetores && <span className="block truncate text-[10px] text-muted-foreground">Depósito {l.setor}</span>}</span></span></td>
               <td className="py-1.5 text-right tabular-nums">{l.quantidade != null && l.quantidade > 0 ? numero(l.quantidade) : <span className="text-muted-foreground">sem quantidade</span>}</td>
             </tr>)}</tbody>
             <tfoot><tr className="font-semibold"><td className="py-1.5">Total · {s.linhas.length} {s.linhas.length === 1 ? "endereço" : "endereços"}</td><td className="py-1.5 text-right tabular-nums">{numero(s.total)}{s.produto.unidade ? ` ${s.produto.unidade}` : ""}</td></tr></tfoot>
           </table>}
         {s.semQuantidade > 0 && <p className="pt-1 text-[10px] text-muted-foreground">{s.semQuantidade} {s.semQuantidade === 1 ? "endereço sem quantidade registrada não entra" : "endereços sem quantidade registrada não entram"} no total.</p>}
       </div>)}
-      {!carregando && outrosSetores && <p className="px-1 text-[10px] text-muted-foreground">O mapa pinta os endereços do setor aberto; clique numa linha para ir ao setor dela.</p>}
+      {!carregando && outrosSetores && <p className="px-1 text-[10px] text-muted-foreground">O mapa pinta os endereços do depósito aberto; clique numa linha para ir ao depósito dela.</p>}
     </div>}
   </div>;
 }

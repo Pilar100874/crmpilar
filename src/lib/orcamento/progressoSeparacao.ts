@@ -17,7 +17,7 @@ export interface LinhaProgresso {
 }
 export interface ProgressoPedido { linhas: LinhaProgresso[]; percentual: number; temSeparacao: boolean; temSaldo: boolean }
 
-export const SETOR_NAO_IDENTIFICADO = "Setor não identificado";
+export const SETOR_NAO_IDENTIFICADO = "Depósito não identificado";
 const arredondar = (n: number) => Math.round(n * 1e6) / 1e6;
 const pct = (parte: number, total: number) => total > 0 ? Math.round((parte / total) * 100) : 0;
 

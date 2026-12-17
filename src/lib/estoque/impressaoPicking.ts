@@ -39,7 +39,7 @@ export function gerarPdfPicking(produtos: ProdutoProcurado[], linhas: LinhaProdu
   const inicioTabela = 29 + referenciaLinhas.length * 4.5;
   autoTable(doc, {
     startY: inicioTabela, margin: { top: inicioTabela, bottom: 25, left: 14, right: 14 },
-    theme: "grid", head: [["Setor", "Endereço", "Disponível", "Separado / conferir"]], body: corpo,
+    theme: "grid", head: [["Depósito", "Endereço", "Disponível", "Separado / conferir"]], body: corpo,
     styles: { font: "helvetica", fontSize: 9, cellPadding: 2.5, overflow: "linebreak", textColor: 20, lineColor: 190, lineWidth: 0.15 },
     headStyles: { fillColor: 235, textColor: 20, fontStyle: "bold" },
     columnStyles: { 0: { cellWidth: 33 }, 1: { cellWidth: 65 }, 2: { cellWidth: 37 }, 3: { cellWidth: 47 } },

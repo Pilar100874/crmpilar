@@ -38,7 +38,7 @@ interface EstoqueTabItem {
 
 const TAB_ITEMS: EstoqueTabItem[] = [
   { id: "saldos", label: "Saldos", path: "/estoque/saldos", icon: Boxes, description: "Saldos atuais, estoque mínimo e ajustes manuais" },
-  { id: "localizacoes", label: "Localizações · 3D", path: "/estoque/localizacoes", icon: MapPin, description: "Setores, ruas, módulos, níveis e posições dos produtos" },
+  { id: "localizacoes", label: "Localizações · 3D", path: "/estoque/localizacoes", icon: MapPin, description: "Depósitos, ruas, módulos, níveis e posições dos produtos" },
   { id: "separacao", label: "Separação de pedidos", path: "/estoque/separacao", icon: PackageCheck, description: "Passo a passo para o operador: separar pedidos, ver as vagas de separação e localizar produtos" },
   { id: "movimentacoes", label: "Movimentações", path: "/estoque/movimentacoes", icon: ArrowLeftRight, description: "Histórico de entradas, saídas e ajustes de estoque" },
   { id: "importar-saldos", label: "Importar Saldos Iniciais", path: "/estoque/importar-saldos", icon: Upload, description: "Importe o saldo inicial dos produtos por filial via planilha ou API" },
