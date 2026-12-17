@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Layers, Lightbulb, Loader2, LockOpen, Package, PackageCheck, Plus, Printer, Scale, Search, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Layers, Lightbulb, Loader2, LockOpen, Package, PackageCheck, Plus, Printer, Scale, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -12,11 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { arranjarNaCaixa, type ItemArranjo } from "@/lib/estoque/arranjoCaixa";
 import { pesoParaFechar, type Embalagem } from "@/lib/estoque/embalagem";
 import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
-import { MAX_PALETES_PEDIDO, alturaDaCarga, avaliarSoltoPalete, caixasLivres, camadasDoPalete, ehCaixa, idCaixa, itensDoPalete, ordemDeMontagem, pesoDoPalete, proximoPalete, soltoDisponivel, type BasePalete, type ItemPalete, type PaletePedido } from "@/lib/estoque/montagemPalete";
+import { MAX_PALETES_PEDIDO, TOLERANCIA_PESO_PALETE, alturaDaCarga, diferencaDePeso, interpretarLeituraPalete, avaliarSoltoPalete, caixasLivres, camadasDoPalete, ehCaixa, idCaixa, itensDoPalete, ordemDeMontagem, pesoDoPalete, proximoPalete, soltoDisponivel, type BasePalete, type ItemPalete, type PaletePedido } from "@/lib/estoque/montagemPalete";
 import { carregarPedidoSeparado, emLotes, type PedidoSeparado } from "@/lib/estoque/pedidoSeparado";
 import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
 import { FORMATOS, ler, mensagem, numero, numeroPedido, origemEtiqueta } from "./comum";
-import { FotoProduto, PainelEstacao, SeloEstado } from "./PainelEstacao";
+import { FotoProduto, LeitorCodigo, PainelEstacao, SeloEstado } from "./PainelEstacao";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; paletes: number; fechados: number }
 type Excluir = { tipo: "item"; palete: PaletePedido; item: ItemPalete; nome: string } | { tipo: "palete"; palete: PaletePedido } | { tipo: "base"; base: BasePalete };
@@ -44,6 +44,10 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   const [nova, setNova] = useState({ nome: "", comprimento: "", largura: "", altura: "", peso: "" });
   /** Assembly step being shown; null shows the whole pallet. */
   const [passo, setPasso] = useState<number | null>(null);
+  /** Units of a loose product that enter with each reading of its code. */
+  const [porLeitura, setPorLeitura] = useState("1");
+  /** Piece of the last reading, pointed at in the 3D view. */
+  const [ultima, setUltima] = useState("");
   const [formato, setFormato] = useState<FormatoEtiquetaSeparacao>("termica");
 
   useEffect(() => {
@@ -80,7 +84,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
     carregarPedidoSeparado(pedidoId).then(dados => { if (ativo) { setPedido(dados); setErro(""); } }, () => { if (ativo) { setErro("Não foi possível ler o pedido. Verifique a internet e tente de novo."); setPedido(null); } });
     return () => { ativo = false; };
   }, [pedidoId, versao]);
-  useEffect(() => { setPedido(null); setPaleteId(""); setDigitadas({}); setPeso(""); setPasso(null); }, [pedidoId]);
+  useEffect(() => { setPedido(null); setPaleteId(""); setDigitadas({}); setPeso(""); setPasso(null); setUltima(""); }, [pedidoId]);
 
   const atual = fila?.find(p => p.id === pedidoId);
   const itens = pedido?.itens ?? [], volumes = pedido?.volumes ?? [], paletes = pedido?.paletes ?? [];
@@ -96,7 +100,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   const corDoProduto = useCallback((id: string) => Math.max(0, itens.findIndex(i => i.produtoId === id)), [itens]);
   const detalhe = useCallback((id: string) => ehCaixa(id) ? { caixa: true, rotulo: `V${volumes.find(v => idCaixa(v.id) === id)?.numero ?? ""}` } : {}, [volumes]);
   const estimado = palete ? pesoDoPalete(palete, volumes, itens, bases) : 0;
-  useEffect(() => { setPeso(palete?.pesoKg == null ? "" : numero(palete.pesoKg)); setPasso(null); }, [palete?.id, palete?.pesoKg]);
+  useEffect(() => { setPeso(palete?.pesoKg == null || !palete.pesoMedido ? "" : numero(palete.pesoKg)); setPasso(null); }, [palete?.id, palete?.pesoKg, palete?.pesoMedido]);
 
   // The simulation is keyed on the content, so reloading after each change does not run it again.
   const chave = palete && base ? JSON.stringify([[base.comprimento_cm, base.largura_cm, base.altura_cm], itensDoPalete(palete, volumes, v => embalagens.find(e => e.id === v.embalagemId) ?? null, itens)]) : "";
@@ -109,9 +113,16 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   const camadas = useMemo(() => camadasDoPalete(montagem), [montagem]);
   const mostradas = useMemo(() => passo == null ? montagem : montagem.slice(0, passo), [montagem, passo]);
   const daVez = passo ? montagem[passo - 1] : undefined;
+  /** Where the simulation puts the piece just read: the last unit of it in the assembly order. */
+  const indiceDaUltima = !passo && ultima && !palete?.fechadoEm ? montagem.map(u => u.produtoId).lastIndexOf(ultima) : -1;
+  const conferidos = palete?.itens.filter(i => i.lido).length ?? 0;
+  const digitado = peso.trim() === "" ? NaN : ler(peso), diferenca = palete && !palete.fechadoEm ? diferencaDePeso(digitado, estimado) : null;
   const fora = arranjo ? Object.entries(arranjo.fora) : [];
   const fechados = paletes.filter(p => p.fechadoEm && p.itens.length > 0).sort((a, b) => a.numero - b.numero);
   const nadaFora = !livres.length && !soltos.length;
+  const exigeLeitura = (produtoId: string) => !!itens.find(i => i.produtoId === produtoId)?.exigeLeitura;
+  /** What may enter without a reading: boxes and the loose products that do not demand their code. */
+  const semLeitura = [...livres.map(v => ({ volumeId: v.id })), ...soltos.filter(s => !exigeLeitura(s.produtoId)).map(s => ({ produtoId: s.produtoId, quantidade: s.disponivel }))];
 
   async function executar(acao: () => Promise<{ error: unknown } | void>, falha: string) {
     setSalvando(true);
@@ -130,43 +141,61 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   }
   /** A weight measured before the content changed no longer describes the pallet. */
   async function invalidarPeso(p?: PaletePedido) {
-    if (p?.pesoKg != null) { await sb.from("estoque_separacao_paletes").update({ peso_kg: null }).eq("id", p.id); toast.info("Conteúdo alterado: confira novamente o peso do palete."); }
+    if (p?.pesoKg != null) { await sb.from("estoque_separacao_paletes").update({ peso_kg: null, peso_medido: false }).eq("id", p.id); toast.info("Conteúdo alterado: confira novamente o peso do palete."); }
     setPeso("");
   }
   /** Puts boxes and/or loose quantities on the open pallet, opening one when there is none. */
-  async function colocar(entradas: { volumeId?: string; produtoId?: string; quantidade?: number }[]) {
+  async function colocar(entradas: { volumeId?: string; produtoId?: string; quantidade?: number; codigo?: string }[]): Promise<string | void> {
     if (!entradas.length) return;
     setSalvando(true);
     try {
       const destino = aberto?.id ?? await novoPalete();
-      if (!destino) return;
+      if (!destino) return "Abra um palete para colocar o material.";
+      let falha: string | undefined;
       for (const e of entradas) {
-        // The increment goes to the database, which checks it against what was picked.
-        const r = await sb.rpc("estoque_palete_adicionar", { p_palete: destino, p_volume: e.volumeId ?? null, p_produto: e.produtoId ?? null, p_quantidade: e.quantidade ?? null });
-        if (r.error) { toast.error(`Não foi possível colocar no palete. ${mensagem(r.error)}`); break; }
+        // The increment and the code read go to the database, which checks them against what was picked.
+        const r = await sb.rpc("estoque_palete_adicionar_lido", { p_palete: destino, p_volume: e.volumeId ?? null, p_produto: e.produtoId ?? null, p_quantidade: e.quantidade ?? null, p_codigo: e.codigo ?? null });
+        if (r.error) { falha = `Não foi possível colocar no palete. ${mensagem(r.error)}`; break; }
         if (e.produtoId) setDigitadas(d => { const novo = { ...d }; delete novo[e.produtoId!]; return novo; });
       }
       await invalidarPeso(aberto); setPaleteId(destino); setPasso(null); recarregar();
+      return falha;
     } finally { setSalvando(false); }
+  }
+  const colocarAvisando = (entradas: Parameters<typeof colocar>[0]) => void colocar(entradas).then(falha => { if (falha) toast.error(falha); });
+  /** A code read at the pallet: the label of a closed box or the barcode of a loose product; it enters the open pallet as conferred. */
+  async function lerCodigo(texto: string): Promise<string | void> {
+    const leitura = interpretarLeituraPalete(texto, pedidoId, itens, volumes, paletes);
+    if ("erro" in leitura) return leitura.erro;
+    if (leitura.tipo === "caixa") {
+      const falha = await colocar([{ volumeId: leitura.volume.id, codigo: texto }]);
+      if (!falha) { setUltima(idCaixa(leitura.volume.id)); toast.success(`Conferido: volume ${leitura.volume.numero}`); }
+      return falha;
+    }
+    const quantidade = ler(porLeitura), problema = avaliarSoltoPalete(leitura.disponivel, quantidade);
+    if (problema) return problema;
+    const falha = await colocar([{ produtoId: leitura.produtoId, quantidade, codigo: texto }]);
+    if (!falha) { setUltima(leitura.produtoId); toast.success(`Conferido: ${numero(quantidade)} × ${nomeDe(leitura.produtoId)}`); }
+    return falha;
   }
   function colocarSolto(produtoId: string, disponivel: number) {
     const digitada = digitadas[produtoId] === undefined ? disponivel : ler(digitadas[produtoId]), problema = avaliarSoltoPalete(disponivel, digitada);
     if (problema) { toast.error(problema); return; }
-    void colocar([{ produtoId, quantidade: digitada }]);
+    colocarAvisando([{ produtoId, quantidade: digitada }]);
   }
   async function fechar() {
     if (!palete || palete.fechadoEm) return;
-    const informado = peso.trim() === "" ? pesoParaFechar(palete.pesoKg, estimado) : ler(peso);
+    const medido = peso.trim() !== "", informado = medido ? ler(peso) : pesoParaFechar(palete.pesoKg, estimado);
     if (!Number.isFinite(informado) || informado < 0) { toast.error("Informe o peso do palete em kg."); return; }
-    if (await executar(() => sb.from("estoque_separacao_paletes").update({ fechado_em: new Date().toISOString(), peso_kg: informado, base_nome: base?.nome ?? palete.baseNome }).eq("id", palete.id), "Não foi possível fechar o palete.")) {
-      await sb.from("estoque_separacao_etapas").insert({ estabelecimento_id: estabelecimentoId, orcamento_id: pedidoId, etapa: "paletizacao", usuario_id: usuarioId, detalhes: { numero: palete.numero, peso_kg: informado, palete: base?.nome ?? palete.baseNome ?? null } });
+    if (await executar(() => sb.from("estoque_separacao_paletes").update({ fechado_em: new Date().toISOString(), peso_kg: informado, peso_medido: medido, base_nome: base?.nome ?? palete.baseNome }).eq("id", palete.id), "Não foi possível fechar o palete.")) {
+      await sb.from("estoque_separacao_etapas").insert({ estabelecimento_id: estabelecimentoId, orcamento_id: pedidoId, etapa: "paletizacao", usuario_id: usuarioId, detalhes: { numero: palete.numero, peso_kg: informado, peso_medido: medido, conferidos, pecas: palete.itens.length, palete: base?.nome ?? palete.baseNome ?? null } });
       setPeso(""); setPaleteId(palete.id); setPasso(null); toast.success(`Palete ${palete.numero} fechado.`);
     }
   }
   const reabrir = (p: PaletePedido) => { setPaleteId(p.id); return executar(() => sb.from("estoque_separacao_paletes").update({ fechado_em: null }).eq("id", p.id), "Não foi possível reabrir o palete."); };
   async function trocarBase(p: PaletePedido, id: string) {
     const b = bases.find(x => x.id === id);
-    if (await executar(() => sb.from("estoque_separacao_paletes").update({ base_id: b?.id ?? null, base_nome: b?.nome ?? null, peso_kg: null }).eq("id", p.id), "Não foi possível trocar o tipo de palete.")) setPeso("");
+    if (await executar(() => sb.from("estoque_separacao_paletes").update({ base_id: b?.id ?? null, base_nome: b?.nome ?? null, peso_kg: null, peso_medido: false }).eq("id", p.id), "Não foi possível trocar o tipo de palete.")) setPeso("");
   }
   async function confirmarExclusao() {
     if (!excluir) return;
@@ -185,7 +214,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
     if (!atual || !fechados.length) return;
     try {
       const etiquetas = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
-        fechados.map(p => ({ pesoKg: p.pesoKg, embalagem: `Palete ${p.baseNome ?? ""}`.trim(), itens: p.itens.length })), `${origemEtiqueta()}/separacao?tela=palete&pedido=${pedidoId}`);
+        fechados.map(p => ({ pesoKg: p.pesoKg, embalagem: `Palete ${p.baseNome ?? ""}${p.pesoMedido ? " · pesado" : " · peso estimado"}`.trim(), itens: p.itens.length, qr: `${origemEtiqueta()}/separacao?tela=palete&pedido=${pedidoId}&palete=${p.numero}` })), `${origemEtiqueta()}/separacao?tela=palete&pedido=${pedidoId}`);
       gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-paletes-${pedidoId.slice(0, 8)}.pdf`);
       toast.success(etiquetas.length === 1 ? "1 etiqueta de palete gerada." : `${etiquetas.length} etiquetas de palete geradas.`);
     } catch { toast.error("Não foi possível gerar as etiquetas."); }
@@ -226,14 +255,14 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
     {pedido && itens.length > 0 && <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <PainelEstacao icone={Layers} titulo="Montagem no palete" data-testid="bancada-palete" lateral={palete ? <SeloEstado tom={palete.fechadoEm ? "ok" : palete.itens.length ? "aviso" : "pronto"}>{palete.fechadoEm ? "Fechado" : palete.itens.length ? "Montando" : "Vazio"}</SeloEstado> : undefined}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Paletes do pedido">
-          {paletes.map(p => <button key={p.id} type="button" aria-pressed={p.id === palete?.id} onClick={() => setPaleteId(p.id)} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", p.id === palete?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
+          {paletes.map(p => <button key={p.id} type="button" aria-pressed={p.id === palete?.id} onClick={() => { setPaleteId(p.id); setUltima(""); }} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", p.id === palete?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
             {p.fechadoEm && <Check className="h-3.5 w-3.5 text-success" />}Palete {p.numero}</button>)}
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={salvando || !!aberto} title={aberto ? "Feche o palete aberto antes de abrir outro" : undefined} onClick={() => void novoPalete().then(id => { if (id) recarregar(); })}><Plus className="mr-1 h-3.5 w-3.5" />Novo palete</Button>
         </div>
         <div className="rounded-xl bg-muted/40 p-3 sm:p-5">
           {!palete && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum palete aberto. Toque em <strong>Colocar</strong> em uma caixa ou produto ao lado, ou em <strong>Novo palete</strong>.</p>}
           {palete && !base && <p className="rounded-lg bg-background/70 p-3 text-center text-sm text-muted-foreground">Escolha o tipo de palete para ver a simulação do empilhamento.</p>}
-          {palete && base && arranjo && <Caixa3D tipo="palete" identidade={palete.id} caixa={base} unidades={mostradas} corDoProduto={corDoProduto} detalhe={detalhe} destaque={passo ? passo - 1 : undefined} fechado={!!palete.fechadoEm}
+          {palete && base && arranjo && <Caixa3D tipo="palete" identidade={palete.id} caixa={base} unidades={mostradas} corDoProduto={corDoProduto} detalhe={detalhe} destaque={passo ? passo - 1 : indiceDaUltima >= 0 ? indiceDaUltima : undefined} fechado={!!palete.fechadoEm}
             rotulo={{ titulo: atual?.cliente ?? "", subtitulo: `Pedido ${numeroPedido(pedidoId)}`, numero: fechados.includes(palete) ? `${fechados.indexOf(palete) + 1}/${fechados.length}` : `P${palete.numero}` }}
             descricao={`Palete ${palete.numero} ${palete.fechadoEm ? "fechado com filme" : "em montagem"}: ${base.nome}, ${medidasDaBase(base)}, com ${montagem.length} ${montagem.length === 1 ? "peça empilhada" : "peças empilhadas"} e ${numero(alturaDaCarga(montagem))} cm de altura`} />}
           {palete && arranjo && palete.itens.length > 0 && <div className="mt-2 space-y-2 text-xs" data-testid="simulacao-palete">
@@ -252,15 +281,18 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
                   <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setPasso(passo == null ? 1 : null)}>{passo == null ? "Passo a passo" : "Ver tudo"}</Button>
                 </span>
               </div>
+              {indiceDaUltima >= 0 && <p className="mt-1 break-words rounded-md bg-primary/10 p-1.5 text-foreground" data-testid="onde-colocar"><strong>Última leitura · {nomeDe(ultima)}</strong>: pela simulação fica {descricaoPasso(montagem[indiceDaUltima])}. Está destacada no desenho.</p>}
               {daVez ? <p className="mt-1 break-words text-foreground" data-testid="passo-atual"><strong>{nomeDe(daVez.produtoId)}</strong>: {descricaoPasso(daVez)}.</p>
                 : <ol className="mt-1 space-y-0.5 text-muted-foreground">{camadas.map(c => <li key={c.numero} className="break-words"><strong className="text-foreground">Camada {c.numero}</strong> ({c.base < 0.06 ? "sobre o palete" : `a ${numero(c.base)} cm`}): {c.itens.map(i => ehCaixa(i.id) ? nomeDe(i.id) : `${i.quantidade} × ${nomeDe(i.id)}`).join(", ")}</li>)}</ol>}
               <p className="mt-1 text-muted-foreground">A simulação põe as peças maiores embaixo, exige pelo menos 60% de apoio, respeita o peso máximo em cima de cada produto e deixa no topo o que não aceita empilhamento. É uma orientação: a montagem real é sua.</p>
             </div>}
           </div>}
-          {palete && <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="conteudo-palete">{palete.itens.map(i => { const id = i.volumeId ? idCaixa(i.volumeId) : i.produtoId!, nome = nomeDe(id);
+          {palete && palete.itens.length > 0 && <p className="mt-2 text-xs text-muted-foreground" data-testid="conferidos-palete">{conferidos === palete.itens.length ? "Todo o conteúdo foi conferido por código." : `${conferidos} de ${palete.itens.length} ${palete.itens.length === 1 ? "item conferido" : "itens conferidos"} por código; o restante foi colocado sem leitura.`}</p>}
+          {palete && <ul className="mt-1 flex flex-wrap gap-1.5" data-testid="conteudo-palete">{palete.itens.map(i => { const id = i.volumeId ? idCaixa(i.volumeId) : i.produtoId!, nome = nomeDe(id);
             return <li key={id} className="inline-flex max-w-full items-center gap-1 rounded-lg border border-border bg-card py-1 pl-2 pr-1 text-xs">
               <span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: `hsl(var(${i.volumeId ? "--caixa-papelao" : TOKENS_ITENS[corDoProduto(id) % TOKENS_ITENS.length]}))` }} />
               <span className="min-w-0 truncate" title={nome}>{nome}</span>{!i.volumeId && <strong className="tabular-nums">× {numero(i.quantidade)}</strong>}
+              {i.lido && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Conferido por código" />}
               {!palete.fechadoEm && <button type="button" className="rounded-md p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Tirar ${nome} do palete`} disabled={salvando} onClick={() => setExcluir({ tipo: "item", palete, item: i, nome })}><X className="h-3.5 w-3.5" /></button>}
             </li>; })}</ul>}
         </div>
@@ -276,7 +308,9 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !palete.itens.length} onClick={() => void fechar()} data-testid="fechar-palete">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar palete</Button>
               <Button type="button" variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive" aria-label={`Excluir o palete ${palete.numero}`} title="Excluir este palete" disabled={salvando} onClick={() => setExcluir({ tipo: "palete", palete })}><Trash2 className="h-4 w-4" /></Button></>}
         </div>}
-        {palete && !palete.fechadoEm && palete.itens.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Peso estimado: {numero(estimado)} kg (palete vazio, peso das caixas fechadas e produtos soltos). Se pesar na balança, digite o peso.</p>}
+        {palete && !palete.fechadoEm && palete.itens.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Peso estimado: {numero(estimado)} kg (palete vazio, peso das caixas fechadas e produtos soltos). Pese o palete na balança e digite o peso para ficar registrado como medido.</p>}
+        {diferenca != null && Math.abs(diferenca) > TOLERANCIA_PESO_PALETE && <p role="status" className="mt-1 flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-xs font-medium text-warning" data-testid="aviso-peso"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">A balança marcou {numero(Math.abs(Math.round(diferenca * 1000) / 10))}% {diferenca > 0 ? "a mais" : "a menos"} que o estimado ({numero(estimado)} kg). Confira se o conteúdo lido é o que está no palete; se estiver certo, pode fechar.</span></p>}
+        {palete?.fechadoEm && <p className="mt-1 text-xs text-muted-foreground" data-testid="origem-peso">{palete.pesoMedido ? "Peso medido na balança." : "Peso estimado pelo sistema (não foi pesado)."}</p>}
         <div className="mt-3 border-t border-border pt-2">
           <button type="button" aria-expanded={tipos} onClick={() => setTipos(v => !v)} className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground hover:text-foreground">Tipos de palete ({bases.length})<ChevronDown className={cn("h-4 w-4 transition-transform", tipos && "rotate-180")} /></button>
           {tipos && <div className="mt-2 space-y-2" data-testid="tipos-palete">
@@ -298,13 +332,18 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
 
       <PainelEstacao icone={Package} titulo="O que vai no palete" data-testid="disponivel-palete" lateral={<span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{livres.length + soltos.length} fora</span>}>
         {nadaFora && <p className="rounded-lg bg-success/10 p-2 text-sm font-medium text-success">{paletes.some(p => p.itens.length) ? "Todas as caixas fechadas e todos os produtos soltos já estão em palete." : "Não há caixa fechada nem produto solto para colocar. Feche os volumes na embalagem ou deixe produtos fora das caixas."}</p>}
-        {!nadaFora && <Button type="button" variant="outline" size="sm" className="mb-2 h-8 w-full text-xs" disabled={salvando} data-testid="colocar-tudo-palete" onClick={() => void colocar([...livres.map(v => ({ volumeId: v.id })), ...soltos.map(s => ({ produtoId: s.produtoId, quantidade: s.disponivel }))])}><Layers className="mr-1.5 h-3.5 w-3.5" />Colocar tudo no palete</Button>}
+        {!nadaFora && <div className="mb-3 space-y-2 border-b border-border pb-3">
+          <LeitorCodigo rotulo="Código lido da caixa ou do produto" desabilitado={salvando} onLer={lerCodigo} ajuda="Bipe a etiqueta da caixa (ou digite V e o número do volume) ou o código de barras do produto solto: a peça é conferida e entra no palete aberto." />
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><Label htmlFor="por-leitura" className="text-xs">Unidades de produto solto por leitura</Label>
+            <Input id="por-leitura" inputMode="decimal" autoComplete="off" className="h-8 w-16 text-center text-sm font-bold tabular-nums" value={porLeitura} onFocus={e => e.target.select()} onChange={e => setPorLeitura(e.target.value.replace(/[^\d.,]/g, ""))} /></div>
+          <Button type="button" variant="ghost" size="sm" className="h-8 w-full text-xs" disabled={salvando || !semLeitura.length} data-testid="colocar-tudo-palete" onClick={() => colocarAvisando(semLeitura)}><Layers className="mr-1.5 h-3.5 w-3.5" />Colocar sem leitura tudo o que não exige código</Button>
+        </div>}
         {livres.length > 0 && <><p className="mb-1 text-xs font-semibold text-muted-foreground">Caixas fechadas</p>
           <ul className="mb-3 space-y-1.5">{livres.map(v => { const caixa = embalagens.find(e => e.id === v.embalagemId); return <li key={v.id} className="flex items-center gap-2 rounded-xl border border-border bg-background p-2" data-testid="caixa-livre">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: "hsl(var(--caixa-papelao) / 0.35)" }}><Package className="h-4 w-4" /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-medium leading-tight">Volume {v.numero}</span>
               <span className="block break-words text-xs text-muted-foreground">{v.embalagemNome ?? "Sem embalagem"}{caixa ? ` · ${caixa.comprimento_cm} × ${caixa.largura_cm} × ${caixa.altura_cm} cm` : " · sem medidas"}{v.pesoKg ? ` · ${numero(v.pesoKg)} kg` : ""}</span></span>
-            <Button type="button" size="sm" variant="outline" className="h-8" disabled={salvando} onClick={() => void colocar([{ volumeId: v.id }])}>Colocar</Button>
+            <Button type="button" size="sm" variant="outline" className="h-8" disabled={salvando} onClick={() => colocarAvisando([{ volumeId: v.id }])}>Colocar</Button>
           </li>; })}</ul></>}
         {soltos.length > 0 && <><p className="mb-1 text-xs font-semibold text-muted-foreground">Produtos soltos (fora de caixa)</p>
           <ul className="space-y-1.5">{soltos.map(s => { const i = itens.find(x => x.produtoId === s.produtoId)!, texto = digitadas[s.produtoId] ?? String(s.disponivel).replace(".", ","), problema = avaliarSoltoPalete(s.disponivel, ler(texto));
@@ -313,8 +352,9 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
                 <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-tight">{i.nome}</span>
                   <span className="block text-xs text-muted-foreground">{i.codigo ? `${i.codigo} · ` : ""}{numero(s.disponivel)} {i.unidade ?? ""} fora de caixa{i.medidas ? "" : " · sem medidas para simular"}</span></span></div>
               <div className="mt-2 flex items-center justify-end gap-2">
-                <Input inputMode="decimal" autoComplete="off" className="h-8 w-20 text-center text-sm font-bold tabular-nums" aria-label={`Quantidade de ${i.nome} neste palete`} value={texto} onFocus={e => e.target.select()} onChange={e => setDigitadas(d => ({ ...d, [s.produtoId]: e.target.value.replace(/[^\d.,]/g, "") }))} />
-                <Button type="button" size="sm" variant="outline" className="h-8" disabled={salvando || !!problema} title={problema ?? undefined} onClick={() => colocarSolto(s.produtoId, s.disponivel)}>Colocar</Button>
+                {!i.exigeLeitura && <Input inputMode="decimal" autoComplete="off" className="h-8 w-20 text-center text-sm font-bold tabular-nums" aria-label={`Quantidade de ${i.nome} neste palete`} value={texto} onFocus={e => e.target.select()} onChange={e => setDigitadas(d => ({ ...d, [s.produtoId]: e.target.value.replace(/[^\d.,]/g, "") }))} />}
+                {i.exigeLeitura ? <span className="rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">Só entra pela leitura do código</span>
+                  : <Button type="button" size="sm" variant="outline" className="h-8" disabled={salvando || !!problema} title={problema ?? undefined} onClick={() => colocarSolto(s.produtoId, s.disponivel)}>Colocar</Button>}
               </div>
             </li>; })}</ul></>}
         {fechados.length > 0 && <div className="mt-3 space-y-2 border-t border-border pt-3" data-testid="etiquetas-paletes">

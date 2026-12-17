@@ -6,7 +6,7 @@ export const MAX_VOLUMES_ETIQUETA = 500;
 export interface DadosEtiquetaSeparacao { pedido: string; cliente: string; ordemCompra?: string | null; nfe?: string | null; vaga?: string | null; volumes: number }
 export interface EtiquetaVolume { pedido: string; cliente: string; ordemCompra: string; nfe: string; vaga: string; volumes: number; /** "2/5"; empty for a single volume. */ sequencia: string; /** Filled when the volume was packed at the packing bench. */ peso?: string; embalagem?: string; conteudo?: string; /** Text of the QR code that opens the order's packing. */ qr?: string }
 /** One packed volume of the order, as closed at the packing bench. */
-export interface VolumeEmbalado { pesoKg?: number | null; embalagem?: string | null; /** Number of different products inside. */ itens?: number }
+export interface VolumeEmbalado { pesoKg?: number | null; embalagem?: string | null; /** Number of different products inside. */ itens?: number; /** Volume number: goes into the QR so the pallet station knows which box was read. */ numero?: number; /** Own QR text, replacing the shared link. */ qr?: string }
 export type FormatoEtiquetaSeparacao = "termica" | "a4";
 
 /** Whole number of volumes between 1 and the limit, or null when the typed value cannot be printed. */
@@ -24,7 +24,7 @@ export function etiquetasDaSeparacao(d: DadosEtiquetaSeparacao): EtiquetaVolume[
 export function etiquetasDosVolumes(d: Omit<DadosEtiquetaSeparacao, "volumes">, volumes: VolumeEmbalado[], qr?: string): EtiquetaVolume[] {
   return etiquetasDaSeparacao({ ...d, volumes: volumes.length }).map((e, i) => {
     const v = volumes[i], peso = Number(v.pesoKg);
-    return { ...e, peso: peso > 0 ? `${peso.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "", embalagem: limpo(v.embalagem), conteudo: v.itens ? (v.itens === 1 ? "1 item" : `${v.itens} itens`) : "", qr: limpo(qr) };
+    return { ...e, peso: peso > 0 ? `${peso.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "", embalagem: limpo(v.embalagem), conteudo: v.itens ? (v.itens === 1 ? "1 item" : `${v.itens} itens`) : "", qr: limpo(v.qr ?? (qr && v.numero ? `${qr}&volume=${v.numero}` : qr)) };
   });
 }
 /** NF-e number of the order: an authorized note wins over the others; cancelled notes and drafts without number never appear. */

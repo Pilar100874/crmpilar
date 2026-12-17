@@ -211,7 +211,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     if (!atual || !paraEtiqueta.length) return;
     try {
       const etiquetas = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
-        paraEtiqueta.map(v => ({ pesoKg: v.pesoKg, embalagem: v.embalagemNome, itens: v.itens.length })), `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`);
+        paraEtiqueta.map(v => ({ pesoKg: v.pesoKg, embalagem: v.embalagemNome, itens: v.itens.length, numero: v.numero })), `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`);
       gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-pedido-${pedidoId.slice(0, 8)}.pdf`);
       setEtiquetado(true);
       toast.success(etiquetas.length === 1 ? "1 etiqueta gerada." : `${etiquetas.length} etiquetas geradas.`);

@@ -32,14 +32,14 @@ export async function carregarPedidoSeparado(pedidoId: string): Promise<PedidoSe
   }
   const [vol, pal, notas] = await Promise.all([
     sb.from("estoque_separacao_volumes").select("id,numero,embalagem_id,embalagem_nome,peso_kg,fechado_em,estoque_separacao_volume_itens(produto_id,quantidade,lido)").eq("orcamento_id", pedidoId).order("numero").limit(MAX_VOLUMES_PEDIDO),
-    sb.from("estoque_separacao_paletes").select("id,numero,base_id,base_nome,peso_kg,fechado_em,estoque_separacao_palete_itens(volume_id,produto_id,quantidade)").eq("orcamento_id", pedidoId).order("numero").limit(MAX_PALETES_PEDIDO),
+    sb.from("estoque_separacao_paletes").select("id,numero,base_id,base_nome,peso_kg,peso_medido,fechado_em,estoque_separacao_palete_itens(volume_id,produto_id,quantidade,lido)").eq("orcamento_id", pedidoId).order("numero").limit(MAX_PALETES_PEDIDO),
     sb.from("notas_fiscais").select("numero,serie,situacao,created_at").eq("orcamento_id", pedidoId).eq("tipo", "saida"),
   ]);
   if (vol.error || pal.error) throw vol.error ?? pal.error;
   return {
     itens: produtos.map(p => ({ produtoId: p.id, nome: p.nome, codigo: p.codigo, unidade: p.unidade, separado: Math.round((somas.get(p.id) ?? 0) * 1000) / 1000, pesoUnitario: p.peso_unitario == null ? null : Number(p.peso_unitario), exigeLeitura: !!p.exige_leitura_separacao, codigos: codigosDoProduto(p), foto: p.foto_url, medidas: medidasDoProduto(p) })).sort((a, b) => a.nome.localeCompare(b.nome)),
     volumes: (vol.data as any[]).map(v => ({ id: v.id, numero: v.numero, embalagemId: v.embalagem_id, embalagemNome: v.embalagem_nome, pesoKg: v.peso_kg == null ? null : Number(v.peso_kg), fechadoEm: v.fechado_em, itens: (v.estoque_separacao_volume_itens ?? []).map((i: any) => ({ produtoId: i.produto_id, quantidade: Number(i.quantidade), lido: !!i.lido })) })),
-    paletes: (pal.data as any[]).map(p => ({ id: p.id, numero: p.numero, baseId: p.base_id, baseNome: p.base_nome, pesoKg: p.peso_kg == null ? null : Number(p.peso_kg), fechadoEm: p.fechado_em, itens: (p.estoque_separacao_palete_itens ?? []).map((i: any) => ({ volumeId: i.volume_id, produtoId: i.produto_id, quantidade: Number(i.quantidade) })) })),
+    paletes: (pal.data as any[]).map(p => ({ id: p.id, numero: p.numero, baseId: p.base_id, baseNome: p.base_nome, pesoKg: p.peso_kg == null ? null : Number(p.peso_kg), pesoMedido: !!p.peso_medido, fechadoEm: p.fechado_em, itens: (p.estoque_separacao_palete_itens ?? []).map((i: any) => ({ volumeId: i.volume_id, produtoId: i.produto_id, quantidade: Number(i.quantidade), lido: !!i.lido })) })),
     nfe: numeroNfeDoPedido(notas.data ?? []),
   };
 }

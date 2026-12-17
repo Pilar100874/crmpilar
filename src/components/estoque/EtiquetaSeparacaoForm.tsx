@@ -1,3 +1,4 @@
+import { origemEtiqueta } from "@/components/separacao/comum";
 import { useEffect, useState } from "react";
 import { Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -39,7 +40,7 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
       const daNota = lista.find(n => n.situacao !== "cancelada" && Number(n.volumes) > 0)?.volumes;
       let estimado = 0;
       try { estimado = resumoCarga((p?.orcamento_itens ?? []).filter((i: any) => i.produtos).map((i: any) => ({ produto: i.produtos, quantidade: Number(i.quantidade), sentidoCarga: i.sentido_carga }))).volumes; } catch { estimado = 0; }
-      const daBancada: VolumeEmbalado[] = ((fechados.data as any[]) ?? []).map(v => ({ pesoKg: v.peso_kg, embalagem: v.embalagem_nome, itens: (v.estoque_separacao_volume_itens ?? []).length }));
+      const daBancada: VolumeEmbalado[] = ((fechados.data as any[]) ?? []).map(v => ({ pesoKg: v.peso_kg, embalagem: v.embalagem_nome, itens: (v.estoque_separacao_volume_itens ?? []).length, numero: v.numero ?? undefined }));
       setEmbalados(daBancada);
       // Volumes closed at the packing bench win; then the invoice; then the estimate from the order items.
       const sugerido = volumesValidos(daBancada.length) ?? volumesValidos(daNota) ?? volumesValidos(Math.ceil(estimado));
@@ -55,7 +56,7 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
     setTimeout(() => {
       try {
         const dados = { pedido: numeroPedido(pedidoId), cliente, ordemCompra, nfe, vaga };
-        const etiquetas = embalados.length === total ? etiquetasDosVolumes(dados, embalados) : etiquetasDaSeparacao({ ...dados, volumes: total });
+        const etiquetas = embalados.length === total ? etiquetasDosVolumes(dados, embalados, `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`) : etiquetasDaSeparacao({ ...dados, volumes: total });
         gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-pedido-${pedidoId.slice(0, 8)}.pdf`);
         toast.success(total === 1 ? "1 etiqueta gerada." : `${total} etiquetas geradas.`);
       } catch { toast.error("Não foi possível gerar as etiquetas."); }

@@ -1,12 +1,13 @@
 /** Optional second step after packing: closed boxes and/or loose picked products are stacked on a pallet. Pure; the database checks the same limits. */
 import type { ItemArranjo, UnidadeColocada } from "./arranjoCaixa";
 import type { ItemSeparado, VolumePedido } from "./embalagem";
+import { produtosLidos } from "./leituraProduto";
 
 export const MAX_PALETES_PEDIDO = 200;
 /** A pallet type: base (length × width), maximum load height and the weight of the empty pallet. */
 export interface BasePalete { id: string; nome: string; comprimento_cm: number; largura_cm: number; /** Maximum height of the load. */ altura_cm: number; peso_kg: number; ativo: boolean }
-export interface ItemPalete { volumeId: string | null; produtoId: string | null; quantidade: number }
-export interface PaletePedido { id: string; numero: number; baseId: string | null; baseNome: string | null; pesoKg: number | null; fechadoEm: string | null; itens: ItemPalete[] }
+export interface ItemPalete { volumeId: string | null; produtoId: string | null; quantidade: number; /** Entered by reading the box label or the product code. */ lido?: boolean }
+export interface PaletePedido { id: string; numero: number; baseId: string | null; baseNome: string | null; pesoKg: number | null; /** The weight came from the scale, not from the estimate. */ pesoMedido?: boolean; fechadoEm: string | null; itens: ItemPalete[] }
 /** Outside measures of a box, from its package type; null when the volume has no package with measures. */
 export interface MedidasCaixa { comprimento_cm: number; largura_cm: number; altura_cm: number }
 
@@ -62,3 +63,33 @@ export function pesoDoPalete(palete: Pick<PaletePedido, "itens" | "baseId">, vol
   return arredondar(palete.itens.reduce((soma, i) => soma + (i.volumeId ? volumes.find(v => v.id === i.volumeId)?.pesoKg ?? 0 : i.quantidade * (itens.find(p => p.produtoId === i.produtoId)?.pesoUnitario ?? 0)), tara));
 }
 export const proximoPalete = (paletes: Pick<PaletePedido, "numero">[]) => paletes.reduce((maior, p) => Math.max(maior, p.numero), 0) + 1;
+
+/** Text of the QR on a box label: the order's packing link plus the volume number, so the pallet station knows which box was read. */
+export const qrDoVolume = (linkDoPedido: string, numero: number) => `${linkDoPedido}&volume=${numero}`;
+export type LeituraPalete = { tipo: "caixa"; volume: VolumePedido } | { tipo: "produto"; produtoId: string; disponivel: number } | { erro: string };
+/** What a code read at the pallet station means: a closed box of this order (its label, or "V3" typed) or a loose picked product. */
+export function interpretarLeituraPalete(texto: string, pedidoId: string, itens: ItemSeparado[], volumes: VolumePedido[], paletes: PaletePedido[]): LeituraPalete {
+  const lido = texto.trim(), digitado = /^v(?:ol(?:ume)?)?\s*(\d{1,3})$/i.exec(lido), daEtiqueta = /[?&]pedido=([0-9a-f-]{36})/i.exec(lido);
+  if (digitado || daEtiqueta) {
+    if (daEtiqueta && daEtiqueta[1].toLowerCase() !== pedidoId.toLowerCase()) return { erro: "Caixa errada: esta etiqueta é de outro pedido." };
+    const n = digitado ? Number(digitado[1]) : Number(/[?&]volume=(\d{1,3})(?:&|$)/.exec(lido)?.[1]);
+    if (!Number.isInteger(n)) return { erro: "Esta etiqueta não traz o número do volume. Emita a etiqueta de novo na embalagem ou digite V e o número do volume (ex.: V3)." };
+    const volume = volumes.find(v => v.numero === n);
+    if (!volume) return { erro: `Este pedido não tem o volume ${n}.` };
+    if (!volume.fechadoEm) return { erro: `O volume ${n} ainda está aberto: feche-o na embalagem antes de colocar no palete.` };
+    const onde = paletes.find(p => p.itens.some(i => i.volumeId === volume.id));
+    if (onde) return { erro: `O volume ${n} já está no palete ${onde.numero}.` };
+    return { tipo: "caixa", volume };
+  }
+  const produto = produtosLidos(lido, itens.map(i => ({ ...i, id: i.produtoId })))[0];
+  if (!produto) return { erro: "Item errado: este código não é de caixa nem de produto separado para este pedido." };
+  const disponivel = soltoDisponivel([produto], volumes, paletes)[0].disponivel;
+  if (!(disponivel > 0)) return { erro: `${produto.nome} já está todo em caixas ou paletes.` };
+  return { tipo: "produto", produtoId: produto.produtoId, disponivel };
+}
+/** How far the scale is from the estimate, as a share of the estimate; null when there is nothing to compare. */
+export function diferencaDePeso(medido: number, estimado: number): number | null {
+  return Number.isFinite(medido) && estimado > 0 ? (medido - estimado) / estimado : null;
+}
+/** Above this share the screen asks the operator to check what is on the pallet. */
+export const TOLERANCIA_PESO_PALETE = 0.05;

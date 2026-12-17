@@ -10931,10 +10931,12 @@ export type Database = {
       }
       estoque_separacao_palete_itens: {
         Row: {
+          codigo_lido: string | null
           colocado_por: string | null
           created_at: string
           estabelecimento_id: string
           id: string
+          lido: boolean
           palete_id: string
           produto_id: string | null
           quantidade: number
@@ -10942,20 +10944,24 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          codigo_lido?: string | null
           colocado_por?: string | null
           created_at?: string
           estabelecimento_id: string
           id?: string
+          lido?: boolean
           palete_id: string
           produto_id?: string | null
           quantidade: number
           volume_id?: string | null
         }
         Update: {
+          codigo_lido?: string | null
           colocado_por?: string | null
           created_at?: string
           estabelecimento_id?: string
           id?: string
+          lido?: boolean
           palete_id?: string
           produto_id?: string | null
           quantidade?: number
@@ -11005,6 +11011,7 @@ export type Database = {
           numero: number
           orcamento_id: string
           peso_kg: number | null
+          peso_medido: boolean
         }
         ComputedFields: never
         Insert: {
@@ -11019,6 +11026,7 @@ export type Database = {
           numero: number
           orcamento_id: string
           peso_kg?: number | null
+          peso_medido?: boolean
         }
         Update: {
           base_id?: string | null
@@ -11032,6 +11040,7 @@ export type Database = {
           numero?: number
           orcamento_id?: string
           peso_kg?: number | null
+          peso_medido?: boolean
         }
         Relationships: [
           {
@@ -36014,6 +36023,16 @@ export type Database = {
           p_produto?: string
           p_quantidade?: number
           p_volume?: string
+        }
+        Returns: number
+      }
+      estoque_palete_adicionar_lido: {
+        Args: {
+          p_codigo: string
+          p_palete: string
+          p_produto: string
+          p_quantidade: number
+          p_volume: string
         }
         Returns: number
       }
