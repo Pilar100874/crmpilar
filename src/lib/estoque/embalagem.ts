@@ -44,3 +44,8 @@ export function resumoEmbalagem(itens: ItemSeparado[], volumes: VolumePedido[]):
 export function volumesParaEtiqueta(volumes: VolumePedido[]) {
   return volumes.filter(v => v.fechadoEm && v.itens.length > 0).sort((a, b) => a.numero - b.numero);
 }
+
+/** A measured weight survives reopening; only a never-weighed or invalidated volume uses the estimate. */
+export function pesoParaFechar(pesoSalvo: number | null | undefined, estimado: number): number {
+  return pesoSalvo != null && Number.isFinite(pesoSalvo) && pesoSalvo >= 0 ? pesoSalvo : estimado;
+}

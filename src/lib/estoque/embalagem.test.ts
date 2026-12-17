@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { avaliarItemVolume, faltaEmbalar, litrosDaEmbalagem, pesoDoVolume, proximoNumero, resumoEmbalagem, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "./embalagem";
+import { avaliarItemVolume, faltaEmbalar, litrosDaEmbalagem, pesoDoVolume, pesoParaFechar, proximoNumero, resumoEmbalagem, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "./embalagem";
 
 const item = (produtoId: string, separado: number, extra: Partial<ItemSeparado> = {}): ItemSeparado => ({ produtoId, nome: produtoId, codigo: null, unidade: "un", separado, pesoUnitario: 2, exigeLeitura: false, codigos: [], ...extra });
 const volume = (numero: number, itens: VolumePedido["itens"], fechado = false, embalagemId: string | null = null): VolumePedido => ({ id: `v${numero}`, numero, embalagemId, embalagemNome: null, pesoKg: null, fechadoEm: fechado ? "2026-12-17" : null, itens });
 const caixa: Embalagem = { id: "m", nome: "Caixa M", comprimento_cm: 40, largura_cm: 30, altura_cm: 20, peso_kg: 0.5, ativo: true };
 
 describe("embalagem do pedido separado", () => {
+  it("preserva peso medido ao reabrir e usa estimativa só sem pesagem válida", () => {
+    expect(pesoParaFechar(2.8, 2.5)).toBe(2.8);
+    expect(pesoParaFechar(null, 2.5)).toBe(2.5);
+    expect(pesoParaFechar(0, 2.5)).toBe(0);
+  });
   it("soma o que já está nos volumes e mostra o que falta embalar", () => {
     const faltas = faltaEmbalar([item("a", 10), item("b", 3)], [volume(1, [{ produtoId: "a", quantidade: 4, lido: false }]), volume(2, [{ produtoId: "a", quantidade: 2, lido: false }])]);
     expect(faltas).toEqual([{ produtoId: "a", separado: 10, embalado: 6, falta: 4 }, { produtoId: "b", separado: 3, embalado: 0, falta: 3 }]);

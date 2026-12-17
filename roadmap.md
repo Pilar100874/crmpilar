@@ -142,3 +142,7 @@
 - [x] Embalagem dos pedidos separados: cadastro de tipos, conferência por leitura, volumes, peso e etiquetas individuais.
 - [x] Testes de quantidades, leitura obrigatória, volumes e etiquetas; conferência da estação e da embalagem com pedidos simulados.
 - [ ] Leitor físico, câmera e balança em aparelho real: depende dos equipamentos do usuário.
+
+## Revisão da embalagem
+- [x] Somar adições com o saldo atual do volume; chamada conferida com tela desatualizada e outro operador simulado.
+- [x] Preservar peso medido ao reabrir e pedir nova conferência quando os itens ou a embalagem mudarem; testes e tela com pedidos simulados conferidos.

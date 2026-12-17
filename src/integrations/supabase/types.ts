@@ -35895,6 +35895,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      estoque_volume_adicionar_item: {
+        Args: {
+          p_codigo?: string
+          p_produto: string
+          p_quantidade: number
+          p_volume: string
+        }
+        Returns: number
+      }
       exec_readonly_select: { Args: { sql_query: string }; Returns: Json }
       executar_regras_agenda: {
         Args: {

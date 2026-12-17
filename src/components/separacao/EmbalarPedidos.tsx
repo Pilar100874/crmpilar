@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { carregarTodosPaginado } from "@/lib/estoque/contexto";
-import { MAX_VOLUMES_PEDIDO, avaliarItemVolume, faltaEmbalar, medidasDaEmbalagem, litrosDaEmbalagem, pesoDoVolume, proximoNumero, resumoEmbalagem, semPesoNoVolume, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "@/lib/estoque/embalagem";
+import { MAX_VOLUMES_PEDIDO, avaliarItemVolume, faltaEmbalar, medidasDaEmbalagem, litrosDaEmbalagem, pesoDoVolume, pesoParaFechar, proximoNumero, resumoEmbalagem, semPesoNoVolume, volumesParaEtiqueta, type Embalagem, type ItemSeparado, type VolumePedido } from "@/lib/estoque/embalagem";
 import { etiquetasDosVolumes, gerarPdfEtiquetasSeparacao, numeroNfeDoPedido, type FormatoEtiquetaSeparacao } from "@/lib/estoque/etiquetaSeparacao";
 import { codigosDoProduto, produtosLidos } from "@/lib/estoque/leituraProduto";
 import { CaixaEmbalagem } from "./CaixaEmbalagem";
@@ -127,6 +127,11 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   const resumo = useMemo(() => resumoEmbalagem(itens, volumes), [itens, volumes]);
   const aberto = volumes.find(v => !v.fechadoEm);
   const volume = volumes.find(v => v.id === volumeId) ?? aberto ?? volumes[volumes.length - 1];
+  useEffect(() => { setPeso(volume?.pesoKg == null ? "" : numero(volume.pesoKg)); }, [volume?.id, volume?.pesoKg]);
+  function invalidarPeso(v?: VolumePedido) {
+    if (v?.pesoKg != null || peso.trim()) toast.info("Itens ou embalagem alterados: confira novamente o peso do volume.");
+    setPeso("");
+  }
   const ativas = embalagens.filter(e => e.ativo);
   const embalagemDe = (v?: VolumePedido) => embalagens.find(e => e.id === v?.embalagemId);
   const estimado = volume ? pesoDoVolume(volume, itens, embalagens) : 0;
@@ -160,12 +165,11 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     try {
       const destino = aberto?.id ?? await novoVolume();
       if (!destino) return "Não foi possível abrir um volume.";
-      const ja = aberto?.itens.find(i => i.produtoId === produtoId);
-      const r = ja ? await sb.from("estoque_separacao_volume_itens").update({ quantidade: ja.quantidade + digitada, lido: ja.lido || lido, codigo_lido: codigo ?? codigosLidos[produtoId] ?? null }).eq("volume_id", destino).eq("produto_id", produtoId)
-        : await sb.from("estoque_separacao_volume_itens").insert({ estabelecimento_id: estabelecimentoId, volume_id: destino, produto_id: produtoId, quantidade: digitada, lido, codigo_lido: codigo ?? codigosLidos[produtoId] ?? null });
+      // Send the increment, never an absolute total computed from a stale screen.
+      const r = await sb.rpc("estoque_volume_adicionar_item", { p_volume: destino, p_produto: produtoId, p_quantidade: digitada, p_codigo: codigo ?? codigosLidos[produtoId] ?? null });
       if (r.error) return `Não foi possível colocar no volume. ${mensagem(r.error)}`;
       setDigitadas(d => { const novo = { ...d }; delete novo[produtoId]; return novo; });
-      setVolumeId(destino); recarregar();
+      invalidarPeso(aberto); setVolumeId(destino); recarregar();
     } finally { setSalvando(false); }
   }
   /** A code read at the bench: confers the product and puts what is left of it into the open volume. */
@@ -179,7 +183,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   }
   async function fechar() {
     if (!volume || volume.fechadoEm) return;
-    const informado = peso.trim() === "" ? estimado : ler(peso);
+    const informado = peso.trim() === "" ? pesoParaFechar(volume.pesoKg, estimado) : ler(peso);
     if (!Number.isFinite(informado) || informado < 0) { toast.error("Informe o peso do volume em kg."); return; }
     const e = embalagemDe(volume);
     if (await executar(() => sb.from("estoque_separacao_volumes").update({ fechado_em: new Date().toISOString(), peso_kg: informado, embalagem_nome: e?.nome ?? volume.embalagemNome }).eq("id", volume.id), "Não foi possível fechar o volume.")) {
@@ -187,14 +191,16 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
       setPeso(""); setVolumeId(""); setLidos(new Set()); toast.success(`Volume ${volume.numero} fechado.`);
     }
   }
-  const reabrir = (v: VolumePedido) => { setEtiquetado(false); setVolumeId(v.id); return executar(() => sb.from("estoque_separacao_volumes").update({ fechado_em: null }).eq("id", v.id), "Não foi possível reabrir o volume."); };
-  const trocarEmbalagem = (v: VolumePedido, id: string) => { const e = embalagens.find(x => x.id === id); return executar(() => sb.from("estoque_separacao_volumes").update({ embalagem_id: e?.id ?? null, embalagem_nome: e?.nome ?? null }).eq("id", v.id), "Não foi possível trocar a embalagem."); };
+  const reabrir = (v: VolumePedido) => { setEtiquetado(false); setVolumeId(v.id); setPeso(v.pesoKg == null ? "" : numero(v.pesoKg)); return executar(() => sb.from("estoque_separacao_volumes").update({ fechado_em: null }).eq("id", v.id), "Não foi possível reabrir o volume."); };
+  const trocarEmbalagem = async (v: VolumePedido, id: string) => { const e = embalagens.find(x => x.id === id);
+    if (await executar(() => sb.from("estoque_separacao_volumes").update({ embalagem_id: e?.id ?? null, embalagem_nome: e?.nome ?? null }).eq("id", v.id), "Não foi possível trocar a embalagem.")) invalidarPeso(v);
+  };
   async function confirmarExclusao() {
     if (!excluir) return;
     const feito = excluir.tipo === "item" ? await executar(() => sb.from("estoque_separacao_volume_itens").delete().eq("volume_id", excluir.volume.id).eq("produto_id", excluir.produtoId), "Não foi possível tirar o item do volume.")
       : excluir.tipo === "volume" ? await executar(() => sb.from("estoque_separacao_volumes").delete().eq("id", excluir.volume.id), "Não foi possível excluir o volume.")
       : await executar(() => sb.from("estoque_embalagens").delete().eq("id", excluir.embalagem.id), "Não foi possível excluir a embalagem.");
-    if (feito) { if (excluir.tipo === "volume") setVolumeId(""); setExcluir(null); }
+    if (feito) { if (excluir.tipo === "volume") setVolumeId(""); if (excluir.tipo === "item") invalidarPeso(excluir.volume); setExcluir(null); }
   }
   async function criarEmbalagem() {
     const medidas = [ler(nova.comprimento), ler(nova.largura), ler(nova.altura)], tara = nova.peso.trim() === "" ? 0 : ler(nova.peso);
@@ -247,7 +253,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     {pedido && itens.length > 0 && <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <PainelEstacao icone={PackageOpen} titulo="Bancada de embalagem" data-testid="bancada-embalagem" lateral={volume ? <SeloEstado tom={volume.fechadoEm ? "ok" : volume.itens.length ? "aviso" : "pronto"}>{volume.fechadoEm ? "Fechado" : volume.itens.length ? "Montando" : "Vazio"}</SeloEstado> : undefined}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Volumes do pedido">
-          {volumes.map(v => <button key={v.id} type="button" aria-pressed={v.id === volume?.id} onClick={() => { setVolumeId(v.id); setPeso(""); }} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", v.id === volume?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
+          {volumes.map(v => <button key={v.id} type="button" aria-pressed={v.id === volume?.id} onClick={() => { setVolumeId(v.id); setPeso(v.pesoKg == null ? "" : numero(v.pesoKg)); }} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", v.id === volume?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
             {v.fechadoEm && <Check className="h-3.5 w-3.5 text-success" />}Volume {v.numero}</button>)}
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={salvando || !!aberto || resumo.tudoEmbalado} title={aberto ? "Feche o volume aberto antes de abrir outro" : resumo.tudoEmbalado ? "Tudo já está embalado" : undefined} onClick={() => void novoVolume().then(id => { if (id) recarregar(); })}><Plus className="mr-1 h-3.5 w-3.5" />Novo volume</Button>
         </div>
@@ -281,7 +287,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
               <SelectContent>{ativas.map(e => <SelectItem key={e.id} value={e.id}>{e.nome} · {medidasDaEmbalagem(e)}</SelectItem>)}</SelectContent>
             </Select></div>
           <div className="w-32"><Label htmlFor="peso-volume" className="flex items-center gap-1 text-xs text-muted-foreground"><Scale className="h-3.5 w-3.5" />Peso (kg)</Label>
-            <Input id="peso-volume" inputMode="decimal" autoComplete="off" className="h-9 text-right text-sm font-bold tabular-nums" disabled={!!volume.fechadoEm} value={volume.fechadoEm ? numero(volume.pesoKg ?? 0) : peso} placeholder={numero(estimado)} onChange={e => setPeso(e.target.value.replace(/[^\d.,]/g, ""))} /></div>
+            <Input id="peso-volume" inputMode="decimal" autoComplete="off" className="h-9 text-right text-sm font-bold tabular-nums" disabled={!!volume.fechadoEm} value={volume.fechadoEm ? numero(volume.pesoKg ?? 0) : peso} placeholder={numero(pesoParaFechar(volume.pesoKg, estimado))} onChange={e => setPeso(e.target.value.replace(/[^\d.,]/g, ""))} /></div>
           {volume.fechadoEm ? <Button type="button" variant="outline" className="h-9 text-sm" disabled={salvando || !!aberto} title={aberto ? "Feche o volume aberto antes de reabrir outro" : undefined} onClick={() => void reabrir(volume)}><LockOpen className="mr-1.5 h-4 w-4" />Reabrir</Button>
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !volume.itens.length} onClick={() => void fechar()} data-testid="fechar-volume">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar volume</Button>
               <Button type="button" variant="ghost" className="h-9 w-9 p-0 text-muted-foreground hover:text-destructive" aria-label={`Excluir o volume ${volume.numero}`} title="Excluir este volume" disabled={salvando} onClick={() => setExcluir({ tipo: "volume", volume })}><Trash2 className="h-4 w-4" /></Button></>}

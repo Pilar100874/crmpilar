@@ -953,6 +953,13 @@
       "when": 1797526295610,
       "tag": "0135_embalagem_validar_codigo_e_serializar",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797526660911,
+      "tag": "0136_embalagem_incremento_atomico_peso",
+      "breakpoints": true
     }
   ]
 }
