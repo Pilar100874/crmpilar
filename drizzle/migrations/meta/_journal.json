@@ -995,6 +995,13 @@
       "when": 1797534019834,
       "tag": "0141_palete_leitura_e_peso_medido",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1797534467469,
+      "tag": "0142_palete_quantidade_lida",
+      "breakpoints": true
     }
   ]
 }

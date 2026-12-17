@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { arranjarNaCaixa } from "./arranjoCaixa";
 import type { ItemSeparado, VolumePedido } from "./embalagem";
-import { diferencaDePeso, interpretarLeituraPalete, qrDoVolume, alturaDaCarga, avaliarSoltoPalete, caixasLivres, camadasDoPalete, idCaixa, itensDoPalete, pesoDoPalete, soltoDisponivel, type PaletePedido } from "./montagemPalete";
+import { etiquetasDosVolumes } from "./etiquetaSeparacao";
+import { diferencaDePeso, interpretarLeituraPalete, alturaDaCarga, avaliarSoltoPalete, caixasLivres, camadasDoPalete, idCaixa, itensDoPalete, pesoDoPalete, soltoDisponivel, type PaletePedido } from "./montagemPalete";
 
 const item = (produtoId: string, separado: number, extra: Partial<ItemSeparado> = {}): ItemSeparado => ({ produtoId, nome: produtoId, codigo: null, unidade: "un", separado, pesoUnitario: 2, exigeLeitura: false, codigos: [], ...extra });
 const volume = (id: string, numero: number, fechado: boolean, itens: [string, number][], pesoKg: number | null = 10): VolumePedido => ({ id, numero, embalagemId: "cx", embalagemNome: "Caixa M", pesoKg, fechadoEm: fechado ? "2026-12-17T10:00:00Z" : null, itens: itens.map(([produtoId, quantidade]) => ({ produtoId, quantidade, lido: false })) });
@@ -47,7 +48,10 @@ describe("montagem no palete", () => {
     const volumes = [volume("v1", 1, true, [["a", 1]]), volume("v2", 2, false, [["a", 1]]), volume("v3", 3, true, [["a", 1]])];
     const paletes = [palete("p1", [{ volumeId: "v3", produtoId: null, quantidade: 1 }])];
     const ler = (t: string) => interpretarLeituraPalete(t, PED, [item("a", 5)], volumes, paletes);
+    // The QR printed on the label is what the station reads.
+    const qrDoVolume = (l: string, n: number) => etiquetasDosVolumes({ pedido: "#1", cliente: "c" }, [{ numero: n }], l)[0].qr!;
     expect(ler(qrDoVolume(link, 1))).toMatchObject({ tipo: "caixa", volume: { id: "v1" } });
+    expect(ler("volume 01")).toMatchObject({ tipo: "caixa", volume: { id: "v1" } });
     expect(ler("v1")).toMatchObject({ tipo: "caixa", volume: { id: "v1" } });
     expect(ler(qrDoVolume(link, 2))).toMatchObject({ erro: expect.stringContaining("ainda está aberto") });
     expect(ler("V3")).toMatchObject({ erro: expect.stringContaining("já está no palete 1") });

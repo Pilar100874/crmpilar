@@ -64,8 +64,6 @@ export function pesoDoPalete(palete: Pick<PaletePedido, "itens" | "baseId">, vol
 }
 export const proximoPalete = (paletes: Pick<PaletePedido, "numero">[]) => paletes.reduce((maior, p) => Math.max(maior, p.numero), 0) + 1;
 
-/** Text of the QR on a box label: the order's packing link plus the volume number, so the pallet station knows which box was read. */
-export const qrDoVolume = (linkDoPedido: string, numero: number) => `${linkDoPedido}&volume=${numero}`;
 export type LeituraPalete = { tipo: "caixa"; volume: VolumePedido } | { tipo: "produto"; produtoId: string; disponivel: number } | { erro: string };
 /** What a code read at the pallet station means: a closed box of this order (its label, or "V3" typed) or a loose picked product. */
 export function interpretarLeituraPalete(texto: string, pedidoId: string, itens: ItemSeparado[], volumes: VolumePedido[], paletes: PaletePedido[]): LeituraPalete {

@@ -9,6 +9,8 @@ export interface EtiquetaVolume { pedido: string; cliente: string; ordemCompra: 
 export interface VolumeEmbalado { pesoKg?: number | null; embalagem?: string | null; /** Number of different products inside. */ itens?: number; /** Volume number: goes into the QR so the pallet station knows which box was read. */ numero?: number; /** Own QR text, replacing the shared link. */ qr?: string }
 export type FormatoEtiquetaSeparacao = "termica" | "a4";
 
+/** Text of the QR on a box label: the order's packing link plus the volume number, so the pallet station knows which box was read. */
+export const qrDoVolume = (linkDoPedido: string, numero: number) => `${linkDoPedido}&volume=${numero}`;
 /** Whole number of volumes between 1 and the limit, or null when the typed value cannot be printed. */
 export function volumesValidos(valor: unknown): number | null {
   const n = typeof valor === "string" ? Number(valor.trim().replace(",", ".")) : Number(valor);
@@ -24,7 +26,7 @@ export function etiquetasDaSeparacao(d: DadosEtiquetaSeparacao): EtiquetaVolume[
 export function etiquetasDosVolumes(d: Omit<DadosEtiquetaSeparacao, "volumes">, volumes: VolumeEmbalado[], qr?: string): EtiquetaVolume[] {
   return etiquetasDaSeparacao({ ...d, volumes: volumes.length }).map((e, i) => {
     const v = volumes[i], peso = Number(v.pesoKg);
-    return { ...e, peso: peso > 0 ? `${peso.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "", embalagem: limpo(v.embalagem), conteudo: v.itens ? (v.itens === 1 ? "1 item" : `${v.itens} itens`) : "", qr: limpo(v.qr ?? (qr && v.numero ? `${qr}&volume=${v.numero}` : qr)) };
+    return { ...e, peso: peso > 0 ? `${peso.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} kg` : "", embalagem: limpo(v.embalagem), conteudo: v.itens ? (v.itens === 1 ? "1 item" : `${v.itens} itens`) : "", qr: limpo(v.qr ?? (qr && v.numero ? qrDoVolume(qr, v.numero) : qr)) };
   });
 }
 /** NF-e number of the order: an authorized note wins over the others; cancelled notes and drafts without number never appear. */

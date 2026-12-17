@@ -10940,6 +10940,7 @@ export type Database = {
           palete_id: string
           produto_id: string | null
           quantidade: number
+          quantidade_lida: number
           volume_id: string | null
         }
         ComputedFields: never
@@ -10953,6 +10954,7 @@ export type Database = {
           palete_id: string
           produto_id?: string | null
           quantidade: number
+          quantidade_lida?: number
           volume_id?: string | null
         }
         Update: {
@@ -10965,6 +10967,7 @@ export type Database = {
           palete_id?: string
           produto_id?: string | null
           quantidade?: number
+          quantidade_lida?: number
           volume_id?: string | null
         }
         Relationships: [
