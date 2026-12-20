@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Layers, Loader2, LogOut, PackageCheck, PackageOpen, Route, Search, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Layers, Loader2, LogOut, PackageCheck, PackageOpen, Route, Search, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { EmbalarPedidos } from "@/components/separacao/EmbalarPedidos";
@@ -11,12 +11,13 @@ import { VagasSeparacaoSimples } from "@/components/separacao/VagasSeparacaoSimp
 import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
 import type { SetorEstoque } from "@/lib/estoque/localizacoes";
 
-type Tela = "separar" | "embalar" | "palete" | "vagas" | "localizar";
+type Tela = "separar" | "embalar" | "palete" | "vagas" | "localizar" | "cancelar";
 const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = [
   { id: "separar", titulo: "Separar pedidos", ajuda: "Passo a passo: escolha o pedido e siga o caminho até cada item.", icone: Route },
   { id: "embalar", titulo: "Embalar e etiquetar", ajuda: "Confira os itens separados, monte os volumes e emita uma etiqueta por volume.", icone: PackageOpen },
   { id: "palete", titulo: "Montar palete", ajuda: "Etapa opcional: empilhe caixas e produtos soltos no palete, com orientação e simulação em 3D.", icone: Layers },
   { id: "vagas", titulo: "Vagas de separação", ajuda: "Veja o que há em cada vaga: pedido, cliente e itens.", icone: PackageCheck },
+  { id: "cancelar", titulo: "Cancelar separação", ajuda: "Escolha o pedido para cancelar a separação, embalagens e paletes e informe onde ficou o material.", icone: Ban },
   { id: "localizar", titulo: "Localizar produto", ajuda: "Descubra em qual endereço está um produto.", icone: Search },
 ];
 
@@ -73,6 +74,7 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
       {pronto && tela === "embalar" && <EmbalarPedidos estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} />}
       {pronto && tela === "palete" && <MontarPalete estabelecimentoId={estabelecimentoId!} usuarioId={usuarioId!} />}
       {pronto && tela === "vagas" && <VagasSeparacaoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
+      {pronto && tela === "cancelar" && <VagasSeparacaoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} cancelamento />}
       {pronto && tela === "localizar" && <LocalizarProdutoSimples estabelecimentoId={estabelecimentoId!} setores={setores!} />}
     </main>
   </div>;

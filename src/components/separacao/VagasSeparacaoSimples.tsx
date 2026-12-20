@@ -19,7 +19,7 @@ const COR: Record<SituacaoVaga, string> = {
 };
 
 /** Every picking slot in large cards: what is in it, whose order it is, who picked it and who did each step. Read-only. */
-export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabelecimentoId: string; setores: SetorEstoque[] }) {
+export function VagasSeparacaoSimples({ estabelecimentoId, setores, cancelamento = false }: { estabelecimentoId: string; setores: SetorEstoque[]; cancelamento?: boolean }) {
   const { vagas, erro, recarregar } = useVagasSeparacao(estabelecimentoId, setores);
   const [aberta, setAberta] = useState("");
   const [etiqueta, setEtiqueta] = useState("");
@@ -27,14 +27,15 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
 
   if (!vagas) return <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Lendo as vagas...</p>;
   const ocupadas = vagas.filter(v => v.situacao !== "livre").length;
+  const visiveis = cancelamento ? vagas.filter(v => v.pedidoId && !motivoNaoCancelarSeparacao({ etapa: v.etapa })) : vagas;
   return <div className="mx-auto w-full max-w-3xl space-y-3" data-testid="vagas-separacao-simples">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted-foreground">{vagas.length} {vagas.length === 1 ? "vaga" : "vagas"} · {ocupadas} com material · {vagas.length - ocupadas} {vagas.length - ocupadas === 1 ? "livre" : "livres"}</p>
+      <p className="text-sm text-muted-foreground">{cancelamento ? "Escolha o pedido e informe onde ficaram os produtos antes de confirmar o cancelamento." : `${vagas.length} ${vagas.length === 1 ? "vaga" : "vagas"} · ${ocupadas} com material · ${vagas.length - ocupadas} ${vagas.length - ocupadas === 1 ? "livre" : "livres"}`}</p>
       <Button type="button" variant="outline" size="sm" className="h-9 text-sm" onClick={recarregar}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button>
     </div>
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
-    {!erro && !vagas.length && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque.</p>}
-    <ul className="space-y-2">{vagas.map(v => { const expandida = aberta === v.id, temDetalhe = v.itens.length > 0 || !!v.pedidoId; return <li key={v.id} className="rounded-lg border border-border bg-card" data-testid="vaga-simples">
+    {!erro && !visiveis.length && <p className="rounded-lg bg-muted p-3 text-muted-foreground">{cancelamento ? "Nenhum pedido com separação disponível para cancelar nesta unidade." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
+    <ul className="space-y-2">{visiveis.map(v => { const expandida = aberta === v.id, temDetalhe = v.itens.length > 0 || !!v.pedidoId; return <li key={v.id} className="rounded-lg border border-border bg-card" data-testid="vaga-simples">
       <button type="button" disabled={!temDetalhe} aria-expanded={temDetalhe ? expandida : undefined} onClick={() => setAberta(a => a === v.id ? "" : v.id)} className="flex w-full items-start gap-3 p-3 text-left disabled:cursor-default">
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2"><strong className="text-base">{v.codigo.replace("CHÃO · ", "Vaga ")}</strong><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${COR[v.situacao]}`}>{ROTULO_SITUACAO_VAGA[v.situacao]}</span></span>
@@ -46,6 +47,8 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
         </span>
         {temDetalhe && <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expandida ? "rotate-180" : ""}`} />}
       </button>
+      {cancelamento && v.pedidoId && <div className="px-3 pb-3"><CancelarSeparacao pedidoId={v.pedidoId} cliente={v.cliente} onFeito={recarregar}>{(abrir, cancelando) =>
+        <Button type="button" variant="outline" className="h-9 w-full text-sm text-destructive" disabled={cancelando} onClick={abrir}><Ban className="mr-2 h-4 w-4" />Cancelar separação</Button>}</CancelarSeparacao></div>}
       {expandida && <div className="space-y-3 border-t border-border p-3">
         {v.itens.length > 0 && <ul className="space-y-2">{v.itens.map(i => <li key={i.produtoId} className="min-w-0">
           <span className="block break-words text-sm">{i.codigo ? `${i.codigo} · ` : ""}{i.nome}</span>
@@ -55,7 +58,7 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
         </li>)}</ul>}
         {v.pedidoId && <div><p className="pb-1 text-sm font-semibold">Quem fez cada etapa</p><EtapasSeparacao pedidoId={v.pedidoId} produtos={produtos} /></div>}
         {v.pedidoId && <Button type="button" variant="outline" className="h-9 w-full text-sm" aria-expanded={etiqueta === v.id} onClick={() => setEtiqueta(e => e === v.id ? "" : v.id)}><Printer className="mr-2 h-4 w-4" />Emitir etiquetas dos volumes</Button>}
-        {v.pedidoId && !motivoNaoCancelarSeparacao({ etapa: v.etapa }) && <CancelarSeparacao pedidoId={v.pedidoId} cliente={v.cliente} onFeito={recarregar}>{(abrir, cancelando) =>
+        {!cancelamento && v.pedidoId && !motivoNaoCancelarSeparacao({ etapa: v.etapa }) && <CancelarSeparacao pedidoId={v.pedidoId} cliente={v.cliente} onFeito={recarregar}>{(abrir, cancelando) =>
           <Button type="button" variant="ghost" className="h-9 w-full text-sm text-destructive hover:text-destructive" disabled={cancelando} onClick={abrir}><Ban className="mr-2 h-4 w-4" />Cancelar separação</Button>}</CancelarSeparacao>}
         {etiqueta === v.id && v.pedidoId && <EtiquetaSeparacaoForm key={v.pedidoId} pedidoId={v.pedidoId} cliente={v.cliente ?? ""} vaga={v.codigo.replace("CHÃO · ", "")} />}
       </div>}
