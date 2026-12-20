@@ -134,7 +134,7 @@ export function EtapaVolumesWizard({
   return (
     <div className="space-y-4 p-3 sm:p-5">
       {/* Identificação e resumo da carga */}
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <Label htmlFor="carga-nome" className="text-xs font-medium text-sim-muted">
             Nome do planejamento *
@@ -164,9 +164,9 @@ export function EtapaVolumesWizard({
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         {/* Coluna 1: Catálogo de produtos */}
-        <section className="flex flex-col gap-2.5 rounded-lg border border-sim-border bg-sim-panel p-3">
+        <section className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-sim-border bg-sim-panel p-3">
           <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
             <Package className="h-3.5 w-3.5 text-primary" />
             Adicionar à carga
@@ -483,7 +483,7 @@ export function EtapaVolumesWizard({
         </section>
 
         {/* Coluna 3: Propriedades do volume ou consolidação */}
-        <section className="flex flex-col gap-2.5 rounded-lg border border-sim-border bg-sim-panel p-3">
+        <section className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-sim-border bg-sim-panel p-3">
           <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-sim-text">
             <Box className="h-3.5 w-3.5 text-primary" />
             {agrupando ? `Consolidar ${selecoes.length} item(ns)` : "Propriedades do volume"}

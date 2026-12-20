@@ -75,8 +75,8 @@ export function EtapaVeiculoWizard<T extends VeiculoParaSugestao>({
     <div className="space-y-4 p-3 sm:p-5">
       {/* Destaque de sugestão automática do sistema */}
       {recomendado ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
-          <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/10 p-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
+          <div className="min-w-0 space-y-1 sm:flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <Badge className="gap-1 bg-primary text-primary-foreground">
                 <Sparkles className="h-3 w-3" />
@@ -88,7 +88,7 @@ export function EtapaVeiculoWizard<T extends VeiculoParaSugestao>({
             </div>
             <p className="text-xs text-sim-muted">{recomendado.motivoRecomendacao}</p>
           </div>
-          <Button type="button" size="sm" onClick={onUsarRecomendado} className="shrink-0">
+          <Button type="button" size="sm" onClick={onUsarRecomendado} className="shrink-0 max-sm:w-full">
             <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             Usar veículo sugerido e simular 3D
           </Button>

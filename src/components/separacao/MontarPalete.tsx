@@ -247,7 +247,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <span className="rounded-lg border border-border bg-card px-2 py-1 font-mono text-xs">{numeroPedido(pedidoId)}</span>
-      <p className="min-w-0 flex-1 break-words text-sm font-semibold">{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
+      <p className="min-w-0 flex-1 basis-[calc(100%-7rem)] truncate text-sm font-semibold lg:basis-0" title={atual?.cliente ?? undefined}>{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => setParametros({ tela: "embalar", pedido: pedidoId })}>Voltar à embalagem</Button>
       <Button type="button" variant="outline" size="sm" onClick={() => abrirPedido("")}>Trocar pedido</Button>
       {pedido && itens.length > 0 && <BotaoCancelarPreparacao pedidoId={pedidoId} cliente={atual?.cliente} onFeito={() => { abrirPedido(''); recarregar(); }} />}
@@ -298,13 +298,13 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
               {!palete.fechadoEm && <button type="button" className="rounded-md p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Tirar ${nome} do palete`} disabled={salvando} onClick={() => setExcluir({ tipo: "item", palete, item: i, nome })}><X className="h-3.5 w-3.5" /></button>}
             </li>; })}</ul>}
         </div>
-        {palete && <div className="mt-3 flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-40"><Label className="text-xs text-muted-foreground">Tipo de palete</Label>
+        {palete && <div className="mt-3 flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 basis-64"><Label className="text-xs text-muted-foreground">Tipo de palete</Label>
             <Select value={palete.baseId ?? ""} disabled={!!palete.fechadoEm || salvando || !ativas.length} onValueChange={id => void trocarBase(palete, id)}>
               <SelectTrigger className="h-9 text-sm" aria-label="Tipo de palete"><SelectValue placeholder={ativas.length ? "Escolha o palete" : palete.baseNome ?? "Nenhum tipo cadastrado"} /></SelectTrigger>
               <SelectContent>{ativas.map(b => <SelectItem key={b.id} value={b.id}>{b.nome} · {medidasDaBase(b)}</SelectItem>)}</SelectContent>
             </Select></div>
-          <div className="w-32"><Label htmlFor="peso-palete" className="flex items-center gap-1 text-xs text-muted-foreground"><Scale className="h-3.5 w-3.5" />Peso (kg)</Label>
+          <div className="w-24 sm:w-32"><Label htmlFor="peso-palete" className="flex items-center gap-1 text-xs text-muted-foreground"><Scale className="h-3.5 w-3.5" />Peso (kg)</Label>
             <Input id="peso-palete" inputMode="decimal" autoComplete="off" className="h-9 text-right text-sm font-bold tabular-nums" disabled={!!palete.fechadoEm} value={palete.fechadoEm ? numero(palete.pesoKg ?? 0) : peso} placeholder={numero(pesoParaFechar(palete.pesoKg, estimado))} onChange={e => setPeso(e.target.value.replace(/[^\d.,]/g, ""))} /></div>
           {palete.fechadoEm ? <Button type="button" variant="outline" className="h-9 text-sm" disabled={salvando || !!aberto} title={aberto ? "Feche o palete aberto antes de reabrir outro" : undefined} onClick={() => void reabrir(palete)}><LockOpen className="mr-1.5 h-4 w-4" />Reabrir</Button>
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !palete.itens.length} onClick={() => void fechar()} data-testid="fechar-palete">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar palete</Button>

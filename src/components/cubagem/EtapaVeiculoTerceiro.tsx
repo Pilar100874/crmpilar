@@ -83,7 +83,7 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
   );
 
   return (
-    <div className="grid min-w-0 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+    <div className="grid min-w-0 grid-cols-1 gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
       <section className="min-w-0 space-y-5 rounded-xl border border-sim-border bg-sim-panel p-4 sm:p-5">
         <div>
           <h2 className="text-sm font-semibold text-sim-text">Dados do caminhão de terceiros</h2>
@@ -92,7 +92,7 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
 
         <div className="space-y-3">
           <p className={classeGrupo}>Identificação</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor="terceiro-transportadora" className={classeRotulo}>Transportadora ou identificação *</Label>
               <Input
@@ -131,16 +131,16 @@ export function EtapaVeiculoTerceiro({ dados, onChange }: Props) {
 
         <div className="space-y-3">
           <p className={classeGrupo}>Medidas internas da carroceria</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {numero("comprimentoCm", "Comprimento", "cm", "Ex.: 850")}
-            {numero("larguraCm", "Largura", "cm", "Ex.: 245")}
-            {numero("alturaCm", "Altura", "cm", "Ex.: 260")}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {numero("comprimentoCm", "Comprimento", "cm", "850")}
+            {numero("larguraCm", "Largura", "cm", "245")}
+            {numero("alturaCm", "Altura", "cm", "260")}
           </div>
         </div>
 
         <div className="space-y-3">
           <p className={classeGrupo}>Capacidade</p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             {numero("capacidadeKg", "Capacidade de carga", "kg", "Ex.: 14000")}
             <div className="min-w-0 space-y-1.5">
               <span className={classeRotulo}>Cubagem calculada</span>

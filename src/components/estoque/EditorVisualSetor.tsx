@@ -256,7 +256,7 @@ export function EditorVisualSetor({ form, editando, onChange: aplicarForm, locai
     <div className={CAMADA}>
       <div ref={barra} className={largo ? BARRA : `${BARRA} ${BARRA_TOQUE}`}>
         <span className="flex items-center gap-2 text-sm font-bold"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><Warehouse className="h-4 w-4"/></span><span className="hidden lg:inline">{editando ? "Editar armazenamento" : "Criar armazenamento"}</span></span>
-      <div className="min-w-0 max-sm:flex-1 sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do depósito</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
+      <div className="min-w-0 max-sm:min-w-[9rem] max-sm:flex-1 sm:w-52"><Label htmlFor="nome-setor" className="sr-only">Nome do depósito</Label><Input id="nome-setor" className="h-9" value={form.nome} maxLength={80} onChange={e => atualizar({ nome: e.target.value })} placeholder="Ex.: Bobinas de papel"/></div>
       {unidade}
       {!editando && <div className="flex gap-1 rounded-md bg-muted/60 p-0.5" role="group" aria-label="Tipo de armazenamento">
         {([["porta_paletes", "Porta-paletes", Warehouse], ["chao", "Chão", Grid2X2]] as const).map(([tipo, nome, Icon]) => <Button key={tipo} size="sm" disabled={editando} variant={(form.tipo_armazenagem ?? "porta_paletes") === tipo ? "secondary" : "ghost"} aria-pressed={(form.tipo_armazenagem ?? "porta_paletes") === tipo} onClick={() => atualizar({ tipo_armazenagem: tipo, niveis: tipo === "chao" ? 1 : Math.max(form.niveis, 1) })}><Icon className="mr-1.5 h-4 w-4"/>{nome}</Button>)}

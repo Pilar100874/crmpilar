@@ -30,14 +30,14 @@ export function VagasSeparacaoSimples({ estabelecimentoId, setores }: { estabele
   return <div className="mx-auto w-full max-w-3xl space-y-3" data-testid="vagas-separacao-simples">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted-foreground">{vagas.length} {vagas.length === 1 ? "vaga" : "vagas"} · {ocupadas} com material · {vagas.length - ocupadas} {vagas.length - ocupadas === 1 ? "livre" : "livres"}</p>
-      <Button type="button" variant="outline" className="h-11" onClick={recarregar}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button>
+      <Button type="button" variant="outline" size="sm" className="h-9 text-sm" onClick={recarregar}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button>
     </div>
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
     {!erro && !vagas.length && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque.</p>}
     <ul className="space-y-2">{vagas.map(v => { const expandida = aberta === v.id, temDetalhe = v.itens.length > 0 || !!v.pedidoId; return <li key={v.id} className="rounded-lg border border-border bg-card" data-testid="vaga-simples">
       <button type="button" disabled={!temDetalhe} aria-expanded={temDetalhe ? expandida : undefined} onClick={() => setAberta(a => a === v.id ? "" : v.id)} className="flex w-full items-start gap-3 p-3 text-left disabled:cursor-default">
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2"><strong className="text-lg">{v.codigo.replace("CHÃO · ", "Vaga ")}</strong><span className={`rounded-full border px-2.5 py-0.5 text-sm font-semibold ${COR[v.situacao]}`}>{ROTULO_SITUACAO_VAGA[v.situacao]}</span></span>
+          <span className="flex flex-wrap items-center gap-2"><strong className="text-base">{v.codigo.replace("CHÃO · ", "Vaga ")}</strong><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${COR[v.situacao]}`}>{ROTULO_SITUACAO_VAGA[v.situacao]}</span></span>
           <span className="block text-sm text-muted-foreground">Depósito {v.setor}</span>
           {v.pedidoId && <span className="mt-1 block break-words text-sm font-semibold">{v.cliente}</span>}
           {v.pedidoId && <span className="block text-sm text-muted-foreground">Pedido #{v.pedidoId.slice(0, 8)} · {(n => `${n} ${n === 1 ? "item" : "itens"}`)(v.itens.filter(i => i.pedido !== null).length)}</span>}

@@ -164,3 +164,9 @@
 - [x] Exigir local na confirmação e registrar com o operador; histórico disponível no Monitor de Pedidos.
 - [x] Cancelamento completo disponível na separação, embalagem e montagem de palete, além das vagas e Monitor.
 - [x] 21 testes passaram; confirmação e Voltar conferidos no navegador com resposta simulada; chamadas reais sem local/sem parâmetro recusadas sem alterar pedidos.
+
+## Celular e tablet: carga 3D, localizações 3D e separação
+- [x] Planejamento de carga: cabeçalho em uma linha, etapas legíveis, sugestão de veículo, caminhão de terceiros, rodapé e espaço para o botão de voz (conferido no celular e tablet em todas as etapas).
+- [x] Localizações 3D: seletor de depósito legível, painel de endereços largo no celular, controles do 3D nos cantos; modo Editar conferido.
+- [x] Separação: tela sem quadro duplicado, cabeçalho compacto, embalagem, palete e vagas conferidos com o pedido existente.
+- [ ] Estação de separação com pedido em andamento no celular/tablet: não há pedido liberado para separar agora; depende de existir um.

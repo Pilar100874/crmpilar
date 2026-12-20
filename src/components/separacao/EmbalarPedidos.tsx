@@ -245,7 +245,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <span className="rounded-lg border border-border bg-card px-2 py-1 font-mono text-xs">{numeroPedido(pedidoId)}</span>
-      <p className="min-w-0 flex-1 break-words text-sm font-semibold">{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
+      <p className="min-w-0 flex-1 basis-[calc(100%-7rem)] truncate text-sm font-semibold lg:basis-0" title={atual?.cliente ?? undefined}>{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => abrirPedido("")}>Trocar pedido</Button>
       {pedido && itens.length > 0 && <BotaoCancelarPreparacao pedidoId={pedidoId} cliente={atual?.cliente} onFeito={() => { abrirPedido(''); recarregar(); }} />}
     </div>
@@ -292,13 +292,13 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
           </div>
           {volume && <p className="mt-2 text-center text-xs text-muted-foreground">{embalagemDe(volume) ? `${embalagemDe(volume)!.nome} · ${medidasDaEmbalagem(embalagemDe(volume)!)} · ${numero(litrosDaEmbalagem(embalagemDe(volume)!))} L` : volume.embalagemNome ?? "Sem tipo de embalagem definido"}</p>}
         </div>
-        {volume && <div className="mt-3 flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1 basis-40"><Label className="text-xs text-muted-foreground">Embalagem deste volume</Label>
+        {volume && <div className="mt-3 flex flex-wrap items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1 basis-64"><Label className="text-xs text-muted-foreground">Embalagem deste volume</Label>
             <Select value={volume.embalagemId ?? ""} disabled={!!volume.fechadoEm || salvando || !ativas.length} onValueChange={id => void trocarEmbalagem(volume, id)}>
               <SelectTrigger className="h-9 text-sm" aria-label="Embalagem deste volume"><SelectValue placeholder={ativas.length ? "Escolha a embalagem" : "Nenhum tipo cadastrado"} /></SelectTrigger>
               <SelectContent>{ativas.map(e => <SelectItem key={e.id} value={e.id}>{e.nome} · {medidasDaEmbalagem(e)}</SelectItem>)}</SelectContent>
             </Select></div>
-          <div className="w-32"><Label htmlFor="peso-volume" className="flex items-center gap-1 text-xs text-muted-foreground"><Scale className="h-3.5 w-3.5" />Peso (kg)</Label>
+          <div className="w-24 sm:w-32"><Label htmlFor="peso-volume" className="flex items-center gap-1 text-xs text-muted-foreground"><Scale className="h-3.5 w-3.5" />Peso (kg)</Label>
             <Input id="peso-volume" inputMode="decimal" autoComplete="off" className="h-9 text-right text-sm font-bold tabular-nums" disabled={!!volume.fechadoEm} value={volume.fechadoEm ? numero(volume.pesoKg ?? 0) : peso} placeholder={numero(pesoParaFechar(volume.pesoKg, estimado))} onChange={e => setPeso(e.target.value.replace(/[^\d.,]/g, ""))} /></div>
           {volume.fechadoEm ? <Button type="button" variant="outline" className="h-9 text-sm" disabled={salvando || !!aberto} title={aberto ? "Feche o volume aberto antes de reabrir outro" : undefined} onClick={() => void reabrir(volume)}><LockOpen className="mr-1.5 h-4 w-4" />Reabrir</Button>
             : <><Button type="button" className="h-9 text-sm" disabled={salvando || !volume.itens.length} onClick={() => void fechar()} data-testid="fechar-volume">{salvando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <PackageCheck className="mr-1.5 h-4 w-4" />}Fechar volume</Button>

@@ -823,7 +823,7 @@ export default function CVPlanejamentoCargas() {
   }, [configVeiculo]);
 
   return (
-    <div className="p-2 sm:p-6">
+    <div className="p-2 pb-28 sm:p-4 sm:pb-28 lg:p-6">
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-sim-border bg-sim-bg text-sim-text shadow-sm">
       {/* BARRA SUPERIOR: Título, Planos salvos e Ações gerais */}
       <header className="space-y-2.5 border-b border-sim-border bg-sim-panel px-3 py-3 sm:space-y-3 sm:px-5">
@@ -841,9 +841,9 @@ export default function CVPlanejamentoCargas() {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 max-sm:w-full sm:flex-wrap">
             <Select value={planId} onValueChange={trocarPlano}>
-              <SelectTrigger className="h-8 w-48 border-sim-border bg-sim-bg text-xs text-sim-text sm:w-56" aria-label="Planejamentos salvos">
+              <SelectTrigger className="h-8 min-w-0 flex-1 border-sim-border bg-sim-bg text-xs text-sim-text sm:w-56 sm:flex-none" aria-label="Planejamentos salvos">
                 <History className="mr-1.5 h-3.5 w-3.5 shrink-0 text-sim-muted" />
                 <SelectValue placeholder="Abrir planejamento salvo" />
               </SelectTrigger>
@@ -855,29 +855,33 @@ export default function CVPlanejamentoCargas() {
                 ))}
               </SelectContent>
             </Select>
-            <Button type="button" size="sm" variant="outline" className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border" onClick={iniciarNovo}>
-              <Plus className="mr-1 h-3.5 w-3.5" />
-              Novo
+            <Button type="button" size="sm" variant="outline" title="Novo planejamento" aria-label="Novo planejamento" className="h-8 shrink-0 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border max-sm:w-8 max-sm:px-0" onClick={iniciarNovo}>
+              <Plus className="h-3.5 w-3.5 sm:mr-1" />
+              <span className="max-sm:sr-only">Novo</span>
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border"
+              title="Biblioteca 3D"
+              aria-label="Biblioteca 3D"
+              className="h-8 shrink-0 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border max-sm:w-8 max-sm:px-0"
               onClick={() => setCatalogoAberto((v) => !v)}
             >
-              <Layers className="mr-1 h-3.5 w-3.5" />
-              <span className="sm:hidden">Biblioteca</span><span className="hidden sm:inline">Biblioteca 3D</span>
+              <Layers className="h-3.5 w-3.5 sm:mr-1" />
+              <span className="max-sm:sr-only">Biblioteca 3D</span>
             </Button>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border"
+              title="Cubagem e peso"
+              aria-label="Cubagem e peso"
+              className="h-8 shrink-0 border-sim-border bg-sim-bg text-xs text-sim-text hover:bg-sim-border max-sm:w-8 max-sm:px-0"
               onClick={() => navigate(`/controle-veiculos/veiculos${vehicleId && !usaTerceiro ? `?veiculo=${vehicleId}&aba=cubagem` : ""}`)}
             >
-              <Truck className="mr-1 h-3.5 w-3.5" />
-              <span className="sm:hidden">Cubagem</span><span className="hidden sm:inline">Cubagem e peso</span>
+              <Truck className="h-3.5 w-3.5 sm:mr-1" />
+              <span className="max-sm:sr-only">Cubagem e peso</span>
             </Button>
           </div>
         </div>
@@ -901,6 +905,8 @@ export default function CVPlanejamentoCargas() {
                   }}
                   className={cn(
                     "flex min-w-0 flex-1 basis-0 items-center justify-center gap-1 px-2 py-2 pl-3 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:pl-5 sm:pr-4 sm:text-sm",
+                    // No celular a etapa atual ganha espaço para mostrar o nome inteiro.
+                    ativa && "max-sm:flex-[1.8]",
                     ativa
                       ? "bg-primary text-primary-foreground"
                       : concluida
@@ -908,13 +914,14 @@ export default function CVPlanejamentoCargas() {
                         : "bg-sim-bg text-sim-muted hover:text-sim-text",
                   )}
                 >
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/85 text-[11px] font-bold text-foreground">
+                  <span className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/85 text-[11px] font-bold text-foreground", !ativa && "max-sm:hidden")}>
                     {k + 1}
                   </span>
                   <span className="truncate sm:hidden">{ROTULO_CURTO_ETAPA[item.id]}</span>
-                  <span className="hidden truncate sm:inline">{item.titulo}</span>
+                  <span className="hidden truncate sm:inline lg:hidden">{item.id === "simulacao" ? item.titulo : ROTULO_CURTO_ETAPA[item.id]}</span>
+                  <span className="hidden truncate lg:inline">{item.titulo}</span>
                   {item.id === "volumes" && totalVolumes > 0 && (
-                    <span className="rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground">{totalVolumes}</span>
+                    <span className={cn("rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground", !ativa && "max-sm:hidden")}>{totalVolumes}</span>
                   )}
                   {item.id === "origem" && origemVeiculo && (
                     <span className="hidden rounded bg-background/85 px-1.5 text-[10px] font-semibold text-foreground sm:inline">{usaTerceiro ? "Terceiros" : "Frota"}</span>
@@ -1488,7 +1495,7 @@ export default function CVPlanejamentoCargas() {
               </Button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 max-lg:w-full max-lg:justify-end">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end">
             {etapa === "volumes" && (
               <Button type="button" size="sm" onClick={() => irParaEtapa("origem")}>
                 Próxima etapa: Frota ou terceiros
@@ -1503,7 +1510,7 @@ export default function CVPlanejamentoCargas() {
               </Button>
             )}
             {etapa === "veiculo" && usaTerceiro && falhaTerceiro && (
-              <p className="min-w-0 text-xs text-warning max-lg:w-full max-lg:text-right" data-testid="motivo-simular-bloqueado">
+              <p className="min-w-0 text-xs text-warning max-sm:w-full max-sm:text-right" data-testid="motivo-simular-bloqueado">
                 {falhaTerceiro.mensagem}
               </p>
             )}

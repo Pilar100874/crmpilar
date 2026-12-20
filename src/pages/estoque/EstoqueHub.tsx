@@ -186,6 +186,15 @@ export default function EstoqueHub() {
               <LocalizacoesEstoque />
             </Suspense>
           </div>
+        ) : currentTabItem.id === "separacao" ? (
+          // A tela do operador já tem título próprio: sem o quadro em volta ela aproveita toda a largura no celular e no tablet.
+          <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-2 sm:p-4">
+            <div className="min-w-0 overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+              <Suspense fallback={<div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+                <SeparacaoPedidos />
+              </Suspense>
+            </div>
+          </div>
         ) : (
         <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 sm:p-6">
           <Card className={cn("min-w-0", currentTabItem.id === "localizacoes" && "border-0 shadow-none bg-transparent")}>
