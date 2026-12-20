@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { BotaoCancelarPreparacao } from '@/components/estoque/CancelarSeparacao';
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -249,6 +250,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
       <p className="min-w-0 flex-1 break-words text-sm font-semibold">{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
       <Button type="button" variant="outline" size="sm" onClick={() => setParametros({ tela: "embalar", pedido: pedidoId })}>Voltar à embalagem</Button>
       <Button type="button" variant="outline" size="sm" onClick={() => abrirPedido("")}>Trocar pedido</Button>
+      {pedido && itens.length > 0 && <BotaoCancelarPreparacao pedidoId={pedidoId} cliente={atual?.cliente} onFeito={() => { abrirPedido(''); recarregar(); }} />}
     </div>
     {!pedido && !erro && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o pedido...</p>}
     {pedido && !itens.length && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Este pedido não tem material separado. Separe o pedido antes de montar o palete.</p>}

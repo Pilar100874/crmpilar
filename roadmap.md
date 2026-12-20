@@ -159,3 +159,8 @@
 - [x] Guardar exigências na empresa e no pedido; herança e preservação no saldo conferidas em registros temporários removidos.
 - [x] Campos no cadastro conferidos no computador e celular; campos reais do orçamento conferidos isoladamente no navegador.
 - [x] Aprovação sem OC recusada e com OC aceita no banco; 15 testes passaram. Pré-validação evita gravar pedido incompleto e nova tentativa reutiliza o documento.
+
+## Cancelamento com local obrigatório
+- [x] Exigir local na confirmação e registrar com o operador; histórico disponível no Monitor de Pedidos.
+- [x] Cancelamento completo disponível na separação, embalagem e montagem de palete, além das vagas e Monitor.
+- [x] 21 testes passaram; confirmação e Voltar conferidos no navegador com resposta simulada; chamadas reais sem local/sem parâmetro recusadas sem alterar pedidos.

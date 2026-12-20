@@ -56,7 +56,7 @@ export function descreverEtapa(registro: RegistroEtapa, nomes: Map<string, strin
     case "embalagem": return `${quem} fechou o volume ${d.numero ?? ""}${d.embalagem ? ` (${d.embalagem})` : ""}${Number(d.peso_kg) > 0 ? ` com ${numero(d.peso_kg)} kg` : ""}`;
     case "etiqueta": return `${quem} emitiu ${Number(d.volumes) === 1 ? "a etiqueta do volume" : `as etiquetas de ${numero(d.volumes)} volumes`}`;
     case "paletizacao": return `${quem} fechou o palete ${d.numero ?? ""}${d.palete ? ` (${d.palete})` : ""}${Number(d.peso_kg) > 0 ? ` com ${numero(d.peso_kg)} kg${d.peso_medido === true ? " na balança" : d.peso_medido === false ? " estimados" : ""}` : ""}${Number(d.pecas) > 0 ? `, ${numero(d.conferidos ?? 0)} de ${numero(d.pecas)} itens conferidos por código` : ""}`;
-    case "cancelamento": return `${quem} cancelou a separação; o material ficou na vaga`;
+    case "cancelamento": return `${quem} cancelou a separação${d.local_material ? `, embalagens e paletes; local informado do material: ${d.local_material}` : "; o material ficou na vaga"}`;
     case "pausa": return `${quem} parou a separação para continuar depois`;
     case "faturamento_parcial": return `${quem} liberou para faturar só o que estava separado; o que faltou virou pedido de saldo`;
     default: return `${quem} registrou ${registro.etapa}`;

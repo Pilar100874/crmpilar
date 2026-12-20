@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Ban, CalendarClock, ChevronDown, ChevronUp, ClipboardCheck, Factory, MapPin, PackageCheck, RefreshCw, ShoppingCart, Trash2 } from "lucide-react";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { CancelarSeparacao } from "@/components/estoque/CancelarSeparacao";
+import { EtapasSeparacao } from '@/components/separacao/EtapasSeparacao';
 import { FaturarParcialDialog } from "@/components/separacao/FaturarParcialDialog";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -328,6 +329,10 @@ export default function MonitorPedidos() {
 
               {expandido && (
                 <div className="space-y-1 border-t pt-2">
+                  <details className="rounded-md border border-border p-2">
+                    <summary className="cursor-pointer text-xs font-medium">Histórico da preparação e locais após cancelamento</summary>
+                    <div className="mt-2"><EtapasSeparacao pedidoId={o.id} produtos={new Map((o.orcamento_itens ?? []).map((i: any) => [i.produto_id, i.produtos?.nome ?? 'Produto']))} /></div>
+                  </details>
                   {(o.orcamento_itens ?? []).map((i: any, n: number) => {
                     const item = a?.itens[n];
                     const desconto = Number(i.preco_original) > 0 && Number(i.preco_unitario) < Number(i.preco_original) ? (1 - Number(i.preco_unitario) / Number(i.preco_original)) * 100 : 0;

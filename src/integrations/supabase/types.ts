@@ -35932,10 +35932,12 @@ export type Database = {
         Args: { _contexto?: Json; _customer: string; _gatilho: string }
         Returns: number
       }
-      estoque_cancelar_separacao: {
-        Args: { p_orcamento: string }
-        Returns: Json
-      }
+      estoque_cancelar_separacao:
+        | { Args: { p_orcamento: string }; Returns: Json }
+        | {
+            Args: { p_local_material: string; p_orcamento: string }
+            Returns: Json
+          }
       estoque_confirmar_coleta: {
         Args: {
           p_fechar?: boolean

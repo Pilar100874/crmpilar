@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { BotaoCancelarPreparacao } from '@/components/estoque/CancelarSeparacao';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -267,6 +268,12 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   </div>;
 
   return <div className={cn("mx-auto w-full space-y-4", etapa === 4 ? "max-w-6xl" : "max-w-5xl")} data-testid="separar-pedidos">
+    {escolhidos.some(id => separacoes.some(s => s.orcamento_id === id)) && <div className="flex flex-wrap items-center gap-2">
+      {escolhidos.filter(id => separacoes.some(s => s.orcamento_id === id) && !parciais[id]).map(id => <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
+        <span className="text-xs text-muted-foreground">Pedido {numeroPedido(id)}</span>
+        <BotaoCancelarPreparacao pedidoId={id} cliente={cliente(id)} onFeito={() => { recomecar(); recarregar(); }} />
+      </div>)}
+    </div>}
     <ol className={`flex items-start px-1 py-3 ${CARTAO}`} aria-label="Etapas da separação">{ETAPAS.map((nome, i) => { const n = i + 1, feita = n < etapa, atual = n === etapa; return <li key={nome} aria-current={atual ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 px-1 text-center">
       {i > 0 && <span aria-hidden className={`absolute right-1/2 top-[14px] h-0.5 w-full -translate-y-1/2 ${n <= etapa ? "bg-primary" : "bg-border"}`} />}
       <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-sm font-bold ${atual ? "border-primary bg-primary text-primary-foreground shadow-md" : feita ? "border-primary bg-background text-primary" : "border-border bg-background text-muted-foreground"}`}>{feita ? <Check className="h-4 w-4" /> : n}</span>
