@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { ExigenciasRecebimento } from '@/components/empresas/ExigenciasRecebimento';
+import { faltaOrdemCompra, type RecebimentoPalete } from '@/lib/orcamento/exigenciasRecebimento';
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +30,9 @@ interface Props {
   bloqueado?: boolean;
   /** Aba Pagamento do computador: cada assunto em um quadro próprio. Sem isso, fica compacto (barra do celular). */
   amplo?: boolean;
+  recebimentoPalete?: RecebimentoPalete;
+  aoMudarRecebimentoPalete?: (valor: RecebimentoPalete) => void;
+  exigeOrdemCompra?: boolean;
   /** Condição de pagamento: opções já filtradas pela regra de valor e de primeira compra. */
   condicao?: {
     /** Tipo de pagamento: precisa ser escolhido antes da condição. */
@@ -62,7 +67,7 @@ function Secao({ amplo, titulo, icone, children }: { amplo?: boolean; titulo: st
 }
 
 /** Tipo do documento (orçamento ou pedido), pagamento, ordem de compra do cliente e data de entrega pedida. */
-export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado, amplo, condicao }: Props) {
+export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado, amplo, condicao, recebimentoPalete, aoMudarRecebimentoPalete, exigeOrdemCompra }: Props) {
   const [oc, setOc] = useState(ordemCompra);
   const [comparando, setComparando] = useState(false);
   useEffect(() => { setOc(ordemCompra); }, [ordemCompra]);
@@ -174,7 +179,9 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
           <div className="min-w-0">
             <Label htmlFor={`${id}-oc`} className={rotulo}>Ordem de compra do cliente</Label>
             <Input id={`${id}-oc`} className={campo} maxLength={60} placeholder="Nº da OC" value={oc} disabled={bloqueado}
+              aria-required={exigeOrdemCompra} aria-invalid={faltaOrdemCompra(!!exigeOrdemCompra, oc)}
               onChange={(e) => setOc(e.target.value)} onBlur={() => oc.trim() !== ordemCompra && aoSalvarOrdemCompra(oc.trim())} />
+            {exigeOrdemCompra && <p className="mt-1 text-[11px] text-muted-foreground">Obrigatória para aprovar ou liberar este pedido.</p>}
           </div>
           <div className="min-w-0">
             <Label htmlFor={`${id}-entrega`} className={rotulo}>Entrega pedida pelo cliente</Label>
@@ -183,6 +190,8 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
           </div>
         </div>
       </Secao>
+
+      {aoMudarRecebimentoPalete && <ExigenciasRecebimento palete={recebimentoPalete} aoMudarPalete={aoMudarRecebimentoPalete} bloqueado={bloqueado} />}
 
       {tipo === "pedido" && pendencias.length > 0 && (
         <Secao amplo={amplo} titulo="Aprovação" icone={<ShieldAlert className="h-3.5 w-3.5 text-warning" />}>

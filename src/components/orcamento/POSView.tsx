@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { faltaOrdemCompra, lerRecebimentoPalete, type RecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { OrcamentoTelaCheia, BotaoTelaCheiaOrcamento } from "./OrcamentoTelaCheia";
 import { ProdutoGridCard } from "./ProdutoGridCard";
@@ -278,6 +280,21 @@ export default function POSView({
   const [tipoDocumento, setTipoDocumento] = useState<TipoDocumento>("orcamento");
   const [etapaSalva, setEtapaSalva] = useState<string | null>(null);
   const [ordemCompra, setOrdemCompra] = useState("");
+  const pedidoParaRetentarRef = useRef<string | null>(null);
+  const [recebimentoPalete, setRecebimentoPalete] = useState<RecebimentoPalete>('sem_exigencia');
+  const { data: exigenciasEmpresa } = useQuery({
+    queryKey: ['exigencias-recebimento-empresa', selectedEmpresa],
+    enabled: !!selectedEmpresa,
+    staleTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('empresas').select('recebimento_palete, exige_ordem_compra').eq('id', selectedEmpresa!).single();
+      if (error) throw error;
+      return data;
+    },
+  });
+  useEffect(() => {
+    if (!orcamentoId) setRecebimentoPalete(lerRecebimentoPalete(exigenciasEmpresa?.recebimento_palete));
+  }, [selectedEmpresa, exigenciasEmpresa?.recebimento_palete, orcamentoId]);
   const [dataEntrega, setDataEntrega] = useState("");
   // Condição de pagamento: só as que atendem à regra, salvo quando o vendedor pede para ver todas
   const [condicaoPagamentoId, setCondicaoPagamentoId] = useState("");
@@ -1042,6 +1059,7 @@ export default function POSView({
         setEtapaSalva(data.etapa ?? null);
         setTipoDocumento(tipoDoDocumento(data.etapa));
         setOrdemCompra((data as any).ordem_compra_cliente ?? "");
+        setRecebimentoPalete(lerRecebimentoPalete(data.recebimento_palete));
         setDataEntrega((data as any).data_entrega_cliente ?? "");
         setCondicaoPagamentoId(data.condicao_pagamento_id ?? "");
         setTipoPagamentoId((data as any).tipo_pagamento_id ?? "");
@@ -1432,6 +1450,7 @@ export default function POSView({
 
     if (!(await conferirCadastro(selectedCliente, selectedEmpresa))) return;
 
+    const idParaSalvar = orcamentoId || pedidoParaRetentarRef.current;
     setLoading(true);
     try {
       // Buscar empresa selecionada para obter dados do cliente
@@ -1440,11 +1459,17 @@ export default function POSView({
       if (elegiveis.error || elegiveis.data?.length !== idsProdutos.length || elegiveis.data.some(p => !podeComercializar(p))) {
         toast.error('O carrinho contém produto não disponível para comercialização'); return;
       }
-      const { data: empresaData } = await supabase
+      const { data: empresaData, error: erroEmpresa } = await supabase
         .from('empresas')
         .select('*')
         .eq('id', selectedEmpresa)
         .single();
+      if (erroEmpresa) throw erroEmpresa;
+      if (tipoDocumento === 'pedido' && faltaOrdemCompra(!!empresaData?.exige_ordem_compra, ordemCompra)) {
+        toast.error('Informe o número da ordem de compra do cliente antes de aprovar ou liberar o pedido.');
+        setActiveTab('pagamento');
+        return;
+      }
 
       // Buscar regras ativas de automação
       const { data: regras } = await supabase
@@ -1523,6 +1548,7 @@ export default function POSView({
         uf_veiculo: tipoFrete === 'fob' && placaValida(transporteFob.placa) ? transporteFob.uf || null : null,
         especie_volumes: tipoFrete === 'fob' ? transporteFob.especie || null : null,
         frete_terceiros: tipoFrete ? (freteTerceiros as any) : null,
+        recebimento_palete: recebimentoPalete,
         ordem_compra_cliente: ordemCompra.trim() || null,
         data_entrega_cliente: dataEntrega || null,
         condicao_pagamento_id: condicaoPagamentoId || null,
@@ -1530,16 +1556,16 @@ export default function POSView({
         ajuste_condicao_percentual: ajusteCondicao,
       };
       let orcamento: any;
-      if (orcamentoId) {
+      if (idParaSalvar) {
         // Documento já salvo: volta a orçamento enquanto os itens são trocados, para a conferência valer de novo
         if (tipoDoDocumento(etapaSalva) === 'pedido') {
-          const reabrir = await supabase.from('orcamentos').update({ etapa: 'orcamento' }).eq('id', orcamentoId);
+          const reabrir = await supabase.from('orcamentos').update({ etapa: 'orcamento' }).eq('id', idParaSalvar);
           if (reabrir.error) throw reabrir.error;
         }
-        const atualizado = await supabase.from('orcamentos').update(cabecalho as any).eq('id', orcamentoId).select().single();
+        const atualizado = await supabase.from('orcamentos').update(cabecalho as any).eq('id', idParaSalvar).select().single();
         if (atualizado.error) throw atualizado.error;
         orcamento = atualizado.data;
-        const limpar = await supabase.from('orcamento_itens').delete().eq('orcamento_id', orcamentoId);
+        const limpar = await supabase.from('orcamento_itens').delete().eq('orcamento_id', idParaSalvar);
         if (limpar.error) throw limpar.error;
       } else {
         // Criar orçamento já com o token e valor final após regras; vira pedido só depois de gravar os itens
@@ -1599,7 +1625,7 @@ export default function POSView({
         const virou = await supabase.from('orcamentos')
           .update({ etapa: 'pedido', pendencias_aprovacao: frete ? [frete] : [] } as any)
           .eq('id', orcamento.id).select('etapa, pendencias_aprovacao').single();
-        if (virou.error) throw virou.error;
+        if (virou.error) { pedidoParaRetentarRef.current = orcamento.id; throw virou.error; }
         etapaFinal = (virou.data as any).etapa;
         const motivos = lerPendencias((virou.data as any).pendencias_aprovacao);
         if (etapaFinal === 'aguardando_aprovacao') {
@@ -1611,6 +1637,7 @@ export default function POSView({
       const link = `${window.location.origin}/orcamento/${orcamento.token_compartilhamento || token}`;
       setShareLink(link);
 
+      pedidoParaRetentarRef.current = null;
       setCurrentOrcamentoId(orcamento.id);
       setVeiculoCargaSugestao(sugestaoTransporte);
       if (sugestaoTransporte) toast.success(`Veículo sugerido: ${sugestaoTransporte.placa} · ${sugestaoTransporte.nome}`);
@@ -1633,7 +1660,7 @@ export default function POSView({
       onSave?.();
     } catch (error: any) {
       console.error('Erro ao finalizar orçamento:', error);
-      toast.error(error?.message?.includes('administrador ou gestor') ? error.message : 'Erro ao salvar o orçamento');
+      toast.error((error?.message?.includes('administrador ou gestor') || error?.message?.includes('ordem de compra')) ? error.message : 'Erro ao salvar o orçamento');
     } finally {
       setLoading(false);
     }
@@ -1804,6 +1831,8 @@ export default function POSView({
           freteTerceiros={camposFreteTerceiros("orcamento-frete-terceiros-celular")}
           dadosPedido={{
             tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
+            recebimentoPalete, exigeOrdemCompra: !!exigenciasEmpresa?.exige_ordem_compra,
+            aoMudarRecebimentoPalete: (v) => { setRecebimentoPalete(v); void salvarCampoPedido({ recebimento_palete: v }); },
             aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
             aoSalvarDataEntrega: (v: string) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); },
             pendencias: pendenciasDoDocumento, bloqueado: documentoBloqueado, condicao: dadosCondicao,
@@ -2374,6 +2403,9 @@ export default function POSView({
                 tipo={tipoDocumento}
                 aoMudarTipo={setTipoDocumento}
                 etapaSalva={etapaSalva}
+                recebimentoPalete={recebimentoPalete}
+                exigeOrdemCompra={!!exigenciasEmpresa?.exige_ordem_compra}
+                aoMudarRecebimentoPalete={v => { setRecebimentoPalete(v); void salvarCampoPedido({ recebimento_palete: v }); }}
                 ordemCompra={ordemCompra}
                 aoSalvarOrdemCompra={(v) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); }}
                 dataEntrega={dataEntrega}

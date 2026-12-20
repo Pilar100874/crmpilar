@@ -154,3 +154,8 @@
 ## Cancelar separação
 - [x] Cancelar a separação pelo Monitor de Pedidos e pelas Vagas de separação (3D e tela do operador); material fica na vaga; ensaiado no banco sem gravar.
 - [x] Pontos da revisão da simulação de embalagem: peso de toda a pilha, limite de unidades sem falso "não cabe", simulação sem travar a leitura, embalagem sugerida só pelo botão Usar.
+
+## Exigências de recebimento e ordem de compra
+- [x] Guardar exigências na empresa e no pedido; herança e preservação no saldo conferidas em registros temporários removidos.
+- [x] Campos no cadastro conferidos no computador e celular; campos reais do orçamento conferidos isoladamente no navegador.
+- [x] Aprovação sem OC recusada e com OC aceita no banco; 15 testes passaram. Pré-validação evita gravar pedido incompleto e nova tentativa reutiliza o documento.

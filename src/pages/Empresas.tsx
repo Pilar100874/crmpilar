@@ -1,3 +1,5 @@
+import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
+import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
 import { lerPrecoDigitado } from "@/lib/orcamento/alcadaDesconto";
 import { REGIMES_TRIBUTARIOS, normalizarRegime } from "@/lib/fiscal/regimeTributario";
@@ -766,6 +768,8 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
       eh_transportadora: (empresa as any).eh_transportadora ?? false,
       regime_tributario: (empresa as any).regime_tributario || "",
       inscricao_estadual: (empresa as any).inscricao_estadual || "",
+      recebimento_palete: lerRecebimentoPalete((empresa as any).recebimento_palete),
+      exige_ordem_compra: !!(empresa as any).exige_ordem_compra,
       limite_credito: (empresa as any).limite_credito == null ? "" : Number((empresa as any).limite_credito).toLocaleString("pt-BR", { minimumFractionDigits: 2 }),
       contribuinte_icms: (empresa as any).contribuinte_icms || "",
       consumidor_final: (empresa as any).consumidor_final ?? false,
@@ -1297,6 +1301,8 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
         eh_transportadora: variant === "transportadora" ? true : !!formData.eh_transportadora,
         regime_tributario: formData.regime_tributario || null,
         inscricao_estadual: formData.inscricao_estadual?.trim() || null,
+        recebimento_palete: lerRecebimentoPalete(formData.recebimento_palete),
+        exige_ordem_compra: !!formData.exige_ordem_compra,
         limite_credito: lerPrecoDigitado((formData as any).limite_credito),
         contribuinte_icms: formData.contribuinte_icms || null,
         consumidor_final: !!formData.consumidor_final,
@@ -1326,6 +1332,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
 
       // Padroniza todos os textos do cadastro em CAIXA ALTA (exceto e-mail/site)
       Object.assign(empresaPayload, upperObject(empresaPayload));
+      empresaPayload.recebimento_palete = lerRecebimentoPalete(formData.recebimento_palete);
 
 
 
@@ -2881,6 +2888,8 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
                 </div>
               </section>
             </div>
+            <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+              exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
           </TabsContent>
 
 

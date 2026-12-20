@@ -1,3 +1,5 @@
+import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
+import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { normalizarRegime } from "@/lib/fiscal/regimeTributario";
 import { UfCidadeIbge } from "@/components/common/UfCidadeIbge";
 import { useState, useEffect, useRef } from "react";
@@ -415,6 +417,8 @@ export function EmpresaFormSheet({ centralizado = false, open, onOpenChange, onS
           nome_fantasia: formData.nome_fantasia?.trim(),
           cnpj: formData.cpf_cnpj?.trim() || null,
           email: formData.email?.trim() || null,
+          recebimento_palete: lerRecebimentoPalete(formData.recebimento_palete),
+          exige_ordem_compra: !!formData.exige_ordem_compra,
           telefone: formData.telefone?.trim() || null,
           cep: formData.cep?.trim() || null,
           endereco: formData.endereco?.trim() || null,
@@ -765,7 +769,9 @@ export function EmpresaFormSheet({ centralizado = false, open, onOpenChange, onS
                 </div>
               </Card>
 
-            </TabsContent>
+            <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+                  exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+                </TabsContent>
 
             <TabsContent value="contatos" className="space-y-4">
               {/* Buscar contato existente */}

@@ -1,3 +1,5 @@
+import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
+import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { UfCidadeIbge } from "@/components/common/UfCidadeIbge";
 import { useState, useEffect } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -149,6 +151,8 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
         inscricao: customFields.inscricao || "",
         telefone: empresa.telefone || "",
         email: empresa.email || "",
+        recebimento_palete: empresa.recebimento_palete,
+        exige_ordem_compra: empresa.exige_ordem_compra,
       });
 
       // Carregar contatos vinculados
@@ -313,6 +317,8 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
           nome_fantasia: formData.nome_fantasia?.trim(),
           cnpj: formData.cpf_cnpj?.trim() || null,
           email: formData.email?.trim() || null,
+          recebimento_palete: lerRecebimentoPalete(formData.recebimento_palete),
+          exige_ordem_compra: !!formData.exige_ordem_compra,
           telefone: formData.telefone?.trim() || null,
           cep: formData.cep?.trim() || null,
           endereco: formData.endereco?.trim() || null,
@@ -551,6 +557,8 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
                     onChange={(v) => setFormData({ ...formData, estado: v.uf, cidade: v.cidade, codigo_ibge: v.ibge } as any)}
                   />
 
+                <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+                  exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
                 </TabsContent>
 
                 <TabsContent value="segmentos" className="space-y-4">

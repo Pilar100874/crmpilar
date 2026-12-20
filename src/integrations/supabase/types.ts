@@ -9682,6 +9682,7 @@ export type Database = {
           endereco: string | null
           estabelecimento_id: string | null
           estado: string | null
+          exige_ordem_compra: boolean
           faturamento_estimado: string | null
           funcionarios_estimado: string | null
           id: string
@@ -9703,6 +9704,7 @@ export type Database = {
           porte: string | null
           prioridade: string | null
           produtos_interesse: Json | null
+          recebimento_palete: string
           regime_tributario: string | null
           score_motivo: string | null
           score_prospect: number | null
@@ -9756,6 +9758,7 @@ export type Database = {
           endereco?: string | null
           estabelecimento_id?: string | null
           estado?: string | null
+          exige_ordem_compra?: boolean
           faturamento_estimado?: string | null
           funcionarios_estimado?: string | null
           id?: string
@@ -9777,6 +9780,7 @@ export type Database = {
           porte?: string | null
           prioridade?: string | null
           produtos_interesse?: Json | null
+          recebimento_palete?: string
           regime_tributario?: string | null
           score_motivo?: string | null
           score_prospect?: number | null
@@ -9829,6 +9833,7 @@ export type Database = {
           endereco?: string | null
           estabelecimento_id?: string | null
           estado?: string | null
+          exige_ordem_compra?: boolean
           faturamento_estimado?: string | null
           funcionarios_estimado?: string | null
           id?: string
@@ -9850,6 +9855,7 @@ export type Database = {
           porte?: string | null
           prioridade?: string | null
           produtos_interesse?: Json | null
+          recebimento_palete?: string
           regime_tributario?: string | null
           score_motivo?: string | null
           score_prospect?: number | null
@@ -19401,6 +19407,7 @@ export type Database = {
           percentual_desconto: number | null
           placa_veiculo: string | null
           presenca_comprador: string | null
+          recebimento_palete: string | null
           saldo_do_pedido_id: string | null
           status: string
           tipo_frete: string | null
@@ -19448,6 +19455,7 @@ export type Database = {
           percentual_desconto?: number | null
           placa_veiculo?: string | null
           presenca_comprador?: string | null
+          recebimento_palete?: string | null
           saldo_do_pedido_id?: string | null
           status?: string
           tipo_frete?: string | null
@@ -19494,6 +19502,7 @@ export type Database = {
           percentual_desconto?: number | null
           placa_veiculo?: string | null
           presenca_comprador?: string | null
+          recebimento_palete?: string | null
           saldo_do_pedido_id?: string | null
           status?: string
           tipo_frete?: string | null

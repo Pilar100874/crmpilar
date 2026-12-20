@@ -1002,6 +1002,20 @@
       "when": 1797534467469,
       "tag": "0142_palete_quantidade_lida",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1797796725613,
+      "tag": "0143_exigencias_recebimento_ordem_compra",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797796939998,
+      "tag": "0144_recebimento_palete_pedido_saldo",
+      "breakpoints": true
     }
   ]
 }

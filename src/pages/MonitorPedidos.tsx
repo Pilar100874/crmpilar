@@ -1,3 +1,4 @@
+import { faltaOrdemCompra, lerRecebimentoPalete, OPCOES_RECEBIMENTO_PALETE } from "@/lib/orcamento/exigenciasRecebimento";
 import { descreverAjuste } from "@/lib/estoque/ajusteSeparacao";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -47,7 +48,7 @@ const filtrosDaAba = (aba: EstagioPedido) => aba === "pedido" || aba === "saldo"
 async function carregarMonitor(estabelecimentoId: string) {
   const [orc, saldos, ordens, compras, separacoes, desfeitas, coletas] = await Promise.all([
     sb.from("orcamentos")
-      .select("id, etapa, created_at, valor_total, saldo_do_pedido_id, faturado_parcial_em, unidade_id, empresa_id, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresa_id(nome, nome_fantasia), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
+      .select("id, etapa, created_at, valor_total, saldo_do_pedido_id, faturado_parcial_em, unidade_id, empresa_id, recebimento_palete, ordem_compra_cliente, data_entrega_cliente, pendencias_aprovacao, aprovado_em, observacao_aprovacao, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia, exige_ordem_compra), customers:cliente_id(nome), vendedor:usuarios!orcamentos_vendedor_id_fkey(nome), aprovador:usuarios!orcamentos_aprovado_por_fkey(nome), orcamento_itens(produto_id, quantidade, quantidade_original, preco_unitario, preco_original, produtos(nome, unidade, produzido, estoque_saldo))")
       .eq("estabelecimento_id", estabelecimentoId).neq("etapa", "perdido").order("created_at", { ascending: false }).limit(1000),
     sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).limit(10000),
     sb.from("producao_ordens").select("id, numero, produto_id, quantidade, data_prevista, orcamento_id").eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]),
@@ -152,7 +153,7 @@ export default function MonitorPedidos() {
       else toast.success(`Movido para ${ESTAGIOS_PEDIDO.find((e) => e.id === gravado)?.rotulo ?? gravado}`);
       clienteQuery.invalidateQueries({ queryKey: ["monitor-pedidos"] });
     },
-    onError: (e: any) => toast.error(e?.message?.includes("administrador ou gestor") ? e.message : "Não foi possível mudar o estágio do pedido"),
+    onError: (e: any) => toast.error((e?.message?.includes("administrador ou gestor") || e?.message?.includes("ordem de compra")) ? e.message : "Não foi possível mudar o estágio do pedido"),
   });
 
   const acionar = (o: any, acao: AcaoEstagio) => {
@@ -249,6 +250,8 @@ export default function MonitorPedidos() {
                   {o.aprovado_em && <span className="text-[11px] text-muted-foreground">Aprovado por {o.aprovador?.nome ?? "responsável"} em {dataBr(o.aprovado_em)}</span>}
                 </div>
               )}
+              {lerRecebimentoPalete(o.recebimento_palete) !== 'sem_exigencia' && <p className="text-xs text-muted-foreground">Recebimento: {OPCOES_RECEBIMENTO_PALETE.find(p => p.id === lerRecebimentoPalete(o.recebimento_palete))?.rotulo}</p>}
+              {faltaOrdemCompra(!!o.empresas?.exige_ordem_compra, o.ordem_compra_cliente) && <p className="text-xs text-destructive">Informe a ordem de compra no orçamento do Atendimento antes de aprovar ou liberar o pedido.</p>}
               {o.observacao_aprovacao && <p className="text-xs text-muted-foreground">Observação da aprovação: {o.observacao_aprovacao}</p>}
 
               {separacao && (
@@ -287,7 +290,7 @@ export default function MonitorPedidos() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {acoesDoEstagio(estagioDoPedido(o)).map((acao, n) => (
-                  <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador)}
+                  <Button key={acao.para} size="sm" variant={n === 0 ? "default" : "outline"} disabled={mover.isPending || (acao.exigeAprovador && !aprovador) || (["pedido", "a_faturar", "finalizado"].includes(acao.para) && faltaOrdemCompra(!!o.empresas?.exige_ordem_compra, o.ordem_compra_cliente))}
                     title={acao.exigeAprovador && !aprovador ? "Somente administrador ou gestor" : undefined} onClick={() => acionar(o, acao)}>{acao.rotulo}</Button>
                 ))}
                 {separacao?.situacao === "em_separacao" && <Button size="sm" variant="outline" onClick={() => setParcial({ id: o.id, cliente: nomeEmpresa(o.empresas) })}>Faturar o que foi separado</Button>}
