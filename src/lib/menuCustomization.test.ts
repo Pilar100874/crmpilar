@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BarChart3, MessageSquare } from "lucide-react";
 import type { MenuItem } from "@/components/Layout";
-import { applyMenuCustomization, getEffectiveMainCustomization, type MenuCustomization } from "./menuCustomization";
+import { applyAdminFooterCustomization, applyMenuCustomization, applyUserFooterCustomization, getEffectiveMainCustomization, type MenuCustomization } from "./menuCustomization";
 import {MENUS_OPERACIONAIS} from './menusOperacionais';
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
@@ -104,5 +104,60 @@ describe("novos programas no menu personalizado", () => {
       { kind: "program", programId: "Monitor de Pedidos" },
       ...idsProducao.map((programId) => ({ kind: "program" as const, programId })),
     ] });
+  });
+  it("remove cópias de produção fora do PCP e dos menus de rodapé", () => {
+    const idsProducao = [
+      "Ordens de Produção",
+      "Mesa do Encarregado",
+      "Apontamento da Produção",
+      "Metas de Produção",
+      "Análise da Produção",
+      "Produção Modo TV",
+      "Produção Rotina do Setor",
+    ];
+    const baseComPcp: MenuItem[] = [
+      { id: "Vendas", title: "Vendas", icon: BarChart3, subItems: [
+        { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: BarChart3 },
+      ] },
+      { id: "PCP", title: "PCP", icon: BarChart3, subItems: idsProducao.map((id) => ({
+        id, title: id, url: `/producao/${id}`, icon: BarChart3,
+      })) },
+    ];
+    const duplicado: MenuCustomization = {
+      version: 1,
+      roots: [
+        { kind: "container", id: "c-PCP", title: "PCP", children: idsProducao.map((programId) => ({ kind: "program", programId })) },
+        { kind: "container", id: "c-Vendas", title: "Vendas", children: [
+          { kind: "program", programId: "Monitor de Pedidos" },
+          { kind: "program", programId: "Ordens de Produção" },
+        ] },
+        { kind: "program", programId: "Metas de Produção" },
+      ],
+      adminRoots: [
+        { kind: "program", programId: "Ordens de Produção" },
+        { kind: "program", programId: "Admin Apps" },
+      ],
+      userFooterRoots: [{ kind: "program", programId: "Mesa do Encarregado" }],
+    };
+
+    const effective = getEffectiveMainCustomization(baseComPcp, duplicado);
+    const vendas = effective.roots.find((n) => n.kind === "container" && n.id === "c-Vendas");
+    expect(vendas?.kind === "container" ? vendas.children : []).toEqual([
+      { kind: "program", programId: "Monitor de Pedidos" },
+    ]);
+    expect(effective.roots).not.toContainEqual({ kind: "program", programId: "Metas de Produção" });
+    expect(JSON.stringify(effective.roots).match(/Ordens de Produção/g)).toHaveLength(1);
+    expect(getEffectiveMainCustomization(baseComPcp, effective)).toEqual(effective);
+
+    localStorage.setItem("menu_customization_v1", JSON.stringify(duplicado));
+    try {
+      const admin = applyAdminFooterCustomization(baseComPcp);
+      const usuario = applyUserFooterCustomization(baseComPcp);
+      expect(JSON.stringify(admin)).not.toContain("Ordens de Produção");
+      expect(JSON.stringify(admin)).toContain("Admin Apps");
+      expect(JSON.stringify(usuario)).not.toContain("Mesa do Encarregado");
+    } finally {
+      localStorage.removeItem("menu_customization_v1");
+    }
   });
 });

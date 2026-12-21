@@ -7,6 +7,16 @@ import {MENUS_OPERACIONAIS, PROGRAMAS_CONFIG_ANTIGOS} from './menusOperacionais'
 const KEY = "menu_customization_v1";
 export const MENU_CUSTOMIZATION_EVENT = "menu-customization-changed";
 
+const PROGRAMAS_PCP = new Set<string>([
+  "Ordens de Produção",
+  "Mesa do Encarregado",
+  "Apontamento da Produção",
+  "Metas de Produção",
+  "Análise da Produção",
+  "Produção Modo TV",
+  "Produção Rotina do Setor",
+]);
+
 export type CustomNode =
   | { kind: "program"; programId: string; iconName?: string }
   | { kind: "container"; id: string; title: string; iconName?: string; children: CustomNode[] };
@@ -203,6 +213,8 @@ function renderTreeToMenuItems(base: MenuItem[], roots: CustomNode[]): any[] {
     const out: any[] = [];
     for (const n of nodes) {
       if (n.kind === "program") {
+        // Produção tem uma única casa: o PCP no menu principal.
+        if (PROGRAMAS_PCP.has(n.programId)) continue;
         const p = programs.get(n.programId);
         if (p) {
           const icon = (n.iconName && IconsMap[n.iconName]) || p.icon;
@@ -303,15 +315,7 @@ const ENFORCED_GROUPS: { id: string; title: string; iconName: string; programIds
     id: "c-PCP",
     title: "PCP",
     iconName: "Factory",
-    programIds: [
-      "Ordens de Produção",
-      "Mesa do Encarregado",
-      "Apontamento da Produção",
-      "Metas de Produção",
-      "Análise da Produção",
-      "Produção Modo TV",
-      "Produção Rotina do Setor",
-    ],
+    programIds: [...PROGRAMAS_PCP],
   },
   {
     id: "c-Automacao",
@@ -402,7 +406,34 @@ function migrateStructure(custom: MenuCustomization, base: MenuItem[]): MenuCust
         else n.children.forEach(walk);
       };
       (existing as CustomNode & { kind: "container" }).children.forEach(walk);
-      if (grp.programIds.every((p) => inside.has(p))) continue;
+      if (grp.programIds.every((p) => inside.has(p))) {
+        if (grp.id !== "c-PCP") continue;
+
+        // Mesmo com o PCP completo, uma personalização antiga pode ter
+        // deixado cópias dos mesmos programas em Vendas ou em outro grupo.
+        let removeu = false;
+        const stripForaDoPcp = (nodes: CustomNode[], dentroDoPcp = false): CustomNode[] =>
+          nodes
+            .filter((n) => {
+              const remover = n.kind === "program" && !dentroDoPcp && targets.has(n.programId);
+              if (remover) removeu = true;
+              return !remover;
+            })
+            .map((n) => n.kind === "container"
+              ? { ...n, children: stripForaDoPcp(n.children, dentroDoPcp || n === existing) }
+              : n)
+            .filter((n) => {
+              const vazio = n.kind === "container" && n.children.length === 0 && n !== existing && (n.id === grp.id || migrateTitle(n.title) === grp.title);
+              if (vazio) removeu = true;
+              return !vazio;
+            });
+        const semDuplicatas = stripForaDoPcp(roots);
+        if (removeu) {
+          changed = true;
+          roots = semDuplicatas;
+        }
+        continue;
+      }
     }
 
     changed = true;
