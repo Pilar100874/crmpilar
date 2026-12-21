@@ -10520,6 +10520,49 @@ export type Database = {
         }
         Relationships: []
       }
+      estoque_coletas_offline: {
+        Row: {
+          confirmado_em: string
+          estabelecimento_id: string
+          id: string
+          payload: NonNullable<Json>
+          resultado: NonNullable<Json>
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          confirmado_em?: string
+          estabelecimento_id: string
+          id: string
+          payload: NonNullable<Json>
+          resultado: NonNullable<Json>
+          usuario_id: string
+        }
+        Update: {
+          confirmado_em?: string
+          estabelecimento_id?: string
+          id?: string
+          payload?: NonNullable<Json>
+          resultado?: NonNullable<Json>
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estoque_coletas_offline_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_coletas_offline_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       estoque_depositos: {
         Row: {
           ativo: boolean
@@ -36893,6 +36936,22 @@ export type Database = {
         Returns: undefined
       }
       estoque_setor_visivel: { Args: { p_unidade: string }; Returns: boolean }
+      estoque_sincronizar_coleta: {
+        Args: {
+          p_codigo?: string
+          p_coletada: number
+          p_estabelecimento: string
+          p_id: string
+          p_orcamento: string
+          p_origem: string
+          p_pedida: number
+          p_produto: string
+          p_quantidade: number
+          p_usuario: string
+          p_vaga: string
+        }
+        Returns: Json
+      }
       estoque_travar_itens: { Args: { p_itens: Json }; Returns: Json }
       estoque_unidade_por_medida: {
         Args: { p_unidade: string }

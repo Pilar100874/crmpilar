@@ -8,8 +8,10 @@ import "@fontsource/epilogue/500.css";
 import "@fontsource/epilogue/600.css";
 import { installSonnerPatch } from "./lib/sonnerPatch";
 import { aceitarAtributosDoPreview } from "./lib/three/atributosPreview";
+import { registrarOfflineApp } from './lib/estoque/offlineApp';
 
 installSonnerPatch();
+void registrarOfflineApp().catch(() => console.warn('Não foi possível preparar o suporte offline.'));
 
 // Uma chamada de função do backend pode falhar com 401 ("Não autenticado")
 // quando a sessão expira no meio de um polling. Se essa rejeição escapar sem

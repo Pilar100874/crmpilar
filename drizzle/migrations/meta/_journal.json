@@ -1065,6 +1065,20 @@
       "when": 1797865163602,
       "tag": "0151_validar_vinculo_nfe_pedido_separado",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1797877135235,
+      "tag": "0152_coleta_offline_confirmacao_idempotente",
+      "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797877232293,
+      "tag": "0153_coleta_offline_unidade_selecionada",
+      "breakpoints": true
     }
   ]
 }

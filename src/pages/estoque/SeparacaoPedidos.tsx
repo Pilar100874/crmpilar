@@ -10,8 +10,20 @@ import { SepararPedidos } from "@/components/separacao/SepararPedidos";
 import { VagasSeparacaoSimples } from "@/components/separacao/VagasSeparacaoSimples";
 import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/contexto";
 import type { SetorEstoque } from "@/lib/estoque/localizacoes";
+import { useConexaoSeparacao, useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
+import { ColetaOffline } from '@/components/separacao/ColetaOffline';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
 type Tela = "separar" | "embalar" | "palete" | "vagas" | "localizar" | "cancelar";
+function SeparacaoLocal() {
+  const estado = useSeparacaoOffline();
+  return <ColetaOffline estado={estado} />;
+}
+/** Only this route may open local drafts without a live session; online access stays protected. */
+export function EntradaSeparacaoAvulsa() {
+  const online = useConexaoSeparacao();
+  return online ? <ProtectedRoute><SeparacaoPedidos avulsa /></ProtectedRoute> : <SeparacaoLocal />;
+}
 const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = [
   { id: "separar", titulo: "Separar pedidos", ajuda: "Passo a passo: escolha o pedido e siga o caminho até cada item.", icone: Route },
   { id: "embalar", titulo: "Embalar e etiquetar", ajuda: "Confira os itens separados, monte os volumes e emita uma etiqueta por volume.", icone: PackageOpen },
@@ -26,6 +38,8 @@ const TELAS: { id: Tela; titulo: string; ajuda: string; icone: LucideIcon }[] = 
  * `avulsa` is the full-screen version the Android app opens, without the system menu.
  */
 export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean }) {
+  const offline = useSeparacaoOffline();
+  const [verPendentes, setVerPendentes] = useState(false);
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const navigate = useNavigate();
   const [parametros, setParametros] = useSearchParams();
@@ -52,7 +66,9 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
 
   const atual = TELAS.find(t => t.id === tela);
   const pronto = !!estabelecimentoId && !!usuarioId && !!setores;
+  if (!offline.online || verPendentes) return <ColetaOffline estado={offline} onVoltar={() => setVerPendentes(false)} />;
   return <div className={avulsa ? "min-h-screen bg-background" : "min-w-0"} data-testid="separacao-pedidos">
+    {!!offline.preparacao?.pendentes.length && <div className="flex flex-wrap items-center gap-2 border-b bg-warning/10 p-3 text-xs"><span>{offline.preparacao.pendentes.length} coletas aguardam confirmação neste aparelho.</span><Button size="sm" variant="outline" onClick={() => setVerPendentes(true)}>Ver coletas pendentes</Button></div>}
     <header className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-card px-3 py-2 sm:py-3 ${avulsa ? "sticky top-0 z-10" : "rounded-t-xl"}`}>
       {tela && <Button type="button" variant="outline" className="h-9 shrink-0 text-sm max-sm:w-9 max-sm:px-0" title="Início" onClick={() => abrir(null)}><ArrowLeft className="h-4 w-4 sm:mr-2" /><span className="max-sm:sr-only">Início</span></Button>}
       <h1 className="min-w-[8rem] flex-1 break-words text-base font-semibold sm:text-lg">{atual?.titulo ?? "Separação de pedidos"}</h1>

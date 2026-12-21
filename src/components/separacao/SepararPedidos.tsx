@@ -26,6 +26,10 @@ import { FaturarParcialDialog } from "./FaturarParcialDialog";
 import { descreverProgresso, dividirPedido } from "@/lib/estoque/separacaoParcial";
 import { SituacaoPreparacaoCarga } from "./SituacaoPreparacaoCarga";
 import { pedidoNosDepositos } from '@/lib/estoque/depositosPicking';
+import { itensParaOffline } from '@/lib/estoque/offlineSeparacao';
+import { prepararPaginaOffline } from '@/lib/estoque/offlineApp';
+import { useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
+import { ColetaOffline } from './ColetaOffline';
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
 type Modo = "um" | "varios";
@@ -42,6 +46,8 @@ const mensagem = (e: unknown) => e && typeof e === "object" && "message" in e ? 
 
 /** Picking in four guided steps for an operator: how to pick, which orders, where to put them and one stop at a time with a map. */
 export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio }: Props) {
+  const offline = useSeparacaoOffline();
+  const [verOffline, setVerOffline] = useState(false);
   const [parametros, setParametros] = useSearchParams();
   const [modo, setModo] = useState<Modo | null>(null);
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
@@ -168,6 +174,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] && !itemExterno(l.pedidoId, l.produtoId) }) };
   }
   async function confirmar(alvo: ParadaPicking, item: LinhaColeta) {
+    if (offline.preparacao?.pendentes.length) { setVerOffline(true); return; }
     if (!plano) return;
     const linhas = alvo.linhas.filter(l => l === item && plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)]).map(l => ({ l, a: avaliar(alvo, l) }));
     if (salvando || travaPronta !== chaveTrava || !linhas.length || linhas.some(x => x.a.erro || (produto(x.l.pedidoId, x.l.produtoId)?.exigeLeitura && x.a.situacao !== "nada" && !lidos.has(chaveLido(alvo.localizacaoId, x.l.produtoId))))) return;
@@ -176,6 +183,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     let feitas = 0, falhou = false;
     setSalvando(true);
     try {
+      if (offline.preparacao) await offline.salvar({ ...offline.preparacao, itens: [] });
       for (const { l, a } of linhas) {
         if (a.situacao !== "nada") {
           const { data, error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: alvo.localizacaoId, p_quantidade: a.digitada, p_vaga: plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)] ?? undefined, p_fechar: a.situacao === "menos" && !!fechados[a.k] && !itemExterno(l.pedidoId, l.produtoId) } as any);
@@ -275,7 +283,25 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     <ul className="mt-1 space-y-0.5">{itens.map((a, i) => <li key={i} className="break-words text-sm">{letra(a.pedidoId)} · {a.nome}: pedido original <strong>{com(a.de, a.unidade)}</strong>, separado <strong>{com(a.para, a.unidade)}</strong></li>)}</ul>
   </div>;
 
+  async function prepararOffline() {
+    if (!dados || !plano || salvando) return;
+    setSalvando(true);
+    try {
+      if (offline.preparacao?.pendentes.length) throw new Error('Sincronize as pendências antes de preparar novos pedidos.');
+      const { data, error } = await supabase.auth.getUser();
+      if (error || !data.user) throw new Error('Entre no sistema para preparar a coleta.');
+      const itens = itensParaOffline(dados, plano.paradas, plano.vagas);
+      if (!itens.length) throw new Error('Nenhum item com vaga disponível para preparar.');
+      const paginaPronta = await prepararPaginaOffline();
+      await offline.salvar({ authId: data.user.id, estabelecimentoId, usuarioId, preparadaEm: new Date().toISOString(), pedidos: (opcoes ?? []).filter(p => escolhidos.includes(p.id)), itens, pendentes: [] });
+      toast.success(paginaPronta ? 'Pedidos preparados para uso offline neste aparelho.' : 'Dados guardados. Reabrir sem internet funciona somente no aplicativo publicado.');
+      setVerOffline(true);
+    } catch (e) { toast.error(mensagem(e)); }
+    finally { setSalvando(false); }
+  }
+  if (!offline.online || verOffline) return <ColetaOffline estado={offline} onVoltar={() => { setVerOffline(false); recarregar(); }} />;
   return <div className={cn("mx-auto w-full space-y-4", etapa === 4 ? "max-w-6xl" : "max-w-5xl")} data-testid="separar-pedidos">
+    {etapa === 4 && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 text-xs"><Button size="sm" variant="outline" disabled={salvando || !plano || !offline.carregado} onClick={() => void prepararOffline()}>Preparar uso offline</Button><span className="text-muted-foreground">Guarda os pedidos escolhidos e as vagas para continuar sem internet.</span>{!!offline.preparacao?.pendentes.length && <Button size="sm" variant="outline" onClick={() => setVerOffline(true)}>Ver coletas pendentes</Button>}</div>}
     {etapa >= 2 && <details open={etapa < 4} className="min-w-0 rounded-xl border border-border bg-card px-3 py-2">
       <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Depósitos da separação · {depositos.length ? setores.filter(s => depositos.includes(s.id)).map(s => s.nome).join(', ') : 'Todos os depósitos'}</summary>
       <fieldset className="mt-2 min-w-0">

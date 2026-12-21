@@ -129,7 +129,7 @@ const PoliticasInternas = React.lazy(() => import("./pages/PoliticasInternas"));
 const ControleEpi = React.lazy(() => import("./pages/dp/ControleEpi"));
 const ComprasHub = React.lazy(() => import("./pages/compras/ComprasHub"));
 const MonitorPedidos = React.lazy(() => import("./pages/MonitorPedidos"));
-const SeparacaoPedidos = React.lazy(() => import("./pages/estoque/SeparacaoPedidos"));
+const EntradaSeparacaoAvulsa = React.lazy(() => import('./pages/estoque/SeparacaoPedidos').then(m => ({ default: m.EntradaSeparacaoAvulsa })));
 const OrdensProducao = React.lazy(() => import("./pages/producao/OrdensProducao"));
 const EstoqueHub = React.lazy(() => import("./pages/estoque/EstoqueHub"));
 const FaturamentoHub = React.lazy(() => import("./pages/fiscal/FaturamentoHub"));
@@ -536,7 +536,7 @@ const App = () => (
               element={<ProtectedRoute><AutomacaoMeuPainel /></ProtectedRoute>}
             />
             {/* O aplicativo Pilar Separação abre esta tela sem o menu do sistema. */}
-            <Route path="/separacao" element={<ProtectedRoute><SeparacaoPedidos avulsa /></ProtectedRoute>} />
+            <Route path="/separacao" element={<EntradaSeparacaoAvulsa />} />
             <Route element={<LayoutWrapper />}>
             <Route path="/dashboard" element={<Dashboard />} />
               

@@ -1,0 +1,1 @@
+DO $$ DECLARE definicao text; BEGIN SELECT pg_get_functiondef('public.estoque_sincronizar_coleta(uuid,uuid,uuid,uuid,uuid,uuid,uuid,numeric,numeric,numeric,text)'::regprocedure) INTO definicao; EXECUTE replace(definicao, 'public.get_auth_user_unidade_id()', 'public.get_minha_unidade_id()'); END $$;

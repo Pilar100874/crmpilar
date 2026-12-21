@@ -6,6 +6,7 @@ import { SepararPedidos } from './SepararPedidos';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn(), recarregar: vi.fn(), travar: vi.fn(), liberar: vi.fn(), escolhas: {} as Record<string, string>, externos: [] as any[] }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: async () => ({ data: { user: null } }) }, rpc: mocks.rpc, from: () => ({ insert: mocks.insert }) } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
+vi.mock('@/hooks/useSeparacaoOffline', () => ({ useSeparacaoOffline: () => ({ online: true, preparacao: null, carregado: true }) }));
 vi.mock('@/components/estoque/CancelarSeparacao', () => ({ BotaoCancelarPreparacao: () => null }));
 vi.mock('./FaturarParcialDialog', () => ({ FaturarParcialDialog: () => null }));
 vi.mock('./Mapa3DSeparacao', () => ({ MapaSeparacaoConteudo: () => null, Mapa3DSeparacao: (p: any) => p.aberto ? <button onClick={() => p.onSelecionar?.('vaga2')}>Escolher vaga no desenho</button> : null }));
