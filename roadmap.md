@@ -203,3 +203,7 @@
 ## Separação por depósitos escolhidos
 - [x] Filtrar pedidos e coleta pelos depósitos escolhidos, informando pendências externas sem colocá-las no trajeto; conferido no computador, tablet e celular com pedidos simulados.
 - [x] Proteger conclusão integral, embalagem, paletização, carga e preparação de NF-e; manter acesso às notas existentes. Regras de leitura e coleta testadas sem movimentar pedidos reais.
+
+## Trava de posição por entrega programada
+- [x] Pedido com entrega programada não muda de posição e ninguém passa à frente (fila, agrupamentos, piloto automático, pedido novo e banco).
+- [x] Permissão no cadastro do usuário (definida só por administrador ou gestor) para liberar a posição de um pedido travado; liberação conferida na tela com dados simulados.

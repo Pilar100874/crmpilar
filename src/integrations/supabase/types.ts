@@ -34551,6 +34551,7 @@ export type Database = {
           nome: string
           operador_maquina: boolean
           pilarfone_abas: string[] | null
+          pode_liberar_fila_producao: boolean
           pode_usar_interfone: boolean
           pop: string | null
           porta_imap: number | null
@@ -34604,6 +34605,7 @@ export type Database = {
           nome: string
           operador_maquina?: boolean
           pilarfone_abas?: string[] | null
+          pode_liberar_fila_producao?: boolean
           pode_usar_interfone?: boolean
           pop?: string | null
           porta_imap?: number | null
@@ -34656,6 +34658,7 @@ export type Database = {
           nome?: string
           operador_maquina?: boolean
           pilarfone_abas?: string[] | null
+          pode_liberar_fila_producao?: boolean
           pode_usar_interfone?: boolean
           pop?: string | null
           porta_imap?: number | null
@@ -38519,6 +38522,10 @@ export type Database = {
       producao_concluir_ordem: {
         Args: { p_baixas?: Json; p_ordem: string }
         Returns: undefined
+      }
+      producao_pode_liberar_fila: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       producao_recalcular_minimo_peca: {
         Args: { p_produto: string }

@@ -48,6 +48,8 @@ export function prazoDaOrdem(d: DadosProducao, o: OrdemProducao, hoje: string): 
   const pedido = d.pedidos.find(p => p.id === o.orcamento_id);
   return pedido?.data_entrega_cliente || o.data_necessaria || prazoPadrao(d.config, pedido?.created_at || o.created_at || hoje);
 }
+/** Delivery date the seller scheduled with the customer; while it exists the order's queue position is locked. */
+export const entregaProgramada = (d: Pick<DadosProducao, 'pedidos'>, o: Pick<OrdemProducao, 'orcamento_id'>): string | null => (o.orcamento_id && d.pedidos.find(p => p.id === o.orcamento_id)?.data_entrega_cliente) || null;
 export const pedidoPrioritario = (o: Pick<OrdemProducao, 'orcamento_id' | 'motivo'>) => !!o.orcamento_id || o.motivo === 'pedido_cliente';
 
 /** Engine input from what is saved; `fila` overrides queue order and fixed machines for a simulation. */
@@ -55,14 +57,19 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
   const porId = new Map(d.ordens.map(o => [o.id, o]));
   const ordens: OrdemPlano[] = (fila ?? d.ordens.map(o => ({ id: o.id, maquinaId: o.maquina_id }))).flatMap(f => {
     const o = porId.get(f.id);
-    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), maquinaId: f.maquinaId }] : [];
+    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), travada: !!entregaProgramada(d, o), maquinaId: f.maquinaId }] : [];
   });
   // Preserve approved relative order. New orders join by deadline without undoing prior approvals.
   const ordenar = (grupo: OrdemPlano[]) => {
     if (fila) return grupo;
     const aprovadas = grupo.filter(o => porId.get(o.id)?.sequencia_aprovada).sort((a, b) => porId.get(a.id)!.sequencia - porId.get(b.id)!.sequencia);
     const novas = grupo.filter(o => !porId.get(o.id)?.sequencia_aprovada).sort((a, b) => a.dataNecessaria.localeCompare(b.dataNecessaria));
-    for (const nova of novas) { const i = aprovadas.findIndex(o => o.dataNecessaria > nova.dataNecessaria); aprovadas.splice(i < 0 ? aprovadas.length : i, 0, nova); }
+    // A new order joins by deadline, but never ahead of an approved order whose delivery is already scheduled.
+    for (const nova of novas) {
+      const i = aprovadas.findIndex(o => o.dataNecessaria > nova.dataNecessaria);
+      const piso = aprovadas.reduce((u, o, n) => (o.travada && porId.get(o.id)?.sequencia_aprovada ? n + 1 : u), 0);
+      aprovadas.splice(i < 0 ? aprovadas.length : Math.max(i, piso), 0, nova);
+    }
     return aprovadas;
   };
   ordens.splice(0, ordens.length, ...ordenar(ordens.filter(o => o.prioridadePedido)), ...ordenar(ordens.filter(o => !o.prioridadePedido)));

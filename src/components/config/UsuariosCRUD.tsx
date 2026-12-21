@@ -137,6 +137,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
   const [ambienteTablet, setAmbienteTablet] = useState<string>("");
   const [usaEpi, setUsaEpi] = useState(false);
   const [operadorMaquina, setOperadorMaquina] = useState(false);
+  const [liberaFila, setLiberaFila] = useState(false);
   const [setorProdutivo, setSetorProdutivo] = useState(false);
   const [ambientesAutomacao, setAmbientesAutomacao] = useState<{ id: string; nome: string; dispositivo: string | null }[]>([]);
   const [skillsDialogOpen, setSkillsDialogOpen] = useState(false);
@@ -200,6 +201,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
         automacao_ambiente_tablet,
         usa_epi,
         operador_maquina,
+        pode_liberar_fila_producao,
         setor_produtivo,
         unidades(nome),
         grupos_acesso(nome),
@@ -427,6 +429,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
       automacao_ambiente_tablet: ambienteTablet || null,
       usa_epi: usaEpi,
       operador_maquina: operadorMaquina,
+      pode_liberar_fila_producao: liberaFila,
       setor_produtivo: setorProdutivo,
     };
 
@@ -794,6 +797,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setAmbienteTablet("");
     setUsaEpi(false);
     setOperadorMaquina(false);
+    setLiberaFila(false);
     setSetorProdutivo(false);
     setHoraInicial("08:00");
     setHoraFinal("18:00");
@@ -837,6 +841,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     setAmbienteTablet(((usuario as any).automacao_ambiente_tablet as string) || "");
     setUsaEpi(!!(usuario as any).usa_epi);
     setOperadorMaquina(!!(usuario as any).operador_maquina);
+    setLiberaFila(!!(usuario as any).pode_liberar_fila_producao);
     setSetorProdutivo(!!(usuario as any).setor_produtivo);
     setEditingId(usuario.id);
     setFormOpen(true);
@@ -1335,6 +1340,13 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
               <div>
                 <Label htmlFor="usuario-operador-maquina">Operador de máquina</Label>
                 <p className="text-xs text-muted-foreground">Marcado, o usuário aparece no vínculo de máquinas e conhecimento (cadastro de máquinas).</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Checkbox id="usuario-libera-fila-producao" checked={liberaFila} disabled={!podeDefinirAlcada} onCheckedChange={(v) => setLiberaFila(v === true)} />
+              <div>
+                <Label htmlFor="usuario-libera-fila-producao">Pode liberar a posição de pedido com entrega programada</Label>
+                <p className="text-xs text-muted-foreground">{podeDefinirAlcada ? "Marcado, o usuário pode mover na fila de produção um pedido que o vendedor já programou a entrega, vendo antes o impacto." : "Somente administrador ou gestor altera esta permissão."}</p>
               </div>
             </div>
             <div className="flex items-start gap-2">

@@ -1121,6 +1121,20 @@
       "when": 1797888613356,
       "tag": "0159_producao_preservar_fila_aprovada",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1797888820668,
+      "tag": "0160_producao_travar_posicao_entrega_programada",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1797888967087,
+      "tag": "0161_usuario_permissao_liberar_fila_producao",
+      "breakpoints": true
     }
   ]
 }

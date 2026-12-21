@@ -12,7 +12,7 @@ export interface ParadaPlano { maquinaId: string; inicio: string; retorno: strin
 export interface FaltaPlano { funcionarioId: string; data: string }
 export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
 export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
-export interface OrdemPlano { prioridadePedido?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+export interface OrdemPlano { prioridadePedido?: boolean; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
 export interface EntradaPlano {
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
   /** In queue order: the first one is produced first. */
@@ -170,6 +170,20 @@ export function moverNaFila<T extends { id: string }>(ordens: T[], id: string, p
   return resto;
 }
 
+/**
+ * Orders that end up ahead of a locked order without having been ahead of it before (an order missing from
+ * `antes` is new, so it counts). A locked order keeps its place because nothing may overtake it.
+ */
+export function ultrapassagens(antes: string[], depois: string[], travadas: Set<string>): { travada: string; por: string }[] {
+  const pos = new Map(antes.map((id, i) => [id, i])), achadas: { travada: string; por: string }[] = [];
+  depois.forEach((id, i) => {
+    if (!travadas.has(id) || !pos.has(id)) return;
+    for (let j = 0; j < i; j++) if (!pos.has(depois[j]) || pos.get(depois[j])! > pos.get(id)!) achadas.push({ travada: id, por: depois[j] });
+  });
+  return achadas;
+}
+export const idsTravados = (ordens: OrdemPlano[]) => new Set(ordens.filter(o => o.travada).map(o => o.id));
+
 export interface SugestaoAgrupamento { tipo: 'produto' | 'materia_prima'; chave: string; ordemIds: string[]; economiaMinutos: number; /** Whole queue after grouping. */ sequencia: string[] }
 /**
  * Orders worth running back to back: same product (no new setup) or same raw material on the same machine
@@ -192,6 +206,7 @@ export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
     if (posicoes[posicoes.length - 1] - posicoes[0] === g.ids.length - 1) continue; // already together
     const membros = new Set(g.ids), nova = e.ordens.filter(o => !membros.has(o.id));
     nova.splice(posicoes[0], 0, ...e.ordens.filter(o => membros.has(o.id)));
+    if (ultrapassagens(e.ordens.map(o => o.id), nova.map(o => o.id), idsTravados(e.ordens)).length) continue; // scheduled deliveries keep their place
     const assinatura = nova.map(o => o.id).join(',');
     if (vistos.has(assinatura)) continue; vistos.add(assinatura);
     const simulado = planejar({ ...e, ordens: nova }), economia = base.setupMinutos - simulado.setupMinutos;
