@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { dentroDoObstaculo, type Obstaculo, type PontoPlanta } from "@/lib/estoque/rotaPicking";
 
-export interface MarcaMapa extends PontoPlanta { rotulo: string; tipo: "destino" | "vaga" | "voce" }
+export interface MarcaMapa extends PontoPlanta { id?: string; rotulo: string; tipo: "destino" | "vaga" | "voce" }
 interface Props {
   obstaculos: Obstaculo[];
   /** The walk to show, corner by corner. */
@@ -10,6 +10,8 @@ interface Props {
   animar?: boolean;
   /** Read by screen readers in place of the drawing. */
   descricao: string;
+  selecionaveis?: string[];
+  onSelecionar?: (id: string) => void;
 }
 const COR: Record<MarcaMapa["tipo"], string> = { destino: "hsl(var(--primary))", vaga: "hsl(var(--success))", voce: "hsl(var(--foreground))" };
 const cantos = (o: Obstaculo): PontoPlanta[] => {
@@ -18,7 +20,7 @@ const cantos = (o: Obstaculo): PontoPlanta[] => {
 };
 
 /** Top view of a sector for the picker: racks and floor slots, the walk to the next place and where it ends. Read-only. */
-export function MapaSeparacao({ obstaculos, trecho, marcas, animar = true, descricao }: Props) {
+export function MapaSeparacao({ obstaculos, trecho, marcas, animar = true, descricao, selecionaveis, onSelecionar }: Props) {
   // With nothing to walk to, the whole sector is shown.
   const inteiro = !trecho.length && marcas.length < 2;
   const caixa = useMemo(() => {
@@ -49,7 +51,8 @@ export function MapaSeparacao({ obstaculos, trecho, marcas, animar = true, descr
       {caminho && animar && <circle r={u * 1.6} fill="hsl(var(--primary))" stroke="hsl(var(--background))" strokeWidth={u * 0.5}>
         <animateMotion dur={`${Math.min(8, Math.max(2.5, trecho.length * 0.6))}s`} repeatCount="indefinite" path={caminho} />
       </circle>}
-      {marcas.map((m, i) => <g key={i}>
+      {marcas.map((m, i) => <g key={i} role={onSelecionar && m.id && selecionaveis?.includes(m.id) ? "button" : undefined} tabIndex={onSelecionar && m.id && selecionaveis?.includes(m.id) ? 0 : undefined} aria-label={`Escolher vaga ${m.rotulo}`} className={onSelecionar && m.id && selecionaveis?.includes(m.id) ? "cursor-pointer" : undefined} onClick={() => { if (m.id && selecionaveis?.includes(m.id)) onSelecionar?.(m.id); }} onKeyDown={e => { if ((e.key === "Enter" || e.key === " ") && m.id && selecionaveis?.includes(m.id)) { e.preventDefault(); onSelecionar?.(m.id); } }}>
+        {onSelecionar && m.id && selecionaveis?.includes(m.id) && <circle cx={m.x} cy={m.z} r={u * 4} fill="transparent" />}
         {m.tipo === "destino" && <circle cx={m.x} cy={m.z} r={u * 2.4} fill="hsl(var(--primary) / 0.25)">
           {animar && <animate attributeName="r" values={`${u * 2};${u * 4.5};${u * 2}`} dur="1.4s" repeatCount="indefinite" />}
         </circle>}

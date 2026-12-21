@@ -170,3 +170,8 @@
 - [x] Localizações 3D: seletor de depósito legível, painel de endereços largo no celular, controles do 3D nos cantos; modo Editar conferido.
 - [x] Separação: tela sem quadro duplicado, cabeçalho compacto, embalagem, palete e vagas conferidos com o pedido existente.
 - [ ] Estação de separação com pedido em andamento no celular/tablet: não há pedido liberado para separar agora; depende de existir um.
+
+## Escolha visual da vaga e confirmação por item
+- [x] Escolher pelo mapa entre as vagas disponíveis do depósito, preservando reservas.
+- [x] Confirmar e gravar um item por vez, mantendo os demais pendentes para retomada.
+- [x] 19 testes passaram; escolha visual, coleta individual, pausa e retomada conferidas no computador e celular com respostas simuladas, sem movimentar pedidos reais.

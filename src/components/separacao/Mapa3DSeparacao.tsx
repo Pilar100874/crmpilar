@@ -23,6 +23,8 @@ interface Props {
   destacados?: string[];
   /** Walk on the floor, in plan metres. */
   trajeto?: { x: number; z: number }[];
+  selecionaveis?: string[];
+  onSelecionar?: (id: string) => void;
 }
 interface Cena { setorId: string; locais: LocalizacaoEstoque[]; ocupados: Set<string>; longarinas: AjusteLongarina[] }
 type Modo = "3d" | "simples";
@@ -30,8 +32,8 @@ const PREFERENCIA = "separacao:mapa";
 const modoSalvo = (): Modo => { try { return localStorage.getItem(PREFERENCIA) === "simples" ? "simples" : "3d"; } catch { return "3d"; } };
 const curto = (codigo: string) => codigo.replace("CHÃO · ", "");
 
-/** The sector's map with only two choices: the 3D warehouse or the simple top-view drawing. Read-only; `aberto` delays loading until it is shown. */
-export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, selecionado, destacados, trajeto }: Omit<Props, "onFechar">) {
+/** The sector's map with only two choices: the 3D warehouse or the simple top-view drawing. Read-only unless selectable address ids and a selection callback are supplied; `aberto` delays loading until it is shown. */
+export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, selecionado, destacados, trajeto, selecionaveis, onSelecionar }: Omit<Props, "onFechar">) {
   const [cena, setCena] = useState<Cena | null>(null);
   const [erro, setErro] = useState(false);
   const [modo, setModo] = useState<Modo>(modoSalvo);
@@ -57,7 +59,7 @@ export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, seleci
       const local = cena.locais.find(l => l.id === id);
       if (!local) return [];
       const g = geometriaPosicao(setor, local);
-      return [{ x: g.x, z: g.z, tipo, rotulo: curto(codigoLocalizacao(local, setor)) }];
+      return [{ id, x: g.x, z: g.z, tipo, rotulo: curto(codigoLocalizacao(local, setor)) }];
     };
     const marcas: MarcaMapa[] = [
       ...(trajeto?.length ? [{ ...trajeto[0], tipo: "voce" as const, rotulo: "Você" }] : []),
@@ -66,6 +68,7 @@ export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, seleci
     ];
     return { obstaculos: obstaculosDoSetor(setor, cena.locais.filter(ehVagaChao).map(l => l.posicao)), marcas };
   }, [cena, setor, selecionado, destacados, trajeto]);
+  const selecionar = (id: string) => { if (selecionaveis?.includes(id)) onSelecionar?.(id); };
   const abrindo = <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o galpão...</p>;
 
   return <div className="flex min-w-0 flex-col gap-2" data-testid="mapa-separacao-conteudo">
@@ -76,9 +79,9 @@ export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, seleci
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Não foi possível abrir o mapa. Verifique a internet e tente de novo.</p>}
       {!erro && (!pronta || !setor) && abrindo}
       {!erro && pronta && setor && modo === "3d" && <Suspense fallback={abrindo}>
-        <Canvas3D semControles config={setor} locais={cena!.locais} vinculados={cena!.ocupados} longarinas={cena!.longarinas} selecionado={selecionado} destacados={pintados} trajeto={trajeto} />
+        <Canvas3D semControles config={setor} locais={cena!.locais} vinculados={cena!.ocupados} longarinas={cena!.longarinas} selecionado={selecionado} destacados={pintados} trajeto={trajeto} onSelecionar={onSelecionar ? selecionar : undefined} />
       </Suspense>}
-      {!erro && pronta && setor && modo === "simples" && simples && <MapaSeparacao obstaculos={simples.obstaculos} trecho={trajeto ?? []} marcas={simples.marcas} descricao={`${titulo}. ${descricao}`} />}
+      {!erro && pronta && setor && modo === "simples" && simples && <MapaSeparacao obstaculos={simples.obstaculos} trecho={trajeto ?? []} marcas={simples.marcas} descricao={`${titulo}. ${descricao}`} selecionaveis={selecionaveis} onSelecionar={onSelecionar ? selecionar : undefined} />}
   </div>;
 }
 

@@ -50,6 +50,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const [posicao, setPosicao] = useState<(Ponto & { setorId: string }) | null>(null);
   const [travaPronta, setTravaPronta] = useState("");
   const [mapaAberto, setMapaAberto] = useState(false);
+  const [mapaVaga, setMapaVaga] = useState<{ chave: string; setorId: string; livres: string[] } | null>(null);
   const codigosVaga = useRef(new Map<string, string>());
   /** What the operator typed for each line of the stop he is at; empty means the suggested quantity. */
   const [digitadas, setDigitadas] = useState<Record<string, string>>({});
@@ -158,20 +159,13 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     const pedida = pedidaDe(l.pedidoId, l.produtoId), falta = faltaDe(l.pedidoId, l.produtoId), ha = noEndereco(alvo.localizacaoId, l.produtoId);
     return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] }) };
   }
-  /** Products whose lines at this stop add up to more than the address holds. */
-  function acimaDoEndereco(alvo: ParadaPicking) {
-    const somas = new Map<string, number>();
-    for (const l of alvo.linhas) { const q = avaliar(alvo, l).digitada; if (Number.isFinite(q)) somas.set(l.produtoId, (somas.get(l.produtoId) ?? 0) + q); }
-    return new Set([...somas].filter(([produtoId, soma]) => soma > noEndereco(alvo.localizacaoId, produtoId) + 1e-6).map(([produtoId]) => produtoId));
-  }
-
-  async function confirmar(alvo: ParadaPicking) {
+  async function confirmar(alvo: ParadaPicking, item: LinhaColeta) {
     if (!plano) return;
-    const linhas = alvo.linhas.filter(l => plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)]).map(l => ({ l, a: avaliar(alvo, l) }));
-    if (linhas.some(x => x.a.erro) || acimaDoEndereco(alvo).size) return;
+    const linhas = alvo.linhas.filter(l => l === item && plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)]).map(l => ({ l, a: avaliar(alvo, l) }));
+    if (salvando || travaPronta !== chaveTrava || !linhas.length || linhas.some(x => x.a.erro || (produto(x.l.pedidoId, x.l.produtoId)?.exigeLeitura && x.a.situacao !== "nada" && !lidos.has(chaveLido(alvo.localizacaoId, x.l.produtoId))))) return;
     const destinos = new Map<string, string>(), novos: AjusteFeito[] = [], deixados: string[] = [];
     const pegas = linhas.filter(x => x.a.situacao !== "nada");
-    let feitas = 0;
+    let feitas = 0, falhou = false;
     setSalvando(true);
     try {
       for (const { l, a } of linhas) {
@@ -188,13 +182,19 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         if (a.digitada < l.quantidade - 1e-6) deixados.push(chaveEndereco(alvo.localizacaoId, l.produtoId));
       }
     } catch (e) {
+      falhou = true;
       toast.error(`${feitas} de ${pegas.length} itens registrados. ${mensagem(e)}`);
     } finally {
       setSalvando(false);
       if (novos.length) { setAjustes(a => [...a, ...novos]); novos.forEach(n => toast.info(`Pedido ajustado: ${n.nome} de ${com(n.de, n.unidade)} para ${com(n.para, n.unidade)}`)); }
       if (deixados.length) setEvitar(a => new Set([...a, ...deixados]));
       if (destinos.size) setEntrega({ setorId: alvo.setorId, de: { x: alvo.x, z: alvo.z }, origem: alvo.codigo, itens: [...destinos].map(([pedidoId, vagaId]) => ({ pedidoId, vagaId })) });
-      setDigitadas({}); setFechados({}); limparLeitura(); setAtualId(""); recarregar();
+      if (!falhou) {
+        setDigitadas(d => { const novo = { ...d }; linhas.forEach(x => delete novo[x.a.k]); return novo; });
+        setFechados(d => { const novo = { ...d }; linhas.forEach(x => delete novo[x.a.k]); return novo; });
+        limparLeitura(); setAtualId(alvo.localizacaoId);
+      }
+      recarregar();
     }
   }
   /** Closes an item with what was already picked: the order follows the picked quantity. */
@@ -336,7 +336,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                 <Select value={v.id} onValueChange={valor => setEscolhidas(a => ({ ...a, [k]: valor }))}>
                   <SelectTrigger className="h-9 text-sm font-bold" aria-label={`Vaga de separação do pedido de ${cliente(id)}`}><SelectValue>Vaga {curto(v.codigo)} · {v.setor}</SelectValue></SelectTrigger>
                   <SelectContent>{livres.map((o, n) => <SelectItem key={o.id} value={o.id} className="py-1.5 text-sm">Vaga {curto(o.codigo)} · {o.setor}{n === 0 ? " · mais perto (sugerida)" : ""}</SelectItem>)}</SelectContent>
-                </Select></div>}
+                </Select>
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setMapaVaga({ chave: k, setorId: par.setorId, livres: livres.map(o => o.id) })}><MapPin className="mr-1.5 h-4 w-4" />Escolher no mapa</Button></div>}
           </li>; })}</ul>
         {semVaga.length > 0 && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{dados.vagas.length ? "Falta vaga de separação livre em um dos depósitos. O material fica no depósito de onde sai: peça para liberar ou marcar uma vaga nesse depósito." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
         {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"><p className="font-semibold">Falta material nos endereços</p>
@@ -349,6 +350,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         <Button type="button" className="h-9 flex-[2] text-sm" disabled={!plano || carregando || salvando || !paradas.length || semVaga.length === pares.length} onClick={() => void confirmarVagas()}>{salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Começar a separar<ArrowRight className="ml-2 h-4 w-4" /></Button>
       </div>
     </section>}
+
+    {etapa === 3 && mapaVaga && <Mapa3DSeparacao aberto onFechar={() => setMapaVaga(null)} setor={setores.find(s => s.id === mapaVaga.setorId)} titulo="Escolher vaga de separação" descricao="Toque em uma vaga destacada. Só as vagas disponíveis podem ser escolhidas." selecionado={plano?.vagas[mapaVaga.chave]} destacados={mapaVaga.livres} selecionaveis={mapaVaga.livres} onSelecionar={id => { if (mapaVaga.livres.includes(id)) { setEscolhidas(a => ({ ...a, [mapaVaga.chave]: id })); setMapaVaga(null); } }} />}
 
     {etapa === 4 && <section className="space-y-3" aria-labelledby="titulo-etapa">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -379,8 +382,6 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         const de = partida(parada.setorId), partes = partesEndereco(parada.codigo);
         const vagasDaParada = [...new Set(parada.linhas.map(l => l.pedidoId))].map(id => ({ id, vaga: vagaDe(id, parada.setorId) })).filter(v => v.vaga);
         const coletaveis = parada.linhas.filter(l => plano.vagas[chaveVaga(l.pedidoId, parada.setorId)]);
-        const avaliadas = coletaveis.map(l => avaliar(parada, l)), acima = acimaDoEndereco(parada);
-        const invalido = avaliadas.some(a => a.erro) || acima.size > 0, nadaPego = avaliadas.every(a => a.situacao === "nada");
         const pronta = travaPronta === chaveTrava;
         const todos = produtosDaParada(parada), exigem = todos.filter(t => t.exige), semLeitura = exigem.filter(e => !lidos.has(chaveLido(parada.localizacaoId, e.id)));
         const conferidos = todos.filter(t => lidos.has(chaveLido(parada.localizacaoId, t.id))).length, foco = todos.find(t => !lidos.has(chaveLido(parada.localizacaoId, t.id))) ?? todos[0];
@@ -423,11 +424,11 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
             </PainelEstacao>
           </div>
           <PainelEstacao icone={ListChecks} titulo="Lista de separação" data-testid="lista-separacao" lateral={<span className="flex items-center gap-2 text-xs text-muted-foreground"><span className="tabular-nums">Parada {indice + 1} de {paradas.length}</span><span className="w-24"><Segmentos total={paradas.length} feitos={indice} rotulo="Paradas já feitas" /></span></span>}>
-            <p className="mb-2 text-sm text-muted-foreground">Pegue aqui. Se pegar uma quantidade diferente, corrija o número antes de confirmar.</p>
+            <p className="mb-2 text-sm text-muted-foreground">Confirme cada item depois de pegar. Os demais ficam pendentes e podem ser separados em outro dia. Se pegar uma quantidade diferente, corrija o número.</p>
             <ul className="grid gap-2 lg:grid-cols-2">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId), a = avaliar(parada, l), unidade = p?.unidade;
               const texto = digitadas[a.k] ?? escrever(l.quantidade), definir = (valor: string) => setDigitadas(d => ({ ...d, [a.k]: valor }));
               const passo = (delta: number) => definir(escrever(Math.max(0, (Number.isFinite(a.digitada) ? a.digitada : 0) + delta)));
-              const erroLinha = a.erro ?? (acima.has(l.produtoId) ? `Somando os pedidos, passa do que há neste endereço (${com(a.ha, unidade)}).` : "");
+              const erroLinha = a.erro ?? "";
               const depois = a.pedida - a.falta + (Number.isFinite(a.digitada) ? a.digitada : 0), rotulo = `${p?.nome ?? "item"} do pedido ${letra(l.pedidoId)}`;
               return <li key={a.k} className={cn("p-3", CARTAO, erroLinha && "border-destructive")} data-testid="linha-coleta">
                 <p className="flex items-start gap-3"><FotoProduto src={p?.foto} nome={p?.nome ?? "item"} />
@@ -458,6 +459,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                   <p className="mt-2 text-sm font-semibold text-success">Depois coloque na vaga {curto(v.codigo)}</p>
                 </> : <p className="mt-2 text-sm font-semibold text-destructive">Sem vaga livre neste depósito: este item fica para depois</p>}
                 {v && !erroLinha && unidadePorMedida(unidade) && a.situacao !== "mais" && <p className="mt-1 text-xs text-muted-foreground">Produto por peso ou medida: se der mais ou menos que o pedido, digite o que pesou.</p>}
+                {v && <Button type="button" className="mt-3 h-9 w-full text-sm" aria-label={`Confirmar item ${rotulo}`} disabled={salvando || !pronta || !!erroLinha || (a.situacao !== "nada" && !!p?.exigeLeitura && !lidos.has(chaveLido(parada.localizacaoId, l.produtoId)))} onClick={() => void confirmar(parada, l)}><Check className="mr-1.5 h-4 w-4" />{a.situacao === "nada" ? "Deixar este item para depois" : "Confirmar este item"}</Button>}
               </li>; })}</ul>
             {paradas.length > 1 && <div className="mt-3 border-t border-border pt-2" data-testid="proximas-paradas">
               <p className="pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Próximas paradas</p>
@@ -472,7 +474,6 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
             {comOutros.length > 0 && <p className="flex gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground"><Users className="h-4 w-4 shrink-0" /><span>{comOutros.length === 1 ? "1 item está" : `${comOutros.length} itens estão`} sendo pego por {[...new Set(comOutros.map(c => c.quem))].join(", ")} e não aparece no seu caminho.</span></p>}
             <div className="sticky bottom-0 z-10 space-y-2 bg-background/95 py-3 backdrop-blur">
               {faltaLer.length > 0 && <p className="text-sm text-warning" data-testid="falta-leitura">Leia o código de {faltaLer.map(e => e.nome).join(", ")} para confirmar.</p>}
-              <Button type="button" className="h-10 w-full text-sm" disabled={salvando || !coletaveis.length || !pronta || invalido || faltaLer.length > 0} onClick={() => void confirmar(parada)}>{salvando || !pronta ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}{nadaPego ? "Não peguei nada aqui" : "Confirmar o que peguei"}</Button>
               {paradas.length > 1 && <Button type="button" variant="outline" className="h-9 w-full text-sm" disabled={salvando} onClick={pular}><SkipForward className="mr-2 h-4 w-4" />Pular esta parada por enquanto</Button>}
               <Button type="button" variant="ghost" className="h-9 w-full text-sm" disabled={salvando} onClick={() => void pausar()}><CirclePause className="mr-2 h-4 w-4" />Parar agora e continuar depois</Button>
             </div>
