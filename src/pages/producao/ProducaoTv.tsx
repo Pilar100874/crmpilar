@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, Loader2, Maximize2, Minimize2, PackageX, Tv } from "lucide-react";
+import { CalendarCheck2, CheckCircle2, CircleAlert, Loader2, LockKeyhole, Maximize2, Minimize2, PackageX, Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +11,8 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, MOTIVOS_PARADA, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
+import { alertasTv } from "@/lib/producao/alertasTv";
+import { lerFicha } from "@/lib/producao/fichaProducao";
 import { cn } from "@/lib/utils";
 
 const MATERIA: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" | "ruim" | "neutro" }> = {
@@ -44,7 +46,14 @@ export default function ProducaoTv() {
   const unidades = dados.unidades.filter(u => dados.maquinas.some(m => m.unidade_id === u.id));
   const daUnidade = dados.maquinas.filter(m => unidade === "todas" || m.unidade_id === unidade), maquinas = daUnidade.filter(m => maquina === "todas" || m.id === maquina);
   const ordem = (id: string) => dados.ordens.find(o => o.id === id);
-  const semPrevisao = plano.ordens.filter(o => o.bloqueio);
+  const avisos = alertasTv(dados, plano.ordens, hoje).filter(a => {
+    if (unidade === "todas" && maquina === "todas") return true;
+    const p = plano.ordens.find(o => o.id === a.ordem.id)!;
+    const candidatas = p.etapas.length ? p.etapas.map(e => e.maquinaId) : a.ordem.maquina_id ? [a.ordem.maquina_id] : lerFicha(dados.produzidos.find(x => x.id === a.ordem.produto_id)?.ficha_producao).etapas.flatMap(e => e.opcoes.map(o => o.maquina_id));
+    return maquinas.some(m => candidatas.includes(m.id));
+  });
+  const agendados = avisos.filter(a => a.entrega), impedidos = avisos.filter(a => a.impedimentos.length || a.atrasoDias > 0);
+  const problemasMaquinas = maquinas.filter(m => m.em_manutencao || dados.paradas.some(p => p.maquina_id === m.id) || (dados.habilitados.some(h => h.maquina_id === m.id) && dados.habilitados.filter(h => h.maquina_id === m.id).every(h => dados.faltas.some(f => f.funcionario_id === h.usuario_id && f.data === hoje))));
   const alternar = () => (document.fullscreenElement ? document.exitFullscreen() : quadroRef.current?.requestFullscreen())?.catch(() => undefined);
 
   return <div ref={quadroRef} className="min-h-full min-w-0 space-y-3 overflow-y-auto bg-background p-3 sm:p-5" data-testid="producao-tv">
@@ -56,7 +65,26 @@ export default function ProducaoTv() {
       <Button variant="outline" className="h-9" onClick={alternar}>{cheia ? <Minimize2 className="mr-1 h-4 w-4" /> : <Maximize2 className="mr-1 h-4 w-4" />}{cheia ? "Sair da tela cheia" : "Tela cheia"}</Button>
     </header>
 
-    {!!semPrevisao.length && <p className="rounded-md border border-destructive/50 bg-destructive/5 p-2 text-sm sm:text-base" data-testid="tv-sem-previsao"><CircleAlert className="mr-1 inline h-4 w-4 text-destructive" />Sem previsão de produção: {semPrevisao.map(o => `OP nº ${o.numero} (${o.bloqueio === "sem_materia" ? "falta matéria-prima" : o.bloqueio === "sem_maquina" ? "sem máquina disponível" : "sem ficha de produção"})`).join(", ")}.</p>}
+    <section className="space-y-3 rounded-lg border bg-card p-3 sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">
+      <div className="flex flex-wrap items-center gap-2"><CircleAlert className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold sm:text-xl">Atenção do encarregado</h2><span className="text-sm text-muted-foreground">Agendamentos e pendências da seleção · inclusive ordens sem previsão</span></div>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="rounded-md border border-primary/30 bg-primary/5 p-3"><CalendarCheck2 className="mb-1 h-5 w-5 text-primary" /><strong className="text-2xl">{agendados.length}</strong><p className="text-sm">Entregas programadas · posição travada</p></div>
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3"><PackageX className="mb-1 h-5 w-5 text-destructive" /><strong className="text-2xl">{impedidos.length}</strong><p className="text-sm">Ordens com pendência ou risco de prazo</p></div>
+        <div className="rounded-md border border-warning/30 bg-warning/5 p-3"><CircleAlert className="mb-1 h-5 w-5 text-warning" /><strong className="text-2xl">{problemasMaquinas.length}</strong><p className="text-sm">Máquinas paradas ou sem operador hoje</p></div>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="min-w-0 space-y-2" data-testid="tv-agendamentos"><h3 className="flex items-center gap-2 font-semibold text-primary"><CalendarCheck2 className="h-4 w-4" />Entregas já programadas</h3>
+          {!agendados.length && <p className="text-sm text-muted-foreground">Nenhuma entrega programada nesta seleção.</p>}
+          {agendados.map(a => <div key={a.ordem.id} className="space-y-1 rounded-md border border-primary/30 bg-primary/5 p-2 text-sm"><p className="font-semibold">OP nº {a.ordem.numero} · {nomes.produto(a.ordem.produto_id)}</p><p>{nomes.motivo(a.ordem)}</p><p className="font-semibold">Entrega: {dataBr(a.entrega)} · posição travada</p><p>Produção prevista: {a.previsao ? dataBr(a.previsao) : "sem previsão"}</p>{(a.atrasoDias > 0 || !a.previsao) && <p className="font-medium text-destructive">{a.previsao ? "Risco de não cumprir a entrega: previsão após o prazo." : "Entrega marcada, mas produção ainda sem previsão."}</p>}</div>)}
+        </div>
+        <div className="min-w-0 space-y-2" data-testid="tv-impedimentos"><h3 className="flex items-center gap-2 font-semibold text-destructive"><PackageX className="h-4 w-4" />Resolver antes de produzir / risco de prazo</h3>
+          {!impedidos.length && !problemasMaquinas.length && <p className="text-sm text-muted-foreground">Nenhuma pendência identificada nos dados carregados. O início continua sujeito à conferência.</p>}
+          {problemasMaquinas.map(m => { const parada = dados.paradas.find(p => p.maquina_id === m.id); return <div key={m.id} className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm"><p className="font-semibold">{m.nome} · {parada || m.em_manutencao ? "máquina parada" : "sem operador hoje"}</p>{parada && <p>{MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo ?? parada.motivo}{parada.descricao ? ` · ${parada.descricao}` : ""} · {parada.previsao_retorno ? `retorno previsto ${dataBr(parada.previsao_retorno.slice(0, 10))}` : "sem previsão de retorno"}</p>}<p>Conferir disponibilidade e remanejamento antes de iniciar.</p></div>; })}
+          {impedidos.map(a => <div key={a.ordem.id} className="space-y-1 rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm"><p className="font-semibold">OP nº {a.ordem.numero} · {nomes.produto(a.ordem.produto_id)}</p><p className="text-muted-foreground">{nomes.motivo(a.ordem)}</p><ul className="list-disc space-y-1 pl-4">{a.impedimentos.map(t => <li key={t}>{t}</li>)}{a.atrasoDias > 0 && <li>Previsão {a.previsao && dataBr(a.previsao)}: {a.atrasoDias} dia(s) após o prazo. Rever o plano.</li>}</ul></div>)}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">Quadro de consulta: os avisos não liberam produção nem alteram a fila. Metas, perdas e conferências aparecem abaixo por máquina.</p>
+    </section>
     {!maquinas.length && <p className="py-10 text-center text-muted-foreground">Nenhuma máquina ativa nesta seleção.</p>}
 
     {maquinas.map(m => {
@@ -86,6 +114,8 @@ export default function ProducaoTv() {
               <p className="text-sm font-semibold sm:text-lg">OP nº {it.numero} · {nomes.produto(it.produtoId)}</p>
               {o && <p className="text-xs text-muted-foreground sm:text-sm">{nomes.motivo(o)} · falta produzir {qtd(Math.max(0, Number(o.quantidade) - Number(o.quantidade_produzida)))} · {it.etapa} · {it.inicio === it.fim ? "começa e termina neste dia" : `de ${dataBr(it.inicio)} a ${dataBr(it.fim)}`}</p>}
               <div className="flex flex-wrap gap-1">
+                {o && avisos.find(a => a.ordem.id === o.id)?.entrega && <Chip><LockKeyhole className="mr-1 h-3 w-3" />Entrega {dataBr(avisos.find(a => a.ordem.id === o.id)!.entrega)} · posição travada</Chip>}
+                {o && !!avisos.find(a => a.ordem.id === o.id)?.impedimentos.length && <Chip tom="ruim"><CircleAlert className="mr-1 h-3 w-3" />Pendências antes de iniciar</Chip>}
                 {o && nomes.exigencia(o) && <Chip tom="aviso">Cliente exige: {nomes.exigencia(o)}</Chip>}
                 {it.atrasoDias > 0 && <Chip tom="ruim">Termina {it.atrasoDias} dia(s) depois do prazo</Chip>}
                 {it.materiais.map(mp => <Chip key={mp.produtoId} tom={MATERIA[mp.situacao].tom}>{mp.situacao === "sem_saldo" && <PackageX className="mr-1 h-3 w-3" />}{nomes.produto(mp.produtoId)} ({qtd(mp.quantidade)} {mp.unidade}): {MATERIA[mp.situacao].rotulo}{mp.situacao === "sem_saldo" && mp.ate ? ` até ${dataBr(mp.ate)}` : ""}</Chip>)}

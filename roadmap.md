@@ -207,3 +207,8 @@
 ## Trava de posição por entrega programada
 - [x] Pedido com entrega programada não muda de posição e ninguém passa à frente (fila, agrupamentos, piloto automático, pedido novo e banco).
 - [x] Permissão no cadastro do usuário (definida só por administrador ou gestor) para liberar a posição de um pedido travado; liberação conferida na tela com dados simulados.
+
+## Avisos práticos no Modo TV
+- [x] Destacar entregas programadas e posição travada, inclusive ordens sem previsão.
+- [x] Mostrar pendências de matéria-prima, solicitação/conferência, ficha, máquinas, operadores e risco de prazo, respeitando a seleção.
+- [x] Conferido em TV (1920), computador (1280) e celular (411) com pedidos simulados, sem rolagem horizontal; 98 testes de produção passaram.
