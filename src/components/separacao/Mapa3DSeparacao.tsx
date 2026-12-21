@@ -25,6 +25,7 @@ interface Props {
   trajeto?: { x: number; z: number }[];
   selecionaveis?: string[];
   onSelecionar?: (id: string) => void;
+  controlesNoCabecalho?: boolean;
 }
 interface Cena { setorId: string; locais: LocalizacaoEstoque[]; ocupados: Set<string>; longarinas: AjusteLongarina[] }
 type Modo = "3d" | "simples";
@@ -33,7 +34,7 @@ const modoSalvo = (): Modo => { try { return localStorage.getItem(PREFERENCIA) =
 const curto = (codigo: string) => codigo.replace("CHÃO · ", "");
 
 /** The sector's map with only two choices: the 3D warehouse or the simple top-view drawing. Read-only unless selectable address ids and a selection callback are supplied; `aberto` delays loading until it is shown. */
-export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, selecionado, destacados, trajeto, selecionaveis, onSelecionar }: Omit<Props, "onFechar">) {
+export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, selecionado, destacados, trajeto, selecionaveis, onSelecionar, controlesNoCabecalho = false }: Omit<Props, "onFechar">) {
   const [cena, setCena] = useState<Cena | null>(null);
   const [erro, setErro] = useState(false);
   const [modo, setModo] = useState<Modo>(modoSalvo);
@@ -71,10 +72,10 @@ export function MapaSeparacaoConteudo({ aberto, setor, titulo, descricao, seleci
   const selecionar = (id: string) => { if (selecionaveis?.includes(id)) onSelecionar?.(id); };
   const abrindo = <p className="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o galpão...</p>;
 
-  return <div className="flex min-w-0 flex-col gap-2" data-testid="mapa-separacao-conteudo">
-      <div className="flex gap-1 self-start rounded-lg bg-muted/60 p-0.5" role="group" aria-label="Como ver o mapa">
-        <Button type="button" size="sm" variant={modo === "3d" ? "secondary" : "ghost"} aria-pressed={modo === "3d"} onClick={() => escolher("3d")}><Box className="mr-1.5 h-4 w-4" />Ver em 3D</Button>
-        <Button type="button" size="sm" variant={modo === "simples" ? "secondary" : "ghost"} aria-pressed={modo === "simples"} onClick={() => escolher("simples")}><MapaIcone className="mr-1.5 h-4 w-4" />Ver sem 3D</Button>
+  return <div className="relative flex min-w-0 flex-col gap-2" data-testid="mapa-separacao-conteudo">
+      <div className={`flex gap-1 rounded-lg bg-muted/60 p-0.5 ${controlesNoCabecalho ? 'absolute -top-12 right-0 z-10' : 'self-start'}`} role="group" aria-label="Como ver o mapa">
+        <Button type="button" size="sm" variant={modo === "3d" ? "secondary" : "ghost"} aria-label="Ver em 3D" aria-pressed={modo === "3d"} onClick={() => escolher("3d")}><Box className="mr-1.5 h-4 w-4" />{controlesNoCabecalho ? '3D' : 'Ver em 3D'}</Button>
+        <Button type="button" size="sm" variant={modo === "simples" ? "secondary" : "ghost"} aria-label="Ver sem 3D" aria-pressed={modo === "simples"} onClick={() => escolher("simples")}><MapaIcone className="mr-1.5 h-4 w-4" />{controlesNoCabecalho ? 'Planta' : 'Ver sem 3D'}</Button>
       </div>
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">Não foi possível abrir o mapa. Verifique a internet e tente de novo.</p>}
       {!erro && (!pronta || !setor) && abrindo}

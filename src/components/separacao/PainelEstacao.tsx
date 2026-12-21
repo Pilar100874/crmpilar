@@ -43,12 +43,12 @@ export function Segmentos({ total, feitos, rotulo }: { total: number; feitos: nu
   </div>;
 }
 
-export function FotoProduto({ src, nome, grande = false }: { src?: string | null; nome: string; grande?: boolean }) {
+export function FotoProduto({ src, nome, grande = false, destaque = false }: { src?: string | null; nome: string; grande?: boolean; destaque?: boolean }) {
   const [falhou, setFalhou] = useState(false);
-  const lado = grande ? "h-16 w-16" : "h-10 w-10";
+  const lado = destaque ? "h-full w-full border-0 bg-transparent p-5" : grande ? "h-16 w-16" : "h-10 w-10";
   return src && !falhou
     ? <img src={src} alt={`Foto de ${nome}`} loading="lazy" onError={() => setFalhou(true)} className={cn("shrink-0 rounded-xl border border-border bg-background object-contain", lado)} />
-    : <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50", lado)}><Package className={cn("text-muted-foreground", grande ? "h-7 w-7" : "h-5 w-5")} /></span>;
+    : <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50", lado)}><Package className={cn("text-muted-foreground", destaque ? "h-20 w-20 stroke-1" : grande ? "h-7 w-7" : "h-5 w-5")} /></span>;
 }
 
 /** The product's barcode drawn as it is printed on the package, so the operator can compare before reading. */
