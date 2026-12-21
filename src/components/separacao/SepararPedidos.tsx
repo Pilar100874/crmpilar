@@ -30,6 +30,7 @@ import { itensParaOffline, pedidosAguardandoBaixa } from '@/lib/estoque/offlineS
 import { prepararPaginaOffline } from '@/lib/estoque/offlineApp';
 import { useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
 import { ColetaOffline } from './ColetaOffline';
+import { AvisoProducao } from './AvisoProducao';
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
 type Modo = "um" | "varios";
@@ -399,7 +400,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
           </li>; })}</ul>
         {semVaga.length > 0 && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{dados.vagas.length ? "Falta vaga de separação livre em um dos depósitos. O material fica no depósito de onde sai: peça para liberar ou marcar uma vaga nesse depósito." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
         {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"><p className="font-semibold">Falta material nos endereços</p>
-          {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <p key={`${f.pedidoId}${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {com(f.quantidade, p?.unidade)}</p>; })}
+          {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <div key={`${f.pedidoId}${f.produtoId}`}><p className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {com(f.quantidade, p?.unidade)}</p>{p?.produzido && <AvisoProducao falta={f} ordens={dados?.producao ?? []} />}</div>; })}
           <p className="mt-1 text-foreground">Você pode separar o que houver e, no fim, fechar o item com a quantidade separada.</p></div>}
         <p className="flex items-center gap-2 rounded-lg bg-primary/10 p-3 text-sm font-semibold text-primary"><MapPin className="h-4 w-4 shrink-0" />{paradas.length} {paradas.length === 1 ? "parada" : "paradas"} · cerca de {Math.round(plano.distancia).toLocaleString("pt-BR")} metros de caminhada</p>
       </>}
@@ -571,6 +572,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
               return <div key={f.produtoId} className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3" data-testid="item-em-falta">
                 <p className="break-words text-sm font-semibold">{p?.nome}</p>
                 <p className="text-sm text-destructive">Pedido: {com(pedidaDe(f.pedidoId, f.produtoId), p?.unidade)} · separado: {com(separado, p?.unidade)} · faltam {com(f.quantidade, p?.unidade)}</p>
+                {p?.produzido && <AvisoProducao falta={f} ordens={dados?.producao ?? []} />}
                 {separado > 1e-6 ? <Button type="button" variant="outline" className="mt-2 h-9 w-full whitespace-normal text-sm" disabled={salvando} onClick={() => void fecharItem(f.pedidoId, f.produtoId)}>{salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PencilLine className="mr-2 h-4 w-4 shrink-0" />}Fechar este item com {com(separado, p?.unidade)}</Button>
                   : <p className="mt-1 text-sm text-muted-foreground">Nada deste item foi separado; ele continua pendente no pedido.</p>}
               </div>; })}

@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chaveVaga } from '@/lib/estoque/picking';
 import { SepararPedidos } from './SepararPedidos';
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn(), recarregar: vi.fn(), travar: vi.fn(), liberar: vi.fn(), escolhas: {} as Record<string, string>, externos: [] as any[] }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), insert: vi.fn(), recarregar: vi.fn(), travar: vi.fn(), liberar: vi.fn(), escolhas: {} as Record<string, string>, externos: [] as any[], faltas: [] as any[], producao: [] as any[] }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: async () => ({ data: { user: null } }) }, rpc: mocks.rpc, from: () => ({ insert: mocks.insert }) } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/useSeparacaoOffline', () => ({ useSeparacaoOffline: () => ({ online: true, preparacao: null, carregado: true }) }));
@@ -14,9 +14,9 @@ vi.mock('@/hooks/useTravasSeparacao', () => ({ useTravasSeparacao: () => ({ trav
 vi.mock('@/hooks/usePickingPedidos', () => ({ chaveEndereco: (a: string, b: string) => a + b, usePickingPedidos: ({ escolhidas }: any) => {
   mocks.escolhas = escolhidas;
   const vagas = ['vaga1', 'vaga2'].map((id, i) => ({ id, setorId: 'dep', setor: 'SL', codigo: `SEP ${i + 1}`, livre: true, x: i + 1, z: 2 }));
-  const itens = ['p1', 'p2'].map((produtoId, i) => ({ produtoId, nome: `Produto ${i + 1}`, codigo: null, unidade: 'UN', quantidade: 2 }));
+  const itens = ['p1', 'p2'].map((produtoId, i) => ({ produtoId, nome: `Produto ${i + 1}`, codigo: null, unidade: 'UN', quantidade: 2, produzido: i === 0 }));
   const paradas = [{ localizacaoId: 'origem', setorId: 'dep', setor: 'SL', codigo: 'R01', x: 0, z: 0, linhas: itens.map(i => ({ pedidoId: 'pedido01', produtoId: i.produtoId, quantidade: 2 })) }];
-  return { externos: mocks.externos, opcoes: [{ id: 'pedido01', cliente: 'Cliente teste', created_at: '2026-12-21', etapa: 'pedido' }], abertos: [{ id: 'pedido01', cliente: 'Cliente teste', created_at: '2026-12-21', etapa: 'pedido' }], ativos: ['pedido01'], separacoes: [], reservas: {}, concluidos: new Set(), carregando: false, erro: null, recarregar: mocks.recarregar, dados: { vagas, pedidos: [{ id: 'pedido01', itens }], coletas: [], estoque: itens.map(i => ({ localizacaoId: 'origem', produtoId: i.produtoId, quantidade: 10, setorId: 'dep', x: 0, z: 0 })), obstaculos: {} }, plano: { paradas, vagas: { [chaveVaga('pedido01', 'dep')]: escolhidas[chaveVaga('pedido01', 'dep')] ?? 'vaga1' }, faltas: [], distancia: 2, distanciaSeparada: 2 } };
+  return { externos: mocks.externos, opcoes: [{ id: 'pedido01', cliente: 'Cliente teste', created_at: '2026-12-21', etapa: 'pedido' }], abertos: [{ id: 'pedido01', cliente: 'Cliente teste', created_at: '2026-12-21', etapa: 'pedido' }], ativos: ['pedido01'], separacoes: [], reservas: {}, concluidos: new Set(), carregando: false, erro: null, recarregar: mocks.recarregar, dados: { vagas, pedidos: [{ id: 'pedido01', itens }], coletas: [], estoque: itens.map(i => ({ localizacaoId: 'origem', produtoId: i.produtoId, quantidade: 10, setorId: 'dep', x: 0, z: 0 })), obstaculos: {}, producao: mocks.producao }, plano: { paradas, vagas: { [chaveVaga('pedido01', 'dep')]: escolhidas[chaveVaga('pedido01', 'dep')] ?? 'vaga1' }, faltas: mocks.faltas, distancia: 2, distanciaSeparada: 2 } };
 } }));
 function abrir() { render(<MemoryRouter><SepararPedidos estabelecimentoId="est" usuarioId="user" setores={[]} onInicio={() => {}} /></MemoryRouter>); }
 async function escolherPedido() {
@@ -25,8 +25,16 @@ async function escolherPedido() {
   fireEvent.click(screen.getByRole('button', { name: 'Continuar (1)' }));
   await screen.findByRole('heading', { name: 'Onde colocar o pedido separado' });
 }
-beforeEach(() => { vi.clearAllMocks(); mocks.externos = []; mocks.rpc.mockResolvedValue({ data: { vaga_id: 'vaga1' }, error: null }); mocks.insert.mockResolvedValue({ error: null }); mocks.travar.mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); mocks.externos = []; mocks.faltas = []; mocks.producao = []; mocks.rpc.mockResolvedValue({ data: { vaga_id: 'vaga1' }, error: null }); mocks.insert.mockResolvedValue({ error: null }); mocks.travar.mockResolvedValue(undefined); });
 describe('separação por item', () => {
+  it('avisa a data provável de término da produção só no item em falta de produção interna', async () => {
+    mocks.faltas = [{ pedidoId: 'pedido01', produtoId: 'p1', quantidade: 2 }, { pedidoId: 'pedido01', produtoId: 'p2', quantidade: 1 }];
+    mocks.producao = [{ numero: 7, produtoId: 'p1', pedidoId: 'pedido01', quantidade: 2, dataPrevista: '2099-01-15' }];
+    abrir(); await escolherPedido();
+    const avisos = screen.getAllByTestId('previsao-producao');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toHaveTextContent('término previsto para 15/01/2099 (ordem nº 7)');
+  });
   it('não fecha o item com menos quando o restante pertence a outro depósito', async () => {
     mocks.externos = [{ pedidoId: 'pedido01', produtoId: 'p1', quantidade: 2 }];
     abrir(); await escolherPedido();

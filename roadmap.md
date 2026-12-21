@@ -29,6 +29,7 @@
 ## Separação de pedidos para o operador (web e Android)
 - [x] Coletas offline: preparação por conta, leituras e quantidades pendentes, confirmação idempotente e entrada local com sessão vencida; 12 testes passaram, computador/celular conferidos com dados simulados e cache gerado reabriu sem rede mantendo a coleta. Sem movimentar estoque real.
 - [x] Offline: aviso fixo sem internet, confirmação dos riscos antes de guardar cada coleta, baixa obrigatória a cada pedido separado (demais pedidos bloqueados) e descarte confirmado de coleta recusada; 15 testes passaram e a tela foi conferida em computador e celular com dados simulados.
+- [x] Itens em falta de produção interna mostram a data provável de término da produção (ordens abertas do pedido ou de estoque) na conferência, no fim da separação e no picking do mapa 3D; testes passaram, tela não conferida com pedido real em falta.
 - [ ] Conferir primeira abertura e reabertura sem internet no APK físico após publicação; depende de aparelho e versão publicada.
 - [x] Tela por etapas (como separar, escolher pedido por cliente/data, vaga sugerida, parada a parada com mapa), vagas de separação e localizar produto, em Estoque → Separação de pedidos e em /separacao.
 - [x] Trava item por item (só os itens da parada em que o operador está; decisão do usuário) e registro de quem fez cada etapa.

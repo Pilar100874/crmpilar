@@ -7,6 +7,7 @@ import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { codigosDoProduto } from "@/lib/estoque/leituraProduto";
 import { chaveItem } from "@/lib/estoque/travasSeparacao";
 import { useQuery } from '@tanstack/react-query';
+import type { OrdemProducaoAberta } from '@/lib/estoque/previsaoProducao';
 import { recortarPicking, type ItemDeposito } from '@/lib/estoque/depositosPicking';
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
@@ -14,7 +15,7 @@ export const ETAPAS_PICKING = ["pedido", "a_faturar"] as const;
 export interface PedidoOpcao { id: string; etapa: string | null; created_at: string; cliente: string }
 export interface SeparacaoAtiva { id: string; orcamento_id: string; vaga_id: string | null; status: string }
 type Separacao = SeparacaoAtiva;
-export interface DadosPicking { pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[]; /** Sector → racks and floor slots the walk goes around. */ obstaculos: Record<string, Obstaculo[]> }
+export interface DadosPicking { /** Open production orders of the in-house items of these orders. */ producao?: OrdemProducaoAberta[]; pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[]; /** Sector → racks and floor slots the walk goes around. */ obstaculos: Record<string, Obstaculo[]> }
 type Dados = DadosPicking;
 interface Entrada {
   estabelecimentoId: string; setores: SetorEstoque[];
@@ -104,10 +105,10 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     (async () => {
       try {
         const ids = chave.split(",");
-        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade,foto_url,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin)").in("orcamento_id", ids).order("id").range(a, b));
+        const itens = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamento_itens").select("id,orcamento_id,quantidade,quantidade_original,produtos(id,nome,codigo,unidade,foto_url,produzido,exige_leitura_separacao,sku_secundario,ean_13,ean_14_1,ean_14_2,gtin)").in("orcamento_id", ids).order("id").range(a, b));
         const pedidos: PedidoPicking[] = ids.map(id => {
           const o = abertos.find(p => p.id === id);
-          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original), exigeLeitura: !!i.produtos.exige_leitura_separacao, codigos: codigosDoProduto(i.produtos), foto: i.produtos.foto_url })) };
+          return { id, rotulo: `${numeroPedido(id)} · ${o?.cliente ?? ""}`, itens: itens.filter(i => i.orcamento_id === id && i.produtos).map(i => ({ produtoId: i.produtos.id, nome: i.produtos.nome, codigo: i.produtos.codigo, unidade: i.produtos.unidade, quantidade: Number(i.quantidade) || 0, original: i.quantidade_original == null ? null : Number(i.quantidade_original), exigeLeitura: !!i.produtos.exige_leitura_separacao, codigos: codigosDoProduto(i.produtos), foto: i.produtos.foto_url, produzido: !!i.produtos.produzido })) };
         });
         const doPedido = separacoes.filter(s => ids.includes(s.orcamento_id));
         const coletas: ColetaFeita[] = [];
@@ -116,6 +117,13 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
           coletas.push(...linhas.map(c => ({ pedidoId: doPedido.find(s => s.id === c.separacao_id)!.orcamento_id, produtoId: c.produto_id, quantidade: Number(c.quantidade) || 0 })));
         }
         const produtoIds = [...new Set(pedidos.flatMap(p => p.itens.map(i => i.produtoId)))];
+        // Open production orders of in-house items: a shortage then shows when production should end.
+        const producao: OrdemProducaoAberta[] = [];
+        for (const lote of emLotes([...new Set(pedidos.flatMap(p => p.itens.filter(i => i.produzido).map(i => i.produtoId)))])) {
+          const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("producao_ordens").select("id,numero,produto_id,orcamento_id,quantidade,data_prevista")
+            .eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]).in("produto_id", lote).order("id").range(a, b));
+          producao.push(...linhas.map(o => ({ numero: o.numero, produtoId: o.produto_id, pedidoId: o.orcamento_id, quantidade: Number(o.quantidade) || 0, dataPrevista: o.data_prevista })));
+        }
         const estoque: EstoqueEndereco[] = [];
         for (const lote of emLotes(produtoIds)) {
           const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("estoque_produto_localizacoes")
@@ -145,7 +153,7 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
           return { id: l.id, setorId: config.id, setor: config.nome, codigo: codigoLocalizacao(l, config), x: g.x, z: g.z, livre: !ocupadas.has(l.id) && !reservadas.has(l.id) };
         });
         if (!ativo) return;
-        setErro(""); setDados({ pedidos, coletas, estoque, vagas, obstaculos });
+        setErro(""); setDados({ pedidos, coletas, estoque, vagas, obstaculos, producao });
       } catch { if (ativo) { setErro("Não foi possível montar o trajeto. Tente novamente."); setDados(null); } }
       finally { if (ativo) setCarregando(false); }
     })();

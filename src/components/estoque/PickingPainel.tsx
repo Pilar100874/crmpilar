@@ -1,3 +1,4 @@
+import { AvisoProducao } from '@/components/separacao/AvisoProducao';
 import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2, MapPin, PackageCheck, Route, Search, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -154,7 +155,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
       </div>
       {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-2 text-[11px] text-destructive">
         <p className="font-semibold">Falta material nos endereços</p>
-        {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <p key={`${f.pedidoId}${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {numero(f.quantidade)}{p?.unidade ? ` ${p.unidade}` : ""}</p>; })}
+        {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <div key={`${f.pedidoId}${f.produtoId}`}><p className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {numero(f.quantidade)}{p?.unidade ? ` ${p.unidade}` : ""}</p>{p?.produzido && <AvisoProducao falta={f} ordens={dados?.producao ?? []} className="text-[11px]" />}</div>; })}
       </div>}
       {plano.paradas.map((parada, i) => { const semVagaNaParada = parada.linhas.filter(l => !plano.vagas[chaveVaga(l.pedidoId, parada.setorId)]).length, bloqueada = semVagaNaParada === parada.linhas.length; return <div key={parada.localizacaoId} className={`min-w-0 rounded-lg border p-2 ${selecionado === parada.localizacaoId ? "border-primary bg-accent" : "border-transparent bg-muted/50"}`}>
         <button type="button" className="flex w-full items-center gap-2 text-left" title="Ver este endereço no mapa" onClick={() => onAbrir(parada.setorId, parada.localizacaoId)}>
