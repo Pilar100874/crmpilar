@@ -1079,6 +1079,27 @@
       "when": 1797877232293,
       "tag": "0153_coleta_offline_unidade_selecionada",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797885913248,
+      "tag": "0154_producao_planejamento_chao_de_fabrica",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1797886288785,
+      "tag": "0155_producao_conclusao_movimenta_estoque",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797887135784,
+      "tag": "0156_producao_protecoes_bobina_exclusao",
+      "breakpoints": true
     }
   ]
 }

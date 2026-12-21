@@ -1,0 +1,54 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { carregarTodosPaginado, nomeEmpresa, useContextoInterno } from "@/lib/estoque/contexto";
+import { lerFicha } from "@/lib/producao/fichaProducao";
+import { CONFIG_PADRAO, hojeIso, type DadosProducao } from "@/lib/producao/dadosProducao";
+
+const sb = supabase as any;
+const ok = <T,>(r: { data: T | null; error: any }): T => { if (r.error) throw r.error; return (r.data ?? []) as T; };
+const emLotes = async <T,>(ids: string[], buscar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>) => {
+  const tudo: T[] = [];
+  for (let i = 0; i < ids.length; i += 150) tudo.push(...ok(await buscar(ids.slice(i, i + 150))));
+  return tudo;
+};
+
+async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
+  const hoje = hojeIso(), e = (t: string) => sb.from(t).select("*").eq("estabelecimento_id", estabelecimentoId);
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos] = await Promise.all([
+    sb.from("producao_config").select("*").eq("estabelecimento_id", estabelecimentoId).maybeSingle(),
+    sb.from("producao_maquinas").select("id, nome, em_manutencao, unidade_id, limpeza_minutos, limpeza_quando").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true).order("nome"),
+    sb.from("usuarios").select("id, nome").eq("estabelecimento_id", estabelecimentoId).eq("operador_maquina", true).order("nome"),
+    sb.from("unidades").select("id, nome").eq("estabelecimento_id", estabelecimentoId).order("nome"),
+    e("producao_ordens").in("status", ["aberta", "em_producao"]).order("sequencia").order("numero").limit(1000),
+    e("producao_paradas").is("fim", null).order("inicio", { ascending: false }),
+    e("producao_faltas").gte("data", hoje).order("data"),
+    e("producao_horas_extras").gte("data", hoje).order("data"),
+    e("producao_requisicoes").neq("status", "cancelada").order("necessario_em").limit(1000),
+    sb.from("compras_pedido_itens").select("produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto").limit(1000),
+    carregarTodosPaginado<any>((de, ate) => sb.from("produtos").select("id, nome, codigo, unidade, ficha_producao").eq("estabelecimento_id", estabelecimentoId).eq("produzido", true).order("id").range(de, ate)),
+  ]);
+  const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
+  const materiaIds = [...new Set((produzidos as any[]).flatMap(p => (p.ficha_producao ? lerFicha(p.ficha_producao).materiais.flatMap(g => g.opcoes.map(o => o.produto_id)) : [])))].filter(Boolean);
+  const pedidoIds = [...new Set(listaOrdens.map(o => o.orcamento_id).filter(Boolean))] as string[];
+  const [habilitados, materias, pedidos, saldosUnidade] = await Promise.all([
+    emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from("producao_maquina_usuarios").select("maquina_id, usuario_id").in("maquina_id", l)),
+    emLotes<any>(materiaIds, l => sb.from("produtos").select("id, nome, codigo, unidade, estoque_saldo").in("id", l)),
+    emLotes<any>(pedidoIds, l => sb.from("orcamentos").select("id, data_entrega_cliente, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)").in("id", l)),
+    emLotes<any>((produzidos as any[]).map(p => p.id), l => sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo, estoque_minimo").in("produto_id", l).gt("estoque_minimo", 0)),
+  ]);
+  if (config.error) throw config.error;
+  return {
+    config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas, habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos: produzidos as any[], materias,
+    ordens: listaOrdens, pedidos: pedidos.map(p => ({ id: p.id, data_entrega_cliente: p.data_entrega_cliente, cliente: nomeEmpresa(p.empresas) })),
+    compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
+    paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
+  };
+}
+
+/** Everything the production screens plan with, in one read shared by all of them. */
+export function useDadosProducao() {
+  const { estabelecimentoId, usuarioId } = useContextoInterno();
+  const consulta = useQuery({ queryKey: ["producao", "dados", estabelecimentoId], enabled: !!estabelecimentoId, queryFn: () => carregar(estabelecimentoId!), refetchInterval: 60000 });
+  const cliente = useQueryClient();
+  return { ...consulta, estabelecimentoId, usuarioId, recarregar: () => cliente.invalidateQueries({ queryKey: ["producao"] }) };
+}

@@ -1,5 +1,14 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
+## Módulo de produção
+- [x] Base e motor de planejamento (13 testes): motivo em cada ordem, fila, capacidade por máquina/operador, substituição de insumo, limpeza, agrupamento e horas extras.
+- [x] Mesa do Encarregado (fila com simulação de impacto, agrupamentos, faltas e máquinas paradas, previsões de quebra, horas extras, reposição, matéria-prima antecipada com conferência, configuração e piloto automático), Apontamento (dia, bobinas com conciliação, limpeza) e Metas x Produzido; conferidas em computador e celular com dados simulados e acesso de tela simulado, sem gravar nada.
+- [x] Estoque na conclusão: entrada do produto acabado, baixa das matérias-primas confirmadas e baixa do consumo real da bobina na pesagem; regras do banco conferidas em operação desfeita ao final.
+- [x] Telas no menu Vendas, nas permissões e na busca por voz.
+- [ ] Liberar "Mesa do Encarregado", "Apontamento da Produção" e "Metas de Produção" nos grupos de acesso que vão usá-las (depende do administrador).
+- [ ] Piloto automático age enquanto a Mesa do Encarregado está aberta; rodar sem ninguém na tela exige rotina agendada (decisão do usuário).
+- [ ] Reposição ainda não desconta pedidos de clientes já aprovados do saldo; painel modo TV, apontamento por QR code, OEE e rastreabilidade de lotes ficaram fora desta entrega.
+
 ## Pedidos, alçada de desconto e monitoramento
 - [x] Estágios do pedido, alçada por usuário, limite de crédito, ordem de compra e entrega pedida; regra de aprovação conferida no banco com conta real (pedido temporário removido).
 - [x] Monitor de Pedidos, Pedidos de Compra e Ordens de Produção conferidos na tela em computador e celular com acesso de tela simulado (o grupo da conta disponível não libera as telas novas); dados temporários removidos.

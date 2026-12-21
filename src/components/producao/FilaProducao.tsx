@@ -1,0 +1,105 @@
+import { useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronsUp, Layers, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { dataBr, qtd } from "@/lib/estoque/contexto";
+import { fichasDe, itensDoPlano, montarEntrada, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { compararPlanos, moverNaFila, planejar, sugerirAgrupamentos, type OrdemPlanejada } from "@/lib/producao/planejamento";
+import { cn } from "@/lib/utils";
+import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } from "./comum";
+
+type Fila = { id: string; maquinaId: string | null }[];
+const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "Sem matéria-prima nem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
+
+/** Queue with priorities: every change is a simulation until the supervisor approves it. */
+export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao; hoje: string; recarregar: () => void }) {
+  const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
+  const salva: Fila = useMemo(() => dados.ordens.filter(o => restante(o) > 0).map(o => ({ id: o.id, maquinaId: o.maquina_id })), [dados]);
+  const [rascunho, setRascunho] = useState<Fila | null>(null), [gravando, setGravando] = useState(false);
+  const fila = rascunho ?? salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
+  const entradaAtual = useMemo(() => montarEntrada(dados, hoje), [dados, hoje]), atual = useMemo(() => planejar(entradaAtual), [entradaAtual]);
+  const entrada = useMemo(() => (simulando ? montarEntrada(dados, hoje, fila) : entradaAtual), [simulando, dados, hoje, fila, entradaAtual]);
+  const plano = useMemo(() => (simulando ? planejar(entrada) : atual), [simulando, entrada, atual]);
+  const impacto = useMemo(() => compararPlanos(atual, plano), [atual, plano]);
+  const agrupamentos = useMemo(() => sugerirAgrupamentos(entrada), [entrada]);
+  const ordem = (id: string) => dados.ordens.find(o => o.id === id)!, planejada = new Map(plano.ordens.map(o => [o.id, o]));
+  const desatualizadas = simulando ? 0 : atual.ordens.filter(o => o.fim && o.fim !== ordem(o.id).data_prevista).length;
+
+  const gravar = async (tipo: string, resumo: string) => {
+    setGravando(true);
+    const { error } = await sb.rpc("producao_aplicar_plano", { p_itens: itensDoPlano(entrada, plano), p_tipo: tipo, p_resumo: resumo, p_automatico: false });
+    setGravando(false);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível aplicar o plano"));
+    setRascunho(null); toast.success("Plano aplicado à produção"); recarregar();
+  };
+  const chips = (r: OrdemPlanejada) => <>
+    {r.bloqueio && <Chip tom="ruim">{BLOQUEIO[r.bloqueio]}</Chip>}
+    {r.atrasoDias > 0 && <Chip tom="ruim">Atrasa {r.atrasoDias} dia(s)</Chip>}
+    {r.remanejada && <Chip tom="aviso">Remanejada para {nomes.maquina(r.etapas[0]?.maquinaId)}</Chip>}
+    {r.materiais.filter(m => m.substitutoDe).map(m => <Chip key={m.grupoId} tom="aviso">Substituto: {nomes.produto(m.produtoId)} no lugar de {nomes.produto(m.substitutoDe)}</Chip>)}
+    {r.materiais.filter(m => m.disponivelEm && m.disponivelEm > hoje).map(m => <Chip key={m.grupoId} tom="aviso">Aguarda {nomes.produto(m.produtoId)} até {dataBr(m.disponivelEm)}</Chip>)}
+    {r.etapas.filter(e => e.semOperador.length).map(e => <Chip key={e.etapaId} tom="aviso">{nomes.maquina(e.maquinaId)} sem operador em {e.semOperador.slice(0, 3).map(dataBr).join(", ")}</Chip>)}
+    {r.etapas.some(e => e.setupEvitado > 0) && <Chip tom="bom">Setup evitado: {duracao(r.etapas.reduce((s, e) => s + e.setupEvitado, 0))}</Chip>}
+  </>;
+
+  if (!fila.length) return <Vazio>Nenhuma ordem de produção aberta. Crie ordens em Ordens de Produção ou aprove uma reposição de estoque.</Vazio>;
+  return <div className="space-y-3" data-testid="fila-producao">
+    {simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
+      <Titulo>Simulação — nada foi alterado na produção ainda</Titulo>
+      {!impacto.alteradas.length && <p className="text-sm text-muted-foreground">Esta mudança não altera a previsão de nenhuma ordem.</p>}
+      {!!impacto.novasAtrasadas.length && <div className="space-y-1"><p className="text-sm font-medium text-destructive">{impacto.novasAtrasadas.length} ordem(ns) passam a atrasar:</p>
+        {impacto.novasAtrasadas.map(i => <p key={i.id} className="text-sm">OP nº {i.numero} · {nomes.produto(ordem(i.id).produto_id)} · {nomes.motivo(ordem(i.id))} — de {dataBr(i.antes)} para {i.depois ? dataBr(i.depois) : "sem previsão"} (prazo {dataBr(ordem(i.id).data_necessaria)})</p>)}</div>}
+      {!!impacto.recuperadas.length && <p className="text-sm text-success">{impacto.recuperadas.length} ordem(ns) voltam ao prazo: {impacto.recuperadas.map(i => `OP nº ${i.numero}`).join(", ")}</p>}
+      {impacto.alteradas.filter(i => !i.passouAAtrasar && !i.deixouDeAtrasar).map(i => <p key={i.id} className="text-sm text-muted-foreground">OP nº {i.numero} · {nomes.motivo(ordem(i.id))}: {i.dias > 0 ? `termina ${i.dias} dia(s) depois` : `termina ${-i.dias} dia(s) antes`} ({dataBr(i.depois)})</p>)}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={() => setRascunho(null)}>Descartar simulação</Button>
+        <Button size="sm" disabled={gravando} onClick={() => gravar("prioridade", `Fila alterada: ${impacto.novasAtrasadas.length} passam a atrasar, ${impacto.recuperadas.length} voltam ao prazo`)}>{gravando ? "Aplicando..." : "Aprovar e aplicar à produção"}</Button>
+      </div>
+    </CardContent></Card>}
+
+    {!simulando && desatualizadas > 0 && <Card><CardContent className="flex flex-wrap items-center gap-2 p-3">
+      <p className="min-w-0 flex-1 text-sm">A previsão calculada de {desatualizadas} ordem(ns) é diferente da previsão gravada.</p>
+      <Button size="sm" variant="outline" disabled={gravando} onClick={() => gravar("prioridade", `${desatualizadas} previsão(ões) atualizada(s)`)}>Gravar previsões calculadas</Button>
+    </CardContent></Card>}
+
+    {!!agrupamentos.length && <Card data-testid="sugestoes-agrupamento"><CardContent className="space-y-2 p-3">
+      <Titulo><Sparkles className="mr-1 inline h-4 w-4 text-primary" />Agrupamentos sugeridos</Titulo>
+      {agrupamentos.slice(0, 4).map(s => <div key={s.tipo + s.chave} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+        <Layers className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <p className="min-w-0 flex-1 text-sm">Produzir em sequência {s.ordemIds.map(id => `OP nº ${ordem(id).numero}`).join(", ")} — {s.tipo === "produto" ? `mesmo produto (${nomes.produto(s.chave)})` : `mesma matéria-prima (${nomes.produto(s.chave.split("|")[0])}) na ${nomes.maquina(s.chave.split("|")[1])}`}. <strong>Economia de {duracao(s.economiaMinutos)}</strong>, sem atrasar nenhuma ordem.</p>
+        <Button size="sm" variant="outline" onClick={() => setRascunho(s.sequencia.map(id => fila.find(f => f.id === id)!))}>Simular</Button>
+      </div>)}
+    </CardContent></Card>}
+
+    <div className="space-y-2">
+      {fila.map((f, i) => {
+        const o = ordem(f.id), r = planejada.get(f.id), maquinas = [...new Set((fichas[o.produto_id]?.etapas ?? []).flatMap(e => e.opcoes.map(x => x.maquina_id)))].filter(id => dados.maquinas.some(m => m.id === id));
+        const mudou = impacto.ordens.find(x => x.id === f.id);
+        return <Card key={f.id} data-testid="ordem-fila" className={cn(r && (r.bloqueio || r.atrasoDias > 0) && "border-destructive/50")}><CardContent className="space-y-2 p-3">
+          <div className="flex flex-wrap items-start gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">{i + 1}</span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-medium">OP nº {o.numero} · {nomes.produto(o.produto_id)}</p>
+              <SeloMotivo ordem={o} dados={dados} />
+              <p className="text-xs text-muted-foreground">Falta produzir {qtd(restante(o))} de {qtd(o.quantidade)} · prazo {dataBr(o.data_necessaria ?? o.data_prevista)} · previsão <strong className={cn("text-foreground", r && r.atrasoDias > 0 && "text-destructive")}>{r?.fim ? dataBr(r.fim) : "sem previsão"}</strong>{simulando && mudou && mudou.dias !== 0 && <> (antes {dataBr(mudou.antes)})</>}</p>
+            </div>
+            <div className="flex shrink-0 gap-1">
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Passar para o início da fila" disabled={i === 0} onClick={() => setRascunho(moverNaFila(fila, f.id, 0))}><ChevronsUp className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Subir na fila" disabled={i === 0} onClick={() => setRascunho(moverNaFila(fila, f.id, i - 1))}><ArrowUp className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Descer na fila" disabled={i === fila.length - 1} onClick={() => setRascunho(moverNaFila(fila, f.id, i + 1))}><ArrowDown className="h-4 w-4" /></Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={f.maquinaId ?? "auto"} onValueChange={v => setRascunho(fila.map(x => (x.id === f.id ? { ...x, maquinaId: v === "auto" ? null : v } : x)))}>
+              <SelectTrigger className="h-8 w-full sm:w-56" aria-label={`Máquina da OP nº ${o.numero}`}><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="auto">Máquina automática{r?.etapas[0] && !f.maquinaId ? ` (${nomes.maquina(r.etapas[0].maquinaId)})` : ""}</SelectItem>{maquinas.map(id => <SelectItem key={id} value={id}>{nomes.maquina(id)}</SelectItem>)}</SelectContent>
+            </Select>
+            {r && chips(r)}
+          </div>
+        </CardContent></Card>;
+      })}
+    </div>
+  </div>;
+}

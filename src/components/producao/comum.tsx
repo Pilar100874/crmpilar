@@ -1,0 +1,41 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { Boxes, FlaskConical, ShoppingBag, Wrench } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
+import type { DadosProducao, OrdemProducao } from "@/lib/producao/dadosProducao";
+import { cn } from "@/lib/utils";
+
+export const sb = supabase as any;
+export const numero = (texto: string) => Number(String(texto).replace(/\./g, "").replace(",", "."));
+export const curto = (id?: string | null) => (id ? id.slice(0, 8).toUpperCase() : "");
+export const duracao = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h${String(Math.round(min % 60)).padStart(2, "0")}` : `${Math.round(min)} min`);
+export const mensagemErro = (erro: any, padrao: string) => (typeof erro?.message === "string" && /^[A-ZÁÉÍÓÚÂÊÔÃÕ]/.test(erro.message) && !/[_{}]/.test(erro.message) ? erro.message : padrao);
+
+/** Names of everything a production row points to. */
+export function nomesDe(d: DadosProducao) {
+  const mapa = (l: { id: string; nome: string }[]) => new Map(l.map(x => [x.id, x.nome]));
+  const produtos = mapa([...d.produzidos, ...d.materias]), maquinas = mapa(d.maquinas), unidades = mapa(d.unidades), pessoas = mapa(d.operadores), pedidos = new Map(d.pedidos.map(p => [p.id, p]));
+  return {
+    produto: (id?: string | null) => produtos.get(id ?? "") ?? "Produto", maquina: (id?: string | null) => maquinas.get(id ?? "") ?? "Máquina",
+    unidade: (id?: string | null) => unidades.get(id ?? "") ?? "", pessoa: (id?: string | null) => pessoas.get(id ?? "") ?? "Funcionário",
+    motivo: (o: Pick<OrdemProducao, "motivo" | "orcamento_id" | "reposicao_unidade_id">) => rotuloMotivo({ motivo: o.motivo, pedido: curto(o.orcamento_id), cliente: pedidos.get(o.orcamento_id ?? "")?.cliente, unidade: unidades.get(o.reposicao_unidade_id ?? "") }),
+  };
+}
+
+const ICONE_MOTIVO = { pedido_cliente: ShoppingBag, reposicao_estoque: Boxes, amostra: FlaskConical, uso_interno: Wrench } as const;
+const COR_MOTIVO: Record<string, string> = { pedido_cliente: "bg-primary/15 text-primary", reposicao_estoque: "bg-success/15 text-success", amostra: "bg-warning/15 text-warning" };
+/** Why the order is being produced: customer order, stock replenishment of a unit, sample or internal use. */
+export function SeloMotivo({ ordem, dados }: { ordem: OrdemProducao; dados: DadosProducao }) {
+  const Icone = ICONE_MOTIVO[ordem.motivo as keyof typeof ICONE_MOTIVO] ?? Wrench, texto = nomesDe(dados).motivo(ordem);
+  const selo = <span data-testid="motivo-producao" className={cn("inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", COR_MOTIVO[ordem.motivo ?? ""] ?? "bg-muted text-muted-foreground")}><Icone className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{texto}</span></span>;
+  return <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5">
+    {ordem.motivo === "pedido_cliente" && ordem.orcamento_id ? <Link className="min-w-0 max-w-full" to={`/monitor-pedidos?aba=pedido&pedido=${ordem.orcamento_id}`}>{selo}</Link> : selo}
+    {ordem.motivo_detalhe && <span className="text-xs text-muted-foreground">{ordem.motivo_detalhe}</span>}
+  </span>;
+}
+
+export const Chip = ({ tom = "neutro", children }: { tom?: "neutro" | "bom" | "aviso" | "ruim"; children: ReactNode }) =>
+  <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", { neutro: "bg-muted text-muted-foreground", bom: "bg-success/15 text-success", aviso: "bg-warning/15 text-warning", ruim: "bg-destructive/15 text-destructive" }[tom])}>{children}</span>;
+export const Vazio = ({ children }: { children: ReactNode }) => <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
+export const Titulo = ({ children, lado }: { children: ReactNode; lado?: ReactNode }) => <div className="flex flex-wrap items-center gap-2"><h2 className="min-w-0 flex-1 text-sm font-semibold">{children}</h2>{lado}</div>;

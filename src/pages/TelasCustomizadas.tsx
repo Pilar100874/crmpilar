@@ -98,6 +98,9 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Empresas", value: "/empresas", grupo: "Vendas" },
   { label: "Monitor de Pedidos", value: "/monitor-pedidos", grupo: "Vendas" },
   { label: "Ordens de Produção", value: "/producao/ordens", grupo: "Vendas" },
+  { label: "Mesa do Encarregado", value: "/producao/encarregado", grupo: "Vendas" },
+  { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "Vendas" },
+  { label: "Metas de Produção", value: "/producao/metas", grupo: "Vendas" },
   { label: "Pedidos Recebidos", value: "/pedidos-recebidos", grupo: "Vendas" },
   { label: "Pedido / Tracking", value: "/pedido-tracking", grupo: "Vendas" },
 

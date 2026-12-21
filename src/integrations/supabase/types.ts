@@ -26556,6 +26556,251 @@ export type Database = {
         }
         Relationships: []
       }
+      producao_apontamentos: {
+        Row: {
+          created_at: string
+          data: string
+          estabelecimento_id: string
+          id: string
+          maquina_id: string
+          meta_quantidade: number | null
+          minutos_trabalhados: number | null
+          motivo_perda: string | null
+          observacoes: string | null
+          operadores: string[]
+          ordem_id: string
+          quantidade_boa: number
+          quantidade_perda: number
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id: string
+          meta_quantidade?: number | null
+          minutos_trabalhados?: number | null
+          motivo_perda?: string | null
+          observacoes?: string | null
+          operadores?: string[]
+          ordem_id: string
+          quantidade_boa?: number
+          quantidade_perda?: number
+          registrado_por?: string | null
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id?: string
+          meta_quantidade?: number | null
+          minutos_trabalhados?: number | null
+          motivo_perda?: string | null
+          observacoes?: string | null
+          operadores?: string[]
+          ordem_id?: string
+          quantidade_boa?: number
+          quantidade_perda?: number
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_apontamentos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_apontamentos_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_apontamentos_ordem_id_fkey"
+            columns: ["ordem_id"]
+            isOneToOne: false
+            referencedRelation: "producao_ordens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_apontamentos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_bobina_usos: {
+        Row: {
+          bobina_id: string
+          consumo: number
+          created_at: string
+          data: string
+          estabelecimento_id: string
+          id: string
+          ordem_id: string | null
+          perda: number
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bobina_id: string
+          consumo?: number
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          ordem_id?: string | null
+          perda?: number
+          registrado_por?: string | null
+        }
+        Update: {
+          bobina_id?: string
+          consumo?: number
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          ordem_id?: string | null
+          perda?: number
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_bobina_usos_bobina_id_fkey"
+            columns: ["bobina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_bobinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobina_usos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobina_usos_ordem_id_fkey"
+            columns: ["ordem_id"]
+            isOneToOne: false
+            referencedRelation: "producao_ordens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobina_usos_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_bobinas: {
+        Row: {
+          colocada_em: string
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          identificacao: string | null
+          maquina_id: string
+          origem_bobina_id: string | null
+          perda_conciliada: number | null
+          peso_inicial: number
+          produto_id: string
+          registrado_por: string | null
+          retirada_em: string | null
+          retirado_por: string | null
+          sobra_pesada: number | null
+          unidade: string
+        }
+        ComputedFields: never
+        Insert: {
+          colocada_em?: string
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          identificacao?: string | null
+          maquina_id: string
+          origem_bobina_id?: string | null
+          perda_conciliada?: number | null
+          peso_inicial: number
+          produto_id: string
+          registrado_por?: string | null
+          retirada_em?: string | null
+          retirado_por?: string | null
+          sobra_pesada?: number | null
+          unidade: string
+        }
+        Update: {
+          colocada_em?: string
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          identificacao?: string | null
+          maquina_id?: string
+          origem_bobina_id?: string | null
+          perda_conciliada?: number | null
+          peso_inicial?: number
+          produto_id?: string
+          registrado_por?: string | null
+          retirada_em?: string | null
+          retirado_por?: string | null
+          sobra_pesada?: number | null
+          unidade?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_bobinas_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobinas_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobinas_origem_bobina_id_fkey"
+            columns: ["origem_bobina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_bobinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobinas_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobinas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_bobinas_retirado_por_fkey"
+            columns: ["retirado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_checklist_modelos: {
         Row: {
           created_at: string
@@ -26585,6 +26830,272 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_config: {
+        Row: {
+          antecedencia_materia_horas: number
+          dias_semana: number[]
+          estabelecimento_id: string
+          hora_fim: string
+          hora_inicio: string
+          intervalo_minutos: number
+          max_hora_extra_dia_minutos: number
+          piloto_automatico: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          antecedencia_materia_horas?: number
+          dias_semana?: number[]
+          estabelecimento_id?: string
+          hora_fim?: string
+          hora_inicio?: string
+          intervalo_minutos?: number
+          max_hora_extra_dia_minutos?: number
+          piloto_automatico?: boolean
+          updated_at?: string
+        }
+        Update: {
+          antecedencia_materia_horas?: number
+          dias_semana?: number[]
+          estabelecimento_id?: string
+          hora_fim?: string
+          hora_inicio?: string
+          intervalo_minutos?: number
+          max_hora_extra_dia_minutos?: number
+          piloto_automatico?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_config_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: true
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_decisoes: {
+        Row: {
+          automatico: boolean
+          created_at: string
+          detalhes: Json | null
+          estabelecimento_id: string
+          id: string
+          registrado_por: string | null
+          resumo: string
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          automatico?: boolean
+          created_at?: string
+          detalhes?: Json | null
+          estabelecimento_id?: string
+          id?: string
+          registrado_por?: string | null
+          resumo: string
+          tipo: string
+        }
+        Update: {
+          automatico?: boolean
+          created_at?: string
+          detalhes?: Json | null
+          estabelecimento_id?: string
+          id?: string
+          registrado_por?: string | null
+          resumo?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_decisoes_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_decisoes_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_faltas: {
+        Row: {
+          created_at: string
+          data: string
+          estabelecimento_id: string
+          funcionario_id: string
+          id: string
+          motivo: string | null
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          funcionario_id: string
+          id?: string
+          motivo?: string | null
+          registrado_por?: string | null
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          funcionario_id?: string
+          id?: string
+          motivo?: string | null
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_faltas_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_faltas_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_faltas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_horas_extras: {
+        Row: {
+          created_at: string
+          data: string
+          estabelecimento_id: string
+          id: string
+          maquina_id: string | null
+          minutos: number
+          observacao: string | null
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id?: string | null
+          minutos: number
+          observacao?: string | null
+          registrado_por?: string | null
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id?: string | null
+          minutos?: number
+          observacao?: string | null
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_horas_extras_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_horas_extras_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_horas_extras_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_limpezas: {
+        Row: {
+          concluida_em: string
+          data: string
+          estabelecimento_id: string
+          id: string
+          maquina_id: string
+          minutos_previstos: number
+          ordem_id: string | null
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concluida_em?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id: string
+          minutos_previstos?: number
+          ordem_id?: string | null
+          registrado_por?: string | null
+        }
+        Update: {
+          concluida_em?: string
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          maquina_id?: string
+          minutos_previstos?: number
+          ordem_id?: string | null
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_limpezas_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_limpezas_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_limpezas_ordem_id_fkey"
+            columns: ["ordem_id"]
+            isOneToOne: false
+            referencedRelation: "producao_ordens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_limpezas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -26694,6 +27205,8 @@ export type Database = {
           estabelecimento_id: string
           fabricante: string | null
           id: string
+          limpeza_minutos: number
+          limpeza_quando: string
           modelo: string | null
           nome: string
           observacoes: string | null
@@ -26708,6 +27221,8 @@ export type Database = {
           estabelecimento_id: string
           fabricante?: string | null
           id?: string
+          limpeza_minutos?: number
+          limpeza_quando?: string
           modelo?: string | null
           nome: string
           observacoes?: string | null
@@ -26721,6 +27236,8 @@ export type Database = {
           estabelecimento_id?: string
           fabricante?: string | null
           id?: string
+          limpeza_minutos?: number
+          limpeza_quando?: string
           modelo?: string | null
           nome?: string
           observacoes?: string | null
@@ -26745,45 +27262,78 @@ export type Database = {
       }
       producao_ordens: {
         Row: {
+          agrupamento_id: string | null
           created_at: string
+          data_necessaria: string | null
           data_prevista: string
           estabelecimento_id: string
+          estoque_lancado_em: string | null
           id: string
+          maquina_id: string | null
+          motivo: string | null
+          motivo_detalhe: string | null
           numero: number
           observacoes: string | null
           orcamento_id: string | null
           produto_id: string
           quantidade: number
+          quantidade_perda: number
+          quantidade_produzida: number
+          reposicao_unidade_id: string | null
+          sequencia: number
           status: string
+          unidade_id: string | null
           updated_at: string
           usuario_id: string | null
         }
         ComputedFields: never
         Insert: {
+          agrupamento_id?: string | null
           created_at?: string
+          data_necessaria?: string | null
           data_prevista: string
           estabelecimento_id: string
+          estoque_lancado_em?: string | null
           id?: string
+          maquina_id?: string | null
+          motivo?: string | null
+          motivo_detalhe?: string | null
           numero?: number
           observacoes?: string | null
           orcamento_id?: string | null
           produto_id: string
           quantidade: number
+          quantidade_perda?: number
+          quantidade_produzida?: number
+          reposicao_unidade_id?: string | null
+          sequencia?: number
           status?: string
+          unidade_id?: string | null
           updated_at?: string
           usuario_id?: string | null
         }
         Update: {
+          agrupamento_id?: string | null
           created_at?: string
+          data_necessaria?: string | null
           data_prevista?: string
           estabelecimento_id?: string
+          estoque_lancado_em?: string | null
           id?: string
+          maquina_id?: string | null
+          motivo?: string | null
+          motivo_detalhe?: string | null
           numero?: number
           observacoes?: string | null
           orcamento_id?: string | null
           produto_id?: string
           quantidade?: number
+          quantidade_perda?: number
+          quantidade_produzida?: number
+          reposicao_unidade_id?: string | null
+          sequencia?: number
           status?: string
+          unidade_id?: string | null
           updated_at?: string
           usuario_id?: string | null
         }
@@ -26793,6 +27343,13 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ordens_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
             referencedColumns: ["id"]
           },
           {
@@ -26831,8 +27388,182 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "producao_ordens_reposicao_unidade_id_fkey"
+            columns: ["reposicao_unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ordens_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "producao_ordens_usuario_id_fkey"
             columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_paradas: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          estabelecimento_id: string
+          fim: string | null
+          id: string
+          inicio: string
+          maquina_id: string
+          motivo: string
+          previsao_retorno: string | null
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          estabelecimento_id?: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          maquina_id: string
+          motivo: string
+          previsao_retorno?: string | null
+          registrado_por?: string | null
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          estabelecimento_id?: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          maquina_id?: string
+          motivo?: string
+          previsao_retorno?: string | null
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_paradas_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_paradas_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_paradas_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_requisicoes: {
+        Row: {
+          conferido_em: string | null
+          conferido_por: string | null
+          created_at: string
+          estabelecimento_id: string
+          id: string
+          local_entrega: string
+          maquina_id: string | null
+          necessario_em: string
+          ordem_id: string
+          produto_id: string
+          quantidade: number
+          quantidade_conferida: number | null
+          solicitado_por: string | null
+          status: string
+          unidade: string
+        }
+        ComputedFields: never
+        Insert: {
+          conferido_em?: string | null
+          conferido_por?: string | null
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          local_entrega: string
+          maquina_id?: string | null
+          necessario_em: string
+          ordem_id: string
+          produto_id: string
+          quantidade: number
+          quantidade_conferida?: number | null
+          solicitado_por?: string | null
+          status?: string
+          unidade: string
+        }
+        Update: {
+          conferido_em?: string | null
+          conferido_por?: string | null
+          created_at?: string
+          estabelecimento_id?: string
+          id?: string
+          local_entrega?: string
+          maquina_id?: string | null
+          necessario_em?: string
+          ordem_id?: string
+          produto_id?: string
+          quantidade?: number
+          quantidade_conferida?: number | null
+          solicitado_por?: string | null
+          status?: string
+          unidade?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_requisicoes_conferido_por_fkey"
+            columns: ["conferido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_requisicoes_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_requisicoes_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_requisicoes_ordem_id_fkey"
+            columns: ["ordem_id"]
+            isOneToOne: false
+            referencedRelation: "producao_ordens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_requisicoes_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_requisicoes_solicitado_por_fkey"
+            columns: ["solicitado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
@@ -37687,6 +38418,15 @@ export type Database = {
       }
       port_is_gestor: { Args: { _user_id: string }; Returns: boolean }
       port_is_staff: { Args: { _user_id: string }; Returns: boolean }
+      producao_aplicar_plano: {
+        Args: {
+          p_automatico?: boolean
+          p_itens: Json
+          p_resumo: string
+          p_tipo: string
+        }
+        Returns: number
+      }
       producao_cadastrar_maquina_com_usuario: {
         Args: {
           p_conhecimento: string
@@ -37695,6 +38435,10 @@ export type Database = {
           p_usuario: string
         }
         Returns: string
+      }
+      producao_concluir_ordem: {
+        Args: { p_baixas?: Json; p_ordem: string }
+        Returns: undefined
       }
       producao_recalcular_minimo_peca: {
         Args: { p_produto: string }

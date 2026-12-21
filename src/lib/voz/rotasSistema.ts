@@ -78,6 +78,9 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   // ============ Menu Principal - Vendas ============
   { path: "/monitor-pedidos", titulo: "Monitor de Pedidos", aliases: ["monitoramento de pedidos", "aprovação de pedidos", "pedidos aguardando aprovação", "pedidos a faturar"] },
   { path: "/producao/ordens", titulo: "Ordens de Produção", aliases: ["ordem de produção", "produção"] },
+  { path: "/producao/encarregado", titulo: "Mesa do Encarregado", aliases: ["mesa do encarregado", "encarregado", "fila de produção", "prioridades da produção", "planejamento da produção"] },
+  { path: "/producao/apontamento", titulo: "Apontamento da Produção", aliases: ["apontamento de produção", "apontar produção", "bobinas em máquina", "perda de produção"] },
+  { path: "/producao/metas", titulo: "Metas de Produção", aliases: ["metas de produção", "meta diária", "metas x produzido"] },
   { path: "/pedidos-recebidos", titulo: "Pedidos Recebidos", aliases: ["pedidos"] },
   { path: "/roteirizador-visitas", titulo: "Roteirizador de Visitas", aliases: ["roteirizador", "roteirizacao de visitas"] },
   { path: "/vendas/programacao-visitas", titulo: "Programação de Visitas", aliases: ["programar visitas", "programacao das visitas"] },

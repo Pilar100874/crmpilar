@@ -142,6 +142,16 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Tabela"
     }
   ],
+  "Apontamento da Produção": [
+    {
+      "id": "dia",
+      "label": "Apontamento do dia"
+    },
+    {
+      "id": "bobinas",
+      "label": "Bobinas em máquina"
+    }
+  ],
   "Roteirizador Visitas": [
     {
       "id": "carteira",

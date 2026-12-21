@@ -1,0 +1,226 @@
+import { calcularProducao, converterQuantidade, unidadeCadastrada, type FichaProducao, type UnidadesCadastroPorProduto } from './fichaProducao';
+
+/**
+ * Finite-capacity production plan. Pure: the same input always yields the same plan, so the supervisor can
+ * simulate a change (priority, stop, absence, overtime) and compare it with the current plan before approving.
+ */
+export interface CalendarioProducao { horaInicio: string; horaFim: string; intervaloMinutos: number; /** 0 = domingo … 6 = sábado */ diasSemana: number[] }
+export type LimpezaQuando = 'fim_ordem' | 'troca_produto' | 'fim_dia';
+export interface MaquinaPlano { id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[] }
+/** `retorno` is the first day the machine works again; null = no forecast. */
+export interface ParadaPlano { maquinaId: string; inicio: string; retorno: string | null }
+export interface FaltaPlano { funcionarioId: string; data: string }
+export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
+export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
+export interface OrdemPlano { id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+export interface EntradaPlano {
+  hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
+  /** In queue order: the first one is produced first. */
+  ordens: OrdemPlano[];
+  fichas: Record<string, FichaProducao | undefined>; unidades: UnidadesCadastroPorProduto;
+  /** Raw-material balance per product, in the product's registered unit. */
+  saldos: Record<string, number>; compras: CompraPlano[];
+  paradas: ParadaPlano[]; faltas: FaltaPlano[]; horasExtras: HoraExtraPlano[]; horizonteDias?: number;
+}
+export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: string; inicio: string; fim: string; minutos: number; setupEvitado: number; limpeza: number; semOperador: string[]; remanejada: boolean }
+export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null }
+export type BloqueioOrdem = 'sem_ficha' | 'sem_materia' | 'sem_maquina';
+export interface OrdemPlanejada { id: string; numero: number; produtoId: string; dataNecessaria: string; inicio: string | null; fim: string | null; atrasoDias: number; bloqueio: BloqueioOrdem | null; etapas: EtapaPlanejada[]; materiais: MaterialPlanejado[]; remanejada: boolean }
+export type AlertaPlano =
+  | { tipo: 'materia_prima'; ordemId: string; produtoId: string; ate: string | null }
+  | { tipo: 'funcionario'; ordemId: string; maquinaId: string; datas: string[] }
+  | { tipo: 'maquina_parada'; ordemId: string; maquinaId: string | null }
+  | { tipo: 'sem_ficha'; ordemId: string }
+  | { tipo: 'atraso'; ordemId: string; dias: number };
+export interface Plano { ordens: OrdemPlanejada[]; alertas: AlertaPlano[]; /** Setup and material-change minutes actually spent. */ setupMinutos: number; /** Minutes used per machine and day. */ uso: Record<string, Record<string, number>> }
+
+const DIA = 86400000;
+export const somarDias = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DIA).toISOString().slice(0, 10);
+export const diasEntre = (de: string, ate: string) => Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / DIA);
+export const diaDaSemana = (iso: string) => new Date(iso + 'T00:00:00Z').getUTCDay();
+const minutosDe = (h: string) => { const [a, b] = h.split(':').map(Number); return a * 60 + (b || 0); };
+export const minutosDoTurno = (c: CalendarioProducao) => Math.max(0, minutosDe(c.horaFim) - minutosDe(c.horaInicio) - c.intervaloMinutos);
+/** An order counts as late when it ends after the needed date or cannot be produced at all. */
+export const ordemAtrasada = (o: OrdemPlanejada) => !!o.bloqueio || o.atrasoDias > 0;
+
+interface Ponto { dia: number; min: number }
+const depois = (a: Ponto, b: Ponto) => (a.dia > b.dia || (a.dia === b.dia && a.min >= b.min) ? a : b);
+
+export function planejar(e: EntradaPlano): Plano {
+  const horizonte = e.horizonteDias ?? 180, turno = minutosDoTurno(e.calendario);
+  const maquinas = new Map(e.maquinas.map(m => [m.id, m]));
+  const datas = Array.from({ length: horizonte + 1 }, (_, i) => somarDias(e.hoje, i));
+  const faltas = new Set(e.faltas.map(f => `${f.funcionarioId}|${f.data}`));
+  const capacidade = (m: MaquinaPlano, dia: number, operadores: number): { min: number; motivo?: 'operador' } => {
+    const data = datas[dia];
+    if (e.paradas.some(p => p.maquinaId === m.id && p.inicio <= data && (!p.retorno || data < p.retorno))) return { min: 0 };
+    const extra = e.horasExtras.reduce((s, h) => s + (h.data === data && (!h.maquinaId || h.maquinaId === m.id) ? h.minutos : 0), 0);
+    const base = (e.calendario.diasSemana.includes(diaDaSemana(data)) ? turno : 0) + extra;
+    if (base <= 0) return { min: 0 };
+    if (m.operadores.length && m.operadores.filter(o => !faltas.has(`${o}|${data}`)).length < operadores) return { min: 0, motivo: 'operador' };
+    return { min: Math.max(0, base - (m.limpezaQuando === 'fim_dia' ? m.limpezaMinutos : 0)) };
+  };
+  const cursor = new Map<string, Ponto>(), ultimo = new Map<string, { produtoId: string; materialId?: string }>();
+  const alocar = (m: MaquinaPlano, minutos: number, apartir: Ponto, operadores: number) => {
+    const p = depois(cursor.get(m.id) ?? { dia: 0, min: 0 }, apartir);
+    let resto = minutos, inicio: Ponto | null = null; const semOperador: string[] = [], uso: [number, number][] = [];
+    for (let dia = p.dia; dia <= horizonte; dia++) {
+      const c = capacidade(m, dia, operadores), usado = dia === p.dia ? p.min : 0, livre = c.min - usado;
+      if (livre <= 1e-9) { if (c.motivo) semOperador.push(datas[dia]); continue; }
+      inicio ??= { dia, min: usado };
+      const t = Math.min(livre, resto); resto -= t; uso.push([dia, t]);
+      if (resto <= 1e-9) return { inicio, fim: { dia, min: usado + t }, semOperador, uso };
+    }
+    return null;
+  };
+  const consumido: Record<string, number> = {};
+  const chegadas = e.compras.map(c => ({ ...c, dia: Math.max(0, diasEntre(e.hoje, c.data)) })).sort((a, b) => a.dia - b.dia);
+  /** First day the needed quantity exists, after what earlier orders in the queue already took. */
+  const diaDisponivel = (produtoId: string, necessario: number): number | null => {
+    let disponivel = (e.saldos[produtoId] ?? 0) - (consumido[produtoId] ?? 0);
+    if (disponivel >= necessario - 1e-9) return 0;
+    for (const c of chegadas) if (c.produtoId === produtoId) { disponivel += c.quantidade; if (disponivel >= necessario - 1e-9) return c.dia; }
+    return null;
+  };
+  const plano: Plano = { ordens: [], alertas: [], setupMinutos: 0, uso: {} };
+
+  for (const ordem of e.ordens) {
+    const r: OrdemPlanejada = { id: ordem.id, numero: ordem.numero, produtoId: ordem.produtoId, dataNecessaria: ordem.dataNecessaria, inicio: null, fim: null, atrasoDias: 0, bloqueio: null, etapas: [], materiais: [], remanejada: false };
+    plano.ordens.push(r);
+    const f = e.fichas[ordem.produtoId];
+    if (!f || !f.etapas.length || !calcularProducao(f, ordem.quantidade)) { r.bloqueio = 'sem_ficha'; plano.alertas.push({ tipo: 'sem_ficha', ordemId: r.id }); continue; }
+
+    // Raw materials: registered option first; a substitute only when it is on hand and the machines accept it.
+    const escolhas: Record<string, string> = {}; let liberado = 0;
+    const aceita = (grupoId: string, opcaoId: string) => f.etapas.every(et => et.material_regra_id !== grupoId || et.opcoes.some(o => maquinas.has(o.maquina_id) && o.regras_materiais?.find(x => x.material_opcao_id === opcaoId)?.permitida !== false));
+    for (const g of [...f.materiais.filter(x => !x.segue_grupo_id), ...f.materiais.filter(x => x.segue_grupo_id)]) {
+      const avaliar = (opcaoId: string) => {
+        const m = calcularProducao(f, ordem.quantidade, { ...escolhas, [g.id]: opcaoId })!.materiais.find(x => x.grupo_id === g.id)!;
+        const unidade = unidadeCadastrada(e.unidades, m.produto_id);
+        const quantidade = converterQuantidade(m.quantidade_com_perda, m.unidade, unidade) ?? m.quantidade_com_perda;
+        return { opcaoId, produtoId: m.produto_id, quantidade, unidade, dia: diaDisponivel(m.produto_id, quantidade) };
+      };
+      const opcoes = g.opcoes.filter(o => aceita(g.id, o.id)).map(o => avaliar(o.id));
+      const padrao = opcoes[0] ?? avaliar(g.opcoes[0].id);
+      const escolhida = padrao.dia === 0 ? padrao : opcoes.find(o => o.dia === 0) ?? opcoes.filter(o => o.dia != null).sort((a, b) => a.dia! - b.dia!)[0] ?? padrao;
+      escolhas[g.id] = escolhida.opcaoId;
+      if (g.opcional && escolhida.dia !== 0) continue;
+      consumido[escolhida.produtoId] = (consumido[escolhida.produtoId] ?? 0) + escolhida.quantidade;
+      r.materiais.push({ grupoId: g.id, grupo: g.nome, produtoId: escolhida.produtoId, quantidade: escolhida.quantidade, unidade: escolhida.unidade, ...(escolhida.produtoId !== padrao.produtoId ? { substitutoDe: padrao.produtoId } : {}), disponivelEm: escolhida.dia == null ? null : datas[Math.min(escolhida.dia, horizonte)] });
+      if (escolhida.dia !== 0) plano.alertas.push({ tipo: 'materia_prima', ordemId: r.id, produtoId: escolhida.produtoId, ate: escolhida.dia == null ? null : datas[Math.min(escolhida.dia, horizonte)] });
+      if (escolhida.dia == null) r.bloqueio = 'sem_materia'; else liberado = Math.max(liberado, escolhida.dia);
+    }
+    if (r.bloqueio) continue;
+
+    // Steps in sequence; each one takes the fixed machine or, when it cannot run, the alternative that ends first.
+    let apartir: Ponto = { dia: Math.min(liberado, horizonte), min: 0 };
+    for (let i = 0; i < f.etapas.length; i++) {
+      const et = f.etapas[i];
+      const candidatas = et.opcoes.flatMap(o => {
+        const m = maquinas.get(o.maquina_id), c = calcularProducao(f, ordem.quantidade, { ...escolhas, [et.id]: o.id })?.etapas[i];
+        if (!m || !c || c.erro || c.minutosProducao == null) return [];
+        const antes = ultimo.get(m.id);
+        const setup = antes?.produtoId === ordem.produtoId ? 0 : c.setup, troca = c.material_id && antes?.materialId === c.material_id ? 0 : c.setupTrocaMaterial;
+        const limpeza = m.limpezaQuando === 'fim_ordem' ? m.limpezaMinutos : m.limpezaQuando === 'troca_produto' && antes && antes.produtoId !== ordem.produtoId ? m.limpezaMinutos : 0;
+        const minutos = setup + troca + c.minutosProducao + limpeza;
+        const vaga = alocar(m, minutos, apartir, o.operadores_necessarios ?? 1);
+        return vaga ? [{ m, vaga, minutos, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
+      });
+      const fixa = candidatas.find(c => c.m.id === ordem.maquinaId);
+      const melhor = fixa ?? [...candidatas].sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min)[0];
+      if (!melhor) {
+        r.bloqueio = 'sem_maquina';
+        plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: et.opcoes.find(o => o.maquina_id === ordem.maquinaId)?.maquina_id ?? et.opcoes[0]?.maquina_id ?? null });
+        break;
+      }
+      const remanejada = !!ordem.maquinaId && !fixa && et.opcoes.some(o => o.maquina_id === ordem.maquinaId);
+      if (remanejada) { r.remanejada = true; plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: ordem.maquinaId! }); }
+      cursor.set(melhor.m.id, melhor.vaga.fim); ultimo.set(melhor.m.id, { produtoId: ordem.produtoId, materialId: melhor.materialId });
+      plano.setupMinutos += melhor.pago;
+      for (const [dia, min] of melhor.vaga.uso) (plano.uso[melhor.m.id] ??= {})[datas[dia]] = (plano.uso[melhor.m.id][datas[dia]] ?? 0) + min;
+      if (melhor.vaga.semOperador.length) plano.alertas.push({ tipo: 'funcionario', ordemId: r.id, maquinaId: melhor.m.id, datas: melhor.vaga.semOperador });
+      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada });
+      apartir = melhor.vaga.fim;
+    }
+    if (r.bloqueio) { r.etapas = []; continue; }
+    r.inicio = r.etapas[0].inicio; r.fim = r.etapas[r.etapas.length - 1].fim;
+    r.atrasoDias = Math.max(0, diasEntre(ordem.dataNecessaria, r.fim));
+    if (r.atrasoDias) plano.alertas.push({ tipo: 'atraso', ordemId: r.id, dias: r.atrasoDias });
+  }
+  return plano;
+}
+
+export interface ImpactoOrdem { id: string; numero: number; antes: string | null; depois: string | null; /** Positive = ends later. */ dias: number; passouAAtrasar: boolean; deixouDeAtrasar: boolean }
+/** What a simulated plan changes for each order, so a change is understood before it is approved. */
+export function compararPlanos(antes: Plano, depois: Plano): { ordens: ImpactoOrdem[]; novasAtrasadas: ImpactoOrdem[]; recuperadas: ImpactoOrdem[]; alteradas: ImpactoOrdem[] } {
+  const base = new Map(antes.ordens.map(o => [o.id, o]));
+  const ordens = depois.ordens.map((d): ImpactoOrdem => {
+    const a = base.get(d.id);
+    return { id: d.id, numero: d.numero, antes: a?.fim ?? null, depois: d.fim, dias: a?.fim && d.fim ? diasEntre(a.fim, d.fim) : 0, passouAAtrasar: ordemAtrasada(d) && !(a && ordemAtrasada(a)), deixouDeAtrasar: !ordemAtrasada(d) && !!a && ordemAtrasada(a) };
+  });
+  return { ordens, novasAtrasadas: ordens.filter(o => o.passouAAtrasar), recuperadas: ordens.filter(o => o.deixouDeAtrasar), alteradas: ordens.filter(o => o.dias !== 0 || o.passouAAtrasar || o.deixouDeAtrasar) };
+}
+
+/** Moves one order to another queue position, keeping the others in their relative order. */
+export function moverNaFila<T extends { id: string }>(ordens: T[], id: string, posicao: number): T[] {
+  const item = ordens.find(o => o.id === id);
+  if (!item) return ordens;
+  const resto = ordens.filter(o => o.id !== id);
+  resto.splice(Math.max(0, Math.min(posicao, resto.length)), 0, item);
+  return resto;
+}
+
+export interface SugestaoAgrupamento { tipo: 'produto' | 'materia_prima'; chave: string; ordemIds: string[]; economiaMinutos: number; /** Whole queue after grouping. */ sequencia: string[] }
+/**
+ * Orders worth running back to back: same product (no new setup) or same raw material on the same machine
+ * (no material change). Only groupings that save time without making any order late are suggested.
+ */
+export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
+  const base = planejar(e), grupos = new Map<string, { tipo: 'produto' | 'materia_prima'; chave: string; ids: string[] }>();
+  const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const g = grupos.get(tipo + chave) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(tipo + chave, g); };
+  for (const o of base.ordens) {
+    if (o.bloqueio) continue;
+    juntar('produto', o.produtoId, o.id);
+    const f = e.fichas[o.produtoId], et = f?.etapas.find(x => x.material_regra_id), mat = o.materiais.find(m => m.grupoId === et?.material_regra_id);
+    const maquina = o.etapas.find(x => x.etapaId === et?.id)?.maquinaId;
+    if (mat && maquina) juntar('materia_prima', `${mat.produtoId}|${maquina}`, o.id);
+  }
+  const vistos = new Set<string>(), sugestoes: SugestaoAgrupamento[] = [];
+  for (const g of grupos.values()) {
+    if (g.ids.length < 2) continue;
+    const posicoes = g.ids.map(id => e.ordens.findIndex(o => o.id === id));
+    if (posicoes[posicoes.length - 1] - posicoes[0] === g.ids.length - 1) continue; // already together
+    const membros = new Set(g.ids), nova = e.ordens.filter(o => !membros.has(o.id));
+    nova.splice(posicoes[0], 0, ...e.ordens.filter(o => membros.has(o.id)));
+    const assinatura = nova.map(o => o.id).join(',');
+    if (vistos.has(assinatura)) continue; vistos.add(assinatura);
+    const simulado = planejar({ ...e, ordens: nova }), economia = base.setupMinutos - simulado.setupMinutos;
+    if (economia > 1e-6 && !compararPlanos(base, simulado).novasAtrasadas.length) sugestoes.push({ tipo: g.tipo, chave: g.chave, ordemIds: g.ids, economiaMinutos: economia, sequencia: nova.map(o => o.id) });
+  }
+  return sugestoes.sort((a, b) => b.economiaMinutos - a.economiaMinutos);
+}
+
+export interface PlanoHorasExtras { extras: HoraExtraPlano[]; plano: Plano; /** Late orders overtime cannot recover. */ semSolucao: string[]; minutos: number }
+/** Smallest overtime (earliest days first, on the machine that holds each late order) that puts orders back on time. */
+export function sugerirHorasExtras(e: EntradaPlano, opcoes: { maxPorDiaMinutos: number; incluirSabado?: boolean }): PlanoHorasExtras {
+  const extras: HoraExtraPlano[] = [], semSolucao = new Set<string>(), turno = minutosDoTurno(e.calendario);
+  let plano = planejar(e);
+  for (let volta = 0; volta < 80 && opcoes.maxPorDiaMinutos > 0; volta++) {
+    const atrasada = plano.ordens.find(o => o.atrasoDias > 0 && !o.bloqueio && !semSolucao.has(o.id));
+    if (!atrasada) break;
+    const etapa = [...atrasada.etapas].sort((a, b) => b.minutos - a.minutos)[0];
+    const limite = diasEntre(e.hoje, atrasada.fim!);
+    let escolhido: HoraExtraPlano | null = null;
+    for (let d = 0; d <= limite && !escolhido; d++) {
+      const data = somarDias(e.hoje, d), util = e.calendario.diasSemana.includes(diaDaSemana(data));
+      if (!util && !(opcoes.incluirSabado && diaDaSemana(data) === 6)) continue;
+      const teto = util ? opcoes.maxPorDiaMinutos : turno;
+      const ja = [...e.horasExtras, ...extras].reduce((s, h) => s + (h.data === data && (!h.maquinaId || h.maquinaId === etapa.maquinaId) ? h.minutos : 0), 0);
+      if (teto - ja > 0) escolhido = { maquinaId: etapa.maquinaId, data, minutos: teto - ja };
+    }
+    if (!escolhido) { semSolucao.add(atrasada.id); continue; }
+    extras.push(escolhido);
+    plano = planejar({ ...e, horasExtras: [...e.horasExtras, ...extras] });
+  }
+  return { extras, plano, semSolucao: plano.ordens.filter(o => o.atrasoDias > 0 && !o.bloqueio).map(o => o.id), minutos: extras.reduce((s, h) => s + h.minutos, 0) };
+}
