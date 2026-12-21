@@ -12,6 +12,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorProduto";
 import { dataBr, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { MOTIVOS_PRODUCAO, rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
+import { CONFIG_PADRAO, hojeIso, prazoPadrao } from "@/lib/producao/dadosProducao";
 import { lerFicha } from "@/lib/producao/fichaProducao";
 
 const sb = supabase as any;
@@ -58,13 +59,21 @@ export default function OrdensProducao() {
     if (!novo || !estabelecimentoId) return;
     if (!novo.produto_id) return toast.error("Escolha o produto");
     if (!(numero(novo.quantidade) > 0)) return toast.error("Informe a quantidade");
-    if (!novo.data_prevista) return toast.error("Informe o prazo para ficar pronto");
     if (novo.motivo === "reposicao_estoque" && !novo.reposicao_unidade_id) return toast.error("Escolha a unidade que receberá a reposição de estoque");
     setSalvando(true);
+    let prazo = novo.data_prevista;
+    if (!prazo) {
+      const [config, pedido] = await Promise.all([
+        sb.from("producao_config").select("*").eq("estabelecimento_id", estabelecimentoId).maybeSingle(),
+        novo.orcamento_id ? sb.from("orcamentos").select("created_at, data_entrega_cliente").eq("id", novo.orcamento_id).eq("estabelecimento_id", estabelecimentoId).single() : Promise.resolve({ data: null, error: null }),
+      ]);
+      if (config.error || pedido.error) { setSalvando(false); return toast.error("Não foi possível consultar o prazo do pedido e da produção"); }
+      prazo = pedido.data?.data_entrega_cliente || prazoPadrao({ ...CONFIG_PADRAO, ...(config.data ?? {}) }, pedido.data?.created_at || hojeIso());
+    }
     const { error } = await sb.from("producao_ordens").insert({
-      estabelecimento_id: estabelecimentoId, produto_id: novo.produto_id, quantidade: numero(novo.quantidade), data_prevista: novo.data_prevista,
+      estabelecimento_id: estabelecimentoId, produto_id: novo.produto_id, quantidade: numero(novo.quantidade), data_prevista: prazo,
       orcamento_id: novo.orcamento_id || null, observacoes: novo.observacoes.trim() || null, usuario_id: usuarioId,
-      data_necessaria: novo.data_prevista, motivo: novo.motivo, reposicao_unidade_id: novo.motivo === "reposicao_estoque" ? novo.reposicao_unidade_id : null,
+      data_necessaria: novo.data_prevista || null, motivo: novo.motivo, reposicao_unidade_id: novo.motivo === "reposicao_estoque" ? novo.reposicao_unidade_id : null,
       unidade_id: (fichas[novo.produto_id] ? lerFicha(fichas[novo.produto_id]).unidade_id : null) ?? null,
     });
     setSalvando(false);
@@ -90,7 +99,7 @@ export default function OrdensProducao() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_8rem_11rem]">
             <div className="min-w-0 space-y-1"><Label htmlFor="op-produto">Produto produzido *</Label><SeletorProduto id="op-produto" produtos={produtos} valor={novo.produto_id} aoEscolher={(v) => setNovo({ ...novo, produto_id: v })} /></div>
             <div className="space-y-1"><Label htmlFor="op-qtd">Quantidade *</Label><Input id="op-qtd" inputMode="decimal" value={novo.quantidade} onChange={(e) => setNovo({ ...novo, quantidade: e.target.value })} /></div>
-            <div className="space-y-1"><Label htmlFor="op-data">Prazo para ficar pronto *</Label><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /></div>
+            <div className="space-y-1"><Label htmlFor="op-data">Prazo para ficar pronto</Label><p className="text-xs text-muted-foreground">Opcional: sem data, usa a entrega do pedido ou o prazo padrão da produção.</p><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="min-w-0 space-y-1"><Label htmlFor="op-motivo">Motivo da produção *</Label>

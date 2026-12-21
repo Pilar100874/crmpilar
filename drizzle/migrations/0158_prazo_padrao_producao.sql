@@ -1,0 +1,1 @@
+ALTER TABLE public.producao_config ADD COLUMN prazo_padrao_dias integer NOT NULL DEFAULT 10 CHECK (prazo_padrao_dias > 0), ADD COLUMN prazo_dias_trabalho boolean NOT NULL DEFAULT false;

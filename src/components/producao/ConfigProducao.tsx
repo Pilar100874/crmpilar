@@ -17,11 +17,12 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
   const [limpezas, setLimpezas] = useState(() => Object.fromEntries(dados.maquinas.map(m => [m.id, { minutos: String(m.limpeza_minutos), quando: m.limpeza_quando as string }])));
   const inteiro = (campo: keyof Config, v: string) => setC({ ...c, [campo]: Math.max(0, Math.round(Number(v) || 0)) });
   const salvar = async () => {
+    if (!Number.isInteger(c.prazo_padrao_dias) || c.prazo_padrao_dias < 1) return toast.error("Informe um prazo padrão de pelo menos 1 dia");
     if (c.hora_fim <= c.hora_inicio) return toast.error("O fim do turno deve ser depois do início");
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
     setSalvando(true);
-    const { piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos } = c;
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, updated_at: new Date().toISOString() });
+    const { piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -32,6 +33,13 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
   };
   return <div className="grid gap-3 lg:grid-cols-2" data-testid="config-producao">
     <Card><CardContent className="space-y-3 p-3">
+      <Titulo>Prioridades e prazo de entrega</Titulo>
+      <p className="text-xs text-muted-foreground">Pedidos de clientes vêm antes da reposição de estoque. A fila considera as datas de entrega e os agrupamentos só são sugeridos sem aumentar atrasos.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="space-y-1"><Label htmlFor="cfg-prazo">Prazo padrão de produção (dias)</Label><Input id="cfg-prazo" type="number" min="1" step="1" className="h-8" value={c.prazo_padrao_dias ?? 10} onChange={e => inteiro("prazo_padrao_dias", e.target.value)} /></div>
+        <div className="space-y-1"><Label htmlFor="cfg-contagem">Contagem do prazo</Label><Select value={c.prazo_dias_trabalho ? "trabalho" : "corridos"} onValueChange={v => setC({ ...c, prazo_dias_trabalho: v === "trabalho" })}><SelectTrigger id="cfg-contagem" className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="corridos">Dias corridos</SelectItem><SelectItem value="trabalho">Dias de trabalho da produção</SelectItem></SelectContent></Select></div>
+      </div>
+      <p className="text-xs text-muted-foreground">Sem entrega informada no pedido nem prazo específico na ordem, conta da criação do pedido (ou da ordem sem pedido). Datas já informadas são preservadas.</p>
       <Titulo>Turno de trabalho</Titulo>
       <div className="grid gap-2 sm:grid-cols-3">
         <div className="space-y-1"><Label htmlFor="cfg-inicio">Início</Label><Input id="cfg-inicio" type="time" className="h-8" value={c.hora_inicio.slice(0, 5)} onChange={e => setC({ ...c, hora_inicio: e.target.value })} /></div>

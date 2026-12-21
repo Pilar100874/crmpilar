@@ -12,7 +12,7 @@ export interface ParadaPlano { maquinaId: string; inicio: string; retorno: strin
 export interface FaltaPlano { funcionarioId: string; data: string }
 export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
 export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
-export interface OrdemPlano { id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+export interface OrdemPlano { prioridadePedido?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
 export interface EntradaPlano {
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
   /** In queue order: the first one is produced first. */
@@ -84,7 +84,7 @@ export function planejar(e: EntradaPlano): Plano {
   };
   const plano: Plano = { ordens: [], alertas: [], setupMinutos: 0, uso: {} };
 
-  for (const ordem of e.ordens) {
+  for (const ordem of [...e.ordens].sort((a, b) => Number(!!b.prioridadePedido) - Number(!!a.prioridadePedido))) {
     const r: OrdemPlanejada = { id: ordem.id, numero: ordem.numero, produtoId: ordem.produtoId, dataNecessaria: ordem.dataNecessaria, inicio: null, fim: null, atrasoDias: 0, bloqueio: null, etapas: [], materiais: [], remanejada: false };
     plano.ordens.push(r);
     const f = e.fichas[ordem.produtoId];
@@ -177,7 +177,7 @@ export interface SugestaoAgrupamento { tipo: 'produto' | 'materia_prima'; chave:
  */
 export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
   const base = planejar(e), grupos = new Map<string, { tipo: 'produto' | 'materia_prima'; chave: string; ids: string[] }>();
-  const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const g = grupos.get(tipo + chave) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(tipo + chave, g); };
+  const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const prioridade = !!e.ordens.find(o => o.id === id)?.prioridadePedido; const g = grupos.get(tipo + prioridade + chave) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(tipo + prioridade + chave, g); };
   for (const o of base.ordens) {
     if (o.bloqueio) continue;
     juntar('produto', o.produtoId, o.id);
@@ -195,7 +195,7 @@ export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
     const assinatura = nova.map(o => o.id).join(',');
     if (vistos.has(assinatura)) continue; vistos.add(assinatura);
     const simulado = planejar({ ...e, ordens: nova }), economia = base.setupMinutos - simulado.setupMinutos;
-    if (economia > 1e-6 && !compararPlanos(base, simulado).novasAtrasadas.length) sugestoes.push({ tipo: g.tipo, chave: g.chave, ordemIds: g.ids, economiaMinutos: economia, sequencia: nova.map(o => o.id) });
+    if (economia > 1e-6 && !compararPlanos(base, simulado).novasAtrasadas.length && !simulado.ordens.some(o => o.atrasoDias > (base.ordens.find(b => b.id === o.id)?.atrasoDias ?? 0))) sugestoes.push({ tipo: g.tipo, chave: g.chave, ordemIds: g.ids, economiaMinutos: economia, sequencia: nova.map(o => o.id) });
   }
   return sugestoes.sort((a, b) => b.economiaMinutos - a.economiaMinutos);
 }

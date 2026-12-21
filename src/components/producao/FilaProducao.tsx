@@ -16,16 +16,16 @@ const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "S
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
 export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao; hoje: string; recarregar: () => void }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
-  const salva: Fila = useMemo(() => dados.ordens.filter(o => restante(o) > 0).map(o => ({ id: o.id, maquinaId: o.maquina_id })), [dados]);
+  const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: o.maquinaId ?? null })), [dados, hoje]);
   const [rascunho, setRascunho] = useState<Fila | null>(null), [gravando, setGravando] = useState(false);
-  const fila = rascunho ?? salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
+  const fila = rascunho ? montarEntrada(dados, hoje, rascunho).ordens.map(o => ({ id: o.id, maquinaId: o.maquinaId ?? null })) : salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
   const entradaAtual = useMemo(() => montarEntrada(dados, hoje), [dados, hoje]), atual = useMemo(() => planejar(entradaAtual), [entradaAtual]);
   const entrada = useMemo(() => (simulando ? montarEntrada(dados, hoje, fila) : entradaAtual), [simulando, dados, hoje, fila, entradaAtual]);
   const plano = useMemo(() => (simulando ? planejar(entrada) : atual), [simulando, entrada, atual]);
   const impacto = useMemo(() => compararPlanos(atual, plano), [atual, plano]);
   const agrupamentos = useMemo(() => sugerirAgrupamentos(entrada), [entrada]);
   const ordem = (id: string) => dados.ordens.find(o => o.id === id)!, planejada = new Map(plano.ordens.map(o => [o.id, o]));
-  const desatualizadas = simulando ? 0 : atual.ordens.filter(o => o.fim && o.fim !== ordem(o.id).data_prevista).length;
+  const desatualizadas = simulando ? 0 : atual.ordens.filter((o, i) => (o.fim && o.fim !== ordem(o.id).data_prevista) || ordem(o.id).sequencia !== i + 1).length;
 
   const gravar = async (tipo: string, resumo: string) => {
     setGravando(true);
@@ -46,11 +46,12 @@ export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao
 
   if (!fila.length) return <Vazio>Nenhuma ordem de produção aberta. Crie ordens em Ordens de Produção ou aprove uma reposição de estoque.</Vazio>;
   return <div className="space-y-3" data-testid="fila-producao">
+    <p className="text-xs text-muted-foreground">Pedidos de clientes têm prioridade sobre reposição. A ordem inicial considera as entregas; alterações dentro de cada grupo passam pela simulação.</p>
     {simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
       <Titulo>Simulação — nada foi alterado na produção ainda</Titulo>
       {!impacto.alteradas.length && <p className="text-sm text-muted-foreground">Esta mudança não altera a previsão de nenhuma ordem.</p>}
       {!!impacto.novasAtrasadas.length && <div className="space-y-1"><p className="text-sm font-medium text-destructive">{impacto.novasAtrasadas.length} ordem(ns) passam a atrasar:</p>
-        {impacto.novasAtrasadas.map(i => <p key={i.id} className="text-sm">OP nº {i.numero} · {nomes.produto(ordem(i.id).produto_id)} · {nomes.motivo(ordem(i.id))} — de {dataBr(i.antes)} para {i.depois ? dataBr(i.depois) : "sem previsão"} (prazo {dataBr(ordem(i.id).data_necessaria)})</p>)}</div>}
+        {impacto.novasAtrasadas.map(i => <p key={i.id} className="text-sm">OP nº {i.numero} · {nomes.produto(ordem(i.id).produto_id)} · {nomes.motivo(ordem(i.id))} — de {dataBr(i.antes)} para {i.depois ? dataBr(i.depois) : "sem previsão"} (prazo {dataBr(plano.ordens.find(o => o.id === i.id)?.dataNecessaria)})</p>)}</div>}
       {!!impacto.recuperadas.length && <p className="text-sm text-success">{impacto.recuperadas.length} ordem(ns) voltam ao prazo: {impacto.recuperadas.map(i => `OP nº ${i.numero}`).join(", ")}</p>}
       {impacto.alteradas.filter(i => !i.passouAAtrasar && !i.deixouDeAtrasar).map(i => <p key={i.id} className="text-sm text-muted-foreground">OP nº {i.numero} · {nomes.motivo(ordem(i.id))}: {i.dias > 0 ? `termina ${i.dias} dia(s) depois` : `termina ${-i.dias} dia(s) antes`} ({dataBr(i.depois)})</p>)}
       <div className="flex flex-wrap justify-end gap-2">
@@ -60,8 +61,8 @@ export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao
     </CardContent></Card>}
 
     {!simulando && desatualizadas > 0 && <Card><CardContent className="flex flex-wrap items-center gap-2 p-3">
-      <p className="min-w-0 flex-1 text-sm">A previsão calculada de {desatualizadas} ordem(ns) é diferente da previsão gravada.</p>
-      <Button size="sm" variant="outline" disabled={gravando} onClick={() => gravar("prioridade", `${desatualizadas} previsão(ões) atualizada(s)`)}>Gravar previsões calculadas</Button>
+      <p className="min-w-0 flex-1 text-sm">A prioridade, posição ou previsão calculada de {desatualizadas} ordem(ns) é diferente do plano gravado.</p>
+      <Button size="sm" variant="outline" disabled={gravando} onClick={() => gravar("prioridade", `${desatualizadas} previsão(ões) atualizada(s)`)}>Gravar plano calculado</Button>
     </CardContent></Card>}
 
     {!!agrupamentos.length && <Card data-testid="sugestoes-agrupamento"><CardContent className="space-y-2 p-3">
@@ -83,7 +84,7 @@ export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-sm font-medium">OP nº {o.numero} · {nomes.produto(o.produto_id)}</p>
               <SeloMotivo ordem={o} dados={dados} />
-              <p className="text-xs text-muted-foreground">Falta produzir {qtd(restante(o))} de {qtd(o.quantidade)} · prazo {dataBr(o.data_necessaria ?? o.data_prevista)} · previsão <strong className={cn("text-foreground", r && r.atrasoDias > 0 && "text-destructive")}>{r?.fim ? dataBr(r.fim) : "sem previsão"}</strong>{simulando && mudou && mudou.dias !== 0 && <> (antes {dataBr(mudou.antes)})</>}</p>
+              <p className="text-xs text-muted-foreground">Falta produzir {qtd(restante(o))} de {qtd(o.quantidade)} · prazo {dataBr(r?.dataNecessaria)} · previsão <strong className={cn("text-foreground", r && r.atrasoDias > 0 && "text-destructive")}>{r?.fim ? dataBr(r.fim) : "sem previsão"}</strong>{simulando && mudou && mudou.dias !== 0 && <> (antes {dataBr(mudou.antes)})</>}</p>
             </div>
             <div className="flex shrink-0 gap-1">
               <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Passar para o início da fila" disabled={i === 0} onClick={() => setRascunho(moverNaFila(fila, f.id, 0))}><ChevronsUp className="h-4 w-4" /></Button>

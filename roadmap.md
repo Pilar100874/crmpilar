@@ -1,6 +1,7 @@
 # Roadmap — Biblioteca Modular de Veículos 3D (GLB)
 
 ## Módulo de produção
+- [x] Prioridade dos pedidos sobre reposição, entregas consideradas e prazo padrão configurável (10 dias inicialmente), com campo para dias corridos ou de trabalho. Testes e telas conferidos em computador/celular com dados e gravações simulados.
 - [x] Base e motor de planejamento (13 testes): motivo em cada ordem, fila, capacidade por máquina/operador, substituição de insumo, limpeza, agrupamento e horas extras.
 - [x] Mesa do Encarregado (fila com simulação de impacto, agrupamentos, faltas e máquinas paradas, previsões de quebra, horas extras, reposição, matéria-prima antecipada com conferência, configuração e piloto automático), Apontamento (dia, bobinas com conciliação, limpeza) e Metas x Produzido; conferidas em computador e celular com dados simulados e acesso de tela simulado, sem gravar nada.
 - [x] Estoque na conclusão: entrada do produto acabado, baixa das matérias-primas confirmadas e baixa do consumo real da bobina na pesagem; regras do banco conferidas em operação desfeita ao final.

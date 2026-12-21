@@ -26915,6 +26915,8 @@ export type Database = {
           intervalo_minutos: number
           max_hora_extra_dia_minutos: number
           piloto_automatico: boolean
+          prazo_dias_trabalho: boolean
+          prazo_padrao_dias: number
           updated_at: string
         }
         ComputedFields: never
@@ -26927,6 +26929,8 @@ export type Database = {
           intervalo_minutos?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
+          prazo_dias_trabalho?: boolean
+          prazo_padrao_dias?: number
           updated_at?: string
         }
         Update: {
@@ -26938,6 +26942,8 @@ export type Database = {
           intervalo_minutos?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
+          prazo_dias_trabalho?: boolean
+          prazo_padrao_dias?: number
           updated_at?: string
         }
         Relationships: [
@@ -27352,6 +27358,7 @@ export type Database = {
           quantidade_produzida: number
           reposicao_unidade_id: string | null
           sequencia: number
+          sequencia_aprovada: boolean
           status: string
           unidade_id: string | null
           updated_at: string
@@ -27378,6 +27385,7 @@ export type Database = {
           quantidade_produzida?: number
           reposicao_unidade_id?: string | null
           sequencia?: number
+          sequencia_aprovada?: boolean
           status?: string
           unidade_id?: string | null
           updated_at?: string
@@ -27403,6 +27411,7 @@ export type Database = {
           quantidade_produzida?: number
           reposicao_unidade_id?: string | null
           sequencia?: number
+          sequencia_aprovada?: boolean
           status?: string
           unidade_id?: string | null
           updated_at?: string

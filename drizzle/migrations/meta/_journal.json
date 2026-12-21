@@ -1107,6 +1107,20 @@
       "when": 1797887662455,
       "tag": "0157_exigencias_cliente_produto_etiqueta",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1797888392518,
+      "tag": "0158_prazo_padrao_producao",
+      "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1797888613356,
+      "tag": "0159_producao_preservar_fila_aprovada",
+      "breakpoints": true
     }
   ]
 }
