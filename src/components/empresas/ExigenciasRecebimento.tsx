@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { ListaSuspensa } from '@/components/orcamento/ListaSuspensa';
-import { lerRecebimentoPalete, OPCOES_RECEBIMENTO_PALETE, type RecebimentoPalete } from '@/lib/orcamento/exigenciasRecebimento';
+import { lerRecebimentoPalete, opcoesRecebimentoPalete, type RecebimentoPalete } from '@/lib/orcamento/exigenciasRecebimento';
 
 export function ExigenciasRecebimento({ palete, aoMudarPalete, exigeOrdemCompra, aoMudarOrdemCompra, bloqueado }: {
   palete?: string | null; aoMudarPalete: (v: RecebimentoPalete) => void;
@@ -14,7 +14,7 @@ export function ExigenciasRecebimento({ palete, aoMudarPalete, exigeOrdemCompra,
     <div className="min-w-0 space-y-1">
       <Label htmlFor={`${id}-palete`} className="text-xs">Recebimento em paletes</Label>
       <ListaSuspensa id={`${id}-palete`} valor={lerRecebimentoPalete(palete)} aoEscolher={v => aoMudarPalete(lerRecebimentoPalete(v))}
-        desabilitado={bloqueado} vazio="Selecione" opcoes={[...OPCOES_RECEBIMENTO_PALETE]} />
+        desabilitado={bloqueado} vazio="Selecione" opcoes={opcoesRecebimentoPalete(palete)} />
     </div>
     {aoMudarOrdemCompra && <>
       <label htmlFor={`${id}-oc`} className="flex cursor-pointer items-start gap-2 text-xs">

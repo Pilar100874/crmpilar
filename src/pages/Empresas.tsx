@@ -54,7 +54,7 @@ import { ConvertProspectDialog } from "@/components/empresas/ConvertProspectDial
 import { EmpresaLocalizacaoTab } from "@/components/empresas/EmpresaLocalizacaoTab";
 import { EmpresaAlertsBadge } from "@/components/empresas/EmpresaAlertsBadge";
 
-import { UserCheck, Wallet } from "lucide-react";
+import { UserCheck, Wallet, PackageCheck } from "lucide-react";
 import { EmpresaFinanceiroTab } from "@/components/empresas/EmpresaFinanceiroTab";
 
 
@@ -2668,6 +2668,15 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
                     Financeiro
                   </TabsTrigger>
                 )}
+                {variant === "empresa" && (
+                  <TabsTrigger
+                    value="recebimento"
+                    className="gap-2 py-3 sm:py-4 px-2 sm:px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none text-muted-foreground font-medium text-sm whitespace-nowrap"
+                  >
+                    <PackageCheck className="w-4 h-4" />
+                    Recebimento
+                  </TabsTrigger>
+                )}
                 <TabsTrigger
                   value="localizacao"
                   className="gap-2 py-3 sm:py-4 px-2 sm:px-1 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none text-muted-foreground font-medium text-sm whitespace-nowrap"
@@ -2888,8 +2897,6 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
                 </div>
               </section>
             </div>
-            <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
-              exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
           </TabsContent>
 
 
@@ -2928,6 +2935,11 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
               onLimiteChange={(valor) => setFormData({ ...formData, limite_credito: valor } as any)}
               podeDefinirCredito={podeDefinirCredito}
             />
+          </TabsContent>
+
+          <TabsContent value="recebimento" className="p-4 sm:p-8 mt-0">
+            <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+              exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
           </TabsContent>
 
           <TabsContent value="localizacao" className="p-6">

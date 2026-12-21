@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { faltaOrdemCompra, lerRecebimentoPalete } from './exigenciasRecebimento';
+import { faltaOrdemCompra, lerRecebimentoPalete, opcoesRecebimentoPalete } from './exigenciasRecebimento';
 
 describe('exigências de recebimento', () => {
-  it.each(['palete', 'pbr', 'descartavel'] as const)('preserva o padrão %s da empresa e a escolha do pedido', valor => {
+  it.each(['pbr', 'descartavel'] as const)('preserva o padrão %s da empresa e a escolha do pedido', valor => {
     expect(lerRecebimentoPalete(valor)).toBe(valor);
     expect(lerRecebimentoPalete(valor.toUpperCase())).toBe(valor);
+  });
+  it('não oferece mais a opção genérica, mas mantém cadastros antigos legíveis', () => {
+    expect(lerRecebimentoPalete('palete')).toBe('palete');
+    expect(opcoesRecebimentoPalete('pbr').map(o => o.id)).toEqual(['sem_exigencia', 'pbr', 'descartavel']);
+    expect(opcoesRecebimentoPalete('palete')[0]).toEqual({ id: 'palete', rotulo: 'Somente em paletes (cadastro antigo)' });
   });
   it('empresa sem exigência não impõe paletes', () => {
     expect(lerRecebimentoPalete(null)).toBe('sem_exigencia');

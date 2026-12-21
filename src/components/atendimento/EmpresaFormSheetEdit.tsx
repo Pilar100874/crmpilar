@@ -389,8 +389,9 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6">
               <Tabs value={activeTab} onValueChange={setActiveTab}>
-                <TabsList className="grid grid-cols-5 mb-4">
+                <TabsList className="mb-4 grid h-auto grid-cols-3 sm:grid-cols-6">
                   <TabsTrigger value="empresa">Empresa</TabsTrigger>
+                  <TabsTrigger value="recebimento">Recebimento</TabsTrigger>
                   <TabsTrigger value="segmentos">Segmentos *</TabsTrigger>
                   <TabsTrigger value="contatos">Contatos</TabsTrigger>
                   <TabsTrigger value="visitas">Visitas</TabsTrigger>
@@ -557,8 +558,11 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
                     onChange={(v) => setFormData({ ...formData, estado: v.uf, cidade: v.cidade, codigo_ibge: v.ibge } as any)}
                   />
 
-                <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
-                  exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+                </TabsContent>
+
+                <TabsContent value="recebimento" className="space-y-4">
+                  <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+                    exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
                 </TabsContent>
 
                 <TabsContent value="segmentos" className="space-y-4">

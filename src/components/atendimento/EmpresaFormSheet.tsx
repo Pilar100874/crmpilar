@@ -520,8 +520,9 @@ export function EmpresaFormSheet({ centralizado = false, open, onOpenChange, onS
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid grid-cols-2 mb-4">
+            <TabsList className="grid grid-cols-3 mb-4">
               <TabsTrigger value="empresa">Empresa</TabsTrigger>
+              <TabsTrigger value="recebimento">Recebimento</TabsTrigger>
               <TabsTrigger value="contatos">Contatos</TabsTrigger>
             </TabsList>
 
@@ -769,9 +770,12 @@ export function EmpresaFormSheet({ centralizado = false, open, onOpenChange, onS
                 </div>
               </Card>
 
-            <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
-                  exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
                 </TabsContent>
+
+            <TabsContent value="recebimento" className="space-y-4">
+              <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
+                exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+            </TabsContent>
 
             <TabsContent value="contatos" className="space-y-4">
               {/* Buscar contato existente */}

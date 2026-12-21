@@ -14,6 +14,7 @@ describe('exigências no cadastro e no orçamento', () => {
     const alterar = vi.fn();
     render(<ExigenciasRecebimento palete="pbr" aoMudarPalete={alterar} />);
     fireEvent.click(screen.getByRole('combobox', { name: 'Recebimento em paletes' }));
+    expect(screen.queryByRole('option', { name: /^Somente em paletes$/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('option', { name: 'Somente em paletes descartáveis' }));
     expect(alterar).toHaveBeenCalledWith('descartavel');
   });
