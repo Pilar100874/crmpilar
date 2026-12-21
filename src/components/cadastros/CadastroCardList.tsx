@@ -34,7 +34,7 @@ export const CadastroCardList: React.FC<CadastroCardListProps> = ({ items, class
           key={item.id}
           onClick={item.onClick}
           className={cn(
-            "rounded-2xl border border-border/50 bg-card shadow-sm p-3 flex flex-col gap-3",
+            "h-full min-w-0 rounded-2xl border border-border/50 bg-card shadow-sm p-3 flex flex-col gap-3",
             item.onClick && "cursor-pointer active:scale-[0.995] transition-transform"
           )}
         >
@@ -67,7 +67,7 @@ export const CadastroCardList: React.FC<CadastroCardListProps> = ({ items, class
 
           {item.actions && (
             <div
-              className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/40"
+              className="mt-auto flex flex-wrap items-center gap-1.5 pt-2 border-t border-border/40"
               onClick={(e) => e.stopPropagation()}
             >
               {item.actions}
