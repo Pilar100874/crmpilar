@@ -18,6 +18,7 @@ import { carregarPedidoSeparado, emLotes, type PedidoSeparado } from "@/lib/esto
 import { Caixa3D, TOKENS_ITENS } from "./Caixa3D";
 import { FORMATOS, ler, mensagem, numero, numeroPedido, origemEtiqueta } from "./comum";
 import { FotoProduto, LeitorCodigo, PainelEstacao, SeloEstado } from "./PainelEstacao";
+import { SituacaoPreparacaoCarga } from "./SituacaoPreparacaoCarga";
 
 interface PedidoFila { id: string; cliente: string; ordemCompra: string; paletes: number; fechados: number }
 type Excluir = { tipo: "item"; palete: PaletePedido; item: ItemPalete; nome: string } | { tipo: "palete"; palete: PaletePedido } | { tipo: "base"; base: BasePalete };
@@ -224,7 +225,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   const visiveis = (fila ?? []).filter(p => p.id !== pedidoId && (!busca.trim() || `${p.cliente} ${p.id} ${p.ordemCompra}`.toLowerCase().includes(busca.trim().toLowerCase())));
   const situacao = (p: PedidoFila) => !p.paletes ? { tom: "pronto" as const, texto: "Sem palete" } : p.fechados < p.paletes ? { tom: "aviso" as const, texto: "Montando" } : { tom: "ok" as const, texto: `${p.paletes} ${p.paletes === 1 ? "palete" : "paletes"}` };
   const listaPedidos = <PainelEstacao icone={ClipboardList} titulo={pedidoId ? "Outros pedidos separados" : "Escolha o pedido para montar o palete"} data-testid="fila-palete" lateral={<span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{visiveis.length}</span>}>
-    {!pedidoId && <p className="mb-2 text-xs text-muted-foreground">Etapa opcional: use só nos pedidos que saem em palete. Entram caixas já fechadas na embalagem, produtos soltos ou os dois juntos.</p>}
+    {!pedidoId && <p className="mb-2 text-xs text-muted-foreground">Obrigatória quando o cliente exige paletes; opcional nos demais pedidos. Entram caixas já fechadas na embalagem, produtos soltos ou os dois juntos. Para liberar a carga, coloque todo o pedido e feche todos os paletes.</p>}
     <div className="relative mb-2"><Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-9 pl-9 text-sm" aria-label="Buscar pedido separado" placeholder="Cliente, número do pedido ou ordem de compra" value={busca} onChange={e => setBusca(e.target.value)} /></div>
     {!fila && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Buscando pedidos separados...</p>}
     {fila && !visiveis.length && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{fila.length > (pedidoId ? 1 : 0) ? "Nenhum pedido com essa busca." : "Não há pedido com material separado. Separe um pedido primeiro."}</p>}
@@ -253,6 +254,7 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
       {pedido && itens.length > 0 && <BotaoCancelarPreparacao pedidoId={pedidoId} cliente={atual?.cliente} onFeito={() => { abrirPedido(''); recarregar(); }} />}
     </div>
     {!pedido && !erro && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o pedido...</p>}
+    {pedido && itens.length > 0 && <SituacaoPreparacaoCarga pedidoId={pedidoId} revisao={versao} />}
     {pedido && !itens.length && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Este pedido não tem material separado. Separe o pedido antes de montar o palete.</p>}
     {pedido && itens.length > 0 && <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <PainelEstacao icone={Layers} titulo="Montagem no palete" data-testid="bancada-palete" lateral={palete ? <SeloEstado tom={palete.fechadoEm ? "ok" : palete.itens.length ? "aviso" : "pronto"}>{palete.fechadoEm ? "Fechado" : palete.itens.length ? "Montando" : "Vazio"}</SeloEstado> : undefined}>

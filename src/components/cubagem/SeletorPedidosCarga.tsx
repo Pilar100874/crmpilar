@@ -16,6 +16,7 @@ import {
   type ResumoPedidoNaCarga,
 } from "@/lib/cubagem/separacaoCarga";
 import { qtd } from "@/lib/estoque/contexto";
+import { validarPedidosParaCarga } from "@/lib/estoque/preparacaoCarga";
 
 type ProdutoCarga = DadosCubagemProduto & { id: string; nome: string; sku?: string | null };
 interface PedidoOpcao {
@@ -56,7 +57,7 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
     let ativo = true;
     (async () => {
       const { data, error } = await supabase
-        .from("orcamentos")
+        .from("pedidos_prontos_carga")
         .select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
         .eq("estabelecimento_id", estabelecimentoId)
         .neq("etapa", "perdido")
@@ -94,6 +95,7 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
     if (carregandoId) return;
     setCarregandoId(p.id);
     try {
+      await validarPedidosParaCarga([{ pedidoId: p.id }]);
       const { data, error } = await supabase
         .from("orcamento_itens")
         .select("produto_id,quantidade,sentido_carga")
@@ -115,8 +117,8 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
       const semMedida = novas.filter((l) => ![l.comprimento, l.largura, l.altura, l.peso].every((n) => Number.isFinite(n) && n > 0)).length;
       if (ignorados > 0) toast.warning(`${ignorados} item(ns) do pedido ficaram de fora por não terem produto cadastrado.`);
       if (semMedida > 0) toast.warning(`${semMedida} produto(s) do pedido estão sem medidas ou peso. Preencha antes de simular.`);
-    } catch {
-      toast.error("Não foi possível ler os itens do pedido.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível ler os itens do pedido.");
     } finally {
       setCarregandoId("");
     }
@@ -180,7 +182,7 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
           </p>
         ) : visiveis.length === 0 ? (
           <p className="flex items-center gap-2 p-3 text-xs text-sim-muted">
-            <ClipboardList className="h-3.5 w-3.5" /> Nenhum pedido encontrado.
+            <ClipboardList className="h-3.5 w-3.5" /> Nenhum pedido separado e liberado para carga encontrado.
           </p>
         ) : (
           visiveis.map((p) => {
@@ -216,7 +218,7 @@ export function SeletorPedidosCarga({ estabelecimentoId, produtos, linhas, onAdi
         )}
       </div>
       <p className="text-[10px] leading-snug text-sim-muted">
-        Marque um ou mais pedidos. O planejamento só lê os itens: o pedido não é alterado.
+        Somente pedidos separados. Quando o cliente exige paletes, a paletização deve estar concluída. O pedido não é alterado.
       </p>
 
       <DeleteConfirmDialog

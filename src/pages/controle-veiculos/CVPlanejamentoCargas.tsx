@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { validarPedidosParaCarga } from "@/lib/estoque/preparacaoCarga";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -521,7 +522,9 @@ export default function CVPlanejamentoCargas() {
     setSelecionado(l.id);
   };
 
-  const simularNoWorker = (veicAlvo: Veiculo) => {
+  const simularNoWorker = async (veicAlvo: Veiculo) => {
+    try { await validarPedidosParaCarga(linhas); }
+    catch (e) { toast.error((e as Error).message); return; }
     const erro = validarMontagem(veicAlvo, linhasMotor);
     if (erro) {
       const faltante = linhas.find((l) => ![l.comprimento, l.largura, l.altura, l.peso].every((n) => Number.isFinite(n) && n > 0));
@@ -615,7 +618,7 @@ export default function CVPlanejamentoCargas() {
     return true;
   };
 
-  const irParaEtapa = (alvo: EtapaWizard) => {
+  const irParaEtapa = async (alvo: EtapaWizard) => {
     if (alvo === etapa) return;
     if (alvo === "origem") {
       if (!validarVolumesParaAvancar()) return;
@@ -635,6 +638,8 @@ export default function CVPlanejamentoCargas() {
       return;
     }
     if (alvo === "simulacao") {
+      try { await validarPedidosParaCarga(linhas); }
+      catch (e) { toast.error((e as Error).message); return; }
       if (!veiculo) {
         setEtapa("veiculo");
         toast.error(avisoSemVeiculo());
@@ -657,7 +662,11 @@ export default function CVPlanejamentoCargas() {
     setEtapa("volumes");
   };
 
-  const selecionarSugestaoVeiculo = (s: SugestaoVeiculo<Veiculo>, avancar = false) => {
+  const selecionarSugestaoVeiculo = async (s: SugestaoVeiculo<Veiculo>, avancar = false) => {
+    if (avancar) {
+      try { await validarPedidosParaCarga(linhas); }
+      catch (e) { toast.error((e as Error).message); return; }
+    }
     setVehicleId(s.veiculo.id);
     if (s.resultado) {
       setResultado(s.resultado);
@@ -688,6 +697,7 @@ export default function CVPlanejamentoCargas() {
     if (!linhas.length) return toast.error("Adicione os volumes da carga.");
     setSalvando(true);
     try {
+      await validarPedidosParaCarga(linhas);
       const base = {
         nome: nome.trim(),
         vehicle_id: usaTerceiro ? null : veiculo.id,
@@ -706,16 +716,18 @@ export default function CVPlanejamentoCargas() {
       setSalvo(serializado);
       await carregarPlanos();
       toast.success("Planejamento salvo.");
-    } catch {
-      toast.error("Não foi possível salvar o planejamento.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o planejamento.");
     } finally {
       setSalvando(false);
     }
   };
 
-  const abrirPlano = (id: string) => {
+  const abrirPlano = async (id: string) => {
     const p = planos.find((item) => item.id === id);
     if (!p) return;
+    try { await validarPedidosParaCarga(p.itens as unknown as VolumeCarga[]); }
+    catch (e) { toast.error((e as Error).message); return; }
     invalidar();
     setPlanId(p.id);
     setNome(p.nome);

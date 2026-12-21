@@ -24,6 +24,7 @@ import { Mapa3DSeparacao, MapaSeparacaoConteudo } from "./Mapa3DSeparacao";
 import { CodigoBarras, FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, SeloEstado, SeloLido, useTelaLarga } from "./PainelEstacao";
 import { FaturarParcialDialog } from "./FaturarParcialDialog";
 import { descreverProgresso, dividirPedido } from "@/lib/estoque/separacaoParcial";
+import { SituacaoPreparacaoCarga } from "./SituacaoPreparacaoCarga";
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
 type Modo = "um" | "varios";
@@ -512,6 +513,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                   : <p className="mt-1 text-sm text-muted-foreground">Nada deste item foi separado; ele continua pendente no pedido.</p>}
               </div>; })}
             {s && (pronto || !!saldoId) && <Button type="button" size="sm" className="mt-2" onClick={() => setParametros({ tela: "embalar", pedido: id })} data-testid="ir-para-embalagem"><PackageOpen className="mr-1.5 h-4 w-4" />Embalar e etiquetar<ArrowRight className="ml-1.5 h-4 w-4" /></Button>}
+            {s && (pronto || !!saldoId) && <SituacaoPreparacaoCarga pedidoId={id} revisao={s} onPaletizar={() => setParametros({ tela: 'palete', pedido: id })} />}
             {divisao && divisao.total > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="progresso-pedido">
               <p className="text-sm text-muted-foreground">{descreverProgresso(divisao)}</p>
               {divisao.pode && !outros.length && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}

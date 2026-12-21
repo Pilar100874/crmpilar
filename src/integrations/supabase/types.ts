@@ -3906,6 +3906,13 @@ export type Database = {
             referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "fk_automacoes_vendas_log_orcamento"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
         ]
       }
       avisos_lidos: {
@@ -11073,6 +11080,13 @@ export type Database = {
             referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "estoque_separacao_paletes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
         ]
       }
       estoque_separacao_travas: {
@@ -11110,6 +11124,13 @@ export type Database = {
             columns: ["orcamento_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacao_travas_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
           {
@@ -11293,6 +11314,13 @@ export type Database = {
             referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "estoque_separacao_volumes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
         ]
       }
       estoque_separacoes: {
@@ -11333,6 +11361,13 @@ export type Database = {
             columns: ["orcamento_id"]
             isOneToOne: true
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estoque_separacoes_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: true
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
           {
@@ -19273,6 +19308,13 @@ export type Database = {
             referencedRelation: "orcamentos"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "orcamento_historico_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
         ]
       }
       orcamento_itens: {
@@ -19331,6 +19373,13 @@ export type Database = {
             columns: ["orcamento_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamento_itens_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
           {
@@ -19562,10 +19611,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "orcamentos_orcamento_origem_id_fkey"
+            columns: ["orcamento_origem_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "orcamentos_saldo_do_pedido_id_fkey"
             columns: ["saldo_do_pedido_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_saldo_do_pedido_id_fkey"
+            columns: ["saldo_do_pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
           {
@@ -19774,6 +19837,13 @@ export type Database = {
             columns: ["orcamento_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pedido_tracking_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
         ]
@@ -26550,6 +26620,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "producao_ordens_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "producao_ordens_produto_id_fkey"
             columns: ["produto_id"]
             isOneToOne: false
@@ -27302,6 +27379,13 @@ export type Database = {
             columns: ["orcamento_id"]
             isOneToOne: false
             referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "produtos_sugeridos_orcamento_id_fkey"
+            columns: ["orcamento_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
             referencedColumns: ["id"]
           },
           {
@@ -35762,6 +35846,250 @@ export type Database = {
       }
     }
     Views: {
+      pedidos_prontos_carga: {
+        Row: {
+          ajuste_condicao_percentual: number | null
+          aprovado_em: string | null
+          aprovado_por: string | null
+          cliente_id: string | null
+          condicao_pagamento_id: string | null
+          consumidor_final_venda: boolean | null
+          created_at: string | null
+          data_entrega_cliente: string | null
+          data_envio: string | null
+          data_modificacao_cliente: string | null
+          data_visualizacao: string | null
+          destinacao_mercadoria: string | null
+          empresa_id: string | null
+          especie_volumes: string | null
+          estabelecimento_id: string | null
+          etapa: string | null
+          faturado_parcial_em: string | null
+          frete_cobrado: number | null
+          frete_terceiros: Json | null
+          id: string | null
+          motivo_perda: string | null
+          observacao_aprovacao: string | null
+          observacoes: string | null
+          orcamento_origem_id: string | null
+          ordem_compra_cliente: string | null
+          origem: string | null
+          pendencias_aprovacao: Json | null
+          percentual_desconto: number | null
+          placa_veiculo: string | null
+          presenca_comprador: string | null
+          recebimento_palete: string | null
+          saldo_do_pedido_id: string | null
+          status: string | null
+          tipo_frete: string | null
+          tipo_operacao_id: string | null
+          tipo_pagamento_id: string | null
+          token_compartilhamento: string | null
+          transportadora_id: string | null
+          uf_veiculo: string | null
+          unidade_id: string | null
+          updated_at: string | null
+          valor_desconto: number | null
+          valor_total: number | null
+          veiculo_carga_sugestao: Json | null
+          vendedor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          ajuste_condicao_percentual?: number | null
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          cliente_id?: string | null
+          condicao_pagamento_id?: string | null
+          consumidor_final_venda?: boolean | null
+          created_at?: string | null
+          data_entrega_cliente?: string | null
+          data_envio?: string | null
+          data_modificacao_cliente?: string | null
+          data_visualizacao?: string | null
+          destinacao_mercadoria?: string | null
+          empresa_id?: string | null
+          especie_volumes?: string | null
+          estabelecimento_id?: string | null
+          etapa?: string | null
+          faturado_parcial_em?: string | null
+          frete_cobrado?: number | null
+          frete_terceiros?: Json | null
+          id?: string | null
+          motivo_perda?: string | null
+          observacao_aprovacao?: string | null
+          observacoes?: string | null
+          orcamento_origem_id?: string | null
+          ordem_compra_cliente?: string | null
+          origem?: string | null
+          pendencias_aprovacao?: Json | null
+          percentual_desconto?: number | null
+          placa_veiculo?: string | null
+          presenca_comprador?: string | null
+          recebimento_palete?: string | null
+          saldo_do_pedido_id?: string | null
+          status?: string | null
+          tipo_frete?: string | null
+          tipo_operacao_id?: string | null
+          tipo_pagamento_id?: string | null
+          token_compartilhamento?: string | null
+          transportadora_id?: string | null
+          uf_veiculo?: string | null
+          unidade_id?: string | null
+          updated_at?: string | null
+          valor_desconto?: number | null
+          valor_total?: number | null
+          veiculo_carga_sugestao?: Json | null
+          vendedor_id?: string | null
+        }
+        Update: {
+          ajuste_condicao_percentual?: number | null
+          aprovado_em?: string | null
+          aprovado_por?: string | null
+          cliente_id?: string | null
+          condicao_pagamento_id?: string | null
+          consumidor_final_venda?: boolean | null
+          created_at?: string | null
+          data_entrega_cliente?: string | null
+          data_envio?: string | null
+          data_modificacao_cliente?: string | null
+          data_visualizacao?: string | null
+          destinacao_mercadoria?: string | null
+          empresa_id?: string | null
+          especie_volumes?: string | null
+          estabelecimento_id?: string | null
+          etapa?: string | null
+          faturado_parcial_em?: string | null
+          frete_cobrado?: number | null
+          frete_terceiros?: Json | null
+          id?: string | null
+          motivo_perda?: string | null
+          observacao_aprovacao?: string | null
+          observacoes?: string | null
+          orcamento_origem_id?: string | null
+          ordem_compra_cliente?: string | null
+          origem?: string | null
+          pendencias_aprovacao?: Json | null
+          percentual_desconto?: number | null
+          placa_veiculo?: string | null
+          presenca_comprador?: string | null
+          recebimento_palete?: string | null
+          saldo_do_pedido_id?: string | null
+          status?: string | null
+          tipo_frete?: string | null
+          tipo_operacao_id?: string | null
+          tipo_pagamento_id?: string | null
+          token_compartilhamento?: string | null
+          transportadora_id?: string | null
+          uf_veiculo?: string | null
+          unidade_id?: string | null
+          updated_at?: string | null
+          valor_desconto?: number | null
+          valor_total?: number | null
+          veiculo_carga_sugestao?: Json | null
+          vendedor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orcamentos_aprovado_por_fkey"
+            columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_condicao_pagamento_id_fkey"
+            columns: ["condicao_pagamento_id"]
+            isOneToOne: false
+            referencedRelation: "condicoes_pagamento"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_orcamento_origem_id_fkey"
+            columns: ["orcamento_origem_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_orcamento_origem_id_fkey"
+            columns: ["orcamento_origem_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_saldo_do_pedido_id_fkey"
+            columns: ["saldo_do_pedido_id"]
+            isOneToOne: false
+            referencedRelation: "orcamentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_saldo_do_pedido_id_fkey"
+            columns: ["saldo_do_pedido_id"]
+            isOneToOne: false
+            referencedRelation: "pedidos_prontos_carga"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_tipo_operacao_id_fkey"
+            columns: ["tipo_operacao_id"]
+            isOneToOne: false
+            referencedRelation: "fiscal_tipos_operacao"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_tipo_pagamento_id_fkey"
+            columns: ["tipo_pagamento_id"]
+            isOneToOne: false
+            referencedRelation: "tipos_pagamento"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_transportadora_id_fkey"
+            columns: ["transportadora_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orcamentos_vendedor_id_fkey"
+            columns: ["vendedor_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ponto_banco_horas_a_expirar: {
         Row: {
           banco_horas_prazo_meses: number | null
@@ -36025,6 +36353,10 @@ export type Database = {
           deposito: string
           id: string
         }[]
+      }
+      estoque_motivo_bloqueio_carga: {
+        Args: { p_orcamento: string }
+        Returns: string
       }
       estoque_mover_itens: {
         Args: { p_destino: string; p_itens: Json; p_origem: string }

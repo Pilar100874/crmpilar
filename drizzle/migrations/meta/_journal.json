@@ -1037,6 +1037,13 @@
       "when": 1797811222265,
       "tag": "0147_cancelamento_posicao_separacao",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1797859586687,
+      "tag": "0148_pedidos_separados_prontos_carga",
+      "breakpoints": true
     }
   ]
 }

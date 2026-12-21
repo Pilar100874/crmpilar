@@ -175,3 +175,9 @@
 - [x] Escolher pelo mapa entre as vagas disponíveis do depósito, preservando reservas.
 - [x] Confirmar e gravar um item por vez, mantendo os demais pendentes para retomada.
 - [x] 19 testes passaram; escolha visual, coleta individual, pausa e retomada conferidas no computador e celular com respostas simuladas, sem movimentar pedidos reais.
+
+## Liberação para planejamento de carga
+- [x] Listar apenas pedidos separados e validar novamente ao incluir, abrir, simular e salvar; gravação protegida pela mesma regra.
+- [x] Exigir paletização completa nos pedidos com recebimento em paletes e mostrar a pendência na separação e montagem.
+- [x] 24 testes passaram e dez casos da regra de preparação foram conferidos sem gravar dados; avisos conferidos no navegador com respostas simuladas e leitura real da lista autenticada.
+- [ ] Fluxo completo em tela: o grupo da sessão disponível não libera Planejamento de carga; depende de acesso autorizado. Nenhum pedido real foi movimentado.
