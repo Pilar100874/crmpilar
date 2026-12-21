@@ -27287,6 +27287,7 @@ export type Database = {
           modelo: string | null
           nome: string
           observacoes: string | null
+          setor: string | null
           unidade_id: string | null
         }
         ComputedFields: never
@@ -27303,6 +27304,7 @@ export type Database = {
           modelo?: string | null
           nome: string
           observacoes?: string | null
+          setor?: string | null
           unidade_id?: string | null
         }
         Update: {
@@ -27318,6 +27320,7 @@ export type Database = {
           modelo?: string | null
           nome?: string
           observacoes?: string | null
+          setor?: string | null
           unidade_id?: string | null
         }
         Relationships: [
@@ -38501,6 +38504,10 @@ export type Database = {
       }
       port_is_gestor: { Args: { _user_id: string }; Returns: boolean }
       port_is_staff: { Args: { _user_id: string }; Returns: boolean }
+      producao_analise_periodo: {
+        Args: { p_fim: string; p_inicio: string }
+        Returns: Json
+      }
       producao_aplicar_plano: {
         Args: {
           p_automatico?: boolean

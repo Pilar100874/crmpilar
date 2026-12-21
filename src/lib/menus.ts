@@ -34,6 +34,7 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   { id: "Mesa do Encarregado", label: "Mesa do Encarregado", category: "Vendas" },
   { id: "Apontamento da Produção", label: "Apontamento da Produção", category: "Vendas" },
   { id: "Metas de Produção", label: "Metas de Produção", category: "Vendas" },
+  { id: "Análise da Produção", label: "Análise da Produção", category: "Vendas" },
   { id: "Produção Modo TV", label: "Produção — Modo TV", category: "Vendas" },
   { id: "Produção Rotina do Setor", label: "Produção — Rotina do Setor", category: "Vendas" },
   { id: "Pedidos Perdidos", label: "Pedidos perdidos", category: "Vendas" },

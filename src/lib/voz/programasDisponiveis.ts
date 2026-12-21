@@ -83,6 +83,7 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   { path: "/producao/encarregado", label: "Mesa do Encarregado", categoria: "Vendas" },
   { path: "/producao/apontamento", label: "Apontamento da Produção", categoria: "Vendas" },
   { path: "/producao/metas", label: "Metas de Produção", categoria: "Vendas" },
+  { path: "/producao/analise", label: "Análise da Produção", categoria: "Vendas" },
   { path: "/producao/tv", label: "Produção — Modo TV", categoria: "Vendas" },
   { path: "/producao/setor", label: "Produção — Rotina do Setor", categoria: "Vendas" },
   { path: "/estoque/saldos", label: "Estoque - Saldos", categoria: "Estoque" },

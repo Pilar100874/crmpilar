@@ -1135,6 +1135,13 @@
       "when": 1797888967087,
       "tag": "0161_usuario_permissao_liberar_fila_producao",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1797889884675,
+      "tag": "0162_producao_analise_periodo_setor_maquina",
+      "breakpoints": true
     }
   ]
 }
