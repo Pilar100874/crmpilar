@@ -1,5 +1,5 @@
 /** An open internal production order (status aberta / em_producao). */
-export interface OrdemProducaoAberta { numero: number; produtoId: string; pedidoId: string | null; quantidade: number; dataPrevista: string }
+export interface OrdemProducaoAberta { id?: string; numero: number; produtoId: string; pedidoId: string | null; quantidade: number; dataPrevista: string }
 export interface PrevisaoProducao {
   /** Expected end of production (YYYY-MM-DD); null when no open order serves this item. */
   data: string | null; ordens: number[];

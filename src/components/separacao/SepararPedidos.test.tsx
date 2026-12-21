@@ -69,6 +69,18 @@ describe('separação por item', () => {
     await screen.findByText(/Para continuar em outro momento/);
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
+  it('colore os itens disponíveis e alterna entre cartões e lista', async () => {
+    abrir(); await escolherPedido();
+    fireEvent.click(screen.getByRole('button', { name: 'Começar a separar' }));
+    const painel = await screen.findByTestId('lista-separacao');
+    expect(painel).toHaveAttribute('data-visualizacao', 'cards');
+    expect(screen.getAllByTestId('linha-coleta')[0]).toHaveAttribute('data-situacao', 'em_estoque');
+    expect(screen.getAllByTestId('situacao-item')[0]).toHaveTextContent('Totalmente disponível para separar');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver em lista' }));
+    expect(painel).toHaveAttribute('data-visualizacao', 'lista');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver em cartões' }));
+    expect(painel).toHaveAttribute('data-visualizacao', 'cards');
+  });
   it('mantém a quantidade digitada se a coleta falhar', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'Falha de rede' } });
     abrir(); await escolherPedido();

@@ -8,6 +8,7 @@ import { codigosDoProduto } from "@/lib/estoque/leituraProduto";
 import { chaveItem } from "@/lib/estoque/travasSeparacao";
 import { useQuery } from '@tanstack/react-query';
 import type { OrdemProducaoAberta } from '@/lib/estoque/previsaoProducao';
+import type { CompraEntrada } from '@/lib/orcamento/atendimentoPedido';
 import { recortarPicking, type ItemDeposito } from '@/lib/estoque/depositosPicking';
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
@@ -15,7 +16,7 @@ export const ETAPAS_PICKING = ["pedido", "a_faturar"] as const;
 export interface PedidoOpcao { id: string; etapa: string | null; created_at: string; cliente: string }
 export interface SeparacaoAtiva { id: string; orcamento_id: string; vaga_id: string | null; status: string }
 type Separacao = SeparacaoAtiva;
-export interface DadosPicking { /** Open production orders of the in-house items of these orders. */ producao?: OrdemProducaoAberta[]; pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[]; /** Sector → racks and floor slots the walk goes around. */ obstaculos: Record<string, Obstaculo[]> }
+export interface DadosPicking { /** Open production orders of the in-house items of these orders. */ producao?: OrdemProducaoAberta[]; /** Open purchase orders awaiting receipt. */ compras?: CompraEntrada[]; pedidos: PedidoPicking[]; coletas: ColetaFeita[]; estoque: EstoqueEndereco[]; vagas: VagaSeparacao[]; /** Sector → racks and floor slots the walk goes around. */ obstaculos: Record<string, Obstaculo[]> }
 type Dados = DadosPicking;
 interface Entrada {
   estabelecimentoId: string; setores: SetorEstoque[];
@@ -122,7 +123,14 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
         for (const lote of emLotes([...new Set(pedidos.flatMap(p => p.itens.filter(i => i.produzido).map(i => i.produtoId)))])) {
           const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("producao_ordens").select("id,numero,produto_id,orcamento_id,quantidade,data_prevista")
             .eq("estabelecimento_id", estabelecimentoId).in("status", ["aberta", "em_producao"]).in("produto_id", lote).order("id").range(a, b));
-          producao.push(...linhas.map(o => ({ numero: o.numero, produtoId: o.produto_id, pedidoId: o.orcamento_id, quantidade: Number(o.quantidade) || 0, dataPrevista: o.data_prevista })));
+          producao.push(...linhas.map(o => ({ id: o.id, numero: o.numero, produtoId: o.produto_id, pedidoId: o.orcamento_id, quantidade: Number(o.quantidade) || 0, dataPrevista: o.data_prevista })));
+        }
+        const compras: CompraEntrada[] = [];
+        for (const lote of emLotes(produtoIds)) {
+          const linhas = await carregarTodosPaginado<any>((a, b) => supabase.from("compras_pedido_itens")
+            .select("id,produto_id,quantidade,quantidade_recebida,data_prevista,compras_pedidos!inner(numero,status)")
+            .eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto").in("produto_id", lote).order("id").range(a, b));
+          compras.push(...linhas.map(c => ({ id: c.id, numero: c.compras_pedidos?.numero, produtoId: c.produto_id, quantidade: Math.max(0, Number(c.quantidade) - Number(c.quantidade_recebida || 0)), dataPrevista: c.data_prevista })));
         }
         const estoque: EstoqueEndereco[] = [];
         for (const lote of emLotes(produtoIds)) {
@@ -153,7 +161,7 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
           return { id: l.id, setorId: config.id, setor: config.nome, codigo: codigoLocalizacao(l, config), x: g.x, z: g.z, livre: !ocupadas.has(l.id) && !reservadas.has(l.id) };
         });
         if (!ativo) return;
-        setErro(""); setDados({ pedidos, coletas, estoque, vagas, obstaculos, producao });
+        setErro(""); setDados({ pedidos, coletas, estoque, vagas, obstaculos, producao, compras });
       } catch { if (ativo) { setErro("Não foi possível montar o trajeto. Tente novamente."); setDados(null); } }
       finally { if (ativo) setCarregando(false); }
     })();

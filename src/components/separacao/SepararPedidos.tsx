@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Box, CalendarDays, Check, CircleCheck, CirclePause, Layers, ListChecks, Loader2, MapPin, Minus, Package, PackageOpen, PencilLine, Plus, Route, ScanLine, Search, SkipForward, TrendingDown, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, CalendarDays, Check, CircleCheck, CirclePause, Layers, LayoutGrid, List, ListChecks, Loader2, MapPin, Minus, Package, PackageOpen, PencilLine, Plus, Route, ScanLine, Search, SkipForward, TrendingDown, TriangleAlert, Users } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,8 @@ import { prepararPaginaOffline } from '@/lib/estoque/offlineApp';
 import { useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
 import { ColetaOffline } from './ColetaOffline';
 import { AvisoProducao } from './AvisoProducao';
+import { analisarSituacaoSeparacao, chaveSituacaoSeparacao } from '@/lib/estoque/situacaoSeparacao';
+import { CLASSE_SITUACAO, SituacaoSeparacao } from './SituacaoSeparacao';
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
 type Modo = "um" | "varios";
@@ -107,6 +109,14 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const vagasDoSetor = (setorId: string) => dados?.vagas.filter(v => v.setorId === setorId) ?? [];
   const separacaoDe = (pedidoId: string) => separacoes.find(s => s.orcamento_id === pedidoId && s.status === "em_separacao");
   const proximas = useMemo(() => coletasPorPedido(plano?.paradas ?? []), [plano]);
+  const visualizacao = parametros.get('visual') === 'lista' ? 'lista' : 'cards';
+  const mudarVisualizacao = (valor: 'cards' | 'lista') => setParametros(p => { const novo = new URLSearchParams(p); if (valor === 'lista') novo.set('visual', 'lista'); else novo.delete('visual'); return novo; }, { replace: true });
+  const situacoes = useMemo(() => dados ? analisarSituacaoSeparacao({
+    pedidos: dados.pedidos, coletas: dados.coletas, estoque: dados.estoque, producao: dados.producao, compras: dados.compras,
+    criados: Object.fromEntries((opcoes ?? []).map(o => [o.id, o.created_at])), depositos,
+  }) : new Map(), [dados, opcoes, depositos]);
+  const situacaoDe = (pedidoId: string, produtoId: string) => situacoes.get(chaveSituacaoSeparacao(pedidoId, produtoId));
+  const classeLista = visualizacao === 'cards' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-2';
 
   async function registrar(etapaFeita: "pedido_escolhido" | "vaga_definida" | "pausa", linhas: { pedidoId: string; detalhes: Record<string, unknown> }[]) {
     if (!linhas.length) return true;
@@ -487,17 +497,24 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                 ajuda={semLeitura.length ? `Falta ler: ${semLeitura.map(e => e.nome).join(", ")}. Use o leitor, a câmera ou digite o código.` : todos.length > conferidos ? "Bipe o código de barras ou o QR do produto para conferir se é o item certo." : "Todos os itens desta parada foram conferidos."} /></div>
             </PainelEstacao>
           </div>
-          <PainelEstacao icone={ListChecks} titulo="Lista de separação" data-testid="lista-separacao" lateral={<span className="flex items-center gap-2 text-xs text-muted-foreground"><span className="tabular-nums">Parada {indice + 1} de {paradas.length}</span><span className="w-24"><Segmentos total={paradas.length} feitos={indice} rotulo="Paradas já feitas" /></span></span>}>
+          <PainelEstacao icone={ListChecks} titulo="Lista de separação" data-testid="lista-separacao" data-visualizacao={visualizacao} lateral={<div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex rounded-lg border border-border bg-background p-0.5" role="group" aria-label="Modo de visualização da lista">
+              <Button type="button" size="sm" variant={visualizacao === 'cards' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" aria-label="Ver em cartões" aria-pressed={visualizacao === 'cards'} onClick={() => mudarVisualizacao('cards')}><LayoutGrid className="mr-1 h-3.5 w-3.5" />Cartões</Button>
+              <Button type="button" size="sm" variant={visualizacao === 'lista' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" aria-label="Ver em lista" aria-pressed={visualizacao === 'lista'} onClick={() => mudarVisualizacao('lista')}><List className="mr-1 h-3.5 w-3.5" />Lista</Button>
+            </div>
+            <span className="flex items-center gap-2 text-xs text-muted-foreground"><span className="tabular-nums">Parada {indice + 1} de {paradas.length}</span><span className="w-24"><Segmentos total={paradas.length} feitos={indice} rotulo="Paradas já feitas" /></span></span>
+          </div>}>
             <p className="mb-3 text-xs leading-relaxed text-muted-foreground">Confirme cada item depois de pegar. Os demais ficam pendentes para outro dia. Se a quantidade for diferente, corrija abaixo.</p>
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId), a = avaliar(parada, l), unidade = p?.unidade;
+            <ul className={classeLista}>{parada.linhas.map(l => { const p = produto(l.pedidoId, l.produtoId), v = vagaDe(l.pedidoId, parada.setorId), a = avaliar(parada, l), unidade = p?.unidade, situacao = situacaoDe(l.pedidoId, l.produtoId);
               const texto = digitadas[a.k] ?? escrever(l.quantidade), definir = (valor: string) => setDigitadas(d => ({ ...d, [a.k]: valor }));
               const passo = (delta: number) => definir(escrever(Math.max(0, (Number.isFinite(a.digitada) ? a.digitada : 0) + delta)));
               const erroLinha = a.erro ?? "";
               const depois = a.pedida - a.falta + (Number.isFinite(a.digitada) ? a.digitada : 0), rotulo = `${p?.nome ?? "item"} do pedido ${letra(l.pedidoId)}`;
-              return <li key={a.k} className={cn("flex flex-col rounded-xl border border-border/70 bg-background p-3", foco?.id === l.produtoId && "border-primary/35 bg-primary/[0.03] shadow-sm", erroLinha && "border-destructive")} data-testid="linha-coleta">
+              return <li key={a.k} className={cn("flex flex-col rounded-xl border border-border/70 bg-background p-3", foco?.id === l.produtoId && "ring-1 ring-primary/25", situacao && CLASSE_SITUACAO[situacao.situacao], erroLinha && "border-destructive")} data-testid="linha-coleta" data-situacao={situacao?.situacao}>
                 <p className="flex items-start gap-3"><FotoProduto src={p?.foto} nome={p?.nome ?? "item"} />
                   <span className="min-w-0 flex-1"><span className="flex items-start gap-2">{selo(l.pedidoId)}<span className="min-w-0 break-words text-sm font-bold leading-tight">{p?.nome}</span></span>{p?.codigo && <span className="block text-sm text-muted-foreground">Código {p.codigo}</span>}
                     <span className="mt-0.5 block break-words text-xs text-muted-foreground">Pedido {numeroPedido(l.pedidoId)} · {cliente(l.pedidoId)}</span></span></p>
+                <SituacaoSeparacao item={situacao} produzido={p?.produzido} />
                 <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs"><span className="font-semibold text-primary">Sugerido: {com(l.quantidade, unidade)}</span><span className="text-muted-foreground">Pedido precisa de {com(a.falta, unidade)}</span><span className="text-muted-foreground">Há {com(a.ha, unidade)} aqui</span></p>
                 {v ? <>
                   {lidos.has(chaveLido(parada.localizacaoId, l.produtoId)) ? <p className="mt-2"><SeloLido /></p>
@@ -525,6 +542,21 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                 {v && !erroLinha && unidadePorMedida(unidade) && a.situacao !== "mais" && <p className="mt-1 text-xs text-muted-foreground">Produto por peso ou medida: se der mais ou menos que o pedido, digite o que pesou.</p>}
                 {v && <div className="mt-auto pt-3"><Button type="button" className="h-9 w-full text-sm" aria-label={`Confirmar item ${rotulo}`} disabled={salvando || !pronta || !!erroLinha || (a.situacao !== "nada" && !!p?.exigeLeitura && !lidos.has(chaveLido(parada.localizacaoId, l.produtoId)))} onClick={() => void confirmar(parada, l)}><Check className="mr-1.5 h-4 w-4" />{a.situacao === "nada" ? "Deixar este item para depois" : "Confirmar este item"}</Button></div>}
               </li>; })}</ul>
+            {plano.faltas.length > 0 && <div className="mt-4 border-t border-border pt-3" data-testid="pendencias-fora-da-parada">
+              <p className="text-sm font-semibold">Pendências fora desta parada</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Estes itens ainda não têm endereço disponível nesta coleta. A cor mostra o que falta para liberá-los.</p>
+              <ul className={cn('mt-2', classeLista)}>{plano.faltas.map(f => {
+                const p = produto(f.pedidoId, f.produtoId), situacao = situacaoDe(f.pedidoId, f.produtoId);
+                return <li key={`${f.pedidoId}:${f.produtoId}`} className={cn('min-w-0 rounded-xl border p-3', CLASSE_SITUACAO[situacao?.situacao ?? 'sem_cobertura'])} data-testid="item-fora-da-parada" data-situacao={situacao?.situacao}>
+                  <div className="flex items-start gap-3"><FotoProduto src={p?.foto} nome={p?.nome ?? 'item'} />
+                    <div className="min-w-0 flex-1"><p className="flex items-start gap-2">{selo(f.pedidoId)}<span className="min-w-0 break-words text-sm font-bold leading-tight">{p?.nome}</span></p>
+                      <p className="mt-0.5 break-words text-xs text-muted-foreground">Pedido {numeroPedido(f.pedidoId)} · {cliente(f.pedidoId)}</p></div></div>
+                  <SituacaoSeparacao item={situacao} produzido={p?.produzido} />
+                  <p className="mt-2 text-xs font-medium">Faltam {com(f.quantidade, p?.unidade)} para concluir a separação.</p>
+                  {p?.produzido && <AvisoProducao falta={f} ordens={dados.producao ?? []} className="text-xs" />}
+                </li>;
+              })}</ul>
+            </div>}
             {paradas.length > 1 && <div className="mt-3 border-t border-border pt-2" data-testid="proximas-paradas">
               <p className="pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Próximas paradas</p>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{paradas.filter(p => p !== parada).slice(0, 8).map(p => { const primeiro = produto(p.linhas[0].pedidoId, p.linhas[0].produtoId); return <li key={p.localizacaoId}>
