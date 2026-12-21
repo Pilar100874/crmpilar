@@ -40,12 +40,16 @@ export default function AnaliseProducao() {
   } });
   const { data: cadastro } = useQuery({ queryKey: ["producao", "analise-cadastro", estabelecimentoId], enabled: !!estabelecimentoId, queryFn: async () => {
     const [m, u, p] = await Promise.all([
-      sb.from("producao_maquinas").select("id, nome, setor, unidade_id").eq("estabelecimento_id", estabelecimentoId).order("nome"),
+      sb.from("producao_maquinas").select("id, nome, unidade_id, setor:producao_setores(nome, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome))").eq("estabelecimento_id", estabelecimentoId).order("nome"),
       sb.from("unidades").select("id, nome").eq("estabelecimento_id", estabelecimentoId).order("nome"),
       sb.from("usuarios").select("id, nome").eq("estabelecimento_id", estabelecimentoId),
     ]);
     if (m.error) throw m.error;
-    return { maquinas: (m.data as any[]).map(x => ({ id: x.id, nome: x.nome, setor: x.setor?.trim() || null, unidadeId: x.unidade_id })) as MaquinaAnalise[], unidades: (u.data ?? []) as { id: string; nome: string }[], pessoas: (p.data ?? []) as { id: string; nome: string }[] };
+    // The same sector name may exist in two units, each with its own supervisor, so those get the unit in the label.
+    const unidadesDoNome = new Map<string, Set<string>>(), encarregados = new Map<string, string>();
+    for (const x of m.data as any[]) if (x.setor) (unidadesDoNome.get(x.setor.nome) ?? unidadesDoNome.set(x.setor.nome, new Set()).get(x.setor.nome)!).add(x.unidade_id);
+    const rotulo = (x: any) => { if (!x.setor) return null; const r = unidadesDoNome.get(x.setor.nome)!.size > 1 ? `${x.setor.nome} · ${(u.data ?? []).find((y: any) => y.id === x.unidade_id)?.nome ?? "Unidade"}` : x.setor.nome; if (x.setor.encarregado?.nome) encarregados.set(r, x.setor.encarregado.nome); return r; };
+    return { encarregados, maquinas: (m.data as any[]).map(x => ({ id: x.id, nome: x.nome, setor: rotulo(x), unidadeId: x.unidade_id })) as MaquinaAnalise[], unidades: (u.data ?? []) as { id: string; nome: string }[], pessoas: (p.data ?? []) as { id: string; nome: string }[] };
   } });
   const idsProdutos = useMemo(() => [...new Set((bruto?.producao ?? []).map(l => l.produtoId).filter(Boolean))].sort() as string[], [bruto]);
   const { data: produtos = [] } = useQuery({ queryKey: ["producao", "analise-produtos", idsProdutos], enabled: por === "produto" && !!idsProdutos.length, queryFn: async () => {
@@ -117,8 +121,8 @@ export default function AnaliseProducao() {
 
       <Card><CardContent className="space-y-3 p-3">
         <Titulo lado={<div className="flex flex-wrap gap-1" role="tablist" aria-label="Analisar por">{DIMENSOES.map(d => <Button key={d.id} role="tab" aria-selected={por === d.id} size="sm" variant={por === d.id ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => mudar({ por: d.id })}>{d.rotulo}</Button>)}</div>}>Planejado x realizado por {DIMENSOES.find(d => d.id === por)!.rotulo.toLowerCase()}</Titulo>
-        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{grupos.map(g => <LinhaGrupo key={g.chave} g={g} nome={nome(por, g.chave)} comParada={por !== "produto"} />)}</div>
-        {por === "setor" && grupos.length === 1 && grupos[0].chave === SEM_SETOR && <p className="text-xs text-muted-foreground">As máquinas ainda não têm setor. Informe o setor em <Link className="underline" to="/vendas-config?tab=maquinas">Máquinas</Link> para comparar os setores.</p>}
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{grupos.map(g => <LinhaGrupo key={g.chave} g={g} nome={nome(por, g.chave)} comParada={por !== "produto"} encarregado={por === "setor" ? cadastro?.encarregados.get(g.chave) ?? (g.chave === SEM_SETOR ? undefined : "sem encarregado") : por === "maquina" ? cadastro?.encarregados.get(maquinas.find(m => m.id === g.chave)?.setor ?? "") : undefined} />)}</div>
+        {por === "setor" && grupos.length === 1 && grupos[0].chave === SEM_SETOR && <p className="text-xs text-muted-foreground">As máquinas ainda não têm setor. Cadastre os setores e informe o de cada máquina em <Link className="underline" to="/vendas-config?tab=maquinas">Máquinas</Link> para comparar os setores.</p>}
       </CardContent></Card>
 
       <div className="grid gap-3 lg:grid-cols-3">
@@ -140,9 +144,10 @@ function Indicador({ titulo, valor, extra, tom }: { titulo: string; valor: strin
   return <Card><CardContent className="min-w-0 space-y-1 p-3"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words text-lg font-semibold leading-tight">{valor}</p>{extra && <Chip tom={tom ?? "neutro"}>{extra}</Chip>}</CardContent></Card>;
 }
 
-function LinhaGrupo({ g, nome, comParada }: { g: Grupo; nome: string; comParada: boolean }) {
+function LinhaGrupo({ g, nome, comParada, encarregado }: { g: Grupo; nome: string; comParada: boolean; encarregado?: string }) {
   return <div data-testid="analise-grupo" className="min-w-0 space-y-1.5 rounded-md border p-2">
     <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 flex-1 truncate text-sm font-semibold">{nome}</p><Chip tom={TOM[g.situacao]}>{g.atingido == null ? "sem meta" : `${Math.round(g.atingido)}% da meta`}</Chip></div>
+    {encarregado && <p className="truncate text-xs text-muted-foreground">Encarregado: {encarregado}</p>}
     <Progress value={Math.min(100, g.atingido ?? 0)} className="h-2" />
     <p className="text-sm">Produzido <strong>{qtd(g.boa)}</strong>{g.meta > 0 && <> · meta {qtd(g.meta)}</>}</p>
     <p className="text-xs text-muted-foreground">Perda {qtd(g.perda)} ({umaCasa(g.perdaPct)}%){g.minutos > 0 && <> · trabalhado {duracao(g.minutos)}</>}{comParada && g.paradaMin > 0 && <> · parado {duracao(g.paradaMin)}</>}</p>

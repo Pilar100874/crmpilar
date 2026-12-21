@@ -7,6 +7,7 @@ import { rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
 import type { DadosProducao, OrdemProducao } from "@/lib/producao/dadosProducao";
 import { cn } from "@/lib/utils";
 
+import { setorDaMaquina } from "@/lib/producao/setoresProducao";
 export const sb = supabase as any;
 export const numero = (texto: string) => Number(String(texto).replace(/\./g, "").replace(",", "."));
 export const curto = (id?: string | null) => (id ? id.slice(0, 8).toUpperCase() : "");
@@ -19,7 +20,10 @@ export function nomesDe(d: DadosProducao) {
   const produtos = mapa([...d.produzidos, ...d.materias]), maquinas = mapa(d.maquinas), unidades = mapa(d.unidades), pessoas = mapa(d.operadores), pedidos = new Map(d.pedidos.map(p => [p.id, p]));
   return {
     produto: (id?: string | null) => produtos.get(id ?? "") ?? "Produto", maquina: (id?: string | null) => maquinas.get(id ?? "") ?? "Máquina",
-    unidade: (id?: string | null) => unidades.get(id ?? "") ?? "", pessoa: (id?: string | null) => pessoas.get(id ?? "") ?? "Funcionário",
+    unidade: (id?: string | null) => unidades.get(id ?? "") ?? "",
+    /** Sector of a machine, with its supervisor. */
+    setor: (maquinaId?: string | null) => setorDaMaquina(d.setores ?? [], d.maquinas.find(m => m.id === maquinaId)),
+    pessoa: (id?: string | null) => pessoas.get(id ?? "") ?? "Funcionário",
     /** What the customer of the order demands: pallets and the stacking pattern of this product. */
     exigencia: (o: Pick<OrdemProducao, "orcamento_id" | "produto_id">) => { const p = pedidos.get(o.orcamento_id ?? ""); return p ? exigenciaDoCliente(p.recebimentoPalete, (d.regrasEnvio ?? []).find(r => r.empresa_id === p.empresaId && r.produto_id === o.produto_id)) : null; },
     motivo: (o: Pick<OrdemProducao, "motivo" | "orcamento_id" | "reposicao_unidade_id">) => rotuloMotivo({ motivo: o.motivo, pedido: curto(o.orcamento_id), cliente: pedidos.get(o.orcamento_id ?? "")?.cliente, unidade: unidades.get(o.reposicao_unidade_id ?? "") }),

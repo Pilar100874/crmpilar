@@ -19,6 +19,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, minutosParada, MOTIVOS_PARADA, ordensDaMaquina, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { fichasDe, hojeIso, montarEntrada, type OrdemProducao } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
+import { maquinasPorSetor, rotuloSetor } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 
 const ABAS = ["hoje", "materia", "maquina", "apontar"] as const;
@@ -30,7 +31,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 
 /** Sector routine opened by the QR code of the TV board: one machine, with its plan, raw materials, stops and production notes. */
 export default function SetorProducao() {
-  const { data: dados, isLoading, isError, estabelecimentoId, recarregar } = useDadosProducao();
+  const { data: dados, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), maquinaId = params.get("maquina") ?? "", aba = (ABAS as readonly string[]).includes(params.get("aba") ?? "") ? params.get("aba")! : "hoje";
   const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); n.set(chave, valor); return n; }, { replace: true });
   const hoje = hojeIso(), [agora, setAgora] = useState(() => Date.now());
@@ -66,9 +67,10 @@ export default function SetorProducao() {
   const maquina = dados.maquinas.find(m => m.id === maquinaId);
   if (!maquina) return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="setor-escolher">
     <header className="flex items-center gap-2"><QrCode className="h-6 w-6 text-primary" /><div className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">Rotina do Setor</h1><p className="text-sm text-muted-foreground">{maquinaId ? "A máquina deste QR code não está ativa neste estabelecimento. Escolha outra:" : "Leia o QR code da máquina no quadro da TV ou escolha a máquina."}</p></div></header>
-    {!dados.maquinas.length ? <Vazio>Nenhuma máquina ativa cadastrada.</Vazio> : <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{dados.maquinas.map(m => <Button key={m.id} variant="outline" className="h-auto justify-start gap-2 whitespace-normal py-3 text-left" onClick={() => definir("maquina", m.id)}><Factory className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{m.nome}{nomes.unidade(m.unidade_id) && <span className="block text-xs text-muted-foreground">{nomes.unidade(m.unidade_id)}</span>}</span>{dados.paradas.some(p => p.maquina_id === m.id) && <Chip tom="ruim">Parada</Chip>}</Button>)}</div>}
+    {!dados.maquinas.length ? <Vazio>Nenhuma máquina ativa cadastrada.</Vazio> : maquinasPorSetor(dados.maquinas, dados.setores ?? [], usuarioId).map(g => <section key={g.setor?.id ?? "sem"} className="space-y-2" data-testid="setor-grupo"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{g.setor?.nome ?? "Máquinas sem setor"}</h2>{g.meu && <Chip tom="bom">Meu setor</Chip>}{g.setor && <span className="text-xs text-muted-foreground">{g.setor.encarregado_nome ? `Encarregado: ${g.setor.encarregado_nome}` : "sem encarregado"}{nomes.unidade(g.setor.unidade_id) && ` · ${nomes.unidade(g.setor.unidade_id)}`}</span>}</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{g.maquinas.map(m => <Button key={m.id} variant="outline" className="h-auto justify-start gap-2 whitespace-normal py-3 text-left" onClick={() => definir("maquina", m.id)}><Factory className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{m.nome}{nomes.unidade(m.unidade_id) && <span className="block text-xs text-muted-foreground">{nomes.unidade(m.unidade_id)}</span>}</span>{dados.paradas.some(p => p.maquina_id === m.id) && <Chip tom="ruim">Parada</Chip>}</Button>)}</div></section>)}
   </div>;
 
+  const doSetor = maquina.setor_id ? dados.maquinas.filter(m => m.setor_id === maquina.setor_id) : [];
   const parada = dados.paradas.find(p => p.maquina_id === maquina.id), parado = paradasHoje.reduce((t, p) => t + minutosParada(p, inicioDia, agora), 0);
   const meta = resumoPorMaquina(apontamentos.map(a => ({ maquinaId: a.maquina_id, boa: Number(a.quantidade_boa), perda: Number(a.quantidade_perda), meta: a.meta_quantidade == null ? null : Number(a.meta_quantidade), operadores: a.operadores ?? [], motivoPerda: a.motivo_perda })))[0];
   const abertas = ordensDaMaquina(dados.ordens, fichasDe(dados), maquina.id);
@@ -78,9 +80,10 @@ export default function SetorProducao() {
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="setor-producao">
     <header className="flex flex-wrap items-center gap-2">
       <Factory className="h-6 w-6 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold sm:text-2xl">{maquina.nome}</h1><p className="text-sm text-muted-foreground">Rotina do setor{nomes.unidade(maquina.unidade_id) && ` · ${nomes.unidade(maquina.unidade_id)}`} · {dataBr(hoje)}</p></div>
+      <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold sm:text-2xl">{maquina.nome}</h1><p className="text-sm text-muted-foreground" data-testid="setor-da-maquina">{rotuloSetor(nomes.setor(maquina.id))}{nomes.unidade(maquina.unidade_id) && ` · ${nomes.unidade(maquina.unidade_id)}`} · {dataBr(hoje)}</p></div>
       <Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("maquina"); n.delete("aba"); return n; }, { replace: true })}>Trocar máquina</Button>
     </header>
+    {doSetor.length > 1 && <div className="flex flex-wrap items-center gap-1" data-testid="setor-maquinas"><span className="text-xs text-muted-foreground">Máquinas do setor:</span>{doSetor.map(m => <Button key={m.id} size="sm" variant={m.id === maquina.id ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => definir("maquina", m.id)}>{m.nome}{dados.paradas.some(p => p.maquina_id === m.id) && " · parada"}</Button>)}</div>}
     <div className="flex flex-wrap gap-2" data-testid="setor-resumo">
       {parada || maquina.em_manutencao ? <Chip tom="ruim">Parada{parada ? ` desde ${hora(parada.inicio)} · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo ?? parada.motivo}` : " · em manutenção"}</Chip> : <Chip tom="bom">Máquina disponível</Chip>}
       <Chip tom={parado > 0 ? "aviso" : "neutro"}><Timer className="mr-1 h-3 w-3" />Parada hoje: {parado > 0 ? duracao(parado) : "nenhuma"}</Chip>

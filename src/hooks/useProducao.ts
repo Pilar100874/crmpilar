@@ -14,9 +14,9 @@ const emLotes = async <T,>(ids: string[], buscar: (lote: string[]) => PromiseLik
 
 async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
   const hoje = hojeIso(), e = (t: string) => sb.from(t).select("*").eq("estabelecimento_id", estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos] = await Promise.all([
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores] = await Promise.all([
     sb.from("producao_config").select("*").eq("estabelecimento_id", estabelecimentoId).maybeSingle(),
-    sb.from("producao_maquinas").select("id, nome, em_manutencao, unidade_id, limpeza_minutos, limpeza_quando").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true).order("nome"),
+    sb.from("producao_maquinas").select("id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true).order("nome"),
     sb.from("usuarios").select("id, nome").eq("estabelecimento_id", estabelecimentoId).eq("operador_maquina", true).order("nome"),
     sb.from("unidades").select("id, nome").eq("estabelecimento_id", estabelecimentoId).order("nome"),
     e("producao_ordens").in("status", ["aberta", "em_producao"]).order("sequencia").order("numero").limit(1000),
@@ -26,6 +26,7 @@ async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
     e("producao_requisicoes").neq("status", "cancelada").order("necessario_em").limit(1000),
     sb.from("compras_pedido_itens").select("produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto").limit(1000),
     carregarTodosPaginado<any>((de, ate) => sb.from("produtos").select("id, nome, codigo, unidade, ficha_producao").eq("estabelecimento_id", estabelecimentoId).eq("produzido", true).order("id").range(de, ate)),
+    sb.from("producao_setores").select("id, nome, unidade_id, encarregado_id, ativo, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome)").eq("estabelecimento_id", estabelecimentoId).order("nome"),
   ]);
   const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
   const materiaIds = [...new Set((produzidos as any[]).flatMap(p => (p.ficha_producao ? lerFicha(p.ficha_producao).materiais.flatMap(g => g.opcoes.map(o => o.produto_id)) : [])))].filter(Boolean);
@@ -39,7 +40,7 @@ async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
   if (config.error) throw config.error;
   const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from("empresa_regras_envio").select("*").in("empresa_id", l).limit(1000));
   return {
-    config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas, habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos: produzidos as any[], materias,
+    config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas, setores: ok<any[]>(setores).map(x => ({ id: x.id, nome: x.nome, unidade_id: x.unidade_id, encarregado_id: x.encarregado_id, encarregado_nome: x.encarregado?.nome ?? null, ativo: x.ativo })), habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos: produzidos as any[], materias,
     ordens: listaOrdens, pedidos: pedidos.map(p => ({ id: p.id, created_at: p.created_at, data_entrega_cliente: p.data_entrega_cliente, cliente: nomeEmpresa(p.empresas), empresaId: p.empresa_id, recebimentoPalete: p.recebimento_palete })), regrasEnvio,
     compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
     paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,

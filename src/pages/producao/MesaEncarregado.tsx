@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, ClipboardList, Loader2 } from "lucide-react";
+import { Bot, ClipboardList, Layers, Loader2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +18,7 @@ import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
+import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
 const ABAS = [["fila", "Fila e simulação"], ["ocorrencias", "Faltas e máquinas paradas"], ["previsoes", "Previsões de quebra"], ["horas", "Horas extras"], ["reposicao", "Reposição de estoque"], ["materia", "Matéria-prima"], ["config", "Configuração"]] as const;
 
@@ -77,6 +78,18 @@ export default function MesaEncarregado() {
     {data.config.piloto_automatico
       ? <p className="rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, enquanto esta tela estiver aberta.</p>
       : ajuste?.remanejadas ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/50 bg-warning/5 p-2 text-sm"><p className="min-w-0 flex-1">{ajuste.remanejadas} ordem(ns) estão em máquina que não pode produzir. Ajuste sugerido: {ajuste.resumo}.</p><Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste sugerido</Button></div> : null}
+
+    <section className="space-y-2" aria-label="Setores e encarregados" data-testid="mesa-setores">
+      <Titulo lado={<Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/vendas-config?tab=maquinas">Setores e máquinas</Link></Button>}>Setores e encarregados</Titulo>
+      {!(data.setores ?? []).length ? <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm">Nenhum setor cadastrado. Cadastre os setores com seus encarregados e informe o setor de cada máquina.</p>
+        : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens }).map(g => <div key={g.setor?.id ?? "sem"} data-testid="mesa-setor" className={`flex h-full min-w-0 flex-col gap-1.5 rounded-md border p-2 ${g.meu ? "border-primary/50 bg-primary/5" : !g.setor ? "border-warning/40 bg-warning/5" : "bg-card"}`}>
+          <div className="flex min-w-0 items-center gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" /><p className="min-w-0 flex-1 truncate text-sm font-semibold">{g.setor?.nome ?? "Máquinas sem setor"}</p>{g.meu && <Chip tom="bom">Meu setor</Chip>}</div>
+          {g.setor && <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{g.setor.encarregado_nome ?? "Sem encarregado"}</span></p>}
+          <p className="break-words text-xs text-muted-foreground">{g.maquinas.map(m => m.nome).join(", ")}</p>
+          <div className="flex flex-wrap gap-1"><Chip>{g.ordens} ordem(ns)</Chip>{!!g.paradas && <Chip tom="ruim">{g.paradas} parada(s)</Chip>}{!!g.aConferir && <Chip tom="aviso">{g.aConferir} a conferir</Chip>}</div>
+          <div className="mt-auto flex flex-wrap gap-1 pt-1">{g.setor && <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to={`/producao/tv?setor=${g.setor.id}`}>Quadro do setor</Link></Button>}<Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to={`/producao/setor?maquina=${g.maquinas[0].id}`}>Rotina</Link></Button></div>
+        </div>)}</div>}
+    </section>
 
     <Tabs value={aba} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("aba", v); return n; }, { replace: true })}>
       <TabsList className="h-auto w-full flex-wrap justify-start gap-1">{ABAS.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="text-xs sm:text-sm">{rotulo}</TabsTrigger>)}</TabsList>

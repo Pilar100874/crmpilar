@@ -27288,6 +27288,7 @@ export type Database = {
           nome: string
           observacoes: string | null
           setor: string | null
+          setor_id: string | null
           unidade_id: string | null
         }
         ComputedFields: never
@@ -27305,6 +27306,7 @@ export type Database = {
           nome: string
           observacoes?: string | null
           setor?: string | null
+          setor_id?: string | null
           unidade_id?: string | null
         }
         Update: {
@@ -27321,6 +27323,7 @@ export type Database = {
           nome?: string
           observacoes?: string | null
           setor?: string | null
+          setor_id?: string | null
           unidade_id?: string | null
         }
         Relationships: [
@@ -27329,6 +27332,13 @@ export type Database = {
             columns: ["estabelecimento_id"]
             isOneToOne: false
             referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_maquinas_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "producao_setores"
             referencedColumns: ["id"]
           },
           {
@@ -27649,6 +27659,62 @@ export type Database = {
             columns: ["solicitado_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_setores: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          encarregado_id: string | null
+          estabelecimento_id: string
+          id: string
+          nome: string
+          unidade_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          encarregado_id?: string | null
+          estabelecimento_id: string
+          id?: string
+          nome: string
+          unidade_id: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          encarregado_id?: string | null
+          estabelecimento_id?: string
+          id?: string
+          nome?: string
+          unidade_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_setores_encarregado_id_fkey"
+            columns: ["encarregado_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_setores_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_setores_unidade_id_fkey"
+            columns: ["unidade_id"]
+            isOneToOne: false
+            referencedRelation: "unidades"
             referencedColumns: ["id"]
           },
         ]

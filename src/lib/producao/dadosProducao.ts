@@ -1,5 +1,6 @@
 import type { RegraEnvio } from '../orcamento/exigenciasCliente';
 import { lerFicha, type FichaProducao } from './fichaProducao';
+import type { SetorProducao } from './setoresProducao';
 import { planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento';
 
 export interface ConfigProducao { prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number }
@@ -10,7 +11,9 @@ export interface OrdemProducao {
 }
 export interface DadosProducao {
   config: ConfigProducao;
-  maquinas: { id: string; nome: string; em_manutencao: boolean; unidade_id: string | null; limpeza_minutos: number; limpeza_quando: 'fim_ordem' | 'troca_produto' | 'fim_dia' }[];
+  /** Production sectors with their supervisor; every machine points to one through setor_id. */
+  setores?: SetorProducao[];
+  maquinas: { id: string; nome: string; em_manutencao: boolean; unidade_id: string | null; setor_id?: string | null; limpeza_minutos: number; limpeza_quando: 'fim_ordem' | 'troca_produto' | 'fim_dia' }[];
   habilitados: { maquina_id: string; usuario_id: string }[];
   operadores: { id: string; nome: string }[];
   unidades: { id: string; nome: string }[];

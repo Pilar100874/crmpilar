@@ -15,6 +15,7 @@ import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
 import { alertasTv } from "@/lib/producao/alertasTv";
 import { lerFicha } from "@/lib/producao/fichaProducao";
+import { maquinasPorSetor, rotuloSetor } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 
 const MATERIA: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" | "ruim" | "neutro" }> = {
@@ -27,8 +28,8 @@ const nomeDoDia = (dia: string, hoje: string, i: number) => (dia === hoje ? "Hoj
 /** Shop-floor board: read-only, refreshed by itself, one block per machine with today and the next working days. */
 export default function ProducaoTv() {
   const { data: dados, isLoading, isError, estabelecimentoId } = useDadosProducao();
-  const [params, setParams] = useSearchParams(), unidade = params.get("unidade") ?? "todas", maquina = params.get("maquina") ?? "todas";
-  const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor === "todas") n.delete(chave); else n.set(chave, valor); if (chave === "unidade") n.delete("maquina"); return n; }, { replace: true });
+  const [params, setParams] = useSearchParams(), unidade = params.get("unidade") ?? "todas", setor = params.get("setor") ?? "todas", maquina = params.get("maquina") ?? "todas";
+  const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor === "todas") n.delete(chave); else n.set(chave, valor); if (chave === "unidade") n.delete("setor"); if (chave !== "maquina") n.delete("maquina"); return n; }, { replace: true });
   const [agora, setAgora] = useState(() => new Date()), [cheia, setCheia] = useState(false), quadroRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); const f = () => setCheia(document.fullscreenElement === quadroRef.current); document.addEventListener("fullscreenchange", f); return () => { clearInterval(t); document.removeEventListener("fullscreenchange", f); }; }, []);
   const hoje = hojeIso();
@@ -46,10 +47,11 @@ export default function ProducaoTv() {
   if (isError || !dados || !nomes || !plano) return <p className="p-6 text-center text-sm">Não foi possível carregar o quadro da produção.</p>;
 
   const unidades = dados.unidades.filter(u => dados.maquinas.some(m => m.unidade_id === u.id));
-  const daUnidade = dados.maquinas.filter(m => unidade === "todas" || m.unidade_id === unidade), maquinas = daUnidade.filter(m => maquina === "todas" || m.id === maquina);
+  const setores = (dados.setores ?? []).filter(s => (unidade === "todas" || s.unidade_id === unidade) && dados.maquinas.some(m => m.setor_id === s.id));
+  const daUnidade = maquinasPorSetor(dados.maquinas.filter(m => (unidade === "todas" || m.unidade_id === unidade) && (setor === "todas" || m.setor_id === setor)), dados.setores ?? []).flatMap(g => g.maquinas), maquinas = daUnidade.filter(m => maquina === "todas" || m.id === maquina);
   const ordem = (id: string) => dados.ordens.find(o => o.id === id);
   const avisos = alertasTv(dados, plano.ordens, hoje).filter(a => {
-    if (unidade === "todas" && maquina === "todas") return true;
+    if (unidade === "todas" && setor === "todas" && maquina === "todas") return true;
     const p = plano.ordens.find(o => o.id === a.ordem.id)!;
     const candidatas = p.etapas.length ? p.etapas.map(e => e.maquinaId) : a.ordem.maquina_id ? [a.ordem.maquina_id] : lerFicha(dados.produzidos.find(x => x.id === a.ordem.produto_id)?.ficha_producao).etapas.flatMap(e => e.opcoes.map(o => o.maquina_id));
     return maquinas.some(m => candidatas.includes(m.id));
@@ -61,8 +63,9 @@ export default function ProducaoTv() {
   return <div ref={quadroRef} className="min-h-full min-w-0 space-y-3 overflow-y-auto bg-background p-3 sm:p-5" data-testid="producao-tv">
     <header className="flex flex-wrap items-center gap-2">
       <Tv className="h-7 w-7 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-3xl">Produção — quadro do setor</h1><p className="text-sm text-muted-foreground sm:text-base">{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · atualiza sozinho a cada minuto</p></div>
+      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-3xl">Produção — {setor !== "todas" && nomes ? `setor ${setores.find(s => s.id === setor)?.nome ?? ""}` : "quadro do setor"}</h1><p className="text-sm text-muted-foreground sm:text-base">{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · atualiza sozinho a cada minuto</p></div>
       {!cheia && unidades.length > 1 && <Select value={unidade} onValueChange={v => definir("unidade", v)}><SelectTrigger className="h-9 w-full sm:w-48" aria-label="Unidade"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas as unidades</SelectItem>{unidades.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select>}
+      {!cheia && !!setores.length && <Select value={setor} onValueChange={v => definir("setor", v)}><SelectTrigger className="h-9 w-full sm:w-48" aria-label="Setor"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todos os setores</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}{unidade === "todas" && unidades.length > 1 ? ` · ${nomes.unidade(s.unidade_id)}` : ""}</SelectItem>)}</SelectContent></Select>}
       {!cheia && <Select value={maquina} onValueChange={v => definir("maquina", v)}><SelectTrigger className="h-9 w-full sm:w-52" aria-label="Máquina"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas as máquinas</SelectItem>{daUnidade.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select>}
       <Button variant="outline" className="h-9" onClick={alternar}>{cheia ? <Minimize2 className="mr-1 h-4 w-4" /> : <Maximize2 className="mr-1 h-4 w-4" />}{cheia ? "Sair da tela cheia" : "Tela cheia"}</Button>
     </header>
@@ -94,7 +97,7 @@ export default function ProducaoTv() {
       const habilitados = dados.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id), ausentes = habilitados.filter(id => dados.faltas.some(f => f.funcionario_id === id && f.data === hoje)), presentes = habilitados.filter(id => !ausentes.includes(id));
       return <section key={m.id} className={cn("space-y-2 rounded-lg border bg-card p-3", (parada || m.em_manutencao) && "border-destructive/60")} data-testid="tv-maquina">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="min-w-0 flex-1 truncate text-lg font-semibold sm:text-2xl">{m.nome}</h2>
+          <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-semibold sm:text-2xl">{m.nome}</h2><p className="truncate text-sm text-muted-foreground sm:text-base" data-testid="tv-setor">{rotuloSetor(nomes.setor(m.id))}</p></div>
           {parada || m.em_manutencao ? <Chip tom="ruim">Parada{parada ? ` · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo}${parada.previsao_retorno ? ` · volta ${new Date(parada.previsao_retorno).toLocaleDateString("pt-BR")}` : " · sem previsão"}` : " · em manutenção"}</Chip> : habilitados.length && !presentes.length ? <Chip tom="ruim">Sem operador hoje</Chip> : <Chip tom="bom">Disponível</Chip>}
           {!!presentes.length && <span className="text-sm text-muted-foreground">Operadores: {presentes.map(nomes.pessoa).join(", ")}</span>}
           {!!ausentes.length && <Chip tom="aviso">Faltou: {ausentes.map(nomes.pessoa).join(", ")}</Chip>}
