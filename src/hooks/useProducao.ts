@@ -33,13 +33,14 @@ async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
   const [habilitados, materias, pedidos, saldosUnidade] = await Promise.all([
     emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from("producao_maquina_usuarios").select("maquina_id, usuario_id").in("maquina_id", l)),
     emLotes<any>(materiaIds, l => sb.from("produtos").select("id, nome, codigo, unidade, estoque_saldo").in("id", l)),
-    emLotes<any>(pedidoIds, l => sb.from("orcamentos").select("id, data_entrega_cliente, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)").in("id", l)),
+    emLotes<any>(pedidoIds, l => sb.from("orcamentos").select("id, data_entrega_cliente, empresa_id, recebimento_palete, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)").in("id", l)),
     emLotes<any>((produzidos as any[]).map(p => p.id), l => sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo, estoque_minimo").in("produto_id", l).gt("estoque_minimo", 0)),
   ]);
   if (config.error) throw config.error;
+  const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from("empresa_regras_envio").select("*").in("empresa_id", l).limit(1000));
   return {
     config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas, habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos: produzidos as any[], materias,
-    ordens: listaOrdens, pedidos: pedidos.map(p => ({ id: p.id, data_entrega_cliente: p.data_entrega_cliente, cliente: nomeEmpresa(p.empresas) })),
+    ordens: listaOrdens, pedidos: pedidos.map(p => ({ id: p.id, data_entrega_cliente: p.data_entrega_cliente, cliente: nomeEmpresa(p.empresas), empresaId: p.empresa_id, recebimentoPalete: p.recebimento_palete })), regrasEnvio,
     compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
     paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
   };

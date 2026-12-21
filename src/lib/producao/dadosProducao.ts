@@ -1,3 +1,4 @@
+import type { RegraEnvio } from '../orcamento/exigenciasCliente';
 import { lerFicha, type FichaProducao } from './fichaProducao';
 import { planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano } from './planejamento';
 
@@ -16,7 +17,9 @@ export interface DadosProducao {
   produzidos: { id: string; nome: string; codigo: string | null; unidade: string | null; ficha_producao: unknown }[];
   materias: { id: string; nome: string; codigo: string | null; unidade: string | null; estoque_saldo: number | null }[];
   ordens: OrdemProducao[];
-  pedidos: { id: string; data_entrega_cliente: string | null; cliente: string }[];
+  pedidos: { id: string; data_entrega_cliente: string | null; cliente: string; empresaId?: string | null; recebimentoPalete?: string | null }[];
+  /** Per-product shipping rules of the customers that have open orders. */
+  regrasEnvio?: RegraEnvio[];
   compras: { produtoId: string; quantidade: number; data: string; numero?: number }[];
   paradas: { id: string; maquina_id: string; motivo: string; descricao: string | null; inicio: string; previsao_retorno: string | null }[];
   faltas: { id: string; funcionario_id: string; data: string; motivo: string | null }[];

@@ -9588,6 +9588,74 @@ export type Database = {
         }
         Relationships: []
       }
+      empresa_regras_envio: {
+        Row: {
+          camadas: number | null
+          codigo_no_cliente: string | null
+          created_at: string
+          empresa_id: string
+          estabelecimento_id: string
+          forma: string
+          id: string
+          orientacao: string | null
+          por_camada: number | null
+          produto_id: string
+          quantidade_por_caixa: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          camadas?: number | null
+          codigo_no_cliente?: string | null
+          created_at?: string
+          empresa_id: string
+          estabelecimento_id: string
+          forma: string
+          id?: string
+          orientacao?: string | null
+          por_camada?: number | null
+          produto_id: string
+          quantidade_por_caixa?: number | null
+          updated_at?: string
+        }
+        Update: {
+          camadas?: number | null
+          codigo_no_cliente?: string | null
+          created_at?: string
+          empresa_id?: string
+          estabelecimento_id?: string
+          forma?: string
+          id?: string
+          orientacao?: string | null
+          por_camada?: number | null
+          produto_id?: string
+          quantidade_por_caixa?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "empresa_regras_envio_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "empresa_regras_envio_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "empresa_regras_envio_produto_id_fkey"
+            columns: ["produto_id"]
+            isOneToOne: false
+            referencedRelation: "produtos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       empresa_vinculos: {
         Row: {
           auto_via_vendedor_id: string | null
@@ -9703,6 +9771,7 @@ export type Database = {
           endereco: string | null
           estabelecimento_id: string | null
           estado: string | null
+          etiqueta_despacho: Json | null
           exige_ordem_compra: boolean
           faturamento_estimado: string | null
           funcionarios_estimado: string | null
@@ -9779,6 +9848,7 @@ export type Database = {
           endereco?: string | null
           estabelecimento_id?: string | null
           estado?: string | null
+          etiqueta_despacho?: Json | null
           exige_ordem_compra?: boolean
           faturamento_estimado?: string | null
           funcionarios_estimado?: string | null
@@ -9854,6 +9924,7 @@ export type Database = {
           endereco?: string | null
           estabelecimento_id?: string | null
           estado?: string | null
+          etiqueta_despacho?: Json | null
           exige_ordem_compra?: boolean
           faturamento_estimado?: string | null
           funcionarios_estimado?: string | null

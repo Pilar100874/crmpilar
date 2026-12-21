@@ -1,3 +1,4 @@
+import { aplicarModeloDoCliente, avisoDoModelo } from "@/lib/estoque/modeloEtiquetaPedido";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Layers, Lightbulb, Loader2, LockOpen, Package, PackageCheck, Plus, Printer, Scale, Search, Trash2, TriangleAlert, X } from "lucide-react";
@@ -220,8 +221,10 @@ export function MontarPalete({ estabelecimentoId, usuarioId }: { estabelecimento
   async function emitirEtiquetas() {
     if (!atual || !fechados.length) return;
     try {
-      const etiquetas = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
+      const base = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
         fechados.map(p => ({ pesoKg: p.pesoKg, embalagem: `Palete ${p.baseNome ?? ""}${p.pesoMedido ? " · pesado" : " · peso estimado"}`.trim(), itens: p.itens.length, qr: `${origemEtiqueta()}/separacao?tela=palete&pedido=${pedidoId}&palete=${p.numero}` })), `${origemEtiqueta()}/separacao?tela=palete&pedido=${pedidoId}`);
+      const { etiquetas, faltas } = await aplicarModeloDoCliente(pedidoId, base, { ordemCompra: atual.ordemCompra, nfe: pedido?.nfe });
+      if (faltas.length) toast.warning(avisoDoModelo(faltas));
       gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-paletes-${pedidoId.slice(0, 8)}.pdf`);
       toast.success(etiquetas.length === 1 ? "1 etiqueta de palete gerada." : `${etiquetas.length} etiquetas de palete geradas.`);
     } catch { toast.error("Não foi possível gerar as etiquetas."); }

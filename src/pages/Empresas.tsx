@@ -1,3 +1,4 @@
+import { ExigenciasClienteProduto } from "@/components/empresas/ExigenciasClienteProduto";
 import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
 import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { useAprovadorPedidos } from "@/hooks/useAprovadorPedidos";
@@ -2940,6 +2941,7 @@ const [fieldConfigsFromDB, setFieldConfigsFromDB] = useState<any[]>([]);
           <TabsContent value="recebimento" className="p-4 sm:p-8 mt-0">
             <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
               exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+            <div className="mt-3"><ExigenciasClienteProduto empresaId={editingEmpresa?.id} /></div>
           </TabsContent>
 
           <TabsContent value="localizacao" className="p-6">

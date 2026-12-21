@@ -1100,6 +1100,13 @@
       "when": 1797887135784,
       "tag": "0156_producao_protecoes_bobina_exclusao",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1797887662455,
+      "tag": "0157_exigencias_cliente_produto_etiqueta",
+      "breakpoints": true
     }
   ]
 }

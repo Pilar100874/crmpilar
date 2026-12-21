@@ -6,6 +6,7 @@
 - [x] Estoque na conclusão: entrada do produto acabado, baixa das matérias-primas confirmadas e baixa do consumo real da bobina na pesagem; regras do banco conferidas em operação desfeita ao final.
 - [x] Telas no menu Vendas, nas permissões e na busca por voz.
 - [x] Produção — Modo TV (/producao/tv): por máquina, hoje e próximos dias de trabalho, situação da matéria-prima no local, meta x produzido, paradas e faltas; conferido em TV, computador e celular com dados e acesso simulados. Tela cheia não conferida em TV real; precisa ser liberada nos grupos de acesso.
+- [x] Exigências do cliente por produto (palete/caixa e empilhamento) na aba Recebimento, mostradas na fila, apontamento e modo TV; modelo da etiqueta de despacho aplicado às etiquetas de volume e palete com aviso do que falta. Conferido com gravações simuladas; impressão conferida em PDF de exemplo.
 - [ ] Liberar "Mesa do Encarregado", "Apontamento da Produção" e "Metas de Produção" nos grupos de acesso que vão usá-las (depende do administrador).
 - [ ] Piloto automático age enquanto a Mesa do Encarregado está aberta; rodar sem ninguém na tela exige rotina agendada (decisão do usuário).
 - [ ] Reposição ainda não desconta pedidos de clientes já aprovados do saldo; apontamento por QR code, OEE e rastreabilidade de lotes ficaram fora desta entrega.

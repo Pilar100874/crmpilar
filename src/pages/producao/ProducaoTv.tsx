@@ -86,6 +86,7 @@ export default function ProducaoTv() {
               <p className="text-sm font-semibold sm:text-lg">OP nº {it.numero} · {nomes.produto(it.produtoId)}</p>
               {o && <p className="text-xs text-muted-foreground sm:text-sm">{nomes.motivo(o)} · falta produzir {qtd(Math.max(0, Number(o.quantidade) - Number(o.quantidade_produzida)))} · {it.etapa} · {it.inicio === it.fim ? "começa e termina neste dia" : `de ${dataBr(it.inicio)} a ${dataBr(it.fim)}`}</p>}
               <div className="flex flex-wrap gap-1">
+                {o && nomes.exigencia(o) && <Chip tom="aviso">Cliente exige: {nomes.exigencia(o)}</Chip>}
                 {it.atrasoDias > 0 && <Chip tom="ruim">Termina {it.atrasoDias} dia(s) depois do prazo</Chip>}
                 {it.materiais.map(mp => <Chip key={mp.produtoId} tom={MATERIA[mp.situacao].tom}>{mp.situacao === "sem_saldo" && <PackageX className="mr-1 h-3 w-3" />}{nomes.produto(mp.produtoId)} ({qtd(mp.quantidade)} {mp.unidade}): {MATERIA[mp.situacao].rotulo}{mp.situacao === "sem_saldo" && mp.ate ? ` até ${dataBr(mp.ate)}` : ""}</Chip>)}
                 {!it.materiais.length && <Chip>Sem matéria-prima na ficha</Chip>}

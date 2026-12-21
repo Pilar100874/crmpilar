@@ -1,3 +1,4 @@
+import { ExigenciasClienteProduto } from "@/components/empresas/ExigenciasClienteProduto";
 import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
 import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { UfCidadeIbge } from "@/components/common/UfCidadeIbge";
@@ -545,6 +546,7 @@ export function EmpresaFormEmbedded({
           <TabsContent value="recebimento" className="space-y-4">
             <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
               exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+            <div className="mt-3"><ExigenciasClienteProduto empresaId={mode === "edit" ? empresaId : null} /></div>
           </TabsContent>
 
           <TabsContent value="contatos" className="space-y-4">

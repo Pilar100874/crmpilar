@@ -1,3 +1,4 @@
+import { ExigenciasClienteProduto } from "@/components/empresas/ExigenciasClienteProduto";
 import { ExigenciasRecebimento } from "@/components/empresas/ExigenciasRecebimento";
 import { lerRecebimentoPalete } from "@/lib/orcamento/exigenciasRecebimento";
 import { UfCidadeIbge } from "@/components/common/UfCidadeIbge";
@@ -563,6 +564,7 @@ export function EmpresaFormSheetEdit({ centralizado = false, open, onOpenChange,
                 <TabsContent value="recebimento" className="space-y-4">
                   <ExigenciasRecebimento palete={formData.recebimento_palete} aoMudarPalete={v => setFormData({ ...formData, recebimento_palete: v })}
                     exigeOrdemCompra={formData.exige_ordem_compra} aoMudarOrdemCompra={v => setFormData({ ...formData, exige_ordem_compra: v })} />
+                  <div className="mt-3"><ExigenciasClienteProduto empresaId={empresaId} /></div>
                 </TabsContent>
 
                 <TabsContent value="segmentos" className="space-y-4">

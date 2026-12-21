@@ -1,3 +1,4 @@
+import { aplicarModeloDoCliente, avisoDoModelo } from "@/lib/estoque/modeloEtiquetaPedido";
 import { origemEtiqueta } from "@/components/separacao/comum";
 import { useEffect, useState } from "react";
 import { Loader2, Printer } from "lucide-react";
@@ -53,10 +54,12 @@ export function EtiquetaSeparacaoForm({ pedidoId, cliente, vaga }: { pedidoId: s
   const gerar = () => {
     if (!total) return;
     setGerando(true);
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         const dados = { pedido: numeroPedido(pedidoId), cliente, ordemCompra, nfe, vaga };
-        const etiquetas = embalados.length === total ? etiquetasDosVolumes(dados, embalados, `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`) : etiquetasDaSeparacao({ ...dados, volumes: total });
+        const base = embalados.length === total ? etiquetasDosVolumes(dados, embalados, `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`) : etiquetasDaSeparacao({ ...dados, volumes: total });
+        const { etiquetas, faltas } = await aplicarModeloDoCliente(pedidoId, base, { ordemCompra, nfe });
+        if (faltas.length) toast.warning(avisoDoModelo(faltas));
         gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-pedido-${pedidoId.slice(0, 8)}.pdf`);
         toast.success(total === 1 ? "1 etiqueta gerada." : `${total} etiquetas geradas.`);
       } catch { toast.error("Não foi possível gerar as etiquetas."); }

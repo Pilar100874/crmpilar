@@ -1,3 +1,4 @@
+import { aplicarModeloDoCliente, avisoDoModelo } from "@/lib/estoque/modeloEtiquetaPedido";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, ChevronDown, ClipboardList, Layers, Lightbulb, Loader2, LockOpen, PackageCheck, PackageOpen, Plus, Printer, Scale, Search, ShieldCheck, Sticker, Trash2, TriangleAlert, X } from "lucide-react";
@@ -216,8 +217,10 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
   async function emitirEtiquetas() {
     if (!atual || !paraEtiqueta.length) return;
     try {
-      const etiquetas = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
+      const base = etiquetasDosVolumes({ pedido: numeroPedido(pedidoId), cliente: atual.cliente, ordemCompra: atual.ordemCompra, nfe: pedido?.nfe },
         paraEtiqueta.map(v => ({ pesoKg: v.pesoKg, embalagem: v.embalagemNome, itens: v.itens.length, numero: v.numero })), `${origemEtiqueta()}/separacao?tela=embalar&pedido=${pedidoId}`);
+      const { etiquetas, faltas } = await aplicarModeloDoCliente(pedidoId, base, { ordemCompra: atual.ordemCompra, nfe: pedido?.nfe }, paraEtiqueta.map(v => v.itens.map(i => i.produtoId)));
+      if (faltas.length) toast.warning(avisoDoModelo(faltas));
       gerarPdfEtiquetasSeparacao(etiquetas, formato).save(`etiquetas-pedido-${pedidoId.slice(0, 8)}.pdf`);
       setEtiquetado(true);
       toast.success(etiquetas.length === 1 ? "1 etiqueta gerada." : `${etiquetas.length} etiquetas geradas.`);
