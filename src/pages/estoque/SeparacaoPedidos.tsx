@@ -12,6 +12,7 @@ import { carregarTodosPaginado, useContextoInterno } from "@/lib/estoque/context
 import type { SetorEstoque } from "@/lib/estoque/localizacoes";
 import { useConexaoSeparacao, useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
 import { ColetaOffline } from '@/components/separacao/ColetaOffline';
+import { pedidosAguardandoBaixa } from '@/lib/estoque/offlineSeparacao';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 
 type Tela = "separar" | "embalar" | "palete" | "vagas" | "localizar" | "cancelar";
@@ -66,7 +67,9 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
 
   const atual = TELAS.find(t => t.id === tela);
   const pronto = !!estabelecimentoId && !!usuarioId && !!setores;
-  if (!offline.online || verPendentes) return <ColetaOffline estado={offline} onVoltar={() => setVerPendentes(false)} />;
+  // A fully collected order must be written off before any other routine opens.
+  const exigeBaixa = !!offline.preparacao && pedidosAguardandoBaixa(offline.preparacao).length > 0;
+  if (!offline.online || verPendentes || exigeBaixa) return <ColetaOffline estado={offline} onVoltar={() => setVerPendentes(false)} />;
   return <div className={avulsa ? "min-h-screen bg-background" : "min-w-0"} data-testid="separacao-pedidos">
     {!!offline.preparacao?.pendentes.length && <div className="flex flex-wrap items-center gap-2 border-b bg-warning/10 p-3 text-xs"><span>{offline.preparacao.pendentes.length} coletas aguardam confirmação neste aparelho.</span><Button size="sm" variant="outline" onClick={() => setVerPendentes(true)}>Ver coletas pendentes</Button></div>}
     <header className={`flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border bg-card px-3 py-2 sm:py-3 ${avulsa ? "sticky top-0 z-10" : "rounded-t-xl"}`}>

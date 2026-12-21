@@ -26,7 +26,7 @@ import { FaturarParcialDialog } from "./FaturarParcialDialog";
 import { descreverProgresso, dividirPedido } from "@/lib/estoque/separacaoParcial";
 import { SituacaoPreparacaoCarga } from "./SituacaoPreparacaoCarga";
 import { pedidoNosDepositos } from '@/lib/estoque/depositosPicking';
-import { itensParaOffline } from '@/lib/estoque/offlineSeparacao';
+import { itensParaOffline, pedidosAguardandoBaixa } from '@/lib/estoque/offlineSeparacao';
 import { prepararPaginaOffline } from '@/lib/estoque/offlineApp';
 import { useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
 import { ColetaOffline } from './ColetaOffline';
@@ -299,7 +299,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     } catch (e) { toast.error(mensagem(e)); }
     finally { setSalvando(false); }
   }
-  if (!offline.online || verOffline) return <ColetaOffline estado={offline} onVoltar={() => { setVerOffline(false); recarregar(); }} />;
+  if (!offline.online || verOffline || (offline.preparacao && pedidosAguardandoBaixa(offline.preparacao).length > 0)) return <ColetaOffline estado={offline} onVoltar={() => { setVerOffline(false); recarregar(); }} />;
   return <div className={cn("mx-auto w-full space-y-4", etapa === 4 ? "max-w-6xl" : "max-w-5xl")} data-testid="separar-pedidos">
     {etapa === 4 && <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 text-xs"><Button size="sm" variant="outline" disabled={salvando || !plano || !offline.carregado} onClick={() => void prepararOffline()}>Preparar uso offline</Button><span className="text-muted-foreground">Guarda os pedidos escolhidos e as vagas para continuar sem internet.</span>{!!offline.preparacao?.pendentes.length && <Button size="sm" variant="outline" onClick={() => setVerOffline(true)}>Ver coletas pendentes</Button>}</div>}
     {etapa >= 2 && <details open={etapa < 4} className="min-w-0 rounded-xl border border-border bg-card px-3 py-2">

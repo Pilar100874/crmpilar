@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itensParaOffline, sincronizarPendentes, validarPendente, type ItemOffline, type PreparacaoOffline } from './offlineSeparacao';
+import { bloqueioPorBaixa, itensParaOffline, pedidosAguardandoBaixa, problemasDaColeta, sincronizarPendentes, validarPendente, type ItemOffline, type PreparacaoOffline } from './offlineSeparacao';
 import { chaveVaga } from './picking';
 import { contextoSemWorker } from './offlineApp';
 const item: ItemOffline = { pedidoId: 'pedido', produtoId: 'produto', nome: 'Bobina', unidade: 'KG', origem: 'origem', endereco: 'A01', vaga: 'vaga', destino: 'S01', quantidade: 10, saldo: 10, pedida: 20, coletada: 0, exigeLeitura: true, codigos: ['789'] };
@@ -30,6 +30,24 @@ describe('coletas offline', () => {
     let enviado = '';
     const resultado = await sincronizarPendentes(primeiro, async p => { enviado = p.id; }, async () => {});
     expect(enviado).toBe('id-fixo'); expect(resultado.pendentes).toEqual([]); expect(resultado.itens).toEqual([]);
+  });
+  it('pedido todo separado exige baixa e bloqueia os demais pedidos', () => {
+    const outro = { ...item, pedidoId: 'outro', produtoId: 'p2' };
+    const segundo = { ...item, produtoId: 'p3' };
+    const parcial = { ...preparacao, itens: [item, segundo, outro] };
+    expect(pedidosAguardandoBaixa(parcial)).toEqual([]);
+    expect(bloqueioPorBaixa(outro, parcial)).toBeNull();
+    const completa = { ...preparacao, itens: [item, outro] };
+    expect(pedidosAguardandoBaixa(completa)).toEqual(['pedido']);
+    expect(bloqueioPorBaixa(outro, completa)).toContain('Conecte-se à rede e dê baixa');
+  });
+  it('lista os riscos antes de guardar, incluindo quantidade menor e último item do pedido', () => {
+    const vazio = { ...preparacao, pendentes: [] };
+    const riscos = problemasDaColeta(item, 4, vazio, false);
+    expect(riscos.some(t => t.includes('outro operador'))).toBe(true);
+    expect(riscos.some(t => t.includes('4 de 10'))).toBe(true);
+    expect(riscos.some(t => t.includes('último item'))).toBe(true);
+    expect(problemasDaColeta(item, 10, { ...vazio, itens: [item, { ...item, produtoId: 'p3' }] }, false).some(t => t.includes('último item'))).toBe(false);
   });
   it('não registra cache na prévia e preserva o domínio publicado', () => {
     expect(contextoSemWorker(new URL('https://id-preview--abc.lovable.app'), true, false)).toBe(true);

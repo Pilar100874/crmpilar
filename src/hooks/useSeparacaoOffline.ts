@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { desativarPreparacao, lerPreparacao, lerPreparacaoAtiva, salvarPreparacao, sincronizarPendentes, type PreparacaoOffline } from '@/lib/estoque/offlineSeparacao';
 
 export function useConexaoSeparacao() {
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
-    const mudar = () => setOnline(navigator.onLine);
+    const mudar = () => {
+      setOnline(navigator.onLine);
+      // One shared id: every screen using this hook shows a single notice.
+      if (navigator.onLine) toast.success('Conexão restabelecida. Dê baixa das coletas pendentes.', { id: 'separacao-conexao', duration: 8000 });
+      else toast.error('Sem internet. As coletas ficam guardadas só neste aparelho, sem baixa no estoque.', { id: 'separacao-conexao', duration: Infinity });
+    };
     window.addEventListener('online', mudar); window.addEventListener('offline', mudar);
     return () => { window.removeEventListener('online', mudar); window.removeEventListener('offline', mudar); };
   }, []);

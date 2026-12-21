@@ -38,6 +38,31 @@ export function validarPendente(item: ItemOffline, quantidade: number, codigo: s
   return null;
 }
 
+/** Orders whose prepared items are all collected on the device: they must be written off online before anything else. */
+export function pedidosAguardandoBaixa(p: PreparacaoOffline): string[] {
+  const tem = (pedidoId: string, produtoId: string) => p.pendentes.some(x => x.pedidoId === pedidoId && x.produtoId === produtoId);
+  return [...new Set(p.pendentes.map(x => x.pedidoId))].filter(id => p.itens.filter(i => i.pedidoId === id).every(i => tem(id, i.produtoId)));
+}
+export const rotuloPedido = (id: string) => `#${id.slice(0, 8)}`;
+/** A finished order blocks every other order until the operator reconnects and writes it off. */
+export function bloqueioPorBaixa(item: ItemOffline, p: PreparacaoOffline): string | null {
+  const outro = pedidosAguardandoBaixa(p).find(id => id !== item.pedidoId);
+  return outro ? `O pedido ${rotuloPedido(outro)} já foi separado. Conecte-se à rede e dê baixa antes de separar outro pedido.` : null;
+}
+/** Everything the operator must accept before a collection is kept only on the device. */
+export function problemasDaColeta(item: ItemOffline, quantidade: number, p: PreparacaoOffline, online: boolean): string[] {
+  const lista = [
+    online ? 'Esta coleta fica guardada só neste aparelho até você dar baixa.' : 'Sem internet o item não fica reservado: outro operador pode pegar o mesmo material.',
+    `O saldo mostrado é o de ${new Date(p.preparadaEm).toLocaleString('pt-BR')} e pode ter mudado desde então.`,
+    'A coleta não dá baixa no estoque e o pedido não avança para embalagem, carga ou faturamento.',
+    'Ao reconectar, o sistema pode recusar esta coleta; nesse caso o material deve voltar ao endereço.',
+  ];
+  if (quantidade < item.quantidade) lista.push(`Você vai guardar ${quantidade} de ${item.quantidade} ${item.unidade ?? ''} sugeridos; o restante só poderá ser pego depois da baixa.`.replace('  ', ' '));
+  const completa = p.itens.filter(i => i.pedidoId === item.pedidoId).every(i => i.produtoId === item.produtoId || p.pendentes.some(x => x.pedidoId === i.pedidoId && x.produtoId === i.produtoId));
+  if (completa) lista.push(`Este é o último item do pedido ${rotuloPedido(item.pedidoId)}: depois dele será obrigatório conectar à rede e dar baixa antes de separar outro pedido.`);
+  return lista;
+}
+
 /** Only unconfirmed device drafts live here. Confirmed inventory always lives in Cloud. */
 function abrir(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
