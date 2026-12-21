@@ -97,15 +97,17 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Clientes", value: "/contatos", grupo: "Vendas" },
   { label: "Empresas", value: "/empresas", grupo: "Vendas" },
   { label: "Monitor de Pedidos", value: "/monitor-pedidos", grupo: "Vendas" },
-  { label: "Ordens de Produção", value: "/producao/ordens", grupo: "Vendas" },
-  { label: "Mesa do Encarregado", value: "/producao/encarregado", grupo: "Vendas" },
-  { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "Vendas" },
-  { label: "Metas de Produção", value: "/producao/metas", grupo: "Vendas" },
-  { label: "Análise da Produção", value: "/producao/analise", grupo: "Vendas" },
-  { label: "Produção — Modo TV", value: "/producao/tv", grupo: "Vendas" },
-  { label: "Produção — Rotina do Setor", value: "/producao/setor", grupo: "Vendas" },
   { label: "Pedidos Recebidos", value: "/pedidos-recebidos", grupo: "Vendas" },
   { label: "Pedido / Tracking", value: "/pedido-tracking", grupo: "Vendas" },
+
+  // PCP
+  { label: "Ordens de Produção", value: "/producao/ordens", grupo: "PCP" },
+  { label: "Mesa do Encarregado", value: "/producao/encarregado", grupo: "PCP" },
+  { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "PCP" },
+  { label: "Metas de Produção", value: "/producao/metas", grupo: "PCP" },
+  { label: "Análise da Produção", value: "/producao/analise", grupo: "PCP" },
+  { label: "Produção — Modo TV", value: "/producao/tv", grupo: "PCP" },
+  { label: "Produção — Rotina do Setor", value: "/producao/setor", grupo: "PCP" },
 
   // Assistente
   { label: "Contagem Inteligente", value: "/contagem", grupo: "Assistente" },

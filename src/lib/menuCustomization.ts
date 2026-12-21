@@ -300,6 +300,20 @@ function migrateTitle(title: string | undefined): string | undefined {
 // garantimos que existam, movendo os programas para dentro deles.
 const ENFORCED_GROUPS: { id: string; title: string; iconName: string; programIds: string[] }[] = [
   {
+    id: "c-PCP",
+    title: "PCP",
+    iconName: "Factory",
+    programIds: [
+      "Ordens de Produção",
+      "Mesa do Encarregado",
+      "Apontamento da Produção",
+      "Metas de Produção",
+      "Análise da Produção",
+      "Produção Modo TV",
+      "Produção Rotina do Setor",
+    ],
+  },
+  {
     id: "c-Automacao",
     title: "Automação",
     iconName: "Home",
@@ -358,11 +372,13 @@ const ENFORCED_GROUPS: { id: string; title: string; iconName: string; programIds
   },
 ];
 
-function migrateStructure(custom: MenuCustomization): MenuCustomization {
+function migrateStructure(custom: MenuCustomization, base: MenuItem[]): MenuCustomization {
   let roots = custom.roots;
   let changed = false;
+  const containersAtivos = new Set(base.map((item) => item.id));
 
   for (const grp of ENFORCED_GROUPS) {
+    if (!containersAtivos.has(grp.id.replace(/^c-/, ""))) continue;
     const targets = new Set(grp.programIds);
 
     let existing: CustomNode | null = null;
@@ -418,7 +434,7 @@ export function getEffectiveMainCustomization(
   custom: MenuCustomization | null = loadCustomization()
 ): MenuCustomization {
   const source = custom ?? initialFromBase(base);
-  const migrated = organizarMenusOperacionais(base, migrateStructure(source));
+  const migrated = organizarMenusOperacionais(base, migrateStructure(source, base));
   const programs = extractPrograms(base);
   const placed = new Set<string>();
 

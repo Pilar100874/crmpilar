@@ -57,6 +57,17 @@ export const menuStructure: MenuCategory[] = [
     icon: LucideIcons.ShoppingCart,
     subItems: [
       { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: LucideIcons.ClipboardCheck },
+      { id: "Pedidos Perdidos", title: "Pedidos perdidos", url: "/pedidos-perdidos", icon: LucideIcons.TrendingDown },
+      { id: "Rastreamento Pedidos", title: "Rastreamento de Pedidos", url: "/pedido-tracking", icon: LucideIcons.Truck },
+      { id: "Config Vendas", title: "Configuração de Vendas", url: "/vendas-config", icon: LucideIcons.Settings },
+      { id: "Regras Ecommerce", title: "Regras do E-commerce", url: "/ecommerce-rules", icon: LucideIcons.Workflow },
+    ]
+  },
+  {
+    id: "PCP",
+    title: "PCP",
+    icon: LucideIcons.Factory,
+    subItems: [
       { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
       { id: "Mesa do Encarregado", title: "Mesa do Encarregado", url: "/producao/encarregado", icon: LucideIcons.ClipboardList },
       { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
@@ -64,10 +75,6 @@ export const menuStructure: MenuCategory[] = [
       { id: "Análise da Produção", title: "Análise da Produção", url: "/producao/analise", icon: LucideIcons.ChartColumn },
       { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },
       { id: "Produção Rotina do Setor", title: "Produção — Rotina do Setor", url: "/producao/setor", icon: LucideIcons.QrCode },
-      { id: "Pedidos Perdidos", title: "Pedidos perdidos", url: "/pedidos-perdidos", icon: LucideIcons.TrendingDown },
-      { id: "Rastreamento Pedidos", title: "Rastreamento de Pedidos", url: "/pedido-tracking", icon: LucideIcons.Truck },
-      { id: "Config Vendas", title: "Configuração de Vendas", url: "/vendas-config", icon: LucideIcons.Settings },
-      { id: "Regras Ecommerce", title: "Regras do E-commerce", url: "/ecommerce-rules", icon: LucideIcons.Workflow },
     ]
   },
   { id: "Conteúdos", title: "Listas", url: "/listas", icon: LucideIcons.FileText },

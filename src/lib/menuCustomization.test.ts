@@ -66,4 +66,43 @@ describe("novos programas no menu personalizado", () => {
       localStorage.removeItem("menu_customization_v1");
     }
   });
+  it("move a produção para o PCP em uma personalização antiga", () => {
+    const idsProducao = [
+      "Ordens de Produção",
+      "Mesa do Encarregado",
+      "Apontamento da Produção",
+      "Metas de Produção",
+      "Análise da Produção",
+      "Produção Modo TV",
+      "Produção Rotina do Setor",
+    ];
+    const baseComPcp: MenuItem[] = [
+      { id: "Vendas", title: "Vendas", icon: BarChart3, subItems: [
+        { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: BarChart3 },
+      ] },
+      { id: "PCP", title: "PCP", icon: BarChart3, subItems: idsProducao.map((id) => ({
+        id, title: id, url: `/producao/${id}`, icon: BarChart3,
+      })) },
+    ];
+    const antigo: MenuCustomization = { version: 1, roots: [{ kind: "container", id: "c-Vendas", title: "Vendas", children: [
+      { kind: "program", programId: "Monitor de Pedidos" },
+      ...idsProducao.map((programId) => ({ kind: "program" as const, programId })),
+    ] }] };
+
+    const effective = getEffectiveMainCustomization(baseComPcp, antigo);
+    const pcp = effective.roots.find((n) => n.kind === "container" && n.id === "c-PCP");
+    const vendas = effective.roots.find((n) => n.kind === "container" && n.id === "c-Vendas");
+
+    expect(pcp?.kind === "container" ? pcp.children : []).toEqual(
+      idsProducao.map((programId) => ({ kind: "program", programId })),
+    );
+    expect(vendas?.kind === "container" ? vendas.children : []).toEqual([
+      { kind: "program", programId: "Monitor de Pedidos" },
+    ]);
+    expect(getEffectiveMainCustomization(baseComPcp, effective)).toEqual(effective);
+    expect(antigo.roots[0]).toEqual({ kind: "container", id: "c-Vendas", title: "Vendas", children: [
+      { kind: "program", programId: "Monitor de Pedidos" },
+      ...idsProducao.map((programId) => ({ kind: "program" as const, programId })),
+    ] });
+  });
 });

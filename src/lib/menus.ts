@@ -30,15 +30,18 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   // Vendas
   { id: "Vendas", label: "Vendas (Categoria)", category: "Vendas" },
   { id: "Monitor de Pedidos", label: "Monitor de Pedidos", category: "Vendas" },
-  { id: "Ordens de Produção", label: "Ordens de Produção", category: "Vendas" },
-  { id: "Mesa do Encarregado", label: "Mesa do Encarregado", category: "Vendas" },
-  { id: "Apontamento da Produção", label: "Apontamento da Produção", category: "Vendas" },
-  { id: "Metas de Produção", label: "Metas de Produção", category: "Vendas" },
-  { id: "Análise da Produção", label: "Análise da Produção", category: "Vendas" },
-  { id: "Produção Modo TV", label: "Produção — Modo TV", category: "Vendas" },
-  { id: "Produção Rotina do Setor", label: "Produção — Rotina do Setor", category: "Vendas" },
   { id: "Pedidos Perdidos", label: "Pedidos perdidos", category: "Vendas" },
   { id: "Config Vendas", label: "Configuração de Vendas", category: "Vendas" },
+
+  // PCP
+  { id: "PCP", label: "PCP (Categoria)", category: "PCP" },
+  { id: "Ordens de Produção", label: "Ordens de Produção", category: "PCP" },
+  { id: "Mesa do Encarregado", label: "Mesa do Encarregado", category: "PCP" },
+  { id: "Apontamento da Produção", label: "Apontamento da Produção", category: "PCP" },
+  { id: "Metas de Produção", label: "Metas de Produção", category: "PCP" },
+  { id: "Análise da Produção", label: "Análise da Produção", category: "PCP" },
+  { id: "Produção Modo TV", label: "Produção — Modo TV", category: "PCP" },
+  { id: "Produção Rotina do Setor", label: "Produção — Rotina do Setor", category: "PCP" },
   
   // Assistente
   { id: "Assistente", label: "Assistente (Categoria)", category: "Assistente" },
@@ -135,4 +138,4 @@ export const getMenusByCategory = () => {
 };
 
 // Ordem das categorias para exibição
-export const CATEGORY_ORDER = ['Dashboards', 'Chats', 'Vendas', 'Assistente', 'Principal', 'TV', 'Ponto', 'Visitantes', 'Sistema'];
+export const CATEGORY_ORDER = ['Dashboards', 'Chats', 'Vendas', 'PCP', 'Assistente', 'Principal', 'TV', 'Ponto', 'Visitantes', 'Sistema'];

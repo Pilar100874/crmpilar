@@ -142,34 +142,6 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Tabela"
     }
   ],
-  "Apontamento da Produção": [
-    {
-      "id": "dia",
-      "label": "Apontamento do dia"
-    },
-    {
-      "id": "bobinas",
-      "label": "Bobinas em máquina"
-    }
-  ],
-  "Produção Rotina do Setor": [
-    {
-      "id": "hoje",
-      "label": "O que fazer"
-    },
-    {
-      "id": "materia",
-      "label": "Matéria-prima"
-    },
-    {
-      "id": "maquina",
-      "label": "Máquina e equipe"
-    },
-    {
-      "id": "apontar",
-      "label": "Apontar produção"
-    }
-  ],
   "Roteirizador Visitas": [
     {
       "id": "carteira",
@@ -272,6 +244,34 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
     {
       "id": "ajuste-imagens",
       "label": "Ajuste de Imagem em Lote"
+    }
+  ],
+  "Apontamento da Produção": [
+    {
+      "id": "dia",
+      "label": "Apontamento do dia"
+    },
+    {
+      "id": "bobinas",
+      "label": "Bobinas em máquina"
+    }
+  ],
+  "Produção Rotina do Setor": [
+    {
+      "id": "hoje",
+      "label": "O que fazer"
+    },
+    {
+      "id": "materia",
+      "label": "Matéria-prima"
+    },
+    {
+      "id": "maquina",
+      "label": "Máquina e equipe"
+    },
+    {
+      "id": "apontar",
+      "label": "Apontar produção"
     }
   ],
   "Conteúdos": [

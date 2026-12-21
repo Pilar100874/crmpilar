@@ -181,13 +181,6 @@ export const menuItems: MenuItem[] = [
     icon: FileBarChart,
     subItems: [
       { id: "Monitor de Pedidos", title: "Monitor de Pedidos", url: "/monitor-pedidos", icon: LucideIcons.ClipboardCheck },
-      { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
-      { id: "Mesa do Encarregado", title: "Mesa do Encarregado", url: "/producao/encarregado", icon: LucideIcons.ClipboardList },
-      { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
-      { id: "Metas de Produção", title: "Metas de Produção", url: "/producao/metas", icon: LucideIcons.Target },
-      { id: "Análise da Produção", title: "Análise da Produção", url: "/producao/analise", icon: LucideIcons.ChartColumn },
-      { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },
-      { id: "Produção Rotina do Setor", title: "Produção — Rotina do Setor", url: "/producao/setor", icon: LucideIcons.QrCode },
       { id: "Pedidos Recebidos", title: "Pedidos Recebidos", url: "/pedidos-recebidos", icon: LucideIcons.Package },
       { id: "Roteirizador Visitas", title: "Roteirizador de Visitas", url: "/roteirizador-visitas", icon: LucideIcons.MapPin },
       { id: "Programação Visitas", title: "Programação de Visitas", url: "/vendas/programacao-visitas", icon: LucideIcons.CalendarClock },
@@ -196,6 +189,20 @@ export const menuItems: MenuItem[] = [
       { id: "Formulários de Visita", title: "Formulários de Visita", url: "/config/formularios-visita", icon: LucideIcons.ClipboardList },
       { id: "Regras de Formulário", title: "Regras de Formulário", url: "/config/regras-formulario-visita", icon: LucideIcons.ListChecks },
       { id: "Config Vendas", title: "Configuração de Vendas", url: "/vendas-config", icon: Settings },
+    ]
+  },
+  {
+    id: "PCP",
+    title: "PCP",
+    icon: LucideIcons.Factory,
+    subItems: [
+      { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
+      { id: "Mesa do Encarregado", title: "Mesa do Encarregado", url: "/producao/encarregado", icon: LucideIcons.ClipboardList },
+      { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
+      { id: "Metas de Produção", title: "Metas de Produção", url: "/producao/metas", icon: LucideIcons.Target },
+      { id: "Análise da Produção", title: "Análise da Produção", url: "/producao/analise", icon: LucideIcons.ChartColumn },
+      { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },
+      { id: "Produção Rotina do Setor", title: "Produção — Rotina do Setor", url: "/producao/setor", icon: LucideIcons.QrCode },
     ]
   },
   ...MENUS_OPERACIONAIS,
@@ -780,7 +787,9 @@ export default function Layout({ children }: LayoutProps) {
 
       // Menu com submenus: aparece se o próprio menu ou algum submenu estiver liberado
       if (item.subItems) {
-        return podeVer(item.id) && (item.subItems.length > 0 || Boolean(item.url));
+        // Grupos antigos ainda não têm a categoria PCP marcada, mas já liberam suas telas.
+        const categoriaLiberada = podeVer(item.id) || (item.id === "PCP" && item.subItems.length > 0);
+        return categoriaLiberada && (item.subItems.length > 0 || Boolean(item.url));
       }
 
       return podeVer(item.id);
