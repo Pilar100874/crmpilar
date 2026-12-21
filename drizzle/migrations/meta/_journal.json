@@ -1030,6 +1030,13 @@
       "when": 1797797686321,
       "tag": "0146_cancelamento_local_normalizar_espacos",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797811222265,
+      "tag": "0147_cancelamento_posicao_separacao",
+      "breakpoints": true
     }
   ]
 }

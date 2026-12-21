@@ -36018,6 +36018,14 @@ export type Database = {
         Args: { p_orcamento: string; p_produto: string }
         Returns: Json
       }
+      estoque_locais_cancelamento: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          codigo: string
+          deposito: string
+          id: string
+        }[]
+      }
       estoque_mover_itens: {
         Args: { p_destino: string; p_itens: Json; p_origem: string }
         Returns: number

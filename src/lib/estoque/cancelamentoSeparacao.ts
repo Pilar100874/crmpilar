@@ -1,6 +1,6 @@
-/** Physical whereabouts declared by the operator, recorded without inferring a stock movement. */
-export function validarLocalCancelamento(local: string): string | null {
-  if (!local.trim()) return 'Informe onde os produtos foram colocados.';
-  if (local.trim().length > 500) return 'Descreva o local em até 500 caracteres.';
+export interface LocalCancelamento { id: string; deposito: string; codigo: string }
+/** Only a saved picking slot is accepted; recording it never moves stock. */
+export function validarLocalCancelamento(local: string, locais: LocalCancelamento[]): string | null {
+  if (!locais.some(l => l.id === local)) return 'Escolha uma posição de separação de um depósito.';
   return null;
 }
