@@ -102,6 +102,7 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "Vendas" },
   { label: "Metas de Produção", value: "/producao/metas", grupo: "Vendas" },
   { label: "Produção — Modo TV", value: "/producao/tv", grupo: "Vendas" },
+  { label: "Produção — Rotina do Setor", value: "/producao/setor", grupo: "Vendas" },
   { label: "Pedidos Recebidos", value: "/pedidos-recebidos", grupo: "Vendas" },
   { label: "Pedido / Tracking", value: "/pedido-tracking", grupo: "Vendas" },
 

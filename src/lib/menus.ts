@@ -35,6 +35,7 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   { id: "Apontamento da Produção", label: "Apontamento da Produção", category: "Vendas" },
   { id: "Metas de Produção", label: "Metas de Produção", category: "Vendas" },
   { id: "Produção Modo TV", label: "Produção — Modo TV", category: "Vendas" },
+  { id: "Produção Rotina do Setor", label: "Produção — Rotina do Setor", category: "Vendas" },
   { id: "Pedidos Perdidos", label: "Pedidos perdidos", category: "Vendas" },
   { id: "Config Vendas", label: "Configuração de Vendas", category: "Vendas" },
   

@@ -152,6 +152,24 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Bobinas em máquina"
     }
   ],
+  "Produção Rotina do Setor": [
+    {
+      "id": "hoje",
+      "label": "O que fazer"
+    },
+    {
+      "id": "materia",
+      "label": "Matéria-prima"
+    },
+    {
+      "id": "maquina",
+      "label": "Máquina e equipe"
+    },
+    {
+      "id": "apontar",
+      "label": "Apontar produção"
+    }
+  ],
   "Roteirizador Visitas": [
     {
       "id": "carteira",

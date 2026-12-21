@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { QRCodeSVG } from "qrcode.react";
+import { Link } from "react-router-dom";
 import { CalendarCheck2, CheckCircle2, CircleAlert, Loader2, LockKeyhole, Maximize2, Minimize2, PackageX, Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -96,6 +98,10 @@ export default function ProducaoTv() {
           {parada || m.em_manutencao ? <Chip tom="ruim">Parada{parada ? ` · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo}${parada.previsao_retorno ? ` · volta ${new Date(parada.previsao_retorno).toLocaleDateString("pt-BR")}` : " · sem previsão"}` : " · em manutenção"}</Chip> : habilitados.length && !presentes.length ? <Chip tom="ruim">Sem operador hoje</Chip> : <Chip tom="bom">Disponível</Chip>}
           {!!presentes.length && <span className="text-sm text-muted-foreground">Operadores: {presentes.map(nomes.pessoa).join(", ")}</span>}
           {!!ausentes.length && <Chip tom="aviso">Faltou: {ausentes.map(nomes.pessoa).join(", ")}</Chip>}
+          <Link to={`/producao/setor?maquina=${m.id}`} className="flex items-center gap-2 rounded-md border p-1 pr-2 text-xs hover:bg-muted" aria-label={`Abrir a rotina do setor de ${m.nome}`} data-testid="tv-qr">
+            <QRCodeSVG value={`${window.location.origin}/producao/setor?maquina=${m.id}`} size={72} marginSize={2} className="shrink-0 rounded-sm sm:h-24 sm:w-24" />
+            <span className="max-w-28 leading-tight"><strong className="block text-sm">Rotina do setor</strong>Leia com o celular para conferir matéria-prima e apontar produção e paradas</span>
+          </Link>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/50 p-2" data-testid="tv-meta">
           <span className="text-sm font-medium sm:text-base">Meta de hoje</span>

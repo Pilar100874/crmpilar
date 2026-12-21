@@ -186,6 +186,7 @@ export const menuItems: MenuItem[] = [
       { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
       { id: "Metas de Produção", title: "Metas de Produção", url: "/producao/metas", icon: LucideIcons.Target },
       { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },
+      { id: "Produção Rotina do Setor", title: "Produção — Rotina do Setor", url: "/producao/setor", icon: LucideIcons.QrCode },
       { id: "Pedidos Recebidos", title: "Pedidos Recebidos", url: "/pedidos-recebidos", icon: LucideIcons.Package },
       { id: "Roteirizador Visitas", title: "Roteirizador de Visitas", url: "/roteirizador-visitas", icon: LucideIcons.MapPin },
       { id: "Programação Visitas", title: "Programação de Visitas", url: "/vendas/programacao-visitas", icon: LucideIcons.CalendarClock },

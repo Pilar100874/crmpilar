@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { PackageCheck, PackageSearch, X } from "lucide-react";
+import { PackageCheck, PackageSearch, ScanLine, X } from "lucide-react";
+import { QRScanner } from "@/components/ferramentas/QRScanner";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,12 +15,14 @@ import { Chip, mensagemErro, nomesDe, numero, sb, Titulo, Vazio } from "./comum"
 const STATUS: Record<string, { rotulo: string; tom: "neutro" | "aviso" | "bom" }> = { solicitada: { rotulo: "Solicitada", tom: "neutro" }, entregue: { rotulo: "No local, aguardando conferência", tom: "aviso" }, conferida: { rotulo: "Conferida", tom: "bom" } };
 
 /** Raw materials are asked for ahead of time and checked at the machine before the order may start. */
-export function MateriaPrimaProducao({ dados, hoje, recarregar }: { dados: DadosProducao; hoje: string; recarregar: () => void }) {
+export function MateriaPrimaProducao({ dados, hoje, recarregar, maquinaId }: { dados: DadosProducao; hoje: string; recarregar: () => void; /** Sector routine: only what goes to this machine. */ maquinaId?: string }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const plano = useMemo(() => planejar(montarEntrada(dados, hoje)), [dados, hoje]);
   const ordem = (id: string) => dados.ordens.find(o => o.id === id);
   const aSolicitar = useMemo(() => plano.ordens.flatMap(o => requisicoesDaOrdem(o, dados.config.antecedencia_materia_horas, id => nomes.maquina(id), hoje)
-    .filter(r => !dados.requisicoes.some(q => q.ordem_id === o.id && q.produto_id === r.produtoId)).map(r => ({ ...r, ordemId: o.id, inicio: o.inicio! }))), [plano, dados, hoje, nomes]);
+    .filter(r => !dados.requisicoes.some(q => q.ordem_id === o.id && q.produto_id === r.produtoId)).map(r => ({ ...r, ordemId: o.id, inicio: o.inicio! }))).filter(r => !maquinaId || r.maquinaId === maquinaId), [plano, dados, hoje, nomes, maquinaId]);
+  const solicitadas = dados.requisicoes.filter(q => !maquinaId || q.maquina_id === maquinaId);
+  const [lendo, setLendo] = useState<string | null>(null);
   const [conferencia, setConferencia] = useState<Record<string, { quantidade?: string; codigo?: string }>>({}), [cancelar, setCancelar] = useState<string | null>(null), [ocupado, setOcupado] = useState(false);
   const fim = (erro: any, certo: string) => { setOcupado(false); if (erro) return toast.error(mensagemErro(erro, "Não foi possível salvar")); toast.success(certo); recarregar(); };
 
@@ -52,7 +55,7 @@ export function MateriaPrimaProducao({ dados, hoje, recarregar }: { dados: Dados
     <Card><CardContent className="space-y-2 p-3">
       <Titulo><PackageCheck className="mr-1 inline h-4 w-4" />Solicitadas e conferência no local</Titulo>
       <p className="text-xs text-muted-foreground">A ordem só entra em produção depois que todas as suas matérias-primas foram conferidas no local.</p>
-      {!dados.requisicoes.length ? <Vazio>Nenhuma solicitação em andamento.</Vazio> : dados.requisicoes.map(q => {
+      {!solicitadas.length ? <Vazio>Nenhuma solicitação em andamento.</Vazio> : solicitadas.map(q => {
         const c = conferencia[q.id] ?? {}, mudar = (campo: "quantidade" | "codigo", v: string) => setConferencia({ ...conferencia, [q.id]: { ...c, [campo]: v } });
         return <div key={q.id} className="space-y-2 rounded-md border p-2" data-testid="requisicao">
           <div className="flex flex-wrap items-center gap-2">
@@ -64,11 +67,13 @@ export function MateriaPrimaProducao({ dados, hoje, recarregar }: { dados: Dados
           {q.status === "entregue" && <div className="flex flex-wrap items-end gap-2">
             <label className="space-y-1 text-xs text-muted-foreground">Quantidade no local<Input className="h-8 w-28" inputMode="decimal" value={c.quantidade ?? String(q.quantidade).replace(".", ",")} onChange={e => mudar("quantidade", e.target.value)} /></label>
             <label className="min-w-0 flex-1 basis-40 space-y-1 text-xs text-muted-foreground">Código lido (opcional)<Input className="h-8" value={c.codigo ?? ""} onChange={e => mudar("codigo", e.target.value)} placeholder="Leia o código de barras ou QR" /></label>
+            <Button size="icon" variant="outline" className="h-8 w-8" aria-label="Ler código com a câmera" onClick={() => setLendo(q.id)}><ScanLine className="h-4 w-4" /></Button>
             <Button size="sm" disabled={ocupado} onClick={() => conferir(q)}>Conferir</Button>
           </div>}
         </div>;
       })}
     </CardContent></Card>
+    {lendo && <QRScanner onClose={() => setLendo(null)} onScan={codigo => { setConferencia(c => ({ ...c, [lendo]: { ...c[lendo], codigo } })); setLendo(null); }} />}
     <DeleteConfirmDialog open={!!cancelar} onOpenChange={a => !a && setCancelar(null)} itemName="solicitação de matéria-prima" description="A solicitação será cancelada e deixará de bloquear o início da ordem."
       onConfirm={async () => { const id = cancelar; setCancelar(null); setOcupado(true); fim((await sb.from("producao_requisicoes").delete().eq("id", id)).error, "Solicitação cancelada"); }} />
   </div>;

@@ -108,3 +108,13 @@ export function quadroProducao(ordens: OrdemPlanejada[], requisicoes: { ordem_id
   }
   return quadro;
 }
+
+/** Open orders a machine can run: fixed on it, or with it among the machines of the product recipe. */
+export function ordensDaMaquina<T extends { produto_id: string; maquina_id: string | null }>(ordens: T[], fichas: Record<string, FichaProducao>, maquinaId: string): T[] {
+  return ordens.filter(o => (o.maquina_id ? o.maquina_id === maquinaId : (fichas[o.produto_id]?.etapas ?? []).some(e => e.opcoes.some(x => x.maquina_id === maquinaId))));
+}
+/** Minutes a stop took inside one day (local day bounds given in ms); an open stop counts up to `agora`. */
+export function minutosParada(p: { inicio: string; fim: string | null }, inicioDia: number, agora: number): number {
+  const de = Math.max(new Date(p.inicio).getTime(), inicioDia), ate = Math.min(p.fim ? new Date(p.fim).getTime() : agora, inicioDia + 86400000, agora);
+  return ate > de ? Math.round((ate - de) / 60000) : 0;
+}

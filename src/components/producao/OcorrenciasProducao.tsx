@@ -13,10 +13,12 @@ import type { DadosProducao } from "@/lib/producao/dadosProducao";
 import { Chip, mensagemErro, nomesDe, sb, Titulo, Vazio } from "./comum";
 
 /** The supervisor only reports who is absent and which machine stopped; the plan reacts to it. */
-export function OcorrenciasProducao({ dados, hoje, recarregar }: { dados: DadosProducao; hoje: string; recarregar: () => void }) {
-  const nomes = useMemo(() => nomesDe(dados), [dados]);
+export function OcorrenciasProducao({ dados: todos, hoje, recarregar, maquinaId }: { dados: DadosProducao; hoje: string; recarregar: () => void; /** Sector routine: only this machine and the people enabled on it. */ maquinaId?: string }) {
+  const dados = useMemo(() => { if (!maquinaId) return todos; const equipe = todos.habilitados.filter(h => h.maquina_id === maquinaId).map(h => h.usuario_id), doSetor = (id: string) => !equipe.length || equipe.includes(id);
+    return { ...todos, operadores: todos.operadores.filter(o => doSetor(o.id)), faltas: todos.faltas.filter(f => doSetor(f.funcionario_id)), paradas: todos.paradas.filter(p => p.maquina_id === maquinaId) }; }, [todos, maquinaId]);
+  const nomes = useMemo(() => nomesDe(todos), [todos]);
   const [falta, setFalta] = useState({ funcionario: "", data: hoje, motivo: "" });
-  const [parada, setParada] = useState({ maquina: "", motivo: "defeito", descricao: "", retorno: "" });
+  const [parada, setParada] = useState({ maquina: maquinaId ?? "", motivo: "defeito", descricao: "", retorno: "" });
   const [excluir, setExcluir] = useState<{ id: string; nome: string } | null>(null);
   const fim = (erro: any, certo: string) => { if (erro) return toast.error(mensagemErro(erro, "Não foi possível salvar")); toast.success(certo); recarregar(); };
 
@@ -30,11 +32,11 @@ export function OcorrenciasProducao({ dados, hoje, recarregar }: { dados: DadosP
   const registrarParada = async () => {
     if (!parada.maquina) return toast.error("Escolha a máquina parada");
     const { error } = await sb.from("producao_paradas").insert({ maquina_id: parada.maquina, motivo: parada.motivo, descricao: parada.descricao.trim() || null, previsao_retorno: parada.retorno ? new Date(parada.retorno + "T00:00:00").toISOString() : null });
-    if (!error) setParada({ maquina: "", motivo: "defeito", descricao: "", retorno: "" });
+    if (!error) setParada({ maquina: maquinaId ?? "", motivo: "defeito", descricao: "", retorno: "" });
     fim(error, "Máquina parada registrada; o plano foi recalculado");
   };
-  const cobertura = (funcionario: string, data: string) => dados.habilitados.filter(h => h.usuario_id === funcionario).map(h => {
-    const outros = dados.habilitados.filter(x => x.maquina_id === h.maquina_id && x.usuario_id !== funcionario && !dados.faltas.some(f => f.funcionario_id === x.usuario_id && f.data === data));
+  const cobertura = (funcionario: string, data: string) => todos.habilitados.filter(h => h.usuario_id === funcionario).map(h => {
+    const outros = todos.habilitados.filter(x => x.maquina_id === h.maquina_id && x.usuario_id !== funcionario && !todos.faltas.some(f => f.funcionario_id === x.usuario_id && f.data === data));
     return { maquina: nomes.maquina(h.maquina_id), outros: outros.map(x => nomes.pessoa(x.usuario_id)) };
   });
 
@@ -60,9 +62,9 @@ export function OcorrenciasProducao({ dados, hoje, recarregar }: { dados: DadosP
     <Card><CardContent className="space-y-3 p-3">
       <Titulo><Wrench className="mr-1 inline h-4 w-4" />Máquinas paradas</Titulo>
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="min-w-0 space-y-1"><Label htmlFor="parada-maq">Máquina</Label>
+        {!maquinaId && <div className="min-w-0 space-y-1"><Label htmlFor="parada-maq">Máquina</Label>
           <Select value={parada.maquina} onValueChange={v => setParada({ ...parada, maquina: v })}><SelectTrigger id="parada-maq" className="h-8"><SelectValue placeholder="Selecione" /></SelectTrigger>
-            <SelectContent>{dados.maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select></div>
+            <SelectContent>{dados.maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select></div>}
         <div className="min-w-0 space-y-1"><Label htmlFor="parada-motivo">Problema</Label>
           <Select value={parada.motivo} onValueChange={v => setParada({ ...parada, motivo: v })}><SelectTrigger id="parada-motivo" className="h-8"><SelectValue /></SelectTrigger>
             <SelectContent>{MOTIVOS_PARADA.map(m => <SelectItem key={m.id} value={m.id}>{m.rotulo}</SelectItem>)}</SelectContent></Select></div>

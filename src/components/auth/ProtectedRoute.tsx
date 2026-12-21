@@ -40,7 +40,9 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   }
 
   if (status === "out") {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // The sector routine is opened by a QR code on a phone that may not be signed in: come back to the scanned machine after login.
+    const voltar = location.pathname === "/producao/setor" ? `?next=${encodeURIComponent(location.pathname + location.search)}` : "";
+    return <Navigate to={`/login${voltar}`} replace state={{ from: location.pathname }} />;
   }
 
   return <>{children}</>;

@@ -212,3 +212,8 @@
 - [x] Destacar entregas programadas e posição travada, inclusive ordens sem previsão.
 - [x] Mostrar pendências de matéria-prima, solicitação/conferência, ficha, máquinas, operadores e risco de prazo, respeitando a seleção.
 - [x] Conferido em TV (1920), computador (1280) e celular (411) com pedidos simulados, sem rolagem horizontal; 98 testes de produção passaram.
+
+## Rotina do setor por QR code
+- [x] QR code por máquina no Modo TV abrindo a Rotina do Setor no celular (volta para a máquina lida depois do login).
+- [x] Rotina com o que fazer, matéria-prima (conferência com câmera), máquina e equipe (paradas com tempo, faltas, limpeza) e apontamento da produção; conferida com dados e gravações simulados.
+- [ ] Liberar "Produção — Rotina do Setor" nos grupos de acesso dos encarregados (depende do administrador).
