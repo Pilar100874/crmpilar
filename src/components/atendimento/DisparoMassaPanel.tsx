@@ -347,7 +347,7 @@ export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial 
 
       {!canal ? (
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mx-auto grid max-w-6xl gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {CANAIS.map((k) => {
               const Icone = k.icon;
               const bloqueado = k.id === "ia" && !iaLiberada;
@@ -358,7 +358,7 @@ export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial 
                   disabled={bloqueado}
                   title={bloqueado ? "Habilite o ramal \"Fazer ligações\" em Editar usuário para usar" : undefined}
                   onClick={() => escolherCanal(k.id)}
-                  className="disabled:pointer-events-none disabled:opacity-50 group flex flex-col items-start gap-3 rounded-2xl border border-border/60 bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg animate-fade-in"
+                  className="disabled:pointer-events-none disabled:opacity-50 group flex h-full flex-col items-start gap-3 rounded-2xl border border-border/60 bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg animate-fade-in"
                 >
                   <div className={cn("flex h-12 w-12 items-center justify-center rounded-xl", k.fundo)}>
                     <Icone className={cn("h-6 w-6", k.cor)} />
@@ -376,20 +376,25 @@ export function DisparoMassaPanel({ fontes, onClose, onIniciarEnvio, abaInicial 
                 </button>
               );
             })}
+            <button
+              type="button"
+              data-tour="disparo-prospeccao"
+              onClick={() => setProspeccao(true)}
+              className="group flex h-full flex-col items-start gap-3 rounded-2xl border border-border/60 bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg animate-fade-in"
+            >
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+                <Radar className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-foreground">Prospecção automática</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Busca empresas novas, aprimora os dados na Receita Federal, confere a carteira e envia mensagem personalizada por WhatsApp e e-mail. Quem responder vira tarefa na sua agenda.</p>
+              </div>
+              <div className="mt-auto flex w-full items-end justify-between gap-2">
+                <span className="text-sm font-semibold text-primary">Começar</span>
+                <span className="text-[10px] text-muted-foreground">empresas novas</span>
+              </div>
+            </button>
           </div>
-          <button
-            type="button"
-            data-tour="disparo-prospeccao"
-            onClick={() => setProspeccao(true)}
-            className="group mx-auto mt-3 flex w-full max-w-4xl flex-wrap items-center gap-4 rounded-2xl border border-border/60 bg-card p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
-          >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Radar className="h-6 w-6 text-primary" /></div>
-            <div className="min-w-0 flex-1 basis-56">
-              <p className="text-sm font-bold text-foreground">Prospecção automática</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">Busca empresas novas, aprimora os dados na Receita Federal, confere a carteira e envia mensagem personalizada por WhatsApp e e-mail. Quem responder vira tarefa na sua agenda.</p>
-            </div>
-            <span className="text-xs font-semibold text-primary">Começar</span>
-          </button>
         </div>
       ) : (
         <>
