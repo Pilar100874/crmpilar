@@ -6,6 +6,8 @@ import { chaveVaga, planejarPicking, pontoEntrada, type ColetaFeita, type Estoqu
 import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { codigosDoProduto } from "@/lib/estoque/leituraProduto";
 import { chaveItem } from "@/lib/estoque/travasSeparacao";
+import { useQuery } from '@tanstack/react-query';
+import { recortarPicking, type ItemDeposito } from '@/lib/estoque/depositosPicking';
 
 /** Stages in which an order is released for picking (the confirm function checks the same list). */
 export const ETAPAS_PICKING = ["pedido", "a_faturar"] as const;
@@ -16,6 +18,7 @@ export interface DadosPicking { pedidos: PedidoPicking[]; coletas: ColetaFeita[]
 type Dados = DadosPicking;
 interface Entrada {
   estabelecimentoId: string; setores: SetorEstoque[];
+  depositos?: string[];
   /** Sector whose stops come first; none when the screen has no open map. */
   setorId?: string;
   /** Changes whenever links are saved or moved, so the plan follows the stock. */
@@ -35,7 +38,7 @@ const numeroPedido = (id: string) => `#${id.slice(0, 8)}`;
 const emLotes = <T,>(lista: T[], tamanho = 100) => Array.from({ length: Math.ceil(lista.length / tamanho) }, (_, i) => lista.slice(i * tamanho, (i + 1) * tamanho));
 
 /** Reads the orders released for picking and plans the walk of the chosen ones. Shared by the 3D panel and the step-by-step screen. */
-export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, travados, evitar }: Entrada) {
+export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, travados, evitar, depositos }: Entrada) {
   const [opcoes, setOpcoes] = useState<PedidoOpcao[] | null>(null);
   const [separacoes, setSeparacoes] = useState<Separacao[]>([]);
   /** Picking slot of each order in each sector. */
@@ -45,12 +48,26 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
   const [erro, setErro] = useState("");
   const [recarga, setRecarga] = useState(0);
   const recarregar = useCallback(() => setRecarga(v => v + 1), []);
+  const porDeposito = useQuery({
+    queryKey: ['pedidos-itens-depositos', estabelecimentoId, recarga, opcoes?.map(p => p.id).join(',')],
+    enabled: opcoes !== null,
+    queryFn: async () => {
+      const itens: ItemDeposito[] = [];
+      for (const lote of emLotes((opcoes ?? []).map(p => p.id))) {
+        itens.push(...await carregarTodosPaginado<ItemDeposito>((a, b) => supabase.from('pedidos_itens_depositos').select('orcamento_id,produto_id,setor_id').in('orcamento_id', lote).order('orcamento_id').order('produto_id').order('setor_id').range(a, b)));
+      }
+      return itens;
+    },
+  });
 
   useEffect(() => {
     let ativo = true;
     (async () => {
-      const { data, error } = await supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
-        .eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_PICKING]).order("created_at", { ascending: false }).limit(200);
+      let data: any[] = [], error: unknown = null;
+      try {
+        data = await carregarTodosPaginado<any>((a, b) => supabase.from("orcamentos").select("id,etapa,created_at,customers(nome),empresas!orcamentos_empresa_id_fkey(nome_fantasia,nome)")
+          .eq("estabelecimento_id", estabelecimentoId).in("etapa", [...ETAPAS_PICKING]).order("created_at", { ascending: false }).order('id').range(a, b));
+      } catch (e) { error = e; }
       const lista = ((data as any[]) || []).map(o => ({ id: o.id, etapa: o.etapa, created_at: o.created_at, cliente: o.empresas?.nome_fantasia || o.empresas?.nome || o.customers?.nome || "Cliente não informado" }));
       const ativas = await supabase.from("estoque_separacoes").select("id,orcamento_id,vaga_id,status").eq("estabelecimento_id", estabelecimentoId).eq("status", "em_separacao").limit(1000);
       const daLista: Separacao[] = [];
@@ -140,13 +157,14 @@ export function usePickingPedidos({ estabelecimentoId, setores, setorId, versao,
     const pedidoDe = new Map(separacoes.filter(s => s.status === "em_separacao").map(s => [s.id, s.orcamento_id]));
     return Object.fromEntries(vagasSeparacao.filter(v => pedidoDe.has(v.separacao_id)).map(v => [chaveVaga(pedidoDe.get(v.separacao_id)!, v.setor_id), v.vaga_id])) as Record<string, string>;
   }, [separacoes, vagasSeparacao]);
+  const recorte = useMemo(() => dados ? recortarPicking(dados.pedidos, dados.coletas, dados.estoque, depositos) : null, [dados, depositos]);
   const plano = useMemo(() => {
     if (!dados) return null;
     const entradas = Object.fromEntries(setores.map(s => [s.id, pontoEntrada(modulosAtivos(s).map(m => geometriaModulo(s, m.rua, m.modulo)))]));
     // Items another operator is picking right now are left out of this plan.
-    const pedidos = travados?.size ? dados.pedidos.map(p => ({ ...p, itens: p.itens.filter(i => !travados.has(chaveItem(p.id, i.produtoId))) })) : dados.pedidos;
-    const estoque = evitar?.size ? dados.estoque.filter(e => !evitar.has(chaveEndereco(e.localizacaoId, e.produtoId))) : dados.estoque;
+    const pedidos = travados?.size ? recorte.pedidos.map(p => ({ ...p, itens: p.itens.filter(i => !travados.has(chaveItem(p.id, i.produtoId))) })) : recorte.pedidos;
+    const estoque = evitar?.size ? recorte.estoque.filter(e => !evitar.has(chaveEndereco(e.localizacaoId, e.produtoId))) : recorte.estoque;
     return planejarPicking({ ...dados, estoque, pedidos, reservas, escolhidas, setorAberto: setorId, entradas });
-  }, [dados, reservas, setores, setorId, escolhidas, travados, evitar]);
-  return { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar };
+  }, [dados, recorte, reservas, setores, setorId, escolhidas, travados, evitar]);
+  return { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar, itensDepositos: porDeposito.data ?? [], carregandoDepositos: porDeposito.isLoading, erroDepositos: porDeposito.isError, externos: recorte?.externos ?? [] };
 }

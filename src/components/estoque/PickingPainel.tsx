@@ -13,6 +13,8 @@ import { chaveVaga, coletasPorPedido, letraPedido, paresDeVaga, planejarPicking,
 import { obstaculosDoSetor, type Obstaculo } from "@/lib/estoque/rotaPicking";
 import { usePickingPedidos } from "@/hooks/usePickingPedidos";
 import { rotuloEstagio } from "@/lib/orcamento/estagiosPedido";
+import { useSearchParams } from 'react-router-dom';
+import { pedidoNosDepositos } from '@/lib/estoque/depositosPicking';
 
 export { ETAPAS_PICKING } from "@/hooks/usePickingPedidos";
 export interface TrajetoPicking { ids: string[]; pontos: Ponto[] }
@@ -43,7 +45,13 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
   // Order → picking slot the user chose instead of the suggested (closest) one.
   const [escolhidas, setEscolhidas] = useState<Record<string, string>>({});
 
-  const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas });
+  const [parametros, setParametros] = useSearchParams();
+  const depositos = useMemo(() => (parametros.get('depositos') ?? '').split(',').filter(Boolean), [parametros]);
+  const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar, itensDepositos = [], externos = [], carregandoDepositos, erroDepositos } = usePickingPedidos({ estabelecimentoId, setores, setorId, versao, escolhidos, escolhidas, depositos });
+  const trocarDepositos = (ids: string[]) => {
+    setEscolhidos([]); setEscolhidas({});
+    setParametros(p => { const novo = new URLSearchParams(p); if (ids.length) novo.set('depositos', ids.join(',')); else novo.delete('depositos'); return novo; }, { replace: true });
+  };
   const setRecarga = (_: unknown) => recarregar();
 
   // The open sector's stops and picking slots are painted and the walk is drawn on its map.
@@ -85,16 +93,24 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
     const id = encerrar; setEncerrar(null);
     const separacao = id && separacaoDe(id); if (!separacao) return;
     const { error } = await supabase.from("estoque_separacoes").update({ status: "concluida", concluida_em: new Date().toISOString() }).eq("id", separacao.id);
-    if (error) { toast.error("Não foi possível encerrar a separação."); return; }
+    if (error) { toast.error("Separe todos os itens de todos os depósitos antes de encerrar a separação."); return; }
     toast.success("Separação encerrada."); setRecarga(v => v + 1);
   }
 
   const filtro = texto.toLocaleLowerCase("pt-BR").trim();
-  const visiveis = abertos.filter(p => ativos.includes(p.id) || !filtro || `${numeroPedido(p.id)} ${p.cliente}`.toLocaleLowerCase("pt-BR").includes(filtro)).slice(0, 30);
+  const visiveis = abertos.filter(p => pedidoNosDepositos(p.id, depositos, itensDepositos)).filter(p => ativos.includes(p.id) || !filtro || `${numeroPedido(p.id)} ${p.cliente}`.toLocaleLowerCase("pt-BR").includes(filtro)).slice(0, 30);
   const semVaga = plano ? pares.filter(p => !plano.vagas[chaveVaga(p.pedidoId, p.setorId)]) : [];
   const economia = plano ? plano.distanciaSeparada - plano.distancia : 0;
 
   return <div className="space-y-2 py-1 pr-1">
+    <fieldset className="min-w-0 space-y-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs font-semibold">Depósitos da separação</legend>
+      <Button type="button" size="sm" variant={!depositos.length ? 'default' : 'outline'} onClick={() => trocarDepositos([])}>Todos os depósitos</Button>
+      {setores.map(s => <label key={s.id} className="flex min-w-0 items-center gap-2 text-xs"><Checkbox aria-label={`Ver pedidos do depósito ${s.nome}`} checked={depositos.includes(s.id)} onCheckedChange={() => trocarDepositos(depositos.includes(s.id) ? depositos.filter(id => id !== s.id) : [...depositos, s.id])} /><span className="break-words">{s.nome}</span></label>)}
+      {carregandoDepositos && <p className="text-xs text-muted-foreground">Conferindo os depósitos dos pedidos...</p>}
+      {erroDepositos && <p role="alert" className="text-xs text-destructive">Não foi possível conferir os depósitos.</p>}
+    </fieldset>
+    {externos.length > 0 && <div className="rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground"><p className="font-semibold">Itens pendentes em outros depósitos</p>{externos.map(f => <p key={`${f.pedidoId}:${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {produto(f.pedidoId, f.produtoId)?.nome} — fora da coleta atual</p>)}<p className="mt-1">O pedido só é liberado depois de separar todos os itens de todos os depósitos.</p></div>}
     <div className="relative">
       <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input className="h-8 border-0 bg-muted/60 pl-7 text-xs shadow-sm" aria-label="Número do pedido ou cliente" placeholder="Número do pedido ou cliente..." value={texto} onChange={e => setTexto(e.target.value)} />
@@ -103,7 +119,7 @@ export function PickingPainel({ estabelecimentoId, setorId, setores, versao, sel
     {!opcoes && <p className="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Buscando pedidos...</p>}
     {opcoes && !abertos.length && !erro && <p className="px-1 text-[11px] text-muted-foreground">Nenhum pedido liberado para separar. Entram aqui os pedidos em Pedido e A faturar.</p>}
     {opcoes && !!abertos.length && <p className="px-1 text-[10px] text-muted-foreground">Marque um ou mais pedidos para separar juntos.</p>}
-    {visiveis.map(p => { const marcado = ativos.includes(p.id), separacao = separacaoDe(p.id); return <label key={p.id} className={`flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-accent ${marcado ? "bg-accent" : ""}`}>
+    {(!carregandoDepositos && !erroDepositos ? visiveis : []).map(p => { const marcado = ativos.includes(p.id), separacao = separacaoDe(p.id); return <label key={p.id} className={`flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-accent ${marcado ? "bg-accent" : ""}`}>
       <Checkbox className="mt-0.5" checked={marcado} onCheckedChange={() => alternar(p.id)} aria-label={`Separar pedido ${numeroPedido(p.id)} de ${p.cliente}`} />
       <span className="min-w-0 flex-1"><span className="block break-words text-xs">{marcado && <span className="mr-1 rounded bg-primary px-1 text-[10px] font-bold text-primary-foreground">{letra(p.id)}</span>}{numeroPedido(p.id)} · {p.cliente}</span>
         <span className="block text-[10px] text-muted-foreground">{new Date(p.created_at).toLocaleDateString("pt-BR")} · {rotuloEstagio(p.etapa)}{separacao ? " · em separação" : ""}</span></span>

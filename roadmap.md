@@ -182,3 +182,7 @@
 - [x] Exigir paletização completa nos pedidos com recebimento em paletes e mostrar a pendência na separação e montagem.
 - [x] 24 testes passaram e dez casos da regra de preparação foram conferidos sem gravar dados; avisos conferidos no navegador com respostas simuladas e leitura real da lista autenticada.
 - [ ] Fluxo completo em tela: o grupo da sessão disponível não libera Planejamento de carga; depende de acesso autorizado. Nenhum pedido real foi movimentado.
+
+## Separação por depósitos escolhidos
+- [x] Filtrar pedidos e coleta pelos depósitos escolhidos, informando pendências externas sem colocá-las no trajeto; conferido no computador, tablet e celular com pedidos simulados.
+- [x] Proteger conclusão integral, embalagem, paletização, carga e preparação de NF-e; manter acesso às notas existentes. Regras de leitura e coleta testadas sem movimentar pedidos reais.

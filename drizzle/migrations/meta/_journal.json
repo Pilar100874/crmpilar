@@ -1044,6 +1044,27 @@
       "when": 1797859586687,
       "tag": "0148_pedidos_separados_prontos_carga",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1797864834450,
+      "tag": "0149_separacao_depositos_conclusao_integral",
+      "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1797865122767,
+      "tag": "0150_faturamento_exige_separacao_integral",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1797865163602,
+      "tag": "0151_validar_vinculo_nfe_pedido_separado",
+      "breakpoints": true
     }
   ]
 }

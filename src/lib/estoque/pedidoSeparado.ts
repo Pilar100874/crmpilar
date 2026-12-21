@@ -18,6 +18,9 @@ export function soltoEmPaletes(paletes: PaletePedido[]): Record<string, number> 
 }
 
 export async function carregarPedidoSeparado(pedidoId: string): Promise<PedidoSeparado> {
+  const pronto = await sb.from('pedidos_separacao_completa').select('id').eq('id', pedidoId).maybeSingle();
+  if (pronto.error) throw pronto.error;
+  if (!pronto.data) throw new Error('Separe todos os itens de todos os depósitos antes de embalar ou paletizar.');
   const sep = await sb.from("estoque_separacoes").select("id").eq("orcamento_id", pedidoId).limit(50);
   if (sep.error) throw sep.error;
   const coletas: any[] = [];

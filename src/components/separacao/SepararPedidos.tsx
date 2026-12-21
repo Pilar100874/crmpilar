@@ -25,6 +25,7 @@ import { CodigoBarras, FotoProduto, LeitorCodigo, PainelEstacao, Segmentos, Selo
 import { FaturarParcialDialog } from "./FaturarParcialDialog";
 import { descreverProgresso, dividirPedido } from "@/lib/estoque/separacaoParcial";
 import { SituacaoPreparacaoCarga } from "./SituacaoPreparacaoCarga";
+import { pedidoNosDepositos } from '@/lib/estoque/depositosPicking';
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
 type Modo = "um" | "varios";
@@ -74,7 +75,12 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const limparLeitura = () => setLidos(new Set());
 
   const { travados, deOutros, travar, liberar } = useTravasSeparacao(estabelecimentoId, usuarioId);
-  const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar } = usePickingPedidos({ estabelecimentoId, setores, escolhidos, escolhidas, travados, evitar });
+  const depositos = useMemo(() => (parametros.get('depositos') ?? '').split(',').filter(Boolean), [parametros]);
+  const { opcoes, separacoes, reservas, concluidos, abertos, ativos, dados, plano, carregando, erro, recarregar, itensDepositos = [], carregandoDepositos = false, erroDepositos = false, externos = [] } = usePickingPedidos({ estabelecimentoId, setores, escolhidos, escolhidas, travados, evitar, depositos });
+  const trocarDepositos = (ids: string[]) => {
+    setEscolhidos([]); setEscolhidas({}); setEntrega(null); setAtualId(''); setEvitar(new Set());
+    setParametros(p => { const novo = new URLSearchParams(p); if (ids.length) novo.set('depositos', ids.join(',')); else novo.delete('depositos'); novo.set('etapa', '2'); return novo; }, { replace: true });
+  };
   useEffect(() => { dados?.vagas.forEach(v => codigosVaga.current.set(v.id, curto(v.codigo))); }, [dados]);
 
   // The step lives in the address bar; a step whose earlier answers are missing falls back to the first one still open.
@@ -151,6 +157,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const pendentes = useMemo(() => dados ? necessidades(dados.pedidos, dados.coletas) : [], [dados]);
   const faltaDe = (pedidoId: string, produtoId: string) => pendentes.find(f => f.pedidoId === pedidoId && f.produtoId === produtoId)?.quantidade ?? 0;
   const pedidaDe = (pedidoId: string, produtoId: string) => dados?.pedidos.find(p => p.id === pedidoId)?.itens.filter(i => i.produtoId === produtoId).reduce((s, i) => s + i.quantidade, 0) ?? 0;
+  const itemExterno = (pedidoId: string, produtoId: string) => externos.some(f => f.pedidoId === pedidoId && f.produtoId === produtoId);
   const noEndereco = (localizacaoId: string, produtoId: string) => dados?.estoque.filter(e => e.localizacaoId === localizacaoId && e.produtoId === produtoId).reduce((s, e) => s + e.quantidade, 0) ?? 0;
   const chaveLinha = (paradaId: string, l: LinhaColeta) => `${paradaId}|${chaveItem(l.pedidoId, l.produtoId)}`;
   const com = (valor: number, unidade?: string | null) => `${numero(valor)}${unidade ? ` ${unidade}` : ""}`;
@@ -158,7 +165,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     const k = chaveLinha(alvo.localizacaoId, l), texto = digitadas[k];
     const digitada = texto === undefined ? l.quantidade : ler(texto);
     const pedida = pedidaDe(l.pedidoId, l.produtoId), falta = faltaDe(l.pedidoId, l.produtoId), ha = noEndereco(alvo.localizacaoId, l.produtoId);
-    return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] }) };
+    return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] && !itemExterno(l.pedidoId, l.produtoId) }) };
   }
   async function confirmar(alvo: ParadaPicking, item: LinhaColeta) {
     if (!plano) return;
@@ -171,7 +178,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     try {
       for (const { l, a } of linhas) {
         if (a.situacao !== "nada") {
-          const { data, error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: alvo.localizacaoId, p_quantidade: a.digitada, p_vaga: plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)] ?? undefined, p_fechar: a.situacao === "menos" && !!fechados[a.k] } as any);
+          const { data, error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: alvo.localizacaoId, p_quantidade: a.digitada, p_vaga: plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)] ?? undefined, p_fechar: a.situacao === "menos" && !!fechados[a.k] && !itemExterno(l.pedidoId, l.produtoId) } as any);
           if (error) throw error;
           feitas++;
           const r = data as { vaga_id?: string; ajustado?: boolean; de?: number; para?: number } | null;
@@ -258,7 +265,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const divisaoDe = (pedidoId: string) => { const p = dados?.pedidos.find(x => x.id === pedidoId); return p ? dividirPedido(p.itens, (dados?.coletas ?? []).filter(c => c.pedidoId === pedidoId)) : null; };
   function recomecar() { setPausado(false); setParciais({}); setEscolhidos([]); setEscolhidas({}); setEntrega(null); setAtualId(""); setPosicao(null); setDigitadas({}); setFechados({}); setEvitar(new Set()); setAjustes([]); limparLeitura(); irPara(1); setModo(null); }
 
-  const visiveis = filtrarPedidos(abertos, filtro);
+  const visiveis = filtrarPedidos(abertos, filtro).filter(p => pedidoNosDepositos(p.id, depositos, itensDepositos));
   const semVaga = plano ? pares.filter(p => !plano.vagas[chaveVaga(p.pedidoId, p.setorId)]) : [];
   const comOutros = dados ? dados.pedidos.flatMap(p => p.itens.filter(i => deOutros.has(chaveItem(p.id, i.produtoId))).map(i => ({ pedidoId: p.id, nome: i.nome, quem: deOutros.get(chaveItem(p.id, i.produtoId))! }))) : [];
   const selo = (pedidoId: string, grande = false) => <span className={`shrink-0 rounded-md bg-primary font-semibold text-primary-foreground ${grande ? "px-2 py-0.5 text-sm" : "px-1.5 py-0.5 text-xs"}`} title={`Pedido ${numeroPedido(pedidoId)}`}>{letra(pedidoId)}</span>;
@@ -269,6 +276,28 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   </div>;
 
   return <div className={cn("mx-auto w-full space-y-4", etapa === 4 ? "max-w-6xl" : "max-w-5xl")} data-testid="separar-pedidos">
+    {etapa >= 2 && <fieldset className="min-w-0 rounded-xl border border-border bg-card p-3">
+      <legend className="px-1 text-sm font-semibold">Depósitos da separação</legend>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant={!depositos.length ? 'default' : 'outline'} onClick={() => trocarDepositos([])}>Todos os depósitos</Button>
+        {setores.map(s => <label key={s.id} className={cn('flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs', depositos.includes(s.id) ? 'border-primary bg-primary/5' : 'border-border')}>
+          <Checkbox aria-label={`Ver pedidos do depósito ${s.nome}`} checked={depositos.includes(s.id)} onCheckedChange={() => trocarDepositos(depositos.includes(s.id) ? depositos.filter(id => id !== s.id) : [...depositos, s.id])} />
+          <span className="break-words">{s.nome}</span>
+        </label>)}
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Escolha um ou mais depósitos. Alterar a seleção volta à escolha do pedido, sem desfazer as coletas já salvas.</p>
+      {carregandoDepositos && <p className="mt-2 text-xs text-muted-foreground">Conferindo os depósitos dos pedidos...</p>}
+      {erroDepositos && <p role="alert" className="mt-2 text-xs text-destructive">Não foi possível conferir os depósitos. Tente novamente antes de selecionar o pedido.</p>}
+    </fieldset>}
+    {etapa >= 3 && externos.length > 0 && <section aria-label="Itens de outros depósitos" className="rounded-xl border border-border bg-muted/40 p-3">
+      <p className="text-sm font-semibold">Itens pendentes em outros depósitos</p>
+      <p className="mt-1 text-xs text-muted-foreground">Estes itens não entram nesta coleta. O pedido só fica disponível para embalagem, paletização e carga depois da separação de todos os itens.</p>
+      <ul className="mt-2 space-y-1 text-xs text-muted-foreground">{externos.map(f => {
+        const p = produto(f.pedidoId, f.produtoId);
+        const nomes = [...new Set(dados?.estoque.filter(e => e.produtoId === f.produtoId && !depositos.includes(e.setorId)).map(e => e.setor) ?? [])];
+        return <li key={`${f.pedidoId}:${f.produtoId}`} className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome} · {nomes.join(', ')} — fora da coleta atual</li>;
+      })}</ul>
+    </section>}
     {escolhidos.some(id => separacoes.some(s => s.orcamento_id === id)) && <div className="flex flex-wrap items-center gap-2">
       {escolhidos.filter(id => separacoes.some(s => s.orcamento_id === id) && !parciais[id]).map(id => <div key={id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2">
         <span className="text-xs text-muted-foreground">Pedido {numeroPedido(id)}</span>
@@ -303,8 +332,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
       </div>
       {!opcoes && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Buscando pedidos...</p>}
       {opcoes && !abertos.length && !erro && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Não há pedido liberado para separar agora.</p>}
-      {opcoes && !!abertos.length && !visiveis.length && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Nenhum pedido com esse cliente ou nessas datas. Mude a busca.</p>}
-      <ul className="grid gap-2 lg:grid-cols-2">{visiveis.slice(0, 60).map(p => { const marcado = escolhidos.includes(p.id); return <li key={p.id}>
+      {opcoes && !!abertos.length && !visiveis.length && !carregandoDepositos && !erroDepositos && <p className="rounded-lg bg-muted p-3 text-muted-foreground">Nenhum pedido com itens nos depósitos escolhidos ou com esses filtros. Mude a busca ou os depósitos.</p>}
+      <ul className="grid gap-2 lg:grid-cols-2">{(!carregandoDepositos && !erroDepositos ? visiveis : []).slice(0, 60).map(p => { const marcado = escolhidos.includes(p.id); return <li key={p.id}>
         <label className={cn("flex min-h-0 cursor-pointer items-center gap-3 p-3", CARTAO, "border", marcado ? "border-primary bg-primary/10" : "hover:border-primary/50")}>
           <Checkbox className="h-4 w-4" checked={marcado} onCheckedChange={() => alternar(p.id)} aria-label={`Separar o pedido ${numeroPedido(p.id)} de ${p.cliente}`} />
           <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{p.cliente}</span>
@@ -454,7 +483,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                     <legend className="sr-only">O que fazer com o que faltou de {rotulo}</legend>
                     <label className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${!fechados[a.k] ? "border-primary bg-primary/10" : "border-border"}`}><input type="radio" className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!fechados[a.k]} onChange={() => setFechados(f => ({ ...f, [a.k]: false }))} />
                       <span className="min-w-0"><span className="block text-sm font-semibold">Pegar o resto em outro lugar</span><span className="block text-sm text-muted-foreground">Ficam faltando {com(a.falta - a.digitada, unidade)}.</span></span></label>
-                    <label className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${fechados[a.k] ? "border-warning bg-warning/10" : "border-border"}`}><input type="radio" className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!!fechados[a.k]} onChange={() => setFechados(f => ({ ...f, [a.k]: true }))} />
+                    <label className={`flex gap-2 rounded-lg border p-3 ${itemExterno(l.pedidoId, l.produtoId) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${fechados[a.k] ? "border-warning bg-warning/10" : "border-border"}`}><input type="radio" disabled={itemExterno(l.pedidoId, l.produtoId)} className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!!fechados[a.k]} onChange={() => setFechados(f => ({ ...f, [a.k]: true }))} />
                       <span className="min-w-0"><span className="block text-sm font-semibold">É só isso: fechar este item</span><span className="block text-sm text-muted-foreground">O pedido passa de {com(a.pedida, unidade)} para {com(depois, unidade)}.</span></span></label>
                   </fieldset>}
                   {!erroLinha && a.situacao === "igual" && l.quantidade < a.falta - 1e-6 && <p className="mt-2 text-sm text-muted-foreground">O resto deste item está em outro endereço.</p>}
@@ -517,7 +546,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
             {s && (pronto || !!saldoId) && <SituacaoPreparacaoCarga pedidoId={id} revisao={s} onPaletizar={() => setParametros({ tela: 'palete', pedido: id })} />}
             {divisao && divisao.total > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="progresso-pedido">
               <p className="text-sm text-muted-foreground">{descreverProgresso(divisao)}</p>
-              {divisao.pode && !outros.length && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}
+              {divisao.pode && !outros.length && !externos.some(f => f.pedidoId === id) && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}
             </div>}
           </li>; })}</ul>
         <FaturarParcialDialog pedidoId={parcial} cliente={parcial ? cliente(parcial) : undefined} onFechar={() => setParcial(null)}

@@ -56,11 +56,16 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
     (async () => {
       try {
         const [sep, emb] = await Promise.all([
-          sb.from("estoque_separacoes").select("id,orcamento_id,status,created_at").eq("estabelecimento_id", estabelecimentoId).order("created_at", { ascending: false }).order("id").limit(300),
+          sb.from("estoque_separacoes").select("id,orcamento_id,status,created_at").eq("estabelecimento_id", estabelecimentoId).eq('status', 'concluida').order("created_at", { ascending: false }).order("id").limit(300),
           sb.from("estoque_embalagens").select("*").eq("estabelecimento_id", estabelecimentoId).eq("tipo", "caixa").order("nome").limit(200),
         ]);
         if (sep.error || emb.error) throw sep.error ?? emb.error;
-        const ids = [...new Set((sep.data as any[]).map(s => s.orcamento_id as string))];
+        const completos: string[] = [];
+        for (const lote of emLotes([...new Set((sep.data as any[]).map(s => s.orcamento_id as string))])) {
+          const r = await sb.from('pedidos_separacao_completa').select('id').in('id', lote);
+          if (r.error) throw r.error; completos.push(...r.data.map((p: any) => p.id));
+        }
+        const ids = completos;
         const pedidos: any[] = [], volumes: any[] = [];
         for (const lote of emLotes(ids)) {
           const [o, v] = await Promise.all([
