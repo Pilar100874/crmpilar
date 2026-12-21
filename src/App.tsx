@@ -134,6 +134,7 @@ const OrdensProducao = React.lazy(() => import("./pages/producao/OrdensProducao"
 const MesaEncarregado = React.lazy(() => import("./pages/producao/MesaEncarregado"));
 const ApontamentoProducao = React.lazy(() => import("./pages/producao/ApontamentoProducao"));
 const MetasProducao = React.lazy(() => import("./pages/producao/MetasProducao"));
+const ProducaoTv = React.lazy(() => import("./pages/producao/ProducaoTv"));
 const EstoqueHub = React.lazy(() => import("./pages/estoque/EstoqueHub"));
 const FaturamentoHub = React.lazy(() => import("./pages/fiscal/FaturamentoHub"));
 const ModuloConfig = React.lazy(() => import("./pages/config/ModuloConfig"));
@@ -718,6 +719,7 @@ const App = () => (
               <Route path="/producao/encarregado" element={<MesaEncarregado />} />
               <Route path="/producao/apontamento" element={<ApontamentoProducao />} />
               <Route path="/producao/metas" element={<MetasProducao />} />
+              <Route path="/producao/tv" element={<ProducaoTv />} />
               <Route path="/robo-precos" element={<RoboPrecos />} />
               <Route path="/whatsapp-catalogo" element={<WhatsAppCatalogo />} />
               <Route path="/macros" element={<Macros />} />

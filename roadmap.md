@@ -5,9 +5,10 @@
 - [x] Mesa do Encarregado (fila com simulação de impacto, agrupamentos, faltas e máquinas paradas, previsões de quebra, horas extras, reposição, matéria-prima antecipada com conferência, configuração e piloto automático), Apontamento (dia, bobinas com conciliação, limpeza) e Metas x Produzido; conferidas em computador e celular com dados simulados e acesso de tela simulado, sem gravar nada.
 - [x] Estoque na conclusão: entrada do produto acabado, baixa das matérias-primas confirmadas e baixa do consumo real da bobina na pesagem; regras do banco conferidas em operação desfeita ao final.
 - [x] Telas no menu Vendas, nas permissões e na busca por voz.
+- [x] Produção — Modo TV (/producao/tv): por máquina, hoje e próximos dias de trabalho, situação da matéria-prima no local, meta x produzido, paradas e faltas; conferido em TV, computador e celular com dados e acesso simulados. Tela cheia não conferida em TV real; precisa ser liberada nos grupos de acesso.
 - [ ] Liberar "Mesa do Encarregado", "Apontamento da Produção" e "Metas de Produção" nos grupos de acesso que vão usá-las (depende do administrador).
 - [ ] Piloto automático age enquanto a Mesa do Encarregado está aberta; rodar sem ninguém na tela exige rotina agendada (decisão do usuário).
-- [ ] Reposição ainda não desconta pedidos de clientes já aprovados do saldo; painel modo TV, apontamento por QR code, OEE e rastreabilidade de lotes ficaram fora desta entrega.
+- [ ] Reposição ainda não desconta pedidos de clientes já aprovados do saldo; apontamento por QR code, OEE e rastreabilidade de lotes ficaram fora desta entrega.
 
 ## Pedidos, alçada de desconto e monitoramento
 - [x] Estágios do pedido, alçada por usuário, limite de crédito, ordem de compra e entrega pedida; regra de aprovação conferida no banco com conta real (pedido temporário removido).

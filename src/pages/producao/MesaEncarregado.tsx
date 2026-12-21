@@ -71,6 +71,7 @@ export default function MesaEncarregado() {
       {!!faltasHoje && <Chip tom="aviso">{faltasHoje} falta(s) hoje</Chip>}
       <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/apontamento">Apontamento do dia</Link></Button>
       <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/metas">Metas x produzido</Link></Button>
+      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/tv">Modo TV</Link></Button>
     </div>
     {data.config.piloto_automatico
       ? <p className="rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, enquanto esta tela estiver aberta.</p>

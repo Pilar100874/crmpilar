@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FichaProducao } from './fichaProducao';
 import { compararPlanos, moverNaFila, planejar, sugerirAgrupamentos, sugerirHorasExtras, type EntradaPlano, type OrdemPlano } from './planejamento';
 import { ajusteAutomatico, CONFIG_PADRAO, type DadosProducao } from './dadosProducao';
-import { conciliarBobina, consumoTeorico, pendentesParaIniciar, requisicoesDaOrdem, rotuloMotivo, sugerirReposicao } from './chaoDeFabrica';
+import { conciliarBobina, consumoTeorico, diasDoQuadro, quadroProducao, pendentesParaIniciar, requisicoesDaOrdem, rotuloMotivo, sugerirReposicao } from './chaoDeFabrica';
 
 // 2026-01-05 é segunda-feira; turno de 8 h úteis (480 min); 1 unidade por minuto.
 const ficha = (maquinas: string[], extra: Partial<{ setup: number; materiais: FichaProducao['materiais'] }> = {}): FichaProducao => ({
@@ -128,5 +128,22 @@ describe('chão de fábrica', () => {
     expect(ajusteAutomatico(d, '2026-01-05').mudou).toBe(false);
     const parada = ajusteAutomatico({ ...d, paradas: [{ id: 'p', maquina_id: 'M1', motivo: 'defeito', descricao: null, inicio: '2026-01-05T12:00:00Z', previsao_retorno: null }] }, '2026-01-05');
     expect(parada).toMatchObject({ mudou: true, remanejadas: 1, itens: [{ id: 'o1', maquina_id: 'M2', data_prevista: '2026-01-05' }] });
+  });
+
+  it('quadro da TV: mostra a ordem em cada dia que ela ocupa a máquina e a situação da matéria-prima no local', () => {
+    const materiais: FichaProducao['materiais'] = [{ id: 'g', nome: 'Bobina', opcoes: [{ id: 'p', produto_id: 'papel', quantidade: 1, unidade: 'kg' }] }];
+    const e = base({ hoje: '2026-01-09', fichas: { A: ficha(['M1'], { materiais }), B: ficha(['M1']) }, saldos: { papel: 700 }, unidades: { papel: 'kg' }, ordens: [ordem('o1', 'A', 700, '2026-01-30'), ordem('o2', 'B', 100, '2026-01-30')] });
+    const dias = diasDoQuadro('2026-01-09', [1, 2, 3, 4, 5], 3);
+    expect(dias).toEqual(['2026-01-09', '2026-01-12', '2026-01-13']);
+    const quadro = quadroProducao(planejar(e).ordens, [], dias).M1;
+    expect(quadro['2026-01-09'].map(i => i.numero)).toEqual([1]);
+    expect(quadro['2026-01-12'].map(i => i.numero)).toEqual([1, 2]);
+    expect(quadro['2026-01-13']).toBeUndefined();
+    expect(quadro['2026-01-09'][0].materiais[0].situacao).toBe('nao_solicitada');
+    const conferido = quadroProducao(planejar(e).ordens, [{ ordem_id: 'o1', produto_id: 'papel', status: 'conferida' }], dias).M1;
+    expect(conferido['2026-01-09'][0].materiais[0].situacao).toBe('conferida');
+    const semSaldo = quadroProducao(planejar({ ...e, saldos: {}, compras: [{ produtoId: 'papel', quantidade: 900, data: '2026-01-12' }] }).ordens, [], dias).M1;
+    expect(semSaldo['2026-01-09']).toBeUndefined();
+    expect(semSaldo['2026-01-12'][0].materiais[0]).toMatchObject({ situacao: 'nao_solicitada' });
   });
 });

@@ -82,3 +82,29 @@ export const MOTIVOS_PARADA: { id: string; rotulo: string }[] = [
   { id: 'defeito', rotulo: 'Defeito' }, { id: 'manutencao', rotulo: 'Manutenção' }, { id: 'falta_energia', rotulo: 'Falta de energia' },
   { id: 'falta_material', rotulo: 'Falta de material' }, { id: 'falta_operador', rotulo: 'Falta de operador' }, { id: 'regulagem', rotulo: 'Regulagem' }, { id: 'outro', rotulo: 'Outro' },
 ];
+
+export type SituacaoMateria = 'conferida' | 'entregue' | 'solicitada' | 'nao_solicitada' | 'sem_saldo';
+export interface ItemQuadro { ordemId: string; numero: number; produtoId: string; etapa: string; inicio: string; fim: string; atrasoDias: number; materiais: { produtoId: string; quantidade: number; unidade: string; situacao: SituacaoMateria; ate: string | null }[] }
+/** Working days shown on the shop-floor board: today plus the next ones the shift works. */
+export function diasDoQuadro(hoje: string, diasSemana: number[], quantidade: number): string[] {
+  const dias = [hoje];
+  for (let i = 1; dias.length < quantidade && i < 60; i++) { const d = somarDias(hoje, i); if (diasSemana.includes(new Date(d + 'T00:00:00Z').getUTCDay())) dias.push(d); }
+  return dias;
+}
+/**
+ * Board for the TV: what each machine runs on each day and whether every raw material is where it should be
+ * (checked at the machine, delivered but unchecked, requested, not requested yet or without stock).
+ */
+export function quadroProducao(ordens: OrdemPlanejada[], requisicoes: { ordem_id: string; produto_id: string; status: string }[], dias: string[]): Record<string, Record<string, ItemQuadro[]>> {
+  const quadro: Record<string, Record<string, ItemQuadro[]>> = {};
+  for (const o of ordens) for (const e of o.etapas) for (const dia of dias) {
+    if (dia < e.inicio || dia > e.fim) continue;
+    const materiais = o.materiais.map(m => {
+      const pedido = requisicoes.find(q => q.ordem_id === o.id && q.produto_id === m.produtoId)?.status;
+      const situacao: SituacaoMateria = pedido === 'conferida' || pedido === 'entregue' || pedido === 'solicitada' ? pedido : !m.disponivelEm || m.disponivelEm > dia ? 'sem_saldo' : 'nao_solicitada';
+      return { produtoId: m.produtoId, quantidade: m.quantidade, unidade: m.unidade, situacao, ate: situacao === 'sem_saldo' ? m.disponivelEm : null };
+    });
+    ((quadro[e.maquinaId] ??= {})[dia] ??= []).push({ ordemId: o.id, numero: o.numero, produtoId: o.produtoId, etapa: e.nome, inicio: e.inicio, fim: e.fim, atrasoDias: o.atrasoDias, materiais });
+  }
+  return quadro;
+}
