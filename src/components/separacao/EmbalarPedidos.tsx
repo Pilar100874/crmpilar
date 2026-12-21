@@ -243,22 +243,23 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
 
   return <div className="mx-auto w-full max-w-6xl space-y-3" data-testid="embalar-pedidos">
     {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-card px-3 py-2.5">
       <span className="rounded-lg border border-border bg-card px-2 py-1 font-mono text-xs">{numeroPedido(pedidoId)}</span>
       <p className="min-w-0 flex-1 basis-[calc(100%-7rem)] truncate text-sm font-semibold lg:basis-0" title={atual?.cliente ?? undefined}>{atual?.cliente ?? ""}{atual?.ordemCompra ? <span className="font-normal text-muted-foreground"> · OC {atual.ordemCompra}</span> : null}</p>
+      {pedido && itens.length > 0 && <span className="inline-flex items-center gap-1.5 rounded-lg bg-muted/60 px-2 py-1 text-xs tabular-nums text-muted-foreground"><PackageCheck className="h-3.5 w-3.5" />{volumes.filter(v => v.fechadoEm).length}/{volumes.length} volumes fechados</span>}
       <Button type="button" variant="outline" size="sm" onClick={() => abrirPedido("")}>Trocar pedido</Button>
       {pedido && itens.length > 0 && <BotaoCancelarPreparacao pedidoId={pedidoId} cliente={atual?.cliente} onFeito={() => { abrirPedido(''); recarregar(); }} />}
     </div>
     {!pedido && !erro && <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo o pedido...</p>}
     {pedido && !itens.length && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Este pedido não tem material separado. Separe o pedido antes de embalar.</p>}
-    {pedido && itens.length > 0 && <div className="grid gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    {pedido && itens.length > 0 && <div className="grid items-start gap-3 min-[600px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
       <PainelEstacao icone={PackageOpen} titulo="Bancada de embalagem" data-testid="bancada-embalagem" lateral={volume ? <SeloEstado tom={volume.fechadoEm ? "ok" : volume.itens.length ? "aviso" : "pronto"}>{volume.fechadoEm ? "Fechado" : volume.itens.length ? "Montando" : "Vazio"}</SeloEstado> : undefined}>
         <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Volumes do pedido">
           {volumes.map(v => <button key={v.id} type="button" aria-pressed={v.id === volume?.id} onClick={() => { setVolumeId(v.id); setPeso(v.pesoKg == null ? "" : numero(v.pesoKg)); }} className={cn("inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium", v.id === volume?.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-muted-foreground hover:text-foreground")}>
             {v.fechadoEm && <Check className="h-3.5 w-3.5 text-success" />}Volume {v.numero}</button>)}
           <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={salvando || !!aberto || resumo.tudoEmbalado} title={aberto ? "Feche o volume aberto antes de abrir outro" : resumo.tudoEmbalado ? "Tudo já está embalado" : undefined} onClick={() => void novoVolume().then(id => { if (id) recarregar(); })}><Plus className="mr-1 h-3.5 w-3.5" />Novo volume</Button>
         </div>
-        <div className="rounded-xl bg-muted/40 p-3 sm:p-5">
+        <div className="rounded-xl border border-border/50 bg-muted/30 p-3">
           {volume && caixaDoVolume && arranjo && <Caixa3D identidade={volume.id} caixa={caixaDoVolume} unidades={arranjo.colocadas} corDoProduto={corDoProduto} fechado={!!volume.fechadoEm}
             rotulo={{ titulo: atual?.cliente ?? "", subtitulo: `Pedido ${numeroPedido(pedidoId)}`, numero: paraEtiqueta.includes(volume) ? `${paraEtiqueta.indexOf(volume) + 1}/${paraEtiqueta.length}` : String(volume.numero) }}
             descricao={`${volume.fechadoEm ? "Embalagem fechada" : "Embalagem aberta"}: ${caixaDoVolume.nome}, ${medidasDaEmbalagem(caixaDoVolume)}, com ${arranjo.colocadas.length} ${arranjo.colocadas.length === 1 ? "unidade arrumada" : "unidades arrumadas"}`} />}
@@ -280,9 +281,9 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
                 <p className="mt-1 flex items-end justify-between gap-2"><span className="text-xs text-muted-foreground">{volume.itens.length} {volume.itens.length === 1 ? "item" : "itens"} · {numero(volume.pesoKg ?? 0)} kg</span><span className="text-2xl font-bold tabular-nums">{paraEtiqueta.length > 1 ? `${paraEtiqueta.indexOf(volume) + 1}/${paraEtiqueta.length}` : "1"}</span></p>
               </div>
             </div>
-            : <div className="mx-auto w-full max-w-md rounded-lg border-2 border-dashed border-primary/40 bg-background p-2" data-testid="volume-aberto">
+            : <div className="mx-auto w-full rounded-xl border border-border/60 bg-card/80 p-2" data-testid="volume-aberto">
               {!volume.itens.length && <p className="py-8 text-center text-sm text-muted-foreground">Volume vazio. Leia o código ou coloque os itens da conferência.</p>}
-              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">{volume.itens.map(i => { const p = itens.find(x => x.produtoId === i.produtoId); return <li key={i.produtoId} className="relative rounded-lg border border-border bg-card p-2 text-center">
+              <ul className="grid grid-cols-2 gap-2">{volume.itens.map(i => { const p = itens.find(x => x.produtoId === i.produtoId); return <li key={i.produtoId} className="relative min-w-0 rounded-lg border border-border/60 bg-background p-2 pr-5 text-center">
                 <button type="button" className="absolute right-1 top-1 rounded-md p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Tirar ${p?.nome ?? "item"} do volume`} disabled={salvando} onClick={() => setExcluir({ tipo: "item", volume, produtoId: i.produtoId, nome: p?.nome ?? "item" })}><X className="h-3.5 w-3.5" /></button>
                 <span className="flex justify-center"><FotoProduto src={p?.foto} nome={p?.nome ?? "item"} /></span>
                 <span className="mt-1 flex items-center justify-center gap-1 text-xs font-medium" title={p?.nome}><span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: `hsl(var(${TOKENS_ITENS[corDoProduto(i.produtoId) % TOKENS_ITENS.length]}))` }} /><span className="truncate">{p?.nome}</span></span>
@@ -292,7 +293,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
           </div>
           {volume && <p className="mt-2 text-center text-xs text-muted-foreground">{embalagemDe(volume) ? `${embalagemDe(volume)!.nome} · ${medidasDaEmbalagem(embalagemDe(volume)!)} · ${numero(litrosDaEmbalagem(embalagemDe(volume)!))} L` : volume.embalagemNome ?? "Sem tipo de embalagem definido"}</p>}
         </div>
-        {volume && <div className="mt-3 flex flex-wrap items-end gap-2 sm:gap-3">
+        {volume && <div className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-border/60 bg-muted/20 p-3 sm:gap-3">
           <div className="min-w-0 flex-1 basis-64"><Label className="text-xs text-muted-foreground">Embalagem deste volume</Label>
             <Select value={volume.embalagemId ?? ""} disabled={!!volume.fechadoEm || salvando || !ativas.length} onValueChange={id => void trocarEmbalagem(volume, id)}>
               <SelectTrigger className="h-9 text-sm" aria-label="Embalagem deste volume"><SelectValue placeholder={ativas.length ? "Escolha a embalagem" : "Nenhum tipo cadastrado"} /></SelectTrigger>
@@ -329,9 +330,9 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
 
       <PainelEstacao icone={ShieldCheck} titulo="Conferência final" data-testid="conferencia-embalagem" lateral={<span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{resumo.linhasEmbaladas}/{resumo.linhas} itens</span>}>
         <Segmentos total={resumo.linhas} feitos={resumo.linhasEmbaladas} rotulo="Itens já embalados" />
-        <ul className="mt-2 space-y-1.5">{itens.map(i => { const f = faltas.find(x => x.produtoId === i.produtoId)!, feito = f.falta <= 1e-6, lido = lidos.has(i.produtoId);
+        <ul className="mt-3 space-y-2">{itens.map(i => { const f = faltas.find(x => x.produtoId === i.produtoId)!, feito = f.falta <= 1e-6, lido = lidos.has(i.produtoId);
           const texto = digitadas[i.produtoId] ?? String(f.falta).replace(".", ","), problema = feito ? null : avaliarItemVolume({ falta: f.falta, digitada: ler(texto), exigeLeitura: i.exigeLeitura, lido });
-          return <li key={i.produtoId} className={cn("rounded-xl border p-2", feito ? "border-success/40 bg-success/5" : "border-border bg-background")} data-testid="linha-conferencia">
+          return <li key={i.produtoId} className={cn("rounded-xl border p-2.5", feito ? "border-success/20 bg-success/5" : "border-border/70 bg-background")} data-testid="linha-conferencia">
             <div className="flex items-center gap-2">
               <FotoProduto src={i.foto} nome={i.nome} />
               <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-tight">{i.nome}</span>
@@ -345,7 +346,7 @@ export function EmbalarPedidos({ estabelecimentoId, usuarioId }: { estabelecimen
               <Button type="button" size="sm" variant="outline" className="h-8" disabled={salvando || !!problema} title={problema ?? undefined} onClick={() => void colocar(i.produtoId, lido).then(falha => { if (falha) toast.error(falha); })}>Colocar</Button>
             </div>}
           </li>; })}</ul>
-        {!resumo.tudoEmbalado && <div className="mt-3 border-t border-border pt-3"><LeitorCodigo rotulo="Código lido do produto" desabilitado={salvando} onLer={lerCodigo} ajuda="Bipe o código de barras ou o QR do produto: ele é conferido e entra no volume aberto com a quantidade indicada." /></div>}
+        {!resumo.tudoEmbalado && <div className="mt-3 rounded-xl border border-primary/15 bg-primary/5 p-3"><p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-primary"><ShieldCheck className="h-3.5 w-3.5" />Conferir e colocar no volume</p><LeitorCodigo rotulo="Código lido do produto" desabilitado={salvando} onLer={lerCodigo} ajuda="Bipe o código de barras ou o QR do produto: ele é conferido e entra no volume aberto com a quantidade indicada." /></div>}
         <ol className="mt-3 flex items-start border-t border-border pt-3" aria-label="Etapas da embalagem">{ETAPAS.map((nome, i) => <li key={nome} className="relative flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
           {i > 0 && <span aria-hidden className={cn("absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2", i < etapa ? "bg-success" : "bg-border")} />}
           <span className={cn("relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-xs font-bold", i < etapa ? "border-success bg-success text-success-foreground" : i === etapa ? "border-primary bg-background text-primary" : "border-border bg-background text-muted-foreground")}>{i < etapa ? <Check className="h-3.5 w-3.5" /> : i + 1}</span>

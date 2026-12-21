@@ -59,7 +59,7 @@ export default function SeparacaoPedidos({ avulsa = false }: { avulsa?: boolean 
       {operador && <p className="min-w-0 truncate text-xs text-muted-foreground sm:text-sm" data-testid="operador">Operador: <strong className="text-foreground">{operador}</strong></p>}
       {avulsa && !tela && <Button type="button" variant="ghost" className="h-9" onClick={() => void sair()}><LogOut className="mr-2 h-4 w-4" />Sair</Button>}
     </header>
-    <main className="p-2.5 pb-28 sm:p-3 sm:pb-28 lg:pb-3">
+    <main className={`p-2.5 pb-28 sm:p-4 sm:pb-28 lg:pb-4 ${tela === "separar" || tela === "embalar" ? "bg-muted/20" : ""}`}>
       {erro && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
       {!pronto && !erro && <p className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Abrindo...</p>}
       {pronto && !tela && <div className="mx-auto w-full max-w-3xl space-y-3">

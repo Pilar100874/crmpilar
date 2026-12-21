@@ -20,9 +20,9 @@ export function useTelaLarga(minimo = 600) {
 
 /** One panel of the picking and packing stations: icon, title, a status slot on the right and the content. */
 export function PainelEstacao({ icone: Icone, titulo, lateral, children, className, ...resto }: { icone: LucideIcon; titulo: string; lateral?: ReactNode } & HTMLAttributes<HTMLElement>) {
-  return <section className={cn("min-w-0 rounded-2xl border border-border bg-card p-3 shadow-sm", className)} {...resto}>
-    <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-      <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold"><Icone className="h-4 w-4 shrink-0 text-muted-foreground" />{titulo}</h3>
+  return <section className={cn("min-w-0 rounded-2xl border border-border/70 bg-card p-3 shadow-sm sm:p-4", className)} {...resto}>
+    <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-muted/60"><Icone className="h-4 w-4 text-muted-foreground" /></span>{titulo}</h3>
       {lateral}
     </header>
     {children}
@@ -94,9 +94,9 @@ export function LeitorCodigo({ onLer, rotulo, ajuda, desabilitado }: LeitorProps
   }
   const enviar = (e: FormEvent) => { e.preventDefault(); void ler(texto); };
   return <div className="space-y-2" data-testid="leitor-codigo">
-    <form className="flex items-center gap-2" onSubmit={enviar}>
-      <Input ref={campo} autoComplete="off" className="h-9 min-w-0 flex-1 text-sm" aria-label={rotulo} aria-invalid={!!erro} placeholder="Bipe ou digite o código" disabled={desabilitado} value={texto} onChange={e => { setTexto(e.target.value); setErro(""); }} />
-      <Button type="submit" size="sm" className="h-9 shrink-0" disabled={desabilitado || lendo || !texto.trim()}>{lendo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ScanLine className="mr-1.5 h-4 w-4" />}Conferir</Button>
+    <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={enviar}>
+      <Input ref={campo} autoComplete="off" className="col-span-2 h-9 min-w-0 text-sm" aria-label={rotulo} aria-invalid={!!erro} placeholder="Bipe ou digite o código" disabled={desabilitado} value={texto} onChange={e => { setTexto(e.target.value); setErro(""); }} />
+      <Button type="submit" size="sm" className="h-9 min-w-0" disabled={desabilitado || lendo || !texto.trim()}>{lendo ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <ScanLine className="mr-1.5 h-4 w-4" />}Conferir</Button>
       <Button type="button" size="sm" variant="outline" className="h-9 w-9 shrink-0 p-0" aria-label="Ler com a câmera" title="Ler com a câmera" aria-pressed={camera} disabled={desabilitado} onClick={() => setCamera(v => !v)}><Camera className="h-4 w-4" /></Button>
     </form>
     {erro && <p role="alert" className="flex gap-2 rounded-lg bg-destructive/10 p-2 text-sm font-medium text-destructive" data-testid="erro-leitura"><TriangleAlert className="h-4 w-4 shrink-0" />{erro}</p>}

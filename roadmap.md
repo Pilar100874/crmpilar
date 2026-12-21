@@ -138,6 +138,7 @@
 - [ ] Pedidos por unidade: os pedidos ainda não guardam a unidade, então Monitor de Pedidos e Faturar pedidos não filtram por ela; aguarda o usuário dizer como o pedido recebe a unidade.
 
 ## Estação de separação e embalagem — referências Pickfold
+- [x] Refinar o visual do picking e da embalagem conforme as imagens: mapa/bancada em destaque, leitor lateral e cartões compactos; conferidos no computador, tablet e celular com pedidos simulados, sem alterar pedidos reais. Quatro testes de seleção e coleta individual passaram.
 - [x] Separação com leitor do item, lista compacta e mapa fixo no computador/tablet, por botão no celular.
 - [x] Embalagem dos pedidos separados: cadastro de tipos, conferência por leitura, volumes, peso e etiquetas individuais.
 - [x] Testes de quantidades, leitura obrigatória, volumes e etiquetas; conferência da estação e da embalagem com pedidos simulados.
