@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
 import { Plus, Trash2, ArrowUp, ArrowDown, ChevronsUp, Users, Copy, ClipboardPaste, CopyPlus, Layers, LayoutGrid, Rows3, FileDown, Download, GripVertical, ArrowRight, Package, Cog, AlertTriangle, CheckCircle2, Search, ClipboardList, ChevronDown, ChevronRight, Workflow, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { FluxoConferenciaProducao } from './FluxoConferenciaProducao';
-import { adicionarMateriasEmLote, adicionarSubstitutosEmLote, adicionarEtapaComMaquinas, adicionarMaquinasNaEtapa, copiarParametros, colarParametros, duplicarOpcao, tornarSubstituto, moverEtapa, priorizarMateria, importarReceita, analisarAbastecimento, custoPorOpcao, alertasLinha, type ParametrosMaterial } from '@/lib/producao/montagemFicha';
+import { SimulacaoLoteWizard } from './SimulacaoLoteWizard';
+import { adicionarMateriasEmLote, adicionarSubstitutosEmLote, adicionarEtapaComMaquinas, adicionarMaquinasNaEtapa, copiarParametros, colarParametros, duplicarOpcao, tornarSubstituto, moverEtapa, priorizarMateria, importarReceita, custoPorOpcao, type ParametrosMaterial } from '@/lib/producao/montagemFicha';
 import { gerarPdfFichaProducao } from '@/lib/producao/pdfFichaProducao';
 import { lerFicha } from '@/lib/producao/fichaProducao';
 import { calcularProducao, validarFicha, unidadesConsumo, sincronizarUnidades, unidadeCadastrada, unidadesCompativeis, converterQuantidade, type FichaProducao, type GrupoMaterial, type EtapaProducao, type UnidadesCadastroPorProduto } from '@/lib/producao/fichaProducao';
@@ -82,14 +83,14 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     { nome: 'Materiais', titulo: 'O que será consumido?', texto: 'Adicione as matérias-primas e suas quantidades. Informe rendimento e perda máxima quando se aplicarem ao processo.', dica: 'Substitutos são alternativas: o cálculo usa uma opção de cada material, e não soma a principal com os substitutos.', icone: Layers },
     { nome: 'Máquinas', titulo: 'Como o produto será fabricado?', texto: 'Monte as etapas na ordem de fabricação e escolha as máquinas. Informe a capacidade em unidades do produto por minuto.', dica: 'Setup inicial é a preparação da máquina. Setup de reposição é o tempo para reabastecer a matéria-prima. Máquinas alternativas ficam dentro da mesma etapa.', icone: Cog },
     { nome: 'Rotina', titulo: 'O que a equipe precisa saber?', texto: 'Defina as verificações do operador, os serviços de apoio e as observações do processo. Preencha apenas o que fizer parte da rotina.', dica: 'Funcionários extras são pessoas de apoio além dos operadores das máquinas, como quem embala ou abastece a linha.', icone: ClipboardList },
-    { nome: 'Conferência', titulo: 'Confira antes de salvar', texto: 'Simule a quantidade desejada para conferir consumo, estoque, tempos e possíveis impedimentos. Você pode voltar a qualquer etapa para ajustar.', dica: 'Esta simulação não cria uma ordem nem movimenta estoque. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
+    { nome: 'Conferência', titulo: 'Simule antes de salvar', texto: 'Simule um lote passo a passo: quantidade, matérias-primas, máquinas, equipe e check list. Troque a matéria-prima, a máquina ou a equipe para comparar cenários.', dica: 'A simulação usa só os parâmetros da ficha: não consulta o estoque, não cria ordem e não altera a ficha. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
   ];
   const visivel = (indice: number) => !guiado || passo === indice;
   const irPara = (indice: number) => { setPasso(indice); setConferencia(false); setFechados({}); };
 
   const [fechados, setFechados] = useState<Record<string, boolean>>({});
   const alternar = (id: string) => setFechados(f => ({ ...f, [id]: !f[id] }));
-  const todosIds = ['secao-materiais', 'secao-etapas', 'secao-checklist', 'secao-apoio', 'secao-simulacao', ...ficha.materiais.map(g => g.id), ...ficha.etapas.map(e => e.id)];
+  const todosIds = ['secao-materiais', 'secao-etapas', 'secao-checklist', 'secao-apoio', ...ficha.materiais.map(g => g.id), ...ficha.etapas.map(e => e.id)];
   const definirTodos = (v: boolean) => setFechados(Object.fromEntries(todosIds.map(id => [id, v])));
   const seta = (id: string, rotulo: string) => <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-expanded={!fechados[id]} aria-label={`${fechados[id] ? 'Expandir' : 'Recolher'} ${rotulo}`} title={fechados[id] ? 'Expandir' : 'Recolher'} onClick={() => alternar(id)}>{fechados[id] ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</Button>;
   const [lote, setLote] = useState<{ tipo: 'materias' | 'substitutos' | 'etapa' | 'maquinas'; alvo?: string } | null>(null);
@@ -109,8 +110,6 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
   const mover = (index: number, delta: number) => onChange(moverEtapa(ficha, index, index + delta));
   const indisponiveis = maquinas.filter(m => !m.ativo || m.em_manutencao).map(m => m.id);
   const resultado = erroCadastro ? null : calcularProducao(ficha, quantidade, escolhas, indisponiveis);
-  const abastecimento = resultado ? analisarAbastecimento(ficha, quantidade, escolhas, materias) : null;
-  const alertas = resultado ? alertasLinha(ficha, quantidade, escolhas, operadores) : [];
   const nomeMateria = (id: string) => materias.find(m => m.id === id)?.nome || 'Matéria-prima não disponível';
   const nomeMaquina = (id: string) => maquinas.find(m => m.id === id)?.nome || 'Máquina não disponível';
   const formatar = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
@@ -226,7 +225,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
         </div>))}
       </div>}
       {visao === 'blocos' && ficha.materiais.map((g, index) => {
-        const custos = abastecimento && g.opcoes.length > 1 ? custoPorOpcao(ficha, g.id, quantidade, escolhas, materias) : [];
+        const custos = resultado && g.opcoes.length > 1 ? custoPorOpcao(ficha, g.id, quantidade, escolhas, materias) : [];
         return <div key={g.id} className="border rounded-md p-2 space-y-2 min-w-0 bg-card">
         <div className="flex items-center gap-1.5">{seta(g.id, `material ${index + 1}`)}<Badge variant="secondary" className="shrink-0">{index + 1}</Badge><Input className={campoCompacto + (g.nome.trim() ? '' : ' border-destructive')} placeholder="Nome do material *" aria-required aria-label={`Nome do material ${index + 1}`} value={g.nome} onChange={e => atualizarMaterial({ ...g, nome: e.target.value })} /><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" title="Excluir material" aria-label={`Excluir material ${index + 1}`} onClick={() => setRemocao({ nome: g.nome, executar: () => onChange({ ...ficha, materiais: ficha.materiais.filter(x => x.id !== g.id).map(x => x.segue_grupo_id === g.id ? { ...x, segue_grupo_id: undefined } : x), etapas: ficha.etapas.map(e => e.material_regra_id === g.id ? { ...e, material_regra_id: undefined } : e) }) })}><Trash2 className="h-3.5 w-3.5" /></Button></div>
         {fechados[g.id] ? <p className="pl-10 text-xs text-muted-foreground break-words">{g.opcoes.map(o => o.produto_id ? nomeMateria(o.produto_id) : 'sem matéria-prima').join(' OU ')}{g.segue_grupo_id ? ' · segue ciclo' : ''}</p> : <>
@@ -331,35 +330,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     </section>
     <div hidden={!visivel(3)}>{camposProcesso}</div>
     </>}
-    <section hidden={!visivel(4)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
-      <div className="flex min-w-0 items-center gap-1">{seta('secao-simulacao', 'Simulação do lote')}<h4 className="truncate font-medium">Simulação do lote</h4></div>
-      <div hidden={fechados['secao-simulacao']} className="space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-        <Numero label={`Quantidade a produzir (${ficha.unidade_produto})`} valor={quantidade} onChange={setQuantidade} />
-        {ficha.materiais.filter(g => g.opcoes.length > 1).map(g => <div key={g.id} className="space-y-0.5 min-w-0"><Label className={rotuloCompacto}>{g.nome}</Label><Select value={escolhas[g.id] || g.opcoes[0]?.id} onValueChange={v => setEscolhas({ ...escolhas, [g.id]: v })}><SelectTrigger aria-label={`Escolha para ${g.nome}`} className={gatilhoCompacto}><SelectValue /></SelectTrigger><SelectContent>{g.opcoes.map(o => <SelectItem key={o.id} value={o.id}>{nomeMateria(o.produto_id)}</SelectItem>)}</SelectContent></Select></div>)}
-        {ficha.etapas.filter(e => e.opcoes.length > 1).map(e => <div key={e.id} className="space-y-0.5 min-w-0"><Label className={rotuloCompacto}>{e.nome}</Label><Select value={escolhas[e.id] || e.opcoes[0]?.id} onValueChange={v => setEscolhas({ ...escolhas, [e.id]: v })}><SelectTrigger aria-label={`Escolha para ${e.nome}`} className={gatilhoCompacto}><SelectValue /></SelectTrigger><SelectContent>{e.opcoes.map(o => <SelectItem key={o.id} value={o.id}>{nomeMaquina(o.maquina_id)}</SelectItem>)}</SelectContent></Select></div>)}
-      </div>
-      {resultado && <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        {[['Ciclos', resultado.materiais.find(m => m.ciclos != null)?.ciclos != null ? formatar(resultado.materiais.find(m => m.ciclos != null)!.ciclos!) : '—'],
-          ['Tempo do lote', resultado.minutosSequenciais != null ? `${formatar(resultado.minutosSequenciais)} min` : '—'],
-          ['Gargalo', resultado.capacidadeLinha ? `${formatar(resultado.capacidadeLinha)} ${ficha.unidade_produto}/min` : '—'],
-          ['Custo MP / ' + ficha.unidade_produto, abastecimento?.custoUnitario != null ? moeda(abastecimento.custoUnitario) : '—']].map(([t, v]) => <div key={t} className="rounded-md border p-1.5 min-w-0"><p className="text-[11px] text-muted-foreground">{t}</p><p className="text-sm font-semibold break-words">{v}</p></div>)}
-      </div>}
-      {alertas.map(a => <p key={a} className="flex items-start gap-2 text-sm text-destructive"><AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />{a}</p>)}
-      {resultado && <div className="space-y-1.5 text-xs break-words">
-        {resultado.materiais.map(m => { const a = abastecimento?.materiais.find(x => x.grupo_id === m.grupo_id); return <div key={m.grupo_id} className={`rounded-md border p-1.5 ${a?.falta ? 'border-destructive/60' : ''}`}>
-          <p className="flex flex-wrap items-center gap-2">{a && (a.falta ? <AlertTriangle className="h-4 w-4 text-destructive" /> : <CheckCircle2 className="h-4 w-4 text-primary" />)}{nomeMateria(m.produto_id)}: <strong>{formatar(m.quantidade)} {m.unidade}</strong>{m.perda_max_percentual > 0 && <> · com perda máx. {formatar(m.perda_max_percentual)}%: <strong>{formatar(m.quantidade_com_perda)} {m.unidade}</strong></>}{m.ciclos != null && <span className="text-muted-foreground">· {formatar(m.ciclos)} ciclo(s){m.segue_grupo_id ? ' (seguindo outro material)' : ''}</span>}</p>
-          {a && <p className="text-muted-foreground">Estoque: {formatar(a.estoque)} {a.unidade}{a.falta > 0 && <span className="text-destructive"> · faltam {formatar(a.falta)} {a.unidade}</span>}{a.custo != null && <> · custo {moeda(a.custo)}</>}</p>}
-          {a?.alternativa && <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setEscolhas({ ...escolhas, [a.grupo_id]: a.alternativa!.opcao_id })}>O substituto {nomeMateria(a.alternativa.produto_id)} tem estoque suficiente — simular com ele</Button>}
-        </div>; })}
-        {abastecimento && <p className="text-xs text-muted-foreground">Custo calculado pelo preço de tabela de cada matéria-prima, já com a perda máxima.{abastecimento.custoTotal != null && <> Total do lote: <strong>{moeda(abastecimento.custoTotal)}</strong>.</>}</p>}
-        {resultado.etapas.map((e, i) => <div key={e.etapa_id}><p>{i + 1}. {nomeMaquina(e.maquina_id)}: {e.minutos != null && <strong>{formatar(e.minutos)} min</strong>}{e.setup > 0 && e.minutosProducao != null && <span className="text-muted-foreground"> (setup {formatar(e.setup)} + produção {formatar(e.minutosProducao)})</span>}{e.indisponivel && <span className="text-destructive"> · Indisponível</span>}</p>{e.setupTrocaMaterial > 0 && <p className="text-muted-foreground">Reposição de matéria-prima: +{formatar(e.setupTrocaMaterial)} min por nova carga.</p>}{e.material_id && <p className="text-muted-foreground">{nomeMateria(e.material_id)} · {e.simultaneos} por vez · {formatar(e.capacidade)} {ficha.unidade_produto}/min</p>}{e.erro && <p className="text-destructive">{e.erro}</p>}</div>)}
-        {resultado.setupTotal > 0 && <p>Setup total das máquinas: <strong>{formatar(resultado.setupTotal)} min</strong></p>}
-        {resultado.indisponivel && <p className="text-destructive">Previsão indisponível: há máquina incompatível, inativa ou em manutenção na seleção.</p>}
-      </div>}
-      {!resultado && (erroCadastro || validarFicha(ficha)) && <p className="text-sm text-destructive">{erroCadastro || validarFicha(ficha)}</p>}
-      </div>
-    </section>
+    <div hidden={!visivel(4)}><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
     {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
       <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
       {passo < passos.length - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>
