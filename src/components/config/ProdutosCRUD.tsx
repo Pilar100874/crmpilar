@@ -280,6 +280,29 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   const [showDialog, setShowDialog] = useState(false);
   const [editingProduto, setEditingProduto] = useState<Produto | null>(null);
   const [produtoCargaVisual, setProdutoCargaVisual] = useState<Produto | null>(null);
+  const dadosCargaVisual = useMemo(() => {
+    const pc = produtoCargaVisual as any;
+    if (!pc) return null;
+    return {
+          formato_geometrico: pc.formato_geometrico || "retangular",
+          comprimento: pc.comprimento,
+          largura: pc.largura,
+          altura: pc.altura,
+          diametro: pc.diametro,
+          peso_unitario: pc.peso_unitario,
+          tipo_agrupamento: pc.tipo_agrupamento || "individual",
+          quantidade_por_agrupamento: pc.quantidade_por_agrupamento,
+          embalagem_comprimento: pc.embalagem_comprimento,
+          embalagem_largura: pc.embalagem_largura,
+          embalagem_altura: pc.embalagem_altura,
+          embalagem_peso: pc.embalagem_peso,
+          permite_empilhamento_acima: Boolean(pc.permite_empilhamento_acima),
+          sem_limite_peso_empilhamento: pc.peso_maximo_empilhamento_kg === null || pc.peso_maximo_empilhamento_kg === undefined,
+          peso_maximo_empilhamento_kg: pc.peso_maximo_empilhamento_kg,
+          permite_girar_qualquer_angulo: Boolean(pc.permite_girar_qualquer_angulo),
+    };
+  }, [produtoCargaVisual]);
+
   const [produtoExcluir, setProdutoExcluir] = useState<Produto | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -1369,24 +1392,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         produtoId={produtoCargaVisual.id}
         nomeProduto={produtoCargaVisual.nome}
         codigoProduto={pc.codigo}
-        dados={{
-          formato_geometrico: pc.formato_geometrico || "retangular",
-          comprimento: pc.comprimento,
-          largura: pc.largura,
-          altura: pc.altura,
-          diametro: pc.diametro,
-          peso_unitario: pc.peso_unitario,
-          tipo_agrupamento: pc.tipo_agrupamento || "individual",
-          quantidade_por_agrupamento: pc.quantidade_por_agrupamento,
-          embalagem_comprimento: pc.embalagem_comprimento,
-          embalagem_largura: pc.embalagem_largura,
-          embalagem_altura: pc.embalagem_altura,
-          embalagem_peso: pc.embalagem_peso,
-          permite_empilhamento_acima: Boolean(pc.permite_empilhamento_acima),
-          sem_limite_peso_empilhamento: pc.peso_maximo_empilhamento_kg === null || pc.peso_maximo_empilhamento_kg === undefined,
-          peso_maximo_empilhamento_kg: pc.peso_maximo_empilhamento_kg,
-          permite_girar_qualquer_angulo: Boolean(pc.permite_girar_qualquer_angulo),
-        }}
+        dados={dadosCargaVisual}
         estabelecimentoId={estabelecimentoId}
         unidade={pc.unidade}
         onFechar={() => setProdutoCargaVisual(null)}

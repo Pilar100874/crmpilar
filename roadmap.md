@@ -219,3 +219,7 @@
 - [x] QR code por máquina no Modo TV abrindo a Rotina do Setor no celular (volta para a máquina lida depois do login).
 - [x] Rotina com o que fazer, matéria-prima (conferência com câmera), máquina e equipe (paradas com tempo, faltas, limpeza) e apontamento da produção; conferida com dados e gravações simulados.
 - [ ] Liberar "Produção — Rotina do Setor" nos grupos de acesso dos encarregados (depende do administrador).
+
+## Carga no cartão do produto
+- [x] Estabilizar a abertura e preservar a seleção do veículo e o modo 3D; carga calculada em worker sem remontar o canvas. Conferido em computador, tablet e celular com página isolada e respostas simuladas, pois a sessão disponível não acessa Configurações de Vendas.
+- [x] Melhorar a compactação das bobinas sem alterar a orientação cadastrada; Bob Interfolha 60 testado com as medidas reais e limites de peso/empilhamento. 144 testes de carga passaram.

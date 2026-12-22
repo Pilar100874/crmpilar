@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Package, Truck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import {
   veiculoTemMedidasInternas,
   type VeiculoParaCapacidade,
 } from "@/lib/cubagem/capacidadeVeiculosProduto";
-import { simularCarga, volumeDoProduto } from "@/lib/cubagem/planejamentoCarga";
+import { volumeDoProduto, type PosicaoCarga, type VolumeCarga } from "@/lib/cubagem/planejamentoCarga";
 import { useSimulador3DStore } from "@/lib/cubagem/simuladorStore";
 import { inferirConfigVeiculo3D, type ConfigVeiculo3D } from "@/lib/cubagem/bibliotecaVeiculos3D";
 import { cn } from "@/lib/utils";
@@ -96,7 +96,8 @@ export function ProdutoCargaVeiculosPanel({
     [efetivo, qtdPedido, capacidades],
   );
 
-  // Seleciona automaticamente o veículo ideal quando digita o pedido, ou o primeiro veículo apto
+    // Só uma mudança do veículo ideal altera a escolha automática; atualizações
+    // equivalentes do pai não podem desfazer a escolha manual do usuário.
   useEffect(() => {
     if (analise?.veiculoIdeal) {
       setVeiculoSelId(analise.veiculoIdeal.veiculo.id);
@@ -104,13 +105,15 @@ export function ProdutoCargaVeiculosPanel({
       return;
     }
     setModo3D("maxima");
-    if (!veiculoSelId && capacidades.length > 0) {
-      const primeiroApto = capacidades.find(c => c.maxVolumes > 0) ?? capacidades[0];
-      if (primeiroApto) setVeiculoSelId(primeiroApto.veiculo.id);
-    }
-  }, [analise?.veiculoIdeal?.veiculo.id, capacidades]);
+  }, [analise?.veiculoIdeal?.veiculo.id]);
 
-  const capSelecionada = capacidades.find(c => c.veiculo.id === veiculoSelId) ?? capacidades[0] ?? null;
+  useEffect(() => {
+    setVeiculoSelId(atual => capacidades.some(c => c.veiculo.id === atual)
+      ? atual
+      : (capacidades.find(c => c.maxVolumes > 0) ?? capacidades[0])?.veiculo.id ?? "");
+  }, [capacidades]);
+
+  const capSelecionada = capacidades.find(c => c.veiculo.id === veiculoSelId) ?? null;
 
   const configVeiculoSelecionado = useMemo(() => {
     if (!capSelecionada) return null;
@@ -125,9 +128,9 @@ export function ProdutoCargaVeiculosPanel({
     });
   }, [capSelecionada, veiculos]);
 
-  const cena3D = useMemo(() => {
+  const pedidoCena = useMemo(() => {
     if (!efetivo || !capSelecionada || capSelecionada.maxVolumes <= 0) {
-      return { linhas: [], posicoes: [], truncado: false, volumesExibidos: 0 };
+      return null;
     }
     const volumesAlvo = modo3D === "pedido" && analise
       ? Math.min(analise.volumesNecessarios, capSelecionada.maxVolumes)
@@ -137,27 +140,39 @@ export function ProdutoCargaVeiculosPanel({
       ...volumeDoProduto({ ...dados, id: produtoId, nome: nomeProduto, sku: codigoProduto ?? "" }),
       quantidade: volumesSim,
     };
-    try {
-      const res = simularCarga(capSelecionada.veiculo, [linhaBase]);
-      return {
-        linhas: [linhaBase],
-        posicoes: res.posicoes,
-        truncado: volumesAlvo > LIMITE_VOLUMES_3D,
-        volumesExibidos: res.posicoes.length,
-      };
-    } catch {
-      return { linhas: [linhaBase], posicoes: [], truncado: false, volumesExibidos: 0 };
-    }
+    // Identidade estável evita trocar todos os volumes ao recalcular a quantidade.
+    linhaBase.id = `produto-${produtoId}`;
+    return { linhas: [linhaBase], veiculo: capSelecionada.veiculo, truncado: volumesAlvo > LIMITE_VOLUMES_3D };
   }, [efetivo, capSelecionada, modo3D, analise, dados, produtoId, nomeProduto, codigoProduto]);
 
+  const [cena3D, setCena3D] = useState<{ linhas: VolumeCarga[]; posicoes: PosicaoCarga[]; truncado: boolean; volumesExibidos: number; veiculoId: string } | null>(null);
+  const [calculandoCena, setCalculandoCena] = useState(false);
+  const [erroCena, setErroCena] = useState<string | null>(null);
   useEffect(() => {
+    if (!pedidoCena) { setCena3D(null); setCalculandoCena(false); return; }
+    setCalculandoCena(true);
+    setErroCena(null);
+    const worker = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      if (data.erro) { setErroCena("Não foi possível organizar a carga. Tente selecionar o veículo novamente."); setCalculandoCena(false); return; }
+      if (!data.resultado) return;
+      const posicoes = data.resultado.posicoes as PosicaoCarga[];
+      setCena3D({ linhas: pedidoCena.linhas, posicoes, truncado: pedidoCena.truncado, volumesExibidos: posicoes.length, veiculoId: pedidoCena.veiculo.id });
+      setCalculandoCena(false);
+    };
+    worker.onerror = () => { setErroCena("Não foi possível calcular a organização da carga."); setCalculandoCena(false); };
+    worker.postMessage({ veiculo: pedidoCena.veiculo, linhas: pedidoCena.linhas });
+    return () => { worker.onmessage = null; worker.onerror = null; worker.terminate(); };
+  }, [pedidoCena]);
+
+  useLayoutEffect(() => {
     setModoVisualizacao("raiox");
     setModoRaioX("semitransparente");
   }, [setModoVisualizacao, setModoRaioX]);
 
-  useEffect(() => {
-    configurarAnimacao(cena3D.posicoes.length, false);
-  }, [cena3D.posicoes.length, capSelecionada?.veiculo.id, modo3D, configurarAnimacao]);
+  useLayoutEffect(() => {
+    if (cena3D) configurarAnimacao(cena3D.posicoes.length, false);
+  }, [cena3D, configurarAnimacao]);
 
   const rotuloVol = (n: number) => {
     if (!efetivo?.agrupado) return "";
@@ -225,7 +240,7 @@ export function ProdutoCargaVeiculosPanel({
                       step="1"
                       placeholder="Digite para ver o veículo ideal"
                       value={qtdPedidoTexto}
-                      onChange={e => setQtdPedidoTexto(e.target.value)}
+                      onChange={e => { setQtdPedidoTexto(e.target.value); setModo3D(Number(e.target.value) > 0 ? "pedido" : "maxima"); }}
                     />
                   </div>
                   {qtdPedidoTexto && (
@@ -392,9 +407,9 @@ export function ProdutoCargaVeiculosPanel({
                       {capSelecionada.avisoPeso
                         ? capSelecionada.avisoPeso
                         : modo3D === "pedido" && analise
-                          ? `Visualizando ${fmt(cena3D.volumesExibidos)} volume(s) do pedido no veículo`
+                          ? `Visualizando ${fmt(cena3D?.volumesExibidos ?? 0)} volume(s) do pedido no veículo`
                           : `Visualizando carga máxima: ${fmt(capSelecionada.maxUnidades)} ${un}${rotuloVol(capSelecionada.maxVolumes)} em ${capSelecionada.maxCamadas} camada(s)`}
-                      {cena3D.truncado ? ` (mostrando primeiros ${fmt(LIMITE_VOLUMES_3D)} volumes no 3D)` : ""}
+                      {cena3D?.truncado ? ` (mostrando primeiros ${fmt(LIMITE_VOLUMES_3D)} volumes no 3D)` : ""}
                     </CardDescription>
                   </div>
                   <Badge variant="outline" className="text-xs">
@@ -402,15 +417,18 @@ export function ProdutoCargaVeiculosPanel({
                   </Badge>
                 </div>
               </CardHeader>
-              <div className="h-[420px] sm:h-[460px] w-full border-t bg-sim-bg">
-                <SimuladorCargaCanvas3D
+              <div className="relative h-[420px] sm:h-[460px] w-full border-t bg-sim-bg" aria-busy={calculandoCena}>
+                {cena3D && <SimuladorCargaCanvas3D
                   veiculo={capSelecionada.veiculo}
                   configVeiculo={configVeiculoSelecionado}
                   ignorarEstadoAvancadoStore
                   linhas={cena3D.linhas}
                   posicoes={cena3D.posicoes}
                   className="h-full"
-                />
+                />}
+                {(calculandoCena || erroCena) && <div className="absolute inset-0 flex items-center justify-center gap-2 bg-background/80 text-sm text-foreground">
+                  {calculandoCena ? <><Loader2 className="h-4 w-4 animate-spin" />Organizando a carga...</> : erroCena}
+                </div>}
               </div>
             </Card>
           )}

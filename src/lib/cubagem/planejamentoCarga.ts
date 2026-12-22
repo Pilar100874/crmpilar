@@ -1310,7 +1310,10 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
   if (temAlgumAgrupado && tentativas.every(t => t.naoAlocados.length > 0)) {
     tentativas.push(rodarTentativa(true, true, false));
   }
-  if (tentativas.every(t => t.naoAlocados.length > 0)) {
+  // Uma única linha também tenta pilhas alinhadas, sem deslocamentos laterais
+  // para equilibrar o peso que acabem desperdiçando espaço entre fileiras.
+  const cargaHomogenea = linhas.length === 1 && !temAlgumAgrupado;
+  if (cargaHomogenea || tentativas.every(t => t.naoAlocados.length > 0)) {
     tentativas.push(rodarTentativa(false, false));
     tentativas.push(rodarTentativa(true, false));
   }
@@ -1412,6 +1415,11 @@ export function simularCarga(veiculo: DadosCubagemVeiculo, linhas: VolumeCarga[]
     const eqBest = calcularEquilibrioCarga(veiculo, best.alocadas.map(a => a.pos));
     if (eqCur.seguranca.soltos !== eqBest.seguranca.soltos) {
       return eqCur.seguranca.soltos < eqBest.seguranca.soltos ? cur : best;
+    }
+    if (cargaHomogenea) {
+      const extensao = (itens: CaixaAlocada[]) => itens.reduce((m, a) => Math.max(m, a.pos.z + a.pos.comprimento), 0);
+      const delta = extensao(cur.alocadas) - extensao(best.alocadas);
+      if (Math.abs(delta) > EPS) return delta < 0 ? cur : best;
     }
     if (eqCur.seguranca.travados !== eqBest.seguranca.travados) {
       return eqCur.seguranca.travados > eqBest.seguranca.travados ? cur : best;
