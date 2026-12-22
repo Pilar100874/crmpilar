@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { ChartColumn, CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
+import { ChartColumn, CircleAlert, CircleCheck, Factory, Target, Timer, Trash, TriangleAlert, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, duracao, sb, Titulo, Vazio } from "@/components/producao/comum";
+import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { cn } from "@/lib/utils";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
@@ -74,11 +75,13 @@ export default function AnaliseProducao() {
   const periodo = (n: number) => mudar({ de: somarDias(hoje, -(n - 1)), ate: hoje });
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="analise-producao">
-    <header className="flex flex-wrap items-center gap-2">
-      <ChartColumn className="h-6 w-6 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-2xl">Análise da Produção</h1><p className="text-sm text-muted-foreground">Metas planejadas e realizadas no período, por setor, máquina, unidade e produto, com os fatores que mais pesam.</p></div>
-      <Button size="sm" variant="outline" asChild><Link to="/producao/metas">Metas do dia</Link></Button>
-    </header>
+    <CabecalhoPcp tela="analise" icone={ChartColumn} titulo="Análise da Produção" descricao="Metas planejadas e realizadas no período, por setor, máquina, unidade e produto, com os fatores que mais pesam." />
+    <ComoUsar id="analise" passos={[
+      { titulo: "Escolha o período", texto: "Use os atalhos (7, 30, 90 dias ou este mês) ou as datas; filtre por unidade, setor e máquina." },
+      { titulo: "Leia o resumo", texto: "Meta, produzido, perda, tempo parado e faltas do período escolhido." },
+      { titulo: "Veja os fatores", texto: "O quadro aponta o que está funcionando bem e o que está pesando no resultado." },
+      { titulo: "Compare", texto: "Troque entre setor, máquina, unidade, produto, semana e dia para achar onde está a diferença." },
+    ]} />
 
     <Card><CardContent className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-5">
       <div className="space-y-1"><Label htmlFor="analise-de">De</Label><Input id="analise-de" type="date" value={de} max={ate} onChange={e => e.target.value && mudar({ de: e.target.value })} /></div>
@@ -90,17 +93,17 @@ export default function AnaliseProducao() {
     </CardContent></Card>
 
     {!valido && <Vazio>Escolha um período de até um ano, com a data final depois da inicial.</Vazio>}
-    {valido && isLoading && <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}
-    {valido && isError && <Vazio>Não foi possível carregar a análise deste período.</Vazio>}
-    {dados && total && !dados.producao.length && <Vazio>Nenhum apontamento de produção neste período com os filtros escolhidos. <Link className="underline" to="/producao/apontamento">Fazer o apontamento</Link></Vazio>}
+    {valido && isLoading && <Carregando />}
+    {valido && isError && <ErroCarga>Não foi possível carregar a análise deste período.</ErroCarga>}
+    {dados && total && !dados.producao.length && <EstadoVazio icone={ChartColumn} titulo="Nenhum apontamento neste período" acao={<Button size="sm" asChild><Link to="/producao/apontamento">Fazer o apontamento</Link></Button>}>A análise é montada com os apontamentos diários. Amplie o período, limpe os filtros ou comece a apontar a produção.</EstadoVazio>}
 
     {dados && total && !!dados.producao.length && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="analise-resumo">
-        <Indicador titulo="Meta planejada" valor={qtd(total.meta)} />
-        <Indicador titulo="Produzido" valor={qtd(total.boa)} extra={total.atingido != null ? `${Math.round(total.atingido)}% da meta` : "sem meta cadastrada"} tom={TOM[total.situacao]} />
-        <Indicador titulo="Perda" valor={qtd(total.perda)} extra={`${umaCasa(total.perdaPct)}%`} tom={total.perda ? "ruim" : "bom"} />
-        <Indicador titulo="Tempo parado" valor={duracao(total.paradaMin)} tom={total.paradaMin ? "aviso" : "bom"} />
-        <Indicador titulo="Faltas e horas extras" valor={`${faltas.reduce((t, f) => t + f.valor, 0)} faltas`} extra={extras ? `${duracao(extras)} extras` : "sem hora extra"} />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1" data-testid="analise-resumo">
+        <Indicador icone={Target} rotulo="Meta planejada" valor={qtd(total.meta)} tom="primario" />
+        <Indicador icone={Factory} rotulo="Produzido" valor={qtd(total.boa)} detalhe={total.atingido != null ? `${Math.round(total.atingido)}% da meta` : "sem meta cadastrada"} tom={TOM[total.situacao] === "neutro" ? "neutro" : TOM[total.situacao]} />
+        <Indicador icone={Trash} rotulo="Perda" valor={qtd(total.perda)} detalhe={`${umaCasa(total.perdaPct)}%`} tom={total.perda ? "ruim" : "bom"} />
+        <Indicador icone={Timer} rotulo="Tempo parado" valor={duracao(total.paradaMin)} tom={total.paradaMin ? "aviso" : "bom"} />
+        <Indicador icone={UserX} rotulo="Faltas e horas extras" valor={`${faltas.reduce((t, f) => t + f.valor, 0)} faltas`} detalhe={extras ? `${duracao(extras)} extras` : "sem hora extra"} />
       </div>
 
       {!!fatores.length && <Card data-testid="analise-fatores"><CardContent className="space-y-2 p-3">
@@ -140,12 +143,8 @@ export default function AnaliseProducao() {
   </div>;
 }
 
-function Indicador({ titulo, valor, extra, tom }: { titulo: string; valor: string; extra?: string; tom?: "neutro" | "bom" | "aviso" | "ruim" }) {
-  return <Card><CardContent className="min-w-0 space-y-1 p-3"><p className="text-xs text-muted-foreground">{titulo}</p><p className="break-words text-lg font-semibold leading-tight">{valor}</p>{extra && <Chip tom={tom ?? "neutro"}>{extra}</Chip>}</CardContent></Card>;
-}
-
 function LinhaGrupo({ g, nome, comParada, encarregado }: { g: Grupo; nome: string; comParada: boolean; encarregado?: string }) {
-  return <div data-testid="analise-grupo" className="min-w-0 space-y-1.5 rounded-md border p-2">
+  return <div data-testid="analise-grupo" className="min-w-0 space-y-1.5 rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md">
     <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 flex-1 truncate text-sm font-semibold">{nome}</p><Chip tom={TOM[g.situacao]}>{g.atingido == null ? "sem meta" : `${Math.round(g.atingido)}% da meta`}</Chip></div>
     {encarregado && <p className="truncate text-xs text-muted-foreground">Encarregado: {encarregado}</p>}
     <Progress value={Math.min(100, g.atingido ?? 0)} className="h-2" />

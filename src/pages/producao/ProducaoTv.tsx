@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, nomesDe, sb } from "@/components/producao/comum";
+import { Carregando, ErroCarga, EstadoVazio, FluxoPcp } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, MOTIVOS_PARADA, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
@@ -43,8 +44,8 @@ export default function ProducaoTv() {
   const quadro = useMemo(() => (plano && dados ? quadroProducao(plano.ordens, dados.requisicoes, dias) : {}), [plano, dados, dias]);
   const metas = useMemo(() => new Map(resumoPorMaquina(apontamentos.map(a => ({ maquinaId: a.maquina_id, boa: Number(a.quantidade_boa), perda: Number(a.quantidade_perda), meta: a.meta_quantidade == null ? null : Number(a.meta_quantidade), operadores: a.operadores ?? [], motivoPerda: a.motivo_perda }))).map(r => [r.maquinaId, r])), [apontamentos]);
 
-  if (isLoading || !estabelecimentoId) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-  if (isError || !dados || !nomes || !plano) return <p className="p-6 text-center text-sm">Não foi possível carregar o quadro da produção.</p>;
+  if (isLoading || !estabelecimentoId) return <Carregando />;
+  if (isError || !dados || !nomes || !plano) return <div className="p-3 sm:p-6"><ErroCarga>Não foi possível carregar o quadro da produção.</ErroCarga></div>;
 
   const unidades = dados.unidades.filter(u => dados.maquinas.some(m => m.unidade_id === u.id));
   const setores = (dados.setores ?? []).filter(s => (unidade === "todas" || s.unidade_id === unidade) && dados.maquinas.some(m => m.setor_id === s.id));
@@ -61,18 +62,29 @@ export default function ProducaoTv() {
   const alternar = () => (document.fullscreenElement ? document.exitFullscreen() : quadroRef.current?.requestFullscreen())?.catch(() => undefined);
 
   return <div ref={quadroRef} className="min-h-full min-w-0 space-y-3 overflow-y-auto bg-background p-3 sm:p-5" data-testid="producao-tv">
-    <header className="flex flex-wrap items-center gap-2">
-      <Tv className="h-7 w-7 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-3xl">Produção — {setor !== "todas" && nomes ? `setor ${setores.find(s => s.id === setor)?.nome ?? ""}` : "quadro do setor"}</h1><p className="text-sm text-muted-foreground sm:text-base">{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · atualiza sozinho a cada minuto</p></div>
+    <header className="overflow-hidden rounded-xl border bg-gradient-to-br from-primary/10 via-card to-card shadow-sm">
+     <div className="flex flex-wrap items-center gap-2 p-3 sm:gap-3 sm:p-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary sm:h-12 sm:w-12"><Tv className="h-5 w-5 sm:h-6 sm:w-6" /></span>
+      <div className="min-w-0 flex-1 basis-56"><h1 className="text-xl font-semibold sm:text-3xl">Produção — {setor !== "todas" && nomes ? `setor ${setores.find(s => s.id === setor)?.nome ?? ""}` : "quadro do setor"}</h1><p className="text-sm text-muted-foreground sm:text-base">{agora.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" })} · {agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · atualiza sozinho a cada minuto</p></div>
       {!cheia && unidades.length > 1 && <Select value={unidade} onValueChange={v => definir("unidade", v)}><SelectTrigger className="h-9 w-full sm:w-48" aria-label="Unidade"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas as unidades</SelectItem>{unidades.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select>}
       {!cheia && !!setores.length && <Select value={setor} onValueChange={v => definir("setor", v)}><SelectTrigger className="h-9 w-full sm:w-48" aria-label="Setor"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todos os setores</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}{unidade === "todas" && unidades.length > 1 ? ` · ${nomes.unidade(s.unidade_id)}` : ""}</SelectItem>)}</SelectContent></Select>}
       {!cheia && <Select value={maquina} onValueChange={v => definir("maquina", v)}><SelectTrigger className="h-9 w-full sm:w-52" aria-label="Máquina"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas as máquinas</SelectItem>{daUnidade.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select>}
-      <Button variant="outline" className="h-9" onClick={alternar}>{cheia ? <Minimize2 className="mr-1 h-4 w-4" /> : <Maximize2 className="mr-1 h-4 w-4" />}{cheia ? "Sair da tela cheia" : "Tela cheia"}</Button>
+      <Button variant="outline" className="h-9 w-full sm:w-auto" onClick={alternar}>{cheia ? <Minimize2 className="mr-1 h-4 w-4" /> : <Maximize2 className="mr-1 h-4 w-4" />}{cheia ? "Sair da tela cheia" : "Tela cheia"}</Button>
+     </div>
+     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground" data-testid="tv-legenda">
+       <span className="font-medium text-foreground">Como ler:</span>
+       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-success" />pronto / dentro do previsto</span>
+       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-warning" />pede atenção</span>
+       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-destructive" />impede ou atrasa</span>
+       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-primary" />hoje / entrega programada</span>
+       <span>· Leia o QR code da máquina com o celular para lançar a rotina do setor.</span>
+     </div>
+     {!cheia && <FluxoPcp atual="tv" />}
     </header>
 
-    <section className="space-y-3 rounded-lg border bg-card p-3 sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">
+    <section className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">
       <div className="flex flex-wrap items-center gap-2"><CircleAlert className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold sm:text-xl">Atenção do encarregado</h2><span className="text-sm text-muted-foreground">Agendamentos e pendências da seleção · inclusive ordens sem previsão</span></div>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 [&_p]:text-xs sm:[&_p]:text-sm">
         <div className="rounded-md border border-primary/30 bg-primary/5 p-3"><CalendarCheck2 className="mb-1 h-5 w-5 text-primary" /><strong className="text-2xl">{agendados.length}</strong><p className="text-sm">Entregas programadas · posição travada</p></div>
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3"><PackageX className="mb-1 h-5 w-5 text-destructive" /><strong className="text-2xl">{impedidos.length}</strong><p className="text-sm">Ordens com pendência ou risco de prazo</p></div>
         <div className="rounded-md border border-warning/30 bg-warning/5 p-3"><CircleAlert className="mb-1 h-5 w-5 text-warning" /><strong className="text-2xl">{problemasMaquinas.length}</strong><p className="text-sm">Máquinas paradas ou sem operador hoje</p></div>
@@ -90,12 +102,12 @@ export default function ProducaoTv() {
       </div>
       <p className="text-xs text-muted-foreground">Quadro de consulta: os avisos não liberam produção nem alteram a fila. Metas, perdas e conferências aparecem abaixo por máquina.</p>
     </section>
-    {!maquinas.length && <p className="py-10 text-center text-muted-foreground">Nenhuma máquina ativa nesta seleção.</p>}
+    {!maquinas.length && <EstadoVazio titulo="Nenhuma máquina ativa nesta seleção">Troque a unidade, o setor ou a máquina no topo do quadro, ou cadastre as máquinas e seus setores.</EstadoVazio>}
 
     {maquinas.map(m => {
       const parada = dados.paradas.find(p => p.maquina_id === m.id), meta = metas.get(m.id);
       const habilitados = dados.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id), ausentes = habilitados.filter(id => dados.faltas.some(f => f.funcionario_id === id && f.data === hoje)), presentes = habilitados.filter(id => !ausentes.includes(id));
-      return <section key={m.id} className={cn("space-y-2 rounded-lg border bg-card p-3", (parada || m.em_manutencao) && "border-destructive/60")} data-testid="tv-maquina">
+      return <section key={m.id} className={cn("space-y-2 rounded-xl border bg-card p-3 shadow-sm", (parada || m.em_manutencao) && "border-destructive/60")} data-testid="tv-maquina">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1"><h2 className="truncate text-lg font-semibold sm:text-2xl">{m.nome}</h2><p className="truncate text-sm text-muted-foreground sm:text-base" data-testid="tv-setor">{rotuloSetor(nomes.setor(m.id))}</p></div>
           {parada || m.em_manutencao ? <Chip tom="ruim">Parada{parada ? ` · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo}${parada.previsao_retorno ? ` · volta ${new Date(parada.previsao_retorno).toLocaleDateString("pt-BR")}` : " · sem previsão"}` : " · em manutenção"}</Chip> : habilitados.length && !presentes.length ? <Chip tom="ruim">Sem operador hoje</Chip> : <Chip tom="bom">Disponível</Chip>}

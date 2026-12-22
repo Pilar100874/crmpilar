@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Boxes, FlaskConical, PackageCheck, ShoppingBag, Wrench } from "lucide-react";
+import { Boxes, FlaskConical, Inbox, PackageCheck, ShoppingBag, Wrench } from "lucide-react";
 import { exigenciaDoCliente } from "@/lib/orcamento/exigenciasCliente";
 import { supabase } from "@/integrations/supabase/client";
 import { rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
@@ -45,5 +45,5 @@ export function SeloMotivo({ ordem, dados }: { ordem: OrdemProducao; dados: Dado
 
 export const Chip = ({ tom = "neutro", children }: { tom?: "neutro" | "bom" | "aviso" | "ruim"; children: ReactNode }) =>
   <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", { neutro: "bg-muted text-muted-foreground", bom: "bg-success/15 text-success", aviso: "bg-warning/15 text-warning", ruim: "bg-destructive/15 text-destructive" }[tom])}>{children}</span>;
-export const Vazio = ({ children }: { children: ReactNode }) => <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
-export const Titulo = ({ children, lado }: { children: ReactNode; lado?: ReactNode }) => <div className="flex flex-wrap items-center gap-2"><h2 className="min-w-0 flex-1 text-sm font-semibold">{children}</h2>{lado}</div>;
+export const Vazio = ({ children }: { children: ReactNode }) => <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed bg-muted/20 px-3 py-5 text-center text-sm text-muted-foreground"><Inbox className="h-5 w-5" /><p>{children}</p></div>;
+export const Titulo = ({ children, lado }: { children: ReactNode; lado?: ReactNode }) => <div className="flex flex-wrap items-center gap-2"><h2 className="min-w-0 flex-1 basis-40 text-sm font-semibold leading-snug sm:text-base">{children}</h2>{lado}</div>;

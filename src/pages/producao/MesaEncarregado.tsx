@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, ClipboardList, Layers, Loader2, UserRound } from "lucide-react";
+import { Bot, Boxes, CalendarX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,12 +15,23 @@ import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao
 import { OcorrenciasProducao } from "@/components/producao/OcorrenciasProducao";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
+import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, Indicador, PrimeirosPassos } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
-const ABAS = [["fila", "Fila e simulação"], ["ocorrencias", "Faltas e máquinas paradas"], ["previsoes", "Previsões de quebra"], ["horas", "Horas extras"], ["reposicao", "Reposição de estoque"], ["materia", "Matéria-prima"], ["config", "Configuração"]] as const;
+const ABAS = [["fila", "Fila e simulação", ListOrdered], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
+/** One line under the tabs saying what the open tab is for. */
+const EXPLICA: Record<string, string> = {
+  fila: "A ordem em que as produções serão feitas. Mude a posição ou a máquina para simular: você vê quem passa a atrasar antes de aprovar.",
+  ocorrencias: "Informe quem faltou e qual máquina parou. O plano se ajusta e mostra quem pode cobrir.",
+  previsoes: "O que pode parar a produção nos próximos dias: falta de matéria-prima, de operador ou de máquina.",
+  horas: "Quanto de hora extra é preciso para as ordens atrasadas voltarem ao prazo, e o que já está programado.",
+  reposicao: "Produtos abaixo do estoque mínimo da unidade. Só viram ordem de produção depois que você aprovar.",
+  materia: "Peça a matéria-prima com antecedência e confira no local. A ordem só começa com tudo conferido.",
+  config: "Turno, dias de trabalho, prazo padrão e tempo de limpeza de cada máquina.",
+};
 
 /** Supervisor desk: simulate before approving, or let the system manage the plan on its own. */
 export default function MesaEncarregado() {
@@ -55,34 +66,36 @@ export default function MesaEncarregado() {
     toast.success(ligado ? "Piloto automático ligado" : "Piloto automático desligado"); recarregar();
   };
 
-  if (isLoading || !estabelecimentoId) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-  if (isError || !data || !plano) return <div className="space-y-2 p-6 text-center text-sm"><p>Não foi possível carregar os dados da produção.</p><Button size="sm" variant="outline" onClick={recarregar}>Tentar novamente</Button></div>;
+  if (isLoading || !estabelecimentoId) return <Carregando />;
+  if (isError || !data || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
   const atrasadas = plano.ordens.filter(ordemAtrasada).length, faltasHoje = data.faltas.filter(f => f.data === hoje).length;
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("aba", v); return n; }, { replace: true });
+  const avisos: Record<string, number> = { ocorrencias: data.paradas.length + faltasHoje, previsoes: plano.alertas.length, materia: data.requisicoes.filter(q => q.status !== "conferida").length };
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <header className="flex flex-wrap items-center gap-2">
-      <ClipboardList className="h-6 w-6 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-2xl">Mesa do Encarregado</h1><p className="text-sm text-muted-foreground">Simule antes de aprovar, informe faltas e máquinas paradas e acompanhe as previsões da produção.</p></div>
-      <label className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"><Bot className="h-4 w-4" />Piloto automático<Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>
-    </header>
-    <div className="flex flex-wrap gap-2">
-      <Chip>{plano.ordens.length} ordem(ns) na fila</Chip>
-      <Chip tom={atrasadas ? "ruim" : "bom"}>{atrasadas ? `${atrasadas} fora do prazo` : "Todas no prazo"}</Chip>
-      {!!data.paradas.length && <Chip tom="ruim">{data.paradas.length} máquina(s) parada(s)</Chip>}
-      {!!faltasHoje && <Chip tom="aviso">{faltasHoje} falta(s) hoje</Chip>}
-      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/apontamento">Apontamento do dia</Link></Button>
-      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/metas">Metas x produzido</Link></Button>
-      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/tv">Modo TV</Link></Button>
-      <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/producao/setor">Rotina do setor</Link></Button>
+    <CabecalhoPcp tela="mesa" icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Organize a fila simulando antes de aprovar, informe faltas e máquinas paradas e veja o que pode atrasar."
+      acoes={<label className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm sm:w-auto ${data.config.piloto_automatico ? "border-primary/50 bg-primary/10" : "bg-card"}`}><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Piloto automático</span><span className="block text-xs text-muted-foreground">{data.config.piloto_automatico ? "Ligado: o sistema remaneja sozinho" : "Desligado: você aprova cada mudança"}</span></span><Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>} />
+    <ComoUsar id="mesa" passos={[
+      { titulo: "Veja os números", texto: "Os quadros abaixo mostram o que pede atenção; toque em um deles para abrir a parte certa." },
+      { titulo: "Simule a fila", texto: "Suba, desça ou troque a máquina de uma ordem. Nada muda na produção até você aprovar." },
+      { titulo: "Informe os imprevistos", texto: "Registre quem faltou e a máquina que parou; o plano se ajusta." },
+      { titulo: "Garanta a matéria-prima", texto: "Solicite com antecedência e confira no local antes de a ordem começar." },
+    ]} />
+    <PrimeirosPassos dados={data} />
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="mesa-resumo">
+      <Indicador icone={ListOrdered} rotulo="Ordens na fila" valor={plano.ordens.length} tom="primario" aoClicar={() => irAba("fila")} />
+      <Indicador icone={CalendarX} rotulo="Fora do prazo" valor={atrasadas} detalhe={atrasadas ? "ver previsões" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba("previsoes")} />
+      <Indicador icone={Wrench} rotulo="Máquinas paradas" valor={data.paradas.length} tom={data.paradas.length ? "ruim" : "bom"} aoClicar={() => irAba("ocorrencias")} />
+      <Indicador icone={UserX} rotulo="Faltas hoje" valor={faltasHoje} tom={faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
     </div>
     {data.config.piloto_automatico
-      ? <p className="rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, enquanto esta tela estiver aberta.</p>
-      : ajuste?.remanejadas ? <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/50 bg-warning/5 p-2 text-sm"><p className="min-w-0 flex-1">{ajuste.remanejadas} ordem(ns) estão em máquina que não pode produzir. Ajuste sugerido: {ajuste.resumo}.</p><Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste sugerido</Button></div> : null}
+      ? <p className="rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, enquanto esta tela estiver aberta.</p>
+      : ajuste?.remanejadas ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/50 bg-warning/5 p-2.5 text-sm"><p className="min-w-0 flex-1 basis-56">{ajuste.remanejadas} ordem(ns) estão em máquina que não pode produzir. Ajuste sugerido: {ajuste.resumo}.</p><Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste sugerido</Button></div> : null}
 
     <section className="space-y-2" aria-label="Setores e encarregados" data-testid="mesa-setores">
       <Titulo lado={<Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/vendas-config?tab=maquinas">Setores e máquinas</Link></Button>}>Setores e encarregados</Titulo>
-      {!(data.setores ?? []).length ? <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm">Nenhum setor cadastrado. Cadastre os setores com seus encarregados e informe o setor de cada máquina.</p>
-        : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens }).map(g => <div key={g.setor?.id ?? "sem"} data-testid="mesa-setor" className={`flex h-full min-w-0 flex-col gap-1.5 rounded-md border p-2 ${g.meu ? "border-primary/50 bg-primary/5" : !g.setor ? "border-warning/40 bg-warning/5" : "bg-card"}`}>
+      {!(data.setores ?? []).length ? <p className="rounded-lg border border-warning/40 bg-warning/5 p-2.5 text-sm">Nenhum setor cadastrado. Cadastre os setores com seus encarregados e informe o setor de cada máquina.</p>
+        : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens }).map(g => <div key={g.setor?.id ?? "sem"} data-testid="mesa-setor" className={`flex h-full min-w-0 flex-col gap-1.5 rounded-xl border p-3 shadow-sm ${g.meu ? "border-primary/50 bg-primary/5" : !g.setor ? "border-warning/40 bg-warning/5" : "bg-card"}`}>
           <div className="flex min-w-0 items-center gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" /><p className="min-w-0 flex-1 truncate text-sm font-semibold">{g.setor?.nome ?? "Máquinas sem setor"}</p>{g.meu && <Chip tom="bom">Meu setor</Chip>}</div>
           {g.setor && <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{g.setor.encarregado_nome ?? "Sem encarregado"}</span></p>}
           <p className="break-words text-xs text-muted-foreground">{g.maquinas.map(m => m.nome).join(", ")}</p>
@@ -91,8 +104,9 @@ export default function MesaEncarregado() {
         </div>)}</div>}
     </section>
 
-    <Tabs value={aba} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("aba", v); return n; }, { replace: true })}>
-      <TabsList className="h-auto w-full flex-wrap justify-start gap-1">{ABAS.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="text-xs sm:text-sm">{rotulo}</TabsTrigger>)}</TabsList>
+    <Tabs value={aba} onValueChange={irAba}>
+      <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{!!avisos[id] && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{avisos[id]}</span>}</TabsTrigger>)}</TabsList>
+      <p className="mt-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground" data-testid="explica-aba">{EXPLICA[aba]}</p>
       <TabsContent value="fila" className="space-y-3">
         <FilaProducao dados={data} hoje={hoje} recarregar={recarregar} />
         {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>

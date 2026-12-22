@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, Factory, Loader2, QrCode, Sparkles, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleAlert, ClipboardPen, Factory, ListChecks, PackageCheck, QrCode, Sparkles, Timer, Trash2, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import { ConcluirOrdemDialog } from "@/components/producao/ConcluirOrdemDialog";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { NovoApontamento } from "@/components/producao/NovoApontamento";
 import { OcorrenciasProducao } from "@/components/producao/OcorrenciasProducao";
+import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, minutosParada, MOTIVOS_PARADA, ordensDaMaquina, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
@@ -61,13 +62,19 @@ export default function SetorProducao() {
   const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4), [hoje, dados]);
   const quadro = useMemo(() => (plano && dados ? quadroProducao(plano.ordens, dados.requisicoes, dias)[maquinaId] ?? {} : {}), [plano, dados, dias, maquinaId]);
 
-  if (isLoading || !estabelecimentoId) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-  if (isError || !dados || !nomes || !plano) return <div className="space-y-2 p-6 text-center text-sm"><p>Não foi possível carregar os dados da produção.</p><Button size="sm" variant="outline" onClick={recarregar}>Tentar novamente</Button></div>;
+  if (isLoading || !estabelecimentoId) return <Carregando />;
+  if (isError || !dados || !nomes || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
 
   const maquina = dados.maquinas.find(m => m.id === maquinaId);
   if (!maquina) return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="setor-escolher">
-    <header className="flex items-center gap-2"><QrCode className="h-6 w-6 text-primary" /><div className="min-w-0"><h1 className="text-xl font-semibold sm:text-2xl">Rotina do Setor</h1><p className="text-sm text-muted-foreground">{maquinaId ? "A máquina deste QR code não está ativa neste estabelecimento. Escolha outra:" : "Leia o QR code da máquina no quadro da TV ou escolha a máquina."}</p></div></header>
-    {!dados.maquinas.length ? <Vazio>Nenhuma máquina ativa cadastrada.</Vazio> : maquinasPorSetor(dados.maquinas, dados.setores ?? [], usuarioId).map(g => <section key={g.setor?.id ?? "sem"} className="space-y-2" data-testid="setor-grupo"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{g.setor?.nome ?? "Máquinas sem setor"}</h2>{g.meu && <Chip tom="bom">Meu setor</Chip>}{g.setor && <span className="text-xs text-muted-foreground">{g.setor.encarregado_nome ? `Encarregado: ${g.setor.encarregado_nome}` : "sem encarregado"}{nomes.unidade(g.setor.unidade_id) && ` · ${nomes.unidade(g.setor.unidade_id)}`}</span>}</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{g.maquinas.map(m => <Button key={m.id} variant="outline" className="h-auto justify-start gap-2 whitespace-normal py-3 text-left" onClick={() => definir("maquina", m.id)}><Factory className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{m.nome}{nomes.unidade(m.unidade_id) && <span className="block text-xs text-muted-foreground">{nomes.unidade(m.unidade_id)}</span>}</span>{dados.paradas.some(p => p.maquina_id === m.id) && <Chip tom="ruim">Parada</Chip>}</Button>)}</div></section>)}
+    <CabecalhoPcp tela="setor" icone={QrCode} titulo="Rotina do Setor" descricao={maquinaId ? "A máquina deste QR code não está ativa neste estabelecimento. Escolha outra abaixo." : "Escolha a máquina para ver o que fazer hoje, conferir a matéria-prima e apontar a produção. No quadro da TV, basta ler o QR code da máquina."} />
+    <ComoUsar id="setor" passos={[
+      { titulo: "Escolha a máquina", texto: "Toque na máquina do seu setor ou leia o QR code dela no Modo TV." },
+      { titulo: "Siga o próximo passo", texto: "A tela diz o que fazer agora: conferir matéria-prima, liberar a máquina ou apontar." },
+      { titulo: "Registre os imprevistos", texto: "Máquina parada, falta de funcionário e limpeza ficam em Máquina e equipe." },
+      { titulo: "Aponte a produção", texto: "No fim do turno, informe o produzido, a perda e quem trabalhou." },
+    ]} />
+    {!dados.maquinas.length ? <EstadoVazio icone={Factory} titulo="Nenhuma máquina ativa cadastrada" acao={<Button size="sm" asChild><Link to="/vendas-config?tab=maquinas">Cadastrar máquinas e setores</Link></Button>}>A rotina é feita por máquina. Cadastre as máquinas e o setor de cada uma.</EstadoVazio> : maquinasPorSetor(dados.maquinas, dados.setores ?? [], usuarioId).map(g => <section key={g.setor?.id ?? "sem"} className="space-y-2" data-testid="setor-grupo"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-semibold">{g.setor?.nome ?? "Máquinas sem setor"}</h2>{g.meu && <Chip tom="bom">Meu setor</Chip>}{g.setor && <span className="text-xs text-muted-foreground">{g.setor.encarregado_nome ? `Encarregado: ${g.setor.encarregado_nome}` : "sem encarregado"}{nomes.unidade(g.setor.unidade_id) && ` · ${nomes.unidade(g.setor.unidade_id)}`}</span>}</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{g.maquinas.map(m => <Button key={m.id} variant="outline" data-testid="setor-opcao-maquina" className="h-auto justify-start gap-3 whitespace-normal rounded-xl py-3 text-left shadow-sm hover:border-primary/50" onClick={() => definir("maquina", m.id)}><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Factory className="h-4 w-4" /></span><span className="min-w-0 flex-1">{m.nome}{nomes.unidade(m.unidade_id) && <span className="block text-xs text-muted-foreground">{nomes.unidade(m.unidade_id)}</span>}</span>{dados.paradas.some(p => p.maquina_id === m.id) && <Chip tom="ruim">Parada</Chip>}</Button>)}</div></section>)}
   </div>;
 
   const doSetor = maquina.setor_id ? dados.maquinas.filter(m => m.setor_id === maquina.setor_id) : [];
@@ -75,24 +82,36 @@ export default function SetorProducao() {
   const meta = resumoPorMaquina(apontamentos.map(a => ({ maquinaId: a.maquina_id, boa: Number(a.quantidade_boa), perda: Number(a.quantidade_perda), meta: a.meta_quantidade == null ? null : Number(a.meta_quantidade), operadores: a.operadores ?? [], motivoPerda: a.motivo_perda })))[0];
   const abertas = ordensDaMaquina(dados.ordens, fichasDe(dados), maquina.id);
   const pendencias = dados.requisicoes.filter(q => q.maquina_id === maquina.id && q.status !== "conferida").length;
+  const planejadoHoje = (quadro[hoje] ?? []).length;
+  /** The one thing the sector should do now, in the order the shop floor needs it. */
+  const proximo = parada || maquina.em_manutencao ? { aba: "maquina", tom: "ruim" as const, icone: Wrench, titulo: "A máquina está parada", texto: "Quando voltar a funcionar, toque aqui e informe em Máquina e equipe." }
+    : pendencias ? { aba: "materia", tom: "aviso" as const, icone: PackageCheck, titulo: `Confira ${pendencias} matéria(s)-prima(s) no local`, texto: "A ordem só pode começar depois da conferência." }
+    : !meta && (planejadoHoje || abertas.length) ? { aba: "apontar", tom: "primario" as const, icone: ClipboardPen, titulo: "Aponte a produção de hoje", texto: "Ainda não há apontamento desta máquina hoje. Informe o produzido, a perda e quem trabalhou." }
+    : meta ? { aba: "apontar", tom: "bom" as const, icone: CheckCircle2, titulo: "Produção de hoje apontada", texto: "Se a ordem terminou, conclua para o produto entrar no estoque. Você também pode lançar outro apontamento." }
+    : { aba: "hoje", tom: "bom" as const, icone: ListChecks, titulo: "Nada pendente agora", texto: "Não há ordem planejada para esta máquina hoje. Veja o que está planejado para os próximos dias." };
   const limpar = async () => { const { error } = await sb.from("producao_limpezas").insert({ maquina_id: maquina.id, minutos_previstos: maquina.limpeza_minutos }); if (error) return toast.error("Não foi possível registrar a limpeza"); toast.success("Limpeza do setor registrada"); recarregar(); };
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="setor-producao">
-    <header className="flex flex-wrap items-center gap-2">
-      <Factory className="h-6 w-6 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold sm:text-2xl">{maquina.nome}</h1><p className="text-sm text-muted-foreground" data-testid="setor-da-maquina">{rotuloSetor(nomes.setor(maquina.id))}{nomes.unidade(maquina.unidade_id) && ` · ${nomes.unidade(maquina.unidade_id)}`} · {dataBr(hoje)}</p></div>
-      <Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("maquina"); n.delete("aba"); return n; }, { replace: true })}>Trocar máquina</Button>
-    </header>
-    {doSetor.length > 1 && <div className="flex flex-wrap items-center gap-1" data-testid="setor-maquinas"><span className="text-xs text-muted-foreground">Máquinas do setor:</span>{doSetor.map(m => <Button key={m.id} size="sm" variant={m.id === maquina.id ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => definir("maquina", m.id)}>{m.nome}{dados.paradas.some(p => p.maquina_id === m.id) && " · parada"}</Button>)}</div>}
-    <div className="flex flex-wrap gap-2" data-testid="setor-resumo">
-      {parada || maquina.em_manutencao ? <Chip tom="ruim">Parada{parada ? ` desde ${hora(parada.inicio)} · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo ?? parada.motivo}` : " · em manutenção"}</Chip> : <Chip tom="bom">Máquina disponível</Chip>}
-      <Chip tom={parado > 0 ? "aviso" : "neutro"}><Timer className="mr-1 h-3 w-3" />Parada hoje: {parado > 0 ? duracao(parado) : "nenhuma"}</Chip>
-      <Chip tom={pendencias ? "aviso" : "bom"}>{pendencias ? `${pendencias} matéria(s)-prima(s) a conferir` : "Matéria-prima sem pendência"}</Chip>
-      <Chip>{meta ? `Produzido hoje ${qtd(meta.boa)} · perda ${qtd(meta.perda)}` : "Sem apontamento hoje"}</Chip>
+    <CabecalhoPcp tela="setor" icone={Factory} titulo={maquina.nome} descricao={<span data-testid="setor-da-maquina">{rotuloSetor(nomes.setor(maquina.id))}{nomes.unidade(maquina.unidade_id) && ` · ${nomes.unidade(maquina.unidade_id)}`} · {dataBr(hoje)}</span>}
+      acoes={<Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("maquina"); n.delete("aba"); return n; }, { replace: true })}>Trocar máquina</Button>}>
+      {doSetor.length > 1 && <div className="flex flex-wrap items-center gap-1 border-t px-3 py-2" data-testid="setor-maquinas"><span className="text-xs text-muted-foreground">Máquinas do setor:</span>{doSetor.map(m => <Button key={m.id} size="sm" variant={m.id === maquina.id ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => definir("maquina", m.id)}>{m.nome}{dados.paradas.some(p => p.maquina_id === m.id) && " · parada"}</Button>)}</div>}
+    </CabecalhoPcp>
+
+    <button type="button" onClick={() => definir("aba", proximo.aba)} data-testid="setor-proximo-passo" className={cn("flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left shadow-sm transition hover:shadow-md", { ruim: "border-destructive/50 bg-destructive/5", aviso: "border-warning/50 bg-warning/5", primario: "border-primary/50 bg-primary/5", bom: "border-success/40 bg-success/5" }[proximo.tom])}>
+      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", { ruim: "bg-destructive/15 text-destructive", aviso: "bg-warning/15 text-warning", primario: "bg-primary/15 text-primary", bom: "bg-success/15 text-success" }[proximo.tom])}><proximo.icone className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">Próximo passo</span><span className="block break-words text-sm font-semibold sm:text-base">{proximo.titulo}</span><span className="block break-words text-xs text-muted-foreground sm:text-sm">{proximo.texto}</span></span>
+      <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+    </button>
+
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="setor-resumo">
+      <Indicador icone={Wrench} rotulo="Máquina" valor={parada || maquina.em_manutencao ? "Parada" : "Disponível"} detalhe={parada ? `desde ${hora(parada.inicio)} · ${MOTIVOS_PARADA.find(x => x.id === parada.motivo)?.rotulo ?? parada.motivo}` : maquina.em_manutencao ? "em manutenção" : undefined} tom={parada || maquina.em_manutencao ? "ruim" : "bom"} aoClicar={() => definir("aba", "maquina")} />
+      <Indicador icone={Timer} rotulo="Parada hoje" valor={parado > 0 ? duracao(parado) : "nenhuma"} tom={parado > 0 ? "aviso" : "neutro"} aoClicar={() => definir("aba", "maquina")} />
+      <Indicador icone={PackageCheck} rotulo="Matéria-prima" valor={pendencias ? `${pendencias} a conferir` : "sem pendência"} tom={pendencias ? "aviso" : "bom"} aoClicar={() => definir("aba", "materia")} />
+      <Indicador icone={ClipboardPen} rotulo="Produzido hoje" valor={meta ? qtd(meta.boa) : "sem apontamento"} detalhe={meta ? `perda ${qtd(meta.perda)}` : undefined} tom={meta ? "primario" : "neutro"} aoClicar={() => definir("aba", "apontar")} />
     </div>
 
     <Tabs value={aba} onValueChange={v => definir("aba", v)}>
-      <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4"><TabsTrigger value="hoje">O que fazer</TabsTrigger><TabsTrigger value="materia">Matéria-prima</TabsTrigger><TabsTrigger value="maquina">Máquina e equipe</TabsTrigger><TabsTrigger value="apontar">Apontar produção</TabsTrigger></TabsList>
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-4"><TabsTrigger value="hoje" className="gap-1.5 py-2"><ListChecks className="h-4 w-4 shrink-0" />O que fazer</TabsTrigger><TabsTrigger value="materia" className="gap-1.5 py-2"><PackageCheck className="h-4 w-4 shrink-0" />Matéria-prima{!!pendencias && <span className="rounded-full bg-warning/20 px-1.5 text-[11px] font-semibold text-warning">{pendencias}</span>}</TabsTrigger><TabsTrigger value="maquina" className="gap-1.5 py-2"><Wrench className="h-4 w-4 shrink-0" />Máquina e equipe</TabsTrigger><TabsTrigger value="apontar" className="gap-1.5 py-2"><ClipboardPen className="h-4 w-4 shrink-0" />Apontar produção</TabsTrigger></TabsList>
 
       <TabsContent value="hoje" className="space-y-3">
         <Card><CardContent className="space-y-2 p-3" data-testid="setor-meta"><Titulo>Meta de hoje</Titulo>

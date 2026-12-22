@@ -253,7 +253,7 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
     },
     {
       "id": "bobinas",
-      "label": "Bobinas em máquina"
+      "label": "Bobinas em máquina{!!bobinas.filter(b => !b.retirada_em).length && }"
     }
   ],
   "Produção Rotina do Setor": [
@@ -263,7 +263,7 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
     },
     {
       "id": "materia",
-      "label": "Matéria-prima"
+      "label": "Matéria-prima{!!pendencias && }"
     },
     {
       "id": "maquina",

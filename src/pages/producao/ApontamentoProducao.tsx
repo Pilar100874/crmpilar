@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardPen, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { CheckCircle2, ClipboardPen, Cylinder, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { BobinasProducao, type Bobina } from "@/components/producao/BobinasProdu
 import { Chip, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } from "@/components/producao/comum";
 import { NovoApontamento } from "@/components/producao/NovoApontamento";
 import { ConcluirOrdemDialog } from "@/components/producao/ConcluirOrdemDialog";
+import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { qtd } from "@/lib/estoque/contexto";
 import { hojeIso, type OrdemProducao } from "@/lib/producao/dadosProducao";
@@ -38,8 +39,8 @@ export default function ApontamentoProducao() {
   } });
 
   const nomes = useMemo(() => (dados ? nomesDe(dados) : null), [dados]);
-  if (isLoading || !estabelecimentoId) return <div className="flex justify-center p-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-  if (isError || !dados || !nomes) return <div className="space-y-2 p-6 text-center text-sm"><p>Não foi possível carregar os dados da produção.</p><Button size="sm" variant="outline" onClick={recarregar}>Tentar novamente</Button></div>;
+  if (isLoading || !estabelecimentoId) return <Carregando />;
+  if (isError || !dados || !nomes) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
 
   const limpar = async (maquinaId: string, min: number) => {
     const { error } = await sb.from("producao_limpezas").insert({ maquina_id: maquinaId, minutos_previstos: min });
@@ -47,19 +48,22 @@ export default function ApontamentoProducao() {
   };
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="apontamento-producao">
-    <header className="flex flex-wrap items-center gap-2">
-      <ClipboardPen className="h-6 w-6 text-primary" />
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-semibold sm:text-2xl">Apontamento da Produção</h1><p className="text-sm text-muted-foreground">Ao fim do dia, registre o que cada máquina produziu, a perda, as pessoas e o uso das bobinas.</p></div>
-      <Button size="sm" variant="outline" asChild><Link to={`/producao/metas?data=${dia}`}>Metas x produzido</Link></Button>
-    </header>
+    <CabecalhoPcp tela="apontamento" icone={ClipboardPen} titulo="Apontamento da Produção" descricao="Ao fim do dia, registre o que cada máquina produziu, a perda, quem trabalhou e o uso das bobinas."
+      acoes={<Button size="sm" variant="outline" className="w-full sm:w-auto" asChild><Link to={`/producao/metas?data=${dia}`}>Ver metas deste dia</Link></Button>} />
+    <ComoUsar id="apontamento" passos={[
+      { titulo: "Escolha a ordem", texto: "No passo a passo, toque na ordem em que a máquina trabalhou." },
+      { titulo: "Informe as quantidades", texto: "O que saiu bom, a perda (com o motivo) e as horas trabalhadas." },
+      { titulo: "Bobinas e equipe", texto: "Confirme o uso das bobinas da máquina e marque quem trabalhou." },
+      { titulo: "Conclua a ordem", texto: "Quando tudo foi produzido, use Concluir ordem: o produto entra no estoque e a matéria-prima é baixada." },
+    ]} />
     <Tabs value={aba} onValueChange={v => definir("aba", v)}>
-      <TabsList className="h-auto flex-wrap justify-start"><TabsTrigger value="dia">Apontamento do dia</TabsTrigger><TabsTrigger value="bobinas">Bobinas em máquina</TabsTrigger></TabsList>
+      <TabsList className="grid h-auto w-full grid-cols-2 sm:inline-flex sm:w-auto"><TabsTrigger value="dia" className="gap-1.5"><ClipboardPen className="h-3.5 w-3.5" />Apontamento do dia</TabsTrigger><TabsTrigger value="bobinas" className="gap-1.5"><Cylinder className="h-3.5 w-3.5" />Bobinas em máquina{!!bobinas.filter(b => !b.retirada_em).length && <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold text-primary">{bobinas.filter(b => !b.retirada_em).length}</span>}</TabsTrigger></TabsList>
       <TabsContent value="dia" className="space-y-3">
         <div className="grid gap-3 lg:grid-cols-2">
           <NovoApontamento dados={dados} dia={dia} bobinas={bobinas} recarregar={recarregar} lado={<Input type="date" className="h-8 w-36" aria-label="Dia do apontamento" max={hoje} value={dia} onChange={e => e.target.value && definir("data", e.target.value)} />} />
 
           <div className="space-y-3">
-            <Card><CardContent className="space-y-2 p-3"><Titulo>Ordens em aberto</Titulo>
+            <Card><CardContent className="space-y-2 p-3"><Titulo>Ordens em aberto</Titulo><p className="text-xs text-muted-foreground">O botão Concluir ordem aparece depois do primeiro apontamento.</p>
               {!dados.ordens.length ? <Vazio>Nenhuma ordem de produção aberta.</Vazio> : dados.ordens.map(o => <div key={o.id} className="space-y-1 rounded-md border p-2" data-testid="ordem-aberta">
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 flex-1 text-sm font-medium">OP nº {o.numero} · {nomes.produto(o.produto_id)}</p><Chip tom={o.status === "em_producao" ? "bom" : "neutro"}>{o.status === "em_producao" ? "Em produção" : "Aberta"}</Chip></div>
                 <SeloMotivo ordem={o} dados={dados} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Factory, Plus, Trash2 } from "lucide-react";
+import { Boxes, CalendarX, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,6 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
+import { Progress } from "@/components/ui/progress";
+import { Chip } from "@/components/producao/comum";
+import { CabecalhoPcp, ComoUsar, Dica, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
+import { cn } from "@/lib/utils";
 import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorProduto";
 import { dataBr, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { MOTIVOS_PRODUCAO, rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
@@ -19,6 +23,11 @@ const sb = supabase as any;
 const STATUS: [string, string][] = [["aberta", "Aberta"], ["em_producao", "Em produção"], ["concluida", "Concluída"], ["cancelada", "Cancelada"]];
 const numero = (texto: string) => Number(String(texto).replace(/\./g, "").replace(",", "."));
 const curto = (id?: string | null) => (id ? id.slice(0, 8).toUpperCase() : "");
+const FILTROS = [{ id: "todas", rotulo: "Todas" }, { id: "andamento", rotulo: "Em andamento" }, { id: "em_producao", rotulo: "Em produção" }, { id: "atrasadas", rotulo: "Previsão vencida" }, { id: "concluida", rotulo: "Concluídas" }, { id: "cancelada", rotulo: "Canceladas" }];
+const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "aviso" | "ruim" }> = { aberta: { rotulo: "Aberta", tom: "aviso" }, em_producao: { rotulo: "Em produção", tom: "bom" }, concluida: { rotulo: "Concluída", tom: "neutro" }, cancelada: { rotulo: "Cancelada", tom: "ruim" } };
+const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
+  reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
+};
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
 export default function OrdensProducao() {
@@ -30,6 +39,7 @@ export default function OrdensProducao() {
   const [unidades, setUnidades] = useState<{ id: string; nome: string }[]>([]);
   const [fichas, setFichas] = useState<Record<string, unknown>>({});
   const [salvando, setSalvando] = useState(false);
+  const [passo, setPasso] = useState(0);
   const [excluir, setExcluir] = useState<any | null>(null);
 
   const carregar = async () => {
@@ -50,6 +60,7 @@ export default function OrdensProducao() {
   // Atalho vindo do Monitor de Pedidos: abre a ordem nova já ligada ao pedido
   useEffect(() => {
     if (params.get("novo") !== "1") return;
+    setPasso(0);
     setNovo({ produto_id: params.get("produto") ?? "", quantidade: params.get("quantidade") ?? "", data_prevista: "", orcamento_id: params.get("pedido") ?? "", observacoes: "", motivo: params.get("pedido") ? "pedido_cliente" : "reposicao_estoque", reposicao_unidade_id: "" });
     const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido"].forEach((k) => limpo.delete(k));
     setParams(limpo, { replace: true });
@@ -82,75 +93,121 @@ export default function OrdensProducao() {
   };
   const atualizar = async (id: string, campos: any) => { const { error } = await sb.from("producao_ordens").update(campos).eq("id", id); if (error) toast.error("Não foi possível atualizar a ordem"); carregar(); };
 
+  const hoje = hojeIso(), situacao = FILTROS.some(f => f.id === params.get("situacao")) ? params.get("situacao")! : "todas", busca = params.get("busca") ?? "";
+  const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor && !(chave === "situacao" && valor === "todas")) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
+  const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
+  const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id));
+  const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
+  const abrirNova = () => { setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
+  const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
+  const pendencia = (etapa: number) => {
+    if (!novo) return null;
+    if (etapa >= 0 && !novo.produto_id) return "Escolha o produto";
+    if (etapa >= 0 && !(numero(novo.quantidade) > 0)) return "Informe a quantidade";
+    if (etapa >= 1 && novo.motivo === "reposicao_estoque" && !novo.reposicao_unidade_id) return "Escolha a unidade que receberá a reposição de estoque";
+    return null;
+  };
+  const avancar = () => { const erro = pendencia(passo); if (erro) return toast.error(erro); setPasso(passo + 1); };
+  const produtoNovo = produtos.find(p => p.id === novo?.produto_id);
+
   return (
-    <div className="min-w-0 space-y-4 p-3 sm:p-6" data-testid="ordens-producao">
-      <header className="flex flex-wrap items-center gap-2">
-        <Factory className="h-6 w-6 text-primary" />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold sm:text-2xl">Ordens de Produção</h1>
-          <p className="text-sm text-muted-foreground">Produtos feitos na empresa, o motivo de cada produção e a previsão de ficarem prontos. A fila e as prioridades ficam na <Link className="underline" to="/producao/encarregado">Mesa do Encarregado</Link>.</p>
-        </div>
-        {!novo && <Button onClick={() => setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" })}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button>}
-      </header>
+    <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="ordens-producao">
+      <CabecalhoPcp tela="ordens" icone={Factory} titulo="Ordens de Produção" descricao="Tudo o que a empresa está produzindo, o motivo de cada produção e a previsão de ficar pronto."
+        acoes={!novo && <Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button>} />
+      <ComoUsar id="ordens" passos={[
+        { titulo: "Crie a ordem", texto: "Toque em Nova ordem e siga as três etapas: produto, motivo e prazo." },
+        { titulo: "A fila organiza sozinha", texto: "A ordem entra na fila da Mesa do Encarregado, que calcula a previsão." },
+        { titulo: "Aponte a produção", texto: "Ao fim do dia, registre o que foi produzido em Apontamento ou na Rotina do Setor." },
+        { titulo: "Conclua", texto: "Com tudo produzido, conclua a ordem no Apontamento: o produto entra no estoque." },
+      ]} />
 
       {novo && (
-        <Card><CardContent className="space-y-3 p-3">
-          <h2 className="font-medium">Nova ordem de produção{novo.orcamento_id && <span className="text-sm font-normal text-muted-foreground"> · para o pedido {curto(novo.orcamento_id)}</span>}</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_8rem_11rem]">
-            <div className="min-w-0 space-y-1"><Label htmlFor="op-produto">Produto produzido *</Label><SeletorProduto id="op-produto" produtos={produtos} valor={novo.produto_id} aoEscolher={(v) => setNovo({ ...novo, produto_id: v })} /></div>
-            <div className="space-y-1"><Label htmlFor="op-qtd">Quantidade *</Label><Input id="op-qtd" inputMode="decimal" value={novo.quantidade} onChange={(e) => setNovo({ ...novo, quantidade: e.target.value })} /></div>
-            <div className="space-y-1"><Label htmlFor="op-data">Prazo para ficar pronto</Label><p className="text-xs text-muted-foreground">Opcional: sem data, usa a entrega do pedido ou o prazo padrão da produção.</p><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /></div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1"><Label htmlFor="op-motivo">Motivo da produção *</Label>
-              {novo.orcamento_id ? <p id="op-motivo" className="flex h-10 items-center text-sm">Pedido de cliente {curto(novo.orcamento_id)}</p> : <Select value={novo.motivo} onValueChange={(v) => setNovo({ ...novo, motivo: v })}>
-                <SelectTrigger id="op-motivo"><SelectValue /></SelectTrigger>
-                <SelectContent>{MOTIVOS_PRODUCAO.filter((m) => m.id !== "pedido_cliente").map((m) => <SelectItem key={m.id} value={m.id}>{m.rotulo}</SelectItem>)}</SelectContent>
-              </Select>}
-              {!novo.orcamento_id && <p className="text-xs text-muted-foreground">Para pedido de cliente, crie a ordem pelo Monitor de Pedidos.</p>}
+        <Card className="border-primary/40" data-testid="nova-ordem"><CardContent className="space-y-3 p-3 sm:p-4">
+          <h2 className="font-semibold">Nova ordem de produção{novo.orcamento_id && <span className="text-sm font-normal text-muted-foreground"> · para o pedido {curto(novo.orcamento_id)}</span>}</h2>
+          <Passos etapas={ETAPAS} atual={passo} aoIr={setPasso} />
+
+          {passo === 0 && <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+              <div className="min-w-0 space-y-1"><Label htmlFor="op-produto">Produto produzido *</Label><SeletorProduto id="op-produto" produtos={produtos} valor={novo.produto_id} aoEscolher={(v) => setNovo({ ...novo, produto_id: v })} /><Dica>Só aparecem produtos marcados como produzidos na empresa.</Dica></div>
+              <div className="space-y-1"><Label htmlFor="op-qtd">Quantidade *</Label><Input id="op-qtd" inputMode="decimal" placeholder="0" value={novo.quantidade} onChange={(e) => setNovo({ ...novo, quantidade: e.target.value })} /><Dica>Quanto precisa ficar pronto.</Dica></div>
             </div>
-            {novo.motivo === "reposicao_estoque" && <div className="min-w-0 space-y-1"><Label htmlFor="op-unidade">Unidade que recebe a reposição *</Label>
+            {!produtos.length && <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm">Nenhum produto está marcado como produzido na empresa. <Link className="underline" to="/vendas-config?tab=produtos">Marcar no cadastro do produto</Link></p>}
+            {novo.produto_id && !fichas[novo.produto_id] && <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm" data-testid="aviso-sem-ficha">Este produto ainda não tem ficha de produção. A ordem pode ser criada, mas fica sem previsão e sem meta até a ficha ser montada. <Link className="underline" to="/vendas-config?tab=produtos">Abrir produtos</Link></p>}
+          </div>}
+
+          {passo === 1 && <div className="space-y-3">
+            <div className="space-y-1.5"><p id="op-motivo" className="text-sm font-medium">Por que este produto será produzido? *</p>
+              {novo.orcamento_id ? <p className="rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-sm"><ShoppingBag className="mr-1 inline h-4 w-4 text-primary" />Pedido de cliente {curto(novo.orcamento_id)}<span className="block text-xs text-muted-foreground">Pedidos de clientes têm prioridade na fila sobre a reposição de estoque.</span></p>
+                : <div role="group" aria-labelledby="op-motivo" className="grid gap-2 sm:grid-cols-3">{MOTIVOS_PRODUCAO.filter((m) => m.id !== "pedido_cliente").map((m) => <OpcaoCartao key={m.id} testId="opcao-motivo" icone={MOTIVO_VISUAL[m.id]?.icone} titulo={m.rotulo} texto={MOTIVO_VISUAL[m.id]?.texto} marcado={novo.motivo === m.id} aoEscolher={() => setNovo({ ...novo, motivo: m.id })} />)}</div>}
+              {!novo.orcamento_id && <Dica>Para pedido de cliente, crie a ordem pelo <Link className="underline" to="/monitor-pedidos">Monitor de Pedidos</Link>: ela já nasce ligada ao pedido.</Dica>}
+            </div>
+            {novo.motivo === "reposicao_estoque" && <div className="min-w-0 space-y-1 sm:max-w-sm"><Label htmlFor="op-unidade">Unidade que recebe a reposição *</Label>
               <Select value={novo.reposicao_unidade_id} onValueChange={(v) => setNovo({ ...novo, reposicao_unidade_id: v })}>
                 <SelectTrigger id="op-unidade"><SelectValue placeholder="Selecione" /></SelectTrigger>
                 <SelectContent>{unidades.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent>
-              </Select></div>}
-          </div>
-          <div className="space-y-1"><Label htmlFor="op-obs">Observações</Label><Input id="op-obs" value={novo.observacoes} onChange={(e) => setNovo({ ...novo, observacoes: e.target.value })} /></div>
-          {!produtos.length && <p className="text-xs text-muted-foreground">Nenhum produto está marcado como produzido na empresa. Marque no cadastro do produto.</p>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => setNovo(null)}>Cancelar</Button>
-            <Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando..." : "Salvar ordem"}</Button>
-          </div>
+              </Select><Dica>O produto pronto entra no estoque desta unidade.</Dica></div>}
+          </div>}
+
+          {passo === 2 && <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+              <div className="space-y-1"><Label htmlFor="op-data">Prazo para ficar pronto</Label><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /><Dica>Opcional: sem data, usa a entrega do pedido ou o prazo padrão da produção.</Dica></div>
+              <div className="space-y-1"><Label htmlFor="op-obs">Observações (opcional)</Label><Input id="op-obs" value={novo.observacoes} onChange={(e) => setNovo({ ...novo, observacoes: e.target.value })} placeholder="Instruções para a produção" /></div>
+            </div>
+            <dl className="grid gap-x-3 gap-y-1.5 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]" data-testid="resumo-nova-ordem">
+              <dt className="text-muted-foreground">Produto</dt><dd className="min-w-0 break-words font-medium">{produtoNovo?.nome ?? "—"}</dd>
+              <dt className="text-muted-foreground">Quantidade</dt><dd>{novo.quantidade}</dd>
+              <dt className="text-muted-foreground">Motivo</dt><dd className="min-w-0 break-words">{rotuloMotivo({ motivo: novo.motivo, pedido: curto(novo.orcamento_id), unidade: unidades.find((u) => u.id === novo.reposicao_unidade_id)?.nome })}</dd>
+              <dt className="text-muted-foreground">Prazo</dt><dd>{novo.data_prevista ? dataBr(novo.data_prevista) : "definido pelo sistema (entrega do pedido ou prazo padrão)"}</dd>
+            </dl>
+          </div>}
+
+          <RodapePassos atual={passo} total={ETAPAS.length} aoCancelar={() => setNovo(null)} aoVoltar={() => setPasso(passo - 1)} aoAvancar={avancar} final={<Button size="sm" onClick={salvar} disabled={salvando}>{salvando ? "Salvando..." : "Salvar ordem"}</Button>} />
         </CardContent></Card>
       )}
 
-      {!lista.length && !novo && <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma ordem de produção lançada ainda.</p>}
-      <div className="grid gap-2 lg:grid-cols-2">
-        {lista.map((o) => (
-          <Card key={o.id}><CardContent className="space-y-2 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1 font-medium">OP nº {o.numero} · {o.produtos?.nome}</span>
-              {o.status !== "concluida" && <Button size="icon" variant="ghost" aria-label="Excluir ordem de produção" onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>}
+      {!!lista.length && <>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="ordens-resumo">
+          <Indicador icone={ListChecks} rotulo="Em andamento" valor={doFiltro("andamento").length} tom="primario" aoClicar={() => definir("situacao", "andamento")} />
+          <Indicador icone={PlayCircle} rotulo="Em produção agora" valor={doFiltro("em_producao").length} tom="bom" aoClicar={() => definir("situacao", "em_producao")} />
+          <Indicador icone={CalendarX} rotulo="Previsão vencida" valor={doFiltro("atrasadas").length} tom={doFiltro("atrasadas").length ? "ruim" : "bom"} aoClicar={() => definir("situacao", "atrasadas")} />
+          <Indicador icone={CircleCheck} rotulo="Concluídas" valor={doFiltro("concluida").length} aoClicar={() => definir("situacao", "concluida")} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{FILTROS.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length})</Button>)}</div>
+          <div className="relative w-full sm:w-64"><Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 pl-8" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
+        </div>
+      </>}
+
+      {!lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Criar a primeira ordem</Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
+      {!!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(new URLSearchParams(), { replace: true })}>Ver todas</Button>} />}
+      <div className="grid gap-3 lg:grid-cols-2">
+        {visiveis.map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (
+          <Card key={o.id} data-testid="ordem-producao" className={cn("transition-shadow hover:shadow-md", atrasada(o) && "border-destructive/50")}><CardContent className="space-y-2.5 p-3">
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1 basis-40"><p className="text-xs text-muted-foreground">OP nº {o.numero}</p><p className="break-words font-medium leading-snug">{o.produtos?.nome}</p></div>
+              <Chip tom={st.tom}>{st.rotulo}</Chip>
+              {atrasada(o) && <Chip tom="ruim">Previsão vencida</Chip>}
+              {o.status !== "concluida" && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Excluir ordem de produção" onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>}
             </div>
             <p className="text-sm font-medium text-primary" data-testid="motivo-producao">{rotuloMotivo({ motivo: o.motivo, pedido: curto(o.orcamento_id), unidade: unidades.find((u) => u.id === o.reposicao_unidade_id)?.nome })}{o.motivo_detalhe && <span className="font-normal text-muted-foreground"> · {o.motivo_detalhe}</span>}</p>
-            <p className="text-sm text-muted-foreground">
-              Quantidade {qtd(o.quantidade)} · produzido {qtd(o.quantidade_produzida)} · perda {qtd(o.quantidade_perda)} · criada em {dataBr(o.created_at)}
-              {o.orcamento_id && <> · <Link className="underline" to={`/monitor-pedidos?aba=pedido&pedido=${o.orcamento_id}`}>pedido {curto(o.orcamento_id)}</Link></>}
-            </p>
-            {o.observacoes && <p className="text-xs text-muted-foreground">{o.observacoes}</p>}
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1 text-xs text-muted-foreground">Previsão
+            <div className="space-y-1"><Progress value={feito} className="h-2" aria-label="Quanto já foi produzido" />
+              <p className="text-sm text-muted-foreground">Produzido <strong className="text-foreground">{qtd(o.quantidade_produzida)}</strong> de {qtd(o.quantidade)} ({Math.round(feito)}%) · perda {qtd(o.quantidade_perda)} · criada em {dataBr(o.created_at)}
+                {o.orcamento_id && <> · <Link className="underline" to={`/monitor-pedidos?aba=pedido&pedido=${o.orcamento_id}`}>pedido {curto(o.orcamento_id)}</Link></>}</p></div>
+            {o.observacoes && <p className="rounded-md bg-muted/50 px-2 py-1 text-xs text-muted-foreground">{o.observacoes}</p>}
+            <div className="flex flex-wrap items-end gap-2 border-t pt-2">
+              <label className="space-y-1 text-xs text-muted-foreground">Previsão
                 <Input type="date" className="h-8 w-36" defaultValue={o.data_prevista} disabled={["concluida", "cancelada"].includes(o.status)}
                   onBlur={(e) => e.target.value && e.target.value !== o.data_prevista && atualizar(o.id, { data_prevista: e.target.value })} />
               </label>
-              <Select value={o.status} disabled={o.status === "concluida"} onValueChange={(v) => atualizar(o.id, { status: v })}>
-                <SelectTrigger className="h-8 w-36" aria-label="Situação da ordem de produção"><SelectValue /></SelectTrigger>
-                <SelectContent>{STATUS.filter(([v]) => v !== "concluida" || o.status === "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent>
-              </Select>
-              {["aberta", "em_producao"].includes(o.status) && <Button size="sm" variant="outline" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>}
+              <label className="space-y-1 text-xs text-muted-foreground">Situação
+                <Select value={o.status} disabled={o.status === "concluida"} onValueChange={(v) => atualizar(o.id, { status: v })}>
+                  <SelectTrigger className="h-8 w-36" aria-label="Situação da ordem de produção"><SelectValue /></SelectTrigger>
+                  <SelectContent>{STATUS.filter(([v]) => v !== "concluida" || o.status === "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent>
+                </Select></label>
+              {emAndamento(o) && <Button size="sm" variant="outline" className="h-8" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>}
             </div>
           </CardContent></Card>
-        ))}
+        ); })}
       </div>
 
       <DeleteConfirmDialog open={!!excluir} onOpenChange={(a) => !a && setExcluir(null)} itemName={excluir ? `OP nº ${excluir.numero}` : undefined}

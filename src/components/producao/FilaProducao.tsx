@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronsUp, Layers, Lock, LockOpen, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUp, Layers, ListOrdered, Lock, LockOpen, Sparkles } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { entregaProgramada, fichasDe, itensDoPlano, montarEntrada, restante, typ
 import { compararPlanos, idsTravados, moverNaFila, planejar, sugerirAgrupamentos, ultrapassagens, type OrdemPlanejada } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } from "./comum";
+import { EstadoVazio } from "./visual";
 
 type Fila = { id: string; maquinaId: string | null }[];
 const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "Sem matéria-prima nem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
@@ -50,7 +52,7 @@ export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao
     {r.etapas.some(e => e.setupEvitado > 0) && <Chip tom="bom">Setup evitado: {duracao(r.etapas.reduce((s, e) => s + e.setupEvitado, 0))}</Chip>}
   </>;
 
-  if (!fila.length) return <Vazio>Nenhuma ordem de produção aberta. Crie ordens em Ordens de Produção ou aprove uma reposição de estoque.</Vazio>;
+  if (!fila.length) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem de produção aberta" acao={<Button size="sm" asChild><Link to="/producao/ordens?novo=1">Criar ordem de produção</Link></Button>}>A fila se forma com as ordens abertas. Crie uma ordem ou aprove uma sugestão na aba Reposição de estoque.</EstadoVazio>;
   return <div className="space-y-3" data-testid="fila-producao">
     <p className="text-xs text-muted-foreground">Pedidos de clientes têm prioridade sobre reposição. A ordem inicial considera as entregas; alterações dentro de cada grupo passam pela simulação. Pedido com entrega programada pelo vendedor fica com a posição travada: não pode ser movido e nenhuma outra ordem passa à frente dele{podeLiberar ? "; você tem permissão para liberar a posição" : ""}.</p>
     {simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
@@ -87,7 +89,7 @@ export function FilaProducao({ dados, hoje, recarregar }: { dados: DadosProducao
         const mudou = impacto.ordens.find(x => x.id === f.id);
         return <Card key={f.id} data-testid="ordem-fila" className={cn(r && (r.bloqueio || r.atrasoDias > 0) && "border-destructive/50")}><CardContent className="space-y-2 p-3">
           <div className="flex flex-wrap items-start gap-2">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">{i + 1}</span>
+            <span title="Posição na fila" className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i === 0 ? "bg-primary text-primary-foreground" : "bg-muted")}>{i + 1}</span>
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-sm font-medium">OP nº {o.numero} · {nomes.produto(o.produto_id)}</p>
               <SeloMotivo ordem={o} dados={dados} />

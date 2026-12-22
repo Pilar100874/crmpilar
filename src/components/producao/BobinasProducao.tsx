@@ -11,6 +11,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { conciliarBobina } from "@/lib/producao/chaoDeFabrica";
 import type { DadosProducao } from "@/lib/producao/dadosProducao";
 import { Chip, mensagemErro, nomesDe, numero, sb, Titulo, Vazio } from "./comum";
+import { ComoUsar } from "./visual";
 
 export interface Bobina { id: string; maquina_id: string; produto_id: string; identificacao: string | null; peso_inicial: number; unidade: string; colocada_em: string; retirada_em: string | null; sobra_pesada: number | null; perda_conciliada: number | null; producao_bobina_usos: { consumo: number; perda: number; data: string }[] }
 const usos = (b: Bobina) => b.producao_bobina_usos.map(u => ({ consumo: Number(u.consumo), perda: Number(u.perda) }));
@@ -52,6 +53,12 @@ export function BobinasProducao({ dados, bobinas, hoje, recarregar }: { dados: D
   const emMaquina = bobinas.filter(b => !b.retirada_em), conciliadas = bobinas.filter(b => b.retirada_em);
 
   return <div className="space-y-3" data-testid="bobinas-producao">
+    <ComoUsar id="bobinas" titulo="Como funciona o controle de bobinas" passos={[
+      { titulo: "Coloque a bobina", texto: "Informe a máquina, a matéria-prima e o peso inicial quando a bobina entra na máquina." },
+      { titulo: "Aponte o uso do dia", texto: "A bobina fica dias na máquina: a cada dia informe o usado e a apara pesada." },
+      { titulo: "Retire e pese", texto: "No fim do mês ou da bobina, pese a sobra. O sistema calcula o consumo real e a perda não apontada." },
+      { titulo: "Estoque acertado", texto: "Só na pesagem o consumo real é baixado do estoque. Se a sobra volta para a máquina, marque a opção." },
+    ]} />
     <Card><CardContent className="space-y-3 p-3">
       <Titulo><Cylinder className="mr-1 inline h-4 w-4" />Colocar bobina na máquina</Titulo>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_8rem_auto] lg:items-end">
