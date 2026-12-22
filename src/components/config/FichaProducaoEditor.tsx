@@ -105,6 +105,9 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     { nome: 'Rotina', titulo: 'O que a equipe precisa saber?', texto: 'Defina o check list e as observações do processo. Preencha apenas as verificações que fazem parte da rotina.', dica: 'O check list orienta o operador durante a fabricação. A quantidade de pessoas fica na etapa Equipe.', icone: ClipboardList },
     { nome: 'Conferência', titulo: 'Simule antes de salvar', texto: 'Simule um lote passo a passo: quantidade, matérias-primas, máquinas, equipe e check list. Troque a matéria-prima, a máquina ou a equipe para comparar cenários.', dica: 'A simulação usa só os parâmetros da ficha: não consulta o estoque, não cria ordem e não altera a ficha. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
   ];
+  const CONFERENCIA = passos.length - 1;
+  const criacao = passos.slice(0, CONFERENCIA);
+  const naConferencia = passo === CONFERENCIA;
   const visivel = (indice: number) => !guiado || passo === indice;
   const irPara = (indice: number) => { setPasso(indice); setConferencia(false); setFechados({}); };
 
@@ -233,7 +236,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="rounded-lg bg-primary/10 p-2.5 text-primary"><Workflow className="h-5 w-5" /></span>
-          <div className="min-w-0"><h3 className="font-semibold text-lg">Ficha de produção</h3><p className="text-sm text-muted-foreground">Da receita à conferência, uma etapa por vez.</p></div>
+          <div className="min-w-0"><h3 className="font-semibold text-lg">Ficha de produção</h3><p className="text-sm text-muted-foreground">Crie a ficha uma etapa por vez. A conferência fica à parte, para simular quando quiser.</p></div>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => { setGuiado(v => !v); setConferencia(false); }}>
           {guiado ? 'Ver ficha completa' : 'Usar passo a passo'}
@@ -245,14 +248,25 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
         <Badge variant="outline">{ficha.etapas.length} etapa(s) de máquinas</Badge>
         <Badge variant="outline">{ficha.checklist?.length || 0} verificação(ões)</Badge>
       </div>
-      {guiado && <nav aria-label="Etapas da ficha de produção" className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-        {passos.map((p, i) => <Button key={p.nome} type="button" variant="ghost" aria-current={passo === i ? 'step' : undefined} aria-label={`Etapa ${i + 1}: ${p.nome}`} className={`h-auto min-w-0 justify-start whitespace-normal gap-2 px-2 py-3 text-left ${passo === i ? 'bg-primary/10 text-primary ring-1 ring-primary/30' : 'bg-muted/40 text-muted-foreground'}`} onClick={() => irPara(i)}>
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs">{i + 1}</span><span className="min-w-0 break-words text-xs">{p.nome}</span>
-        </Button>)}
-      </nav>}
+      {guiado && <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-stretch">
+        <nav aria-label="Etapas da ficha de produção" className="min-w-0 space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Criação da ficha</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {criacao.map((p, i) => <Button key={p.nome} type="button" variant="ghost" aria-current={passo === i ? 'step' : undefined} aria-label={`Etapa ${i + 1}: ${p.nome}`} className={`h-auto min-w-0 justify-start whitespace-normal gap-2 px-2 py-3 text-left ${passo === i ? 'bg-primary/10 text-primary ring-1 ring-primary/30' : 'bg-muted/40 text-muted-foreground'}`} onClick={() => irPara(i)}>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs">{i + 1}</span><span className="min-w-0 break-words text-xs">{p.nome}</span>
+            </Button>)}
+          </div>
+        </nav>
+        <div className="min-w-0 space-y-1.5 border-t pt-3 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0" data-testid="area-conferencia">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Depois de criar</p>
+          <Button type="button" variant={naConferencia ? 'default' : 'outline'} aria-pressed={naConferencia} aria-label="Conferência da ficha" className="h-auto w-full min-w-0 justify-start whitespace-normal gap-2 px-3 py-3 text-left" onClick={() => irPara(CONFERENCIA)}>
+            <CheckCircle2 className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words text-xs">Conferência e simulação</span>
+          </Button>
+        </div>
+      </div>}
     </header>
     {guiado && <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
-      <p className="text-xs font-medium text-primary">Etapa {passo + 1} de {passos.length}</p>
+      <p className="text-xs font-medium text-primary">{naConferencia ? 'Conferência · fora das etapas de criação' : `Etapa ${passo + 1} de ${criacao.length}`}</p>
       <h4 className="font-semibold">{passos[passo].titulo}</h4>
       <p className="text-sm text-muted-foreground">{passos[passo].texto}</p>
       <p className="border-t border-primary/10 pt-2 text-xs leading-relaxed text-muted-foreground">{passos[passo].dica}</p>
@@ -262,7 +276,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
       <div className="min-w-0 w-full space-y-0.5"><Label className={rotuloCompacto + ' block truncate'} title="Carregar receita de outro produto (modelo)">Receita de outro produto</Label><Select value={importar} onValueChange={setImportar}><SelectTrigger aria-label="Receita de outro produto" className={gatilhoCompacto}><SelectValue placeholder={receitasValidas.length ? 'Escolher produto modelo' : 'Nenhum modelo pronto'} /></SelectTrigger><SelectContent>{receitasValidas.map(r => <SelectItem key={r.id} value={r.id}>{r.nome}</SelectItem>)}</SelectContent></Select></div>
       <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" disabled={!importar} onClick={() => { const r = receitas.find(x => x.id === importar); if (r) setRemocao({ nome: 'a receita atual (será substituída pela do modelo)', executar: () => { onChange({ ...importarReceita(lerFicha(r.ficha_producao), produtoAtualId), unidade_produto: ficha.unidade_produto }); setEscolhas({}); } }); }}><Download className="h-3.5 w-3.5 mr-1" />Carregar</Button>
       <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" onClick={() => gerarPdfFichaProducao(nomeProduto, ficha, nomeMateria, nomeMaquina)}><FileDown className="h-3.5 w-3.5 mr-1" />PDF da ficha</Button>
-      <Button type="button" variant={conferencia ? 'default' : 'outline'} size="sm" className="h-8 px-2 text-xs" onClick={() => { if (!conferencia && guiado) setPasso(5); setConferencia(v => !v); }}><Workflow className="h-3.5 w-3.5 mr-1" />{conferencia ? 'Voltar à edição' : 'Conferir em fluxo'}</Button>
+      <Button type="button" variant={conferencia ? 'default' : 'outline'} size="sm" className="h-8 px-2 text-xs" onClick={() => { if (!conferencia && guiado) setPasso(CONFERENCIA); setConferencia(v => !v); }}><Workflow className="h-3.5 w-3.5 mr-1" />{conferencia ? 'Voltar à edição' : 'Conferir em fluxo'}</Button>
       {!conferencia && todosIds.length > 0 && <><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => definirTodos(true)}><ChevronsDownUp className="h-3.5 w-3.5 mr-1" />Recolher tudo</Button><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => definirTodos(false)}><ChevronsUpDown className="h-3.5 w-3.5 mr-1" />Expandir tudo</Button></>}
     </div>
     {conferencia ? <FluxoConferenciaProducao ficha={ficha} nomeMateria={nomeMateria} nomeMaquina={nomeMaquina} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={id => { setConferencia(false); if (guiado) setPasso(ficha.materiais.some(g => g.id === id) || id === 'secao-materiais' ? 1 : 2); setFechados(f => ({ ...f, [id]: false, 'secao-materiais': false, 'secao-etapas': false })); }} /> : <>
@@ -441,11 +455,16 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     </section>
     <div hidden={!visivel(4)}>{camposProcesso}</div>
     </>}
-    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">Você está na etapa 6 da ficha. Abaixo começa uma simulação própria pelo lote: isso não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} usuariosPorMaquina={usuariosPorMaquina} carregandoOperadores={carregandoOperadores} erroOperadores={erroOperadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
+    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">A conferência é separada das etapas de criação. Abaixo começa uma simulação própria pelo lote: ela não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} usuariosPorMaquina={usuariosPorMaquina} carregandoOperadores={carregandoOperadores} erroOperadores={erroOperadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
     {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
-      <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
-      {passo < passos.length - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>
-        : <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground">Conferiu a ficha? Use <strong>Salvar</strong> no cadastro do produto.</p>}
+      {naConferencia ? <>
+        <Button type="button" variant="outline" onClick={() => irPara(CONFERENCIA - 1)}>Voltar à criação da ficha</Button>
+        <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground">Conferiu a ficha? Use <strong>Salvar</strong> no cadastro do produto.</p>
+      </> : <>
+        <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
+        {passo < CONFERENCIA - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+          : <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"><p className="min-w-0 text-right text-xs text-muted-foreground">Última etapa da criação. Use <strong>Salvar</strong> no cadastro do produto.</p><Button type="button" variant="outline" onClick={() => irPara(CONFERENCIA)}><CheckCircle2 className="mr-2 h-4 w-4" />Conferir e simular</Button></div>}
+      </>}
     </footer>}
     <SelecaoLote aberto={!!lote} titulo={lote?.tipo === 'materias' ? 'Inserir matérias-primas' : lote?.tipo === 'substitutos' ? 'Inserir substitutos' : lote?.tipo === 'etapa' ? 'Nova etapa: marque a máquina principal e as alternativas' : 'Inserir máquinas alternativas'} itens={lote?.tipo === 'materias' || lote?.tipo === 'substitutos' ? itensMaterias : itensMaquinas} onFechar={() => setLote(null)} onConfirmar={confirmarLote} />
     <DeleteConfirmDialog open={!!remocao} onOpenChange={v => { if (!v) setRemocao(null); }} itemName={remocao?.nome} onConfirm={() => { remocao?.executar(); setRemocao(null); }} />
