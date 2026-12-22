@@ -1396,7 +1396,8 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
   const selectedNcmDisplay = ncmCodigos.find(n => n.id === formData.ncm_id);
 
-  if (loading) {
+  // Atualizar a lista não pode desmontar o cadastro e reiniciar seus assistentes.
+  if (loading && !showDialog) {
     return <div className="text-sm text-muted-foreground">Carregando produtos...</div>;
   }
 
