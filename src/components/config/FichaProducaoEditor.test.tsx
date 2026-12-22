@@ -78,3 +78,54 @@ it('separa operadores e auxiliares e mantém os números ao navegar', async () =
   expect(screen.getByLabelText('Quantidade de funcionários extras serviço 1')).toHaveValue(2);
   expect(screen.getByLabelText('Serviço realizado pelos funcionários extras 1')).toHaveValue('Abastecer');
 });
+
+
+describe('digitação dos setups da esteira', () => {
+  function Setups() {
+    const [ficha, setFicha] = useState<FichaProducao>({ ...fichaVazia(), etapas: [{ id: 'e', nome: 'Produzir', opcoes: [{ id: 'm', maquina_id: '', capacidade_minuto: 10 }] }] });
+    return <><FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[]} maquinas={[]} /><output data-testid="setup-salvo">{JSON.stringify(ficha.etapas[0].opcoes[0])}</output></>;
+  }
+  it.each([
+    ['Setup etapa 1 opção 1 (min)', 'setup_minutos'],
+    ['Setup reposição etapa 1 opção 1 (min)', 'setup_troca_material_minutos'],
+  ])('permite apagar e digitar decimais em %s sem reformatar a cada tecla', async (label, campo) => {
+    await act(async () => { render(<Setups />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: Máquinas' }));
+    const input = screen.getByLabelText(label);
+    fireEvent.focus(input);
+    for (const texto of ['', '1', '12', '12,', '12,5', '12,50']) {
+      fireEvent.change(input, { target: { value: texto } });
+      expect(input).toHaveValue(texto);
+    }
+    expect(JSON.parse(screen.getByTestId('setup-salvo').textContent!)[campo]).toBe(12.5);
+    fireEvent.blur(input);
+    expect(input).toHaveValue('12,5');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '0.' } });
+    expect(input).toHaveValue('0.');
+    fireEvent.change(input, { target: { value: '0.75' } });
+    expect(JSON.parse(screen.getByTestId('setup-salvo').textContent!)[campo]).toBe(0.75);
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo: Equipe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: Máquinas' }));
+    expect(input).toHaveValue('0,75');
+  });
+  it('permite apagar e substituir o máximo de setups por dia sem recolocar zero durante a digitação', async () => {
+    await act(async () => { render(<Setups />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: Máquinas' }));
+    const input = screen.getByLabelText('Número máximo de setups por dia etapa 1 opção 1');
+    fireEvent.focus(input);
+    for (const texto of ['', '2', '24']) {
+      fireEvent.change(input, { target: { value: texto } });
+      expect(input).toHaveValue(texto);
+    }
+    expect(JSON.parse(screen.getByTestId('setup-salvo').textContent!).max_setups_dia).toBe(24);
+    fireEvent.change(input, { target: { value: '24,5' } });
+    expect(input).toHaveValue('24');
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input).toHaveValue('');
+    expect(JSON.parse(screen.getByTestId('setup-salvo').textContent!).max_setups_dia).toBeUndefined();
+    fireEvent.blur(input);
+    expect(input).toHaveValue('0');
+  });
+});

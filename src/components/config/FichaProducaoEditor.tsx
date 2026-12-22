@@ -28,6 +28,25 @@ const Obrig = () => <span className="text-destructive" aria-hidden> *</span>;
 function Numero({ label, valor, onChange, texto, className = '', obrigatorio }: { label: string; valor: number; onChange: (v: number) => void; texto?: string; className?: string; obrigatorio?: boolean }) {
   return <div className={`min-w-0 space-y-0.5 ${className}`}><Label className={rotuloCompacto}>{texto || label}{obrigatorio && <Obrig />}</Label><Input className={campoCompacto} aria-label={label} type="number" min="0.000001" step="any" value={valor || ''} onChange={e => onChange(Number(e.target.value))} /></div>;
 }
+/** Preserve empty and fractional drafts while typing; persist only numeric values. */
+function NumeroSetup({ label, valor, onChange, inteiro = false }: { label: string; valor?: number; onChange: (v: number) => void; inteiro?: boolean }) {
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(() => String(valor ?? 0).replace('.', ','));
+  useEffect(() => {
+    if (!editando) setTexto(String(valor ?? 0).replace('.', ','));
+  }, [valor, editando]);
+  return <Input className={campoCompacto} type="text" inputMode={inteiro ? 'numeric' : 'decimal'} aria-label={label} value={texto}
+    onFocus={() => setEditando(true)}
+    onChange={ev => {
+      const proximo = ev.target.value;
+      if (!(inteiro ? /^\d*$/ : /^\d*(?:[.,]\d*)?$/).test(proximo)) return;
+      const numero = Number(proximo.replace(',', '.'));
+      if (!Number.isFinite(numero)) return;
+      setTexto(proximo);
+      onChange(numero);
+    }}
+    onBlur={() => setEditando(false)} />;
+}
 function Unidade({ valor, onChange, label }: { valor: string; onChange: (v: string) => void; label: string }) {
   return <div className="space-y-0.5 min-w-0"><Label className={rotuloCompacto}>{label}</Label><Select value={valor} onValueChange={onChange}><SelectTrigger aria-label={label} className={campoCompacto}><SelectValue /></SelectTrigger><SelectContent>{unidadesConsumo.map(u => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent></Select></div>;
 }
@@ -305,10 +324,10 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
           </div>
           <div className="min-w-0 space-y-0.5 col-span-2 md:col-span-4"><Label className={rotuloCompacto}>Máquina<Obrig /></Label><Select value={o.maquina_id} onValueChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, maquina_id: v } : x) })}><SelectTrigger aria-label={`Máquina etapa ${index + 1} opção ${i + 1}`} className={gatilhoCompacto}><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}{m.em_manutencao ? ' (em manutenção)' : !m.ativo ? ' (inativa)' : ''}</SelectItem>)}</SelectContent></Select></div>
           <Numero obrigatorio className="md:col-span-2" texto="Capacidade/min" label={`Capacidade etapa ${index + 1} opção ${i + 1} (${ficha.unidade_produto}/min)`} valor={o.capacidade_minuto} onChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, capacidade_minuto: v } : x) })} />
-          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto}>Setup inicial (min)</Label><Input className={campoCompacto} type="number" min="0" step="any" aria-label={`Setup etapa ${index + 1} opção ${i + 1} (min)`} value={o.setup_minutos ?? 0} onChange={ev => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, setup_minutos: Math.max(0, Number(ev.target.value) || 0) } : x) })} /></div>
-          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto}>Setup reposição MP (min)</Label><Input className={campoCompacto} type="number" min="0" step="any" aria-label={`Setup reposição etapa ${index + 1} opção ${i + 1} (min)`} value={o.setup_troca_material_minutos ?? 0} onChange={ev => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, setup_troca_material_minutos: Math.max(0, Number(ev.target.value) || 0) } : x) })} /></div>
+          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto}>Setup inicial (min)</Label><NumeroSetup label={`Setup etapa ${index + 1} opção ${i + 1} (min)`} valor={o.setup_minutos} onChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, setup_minutos: v } : x) })} /></div>
+          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto}>Setup reposição MP (min)</Label><NumeroSetup label={`Setup reposição etapa ${index + 1} opção ${i + 1} (min)`} valor={o.setup_troca_material_minutos} onChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, setup_troca_material_minutos: v } : x) })} /></div>
 
-          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto} title="Número máximo de setups por dia (número ideal)">Máx. setups/dia (ideal)</Label><Input className={campoCompacto} type="number" min="0" step="1" aria-label={`Número máximo de setups por dia etapa ${index + 1} opção ${i + 1}`} value={o.max_setups_dia ?? 0} onChange={ev => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, max_setups_dia: Math.max(0, Math.round(Number(ev.target.value) || 0)) || undefined } : x) })} /></div>
+          <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto} title="Número máximo de setups por dia (número ideal)">Máx. setups/dia (ideal)</Label><NumeroSetup inteiro label={`Número máximo de setups por dia etapa ${index + 1} opção ${i + 1}`} valor={o.max_setups_dia} onChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, max_setups_dia: v || undefined } : x) })} /></div>
           <details className="col-span-2 md:col-span-12 min-w-0 rounded-lg border bg-muted/20 p-3">
             <summary className="cursor-pointer text-sm font-medium">Exceções e rendimento por matéria-prima · {o.regras_materiais?.length || 0} ajuste(s)</summary>
             <p className="mt-2 text-xs text-muted-foreground">Desmarque apenas o que não roda nesta máquina. Sem ajuste, vale a capacidade padrão. Alterar aqui não muda o consumo cadastrado em Materiais.</p>
