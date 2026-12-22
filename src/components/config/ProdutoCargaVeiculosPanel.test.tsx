@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect } from 'react';
-import { simularCarga } from '@/lib/cubagem/planejamentoCarga';
+import { organizarCargaProduto } from '@/lib/cubagem/cargaProdutoRapida';
 import { ProdutoCargaVeiculosPanel } from './ProdutoCargaVeiculosPanel';
 const eventos = vi.hoisted(() => ({ montagens: 0, consultas: 0 }));
 const veiculos = [
@@ -21,9 +21,9 @@ class WorkerTeste {
   onmessage: any;
   onerror: any;
   ativo = true;
-  postMessage({ veiculo, linhas }: any) {
-    const resultado = simularCarga(veiculo, linhas);
-    queueMicrotask(() => { if (this.ativo) this.onmessage?.({ data: { resultado } }); });
+  postMessage({ veiculo, linha }: any) {
+    const resultado = organizarCargaProduto(veiculo, linha);
+    queueMicrotask(() => { if (this.ativo) this.onmessage?.({ data: resultado }); });
   }
   terminate() { this.ativo = false; }
 }

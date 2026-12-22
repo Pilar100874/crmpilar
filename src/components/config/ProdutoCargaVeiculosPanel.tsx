@@ -155,13 +155,13 @@ export function ProdutoCargaVeiculosPanel({
     const worker = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.erro) { setErroCena("Não foi possível organizar a carga. Tente selecionar o veículo novamente."); setCalculandoCena(false); return; }
-      if (!data.resultado) return;
-      const posicoes = data.resultado.posicoes as PosicaoCarga[];
-      setCena3D({ linhas: pedidoCena.linhas, posicoes, truncado: pedidoCena.truncado, volumesExibidos: posicoes.length, veiculoId: pedidoCena.veiculo.id });
+      if (!data.posicoes) return;
+      const posicoes = data.posicoes as PosicaoCarga[];
+      setCena3D({ linhas: pedidoCena.linhas, posicoes, truncado: pedidoCena.truncado || Boolean(data.truncado), volumesExibidos: posicoes.length, veiculoId: pedidoCena.veiculo.id });
       setCalculandoCena(false);
     };
     worker.onerror = () => { setErroCena("Não foi possível calcular a organização da carga."); setCalculandoCena(false); };
-    worker.postMessage({ veiculo: pedidoCena.veiculo, linhas: pedidoCena.linhas });
+    worker.postMessage({ tipo: "carga_produto", veiculo: pedidoCena.veiculo, linha: pedidoCena.linhas[0] });
     return () => { worker.onmessage = null; worker.onerror = null; worker.terminate(); };
   }, [pedidoCena]);
 
@@ -409,7 +409,7 @@ export function ProdutoCargaVeiculosPanel({
                         : modo3D === "pedido" && analise
                           ? `Visualizando ${fmt(cena3D?.volumesExibidos ?? 0)} volume(s) do pedido no veículo`
                           : `Visualizando carga máxima: ${fmt(capSelecionada.maxUnidades)} ${un}${rotuloVol(capSelecionada.maxVolumes)} em ${capSelecionada.maxCamadas} camada(s)`}
-                      {cena3D?.truncado ? ` (mostrando primeiros ${fmt(LIMITE_VOLUMES_3D)} volumes no 3D)` : ""}
+                      {cena3D?.truncado ? ` (o 3D mostra os primeiros ${fmt(cena3D.volumesExibidos)} volumes)` : ""}
                     </CardDescription>
                   </div>
                   <Badge variant="outline" className="text-xs">

@@ -1,4 +1,5 @@
 import { simularCarga } from './planejamentoCarga';
+import { organizarCargaProduto } from './cargaProdutoRapida';
 import { sugerirVeiculosParaCarga } from './sugerirVeiculoCarga';
 import { analisarCargaOrcamento, calcularSugestoesAumentoItem } from './otimizacaoCargaOrcamento';
 
@@ -21,6 +22,11 @@ self.onmessage = (e) => {
     if (e.data?.tipo === 'sugestoes_aumento') {
       const sugestoesAumento = calcularSugestoesAumentoItem(e.data.veiculo, e.data.linhas, e.data.resultadoBase ?? null);
       self.postMessage({ tipo: 'sugestoes_aumento', sugestoesAumento });
+      return;
+    }
+    if (e.data?.tipo === 'carga_produto') {
+      // Um só produto: repete a seção já organizada em vez de calcular volume a volume.
+      self.postMessage({ tipo: 'carga_produto', ...organizarCargaProduto(e.data.veiculo, e.data.linha) });
       return;
     }
     self.postMessage({ resultado: simularCarga(e.data.veiculo, e.data.linhas) });
