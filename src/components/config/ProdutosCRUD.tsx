@@ -1458,15 +1458,14 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
               {formData.produzido && <>
                 <TabsContent value="producao" className="mt-3 space-y-4">
-                  {unidadesEmpresa.length > 0 && <div className="space-y-1 sm:max-w-sm">
+                  <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.materia_prima && p.id !== editingProduto?.id)} erroCadastro={validarMateriaisCadastro(ficha, produtos, estabelecimentoId, editingProduto?.id)} maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} unidadeDoProdutoAtual={formData.unidade} receitas={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.produzido && p.id !== editingProduto?.id)} nomeProduto={formData.nome} produtoAtualId={editingProduto?.id} unidadeEmpresa={unidadesEmpresa.length > 0 && <div className="space-y-1 sm:max-w-sm">
                     <Label htmlFor="producao-unidade" className="text-xs sm:text-sm font-medium">Unidade da empresa *</Label>
                     <Select value={ficha.unidade_id || ''} onValueChange={v => setFicha(f => ({ ...f, unidade_id: v }))}>
                       <SelectTrigger id="producao-unidade" className="text-sm"><SelectValue placeholder="Selecione a unidade que produz" /></SelectTrigger>
                       <SelectContent>{unidadesEmpresa.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent>
                     </Select>
                     <p className="text-[11px] text-muted-foreground">{ficha.unidade_id ? 'As etapas só oferecem as máquinas desta unidade.' : 'Escolha a unidade para liberar as máquinas dela nas etapas.'}</p>
-                  </div>}
-                  <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.materia_prima && p.id !== editingProduto?.id)} erroCadastro={validarMateriaisCadastro(ficha, produtos, estabelecimentoId, editingProduto?.id)} maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} unidadeDoProdutoAtual={formData.unidade} receitas={produtos.filter(p => p.estabelecimento_id === estabelecimentoId && p.produzido && p.id !== editingProduto?.id)} nomeProduto={formData.nome} produtoAtualId={editingProduto?.id} /><ProdutoProducaoCampos tempo={formData.producao_tempo_minutos} observacoes={formData.producao_observacoes} onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))} /></TabsContent>
+                  </div>} camposProcesso={<ProdutoProducaoCampos tempo={formData.producao_tempo_minutos} observacoes={formData.producao_observacoes} onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))} />} /></TabsContent>
                 <TabsContent value="maquinas"><ProdutoMaquinasCampos maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} selecionadas={maquinasSelecionadas} onChange={setMaquinasSelecionadas} /></TabsContent>
               </>}
 

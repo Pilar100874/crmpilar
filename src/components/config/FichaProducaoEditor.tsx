@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -59,9 +59,9 @@ function SelecaoLote({ aberto, titulo, itens, onFechar, onConfirmar }: { aberto:
   </DialogContent></Dialog>;
 }
 
-export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unidadeDoProdutoAtual, erroCadastro, receitas = [], nomeProduto = '', produtoAtualId }: {
+export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unidadeDoProdutoAtual, erroCadastro, receitas = [], nomeProduto = '', produtoAtualId, unidadeEmpresa, camposProcesso }: {
   ficha: FichaProducao; onChange: (f: FichaProducao) => void; materias: Materia[]; maquinas: MaquinaOpcao[]; unidadeDoProdutoAtual?: string | null; erroCadastro?: string | null;
-  receitas?: ReceitaOrigem[]; nomeProduto?: string; produtoAtualId?: string;
+  receitas?: ReceitaOrigem[]; nomeProduto?: string; produtoAtualId?: string; unidadeEmpresa?: ReactNode; camposProcesso?: ReactNode;
 }) {
   const unidades: UnidadesCadastroPorProduto = useMemo(() => Object.fromEntries(materias.map(m => [m.id, m.unidade])), [materias]);
   // Keep compatible consumption units when the recipe or product registration changes.
@@ -74,6 +74,18 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
   const [escolhas, setEscolhas] = useState<Record<string, string>>({});
   const [visao, setVisao] = useState<'blocos' | 'tabela'>('blocos');
   const [conferencia, setConferencia] = useState(false);
+  const [guiado, setGuiado] = useState(true);
+  const [passo, setPasso] = useState(0);
+  const passos = [
+    { nome: 'Base', titulo: 'Defina a referência da receita', texto: 'Escolha onde o produto é fabricado e a quantidade-base. Os consumos das matérias-primas serão informados para essa quantidade.', dica: 'Exemplo: para uma base de 100 unidades, informe quanto de cada material é necessário para produzir essas 100 unidades.', icone: Package },
+    { nome: 'Materiais', titulo: 'O que será consumido?', texto: 'Adicione as matérias-primas e suas quantidades. Informe rendimento e perda máxima quando se aplicarem ao processo.', dica: 'Substitutos são alternativas: o cálculo usa uma opção de cada material, e não soma a principal com os substitutos.', icone: Layers },
+    { nome: 'Máquinas', titulo: 'Como o produto será fabricado?', texto: 'Monte as etapas na ordem de fabricação e escolha as máquinas. Informe a capacidade em unidades do produto por minuto.', dica: 'Setup inicial é a preparação da máquina. Setup de reposição é o tempo para reabastecer a matéria-prima. Máquinas alternativas ficam dentro da mesma etapa.', icone: Cog },
+    { nome: 'Rotina', titulo: 'O que a equipe precisa saber?', texto: 'Defina as verificações do operador, os serviços de apoio e as observações do processo. Preencha apenas o que fizer parte da rotina.', dica: 'Funcionários extras são pessoas de apoio além dos operadores das máquinas, como quem embala ou abastece a linha.', icone: ClipboardList },
+    { nome: 'Conferência', titulo: 'Confira antes de salvar', texto: 'Simule a quantidade desejada para conferir consumo, estoque, tempos e possíveis impedimentos. Você pode voltar a qualquer etapa para ajustar.', dica: 'Esta simulação não cria uma ordem nem movimenta estoque. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
+  ];
+  const visivel = (indice: number) => !guiado || passo === indice;
+  const irPara = (indice: number) => { setPasso(indice); setConferencia(false); setFechados({}); };
+
   const [fechados, setFechados] = useState<Record<string, boolean>>({});
   const alternar = (id: string) => setFechados(f => ({ ...f, [id]: !f[id] }));
   const todosIds = ['secao-materiais', 'secao-etapas', 'secao-checklist', 'secao-apoio', 'secao-simulacao', ...ficha.materiais.map(g => g.id), ...ficha.etapas.map(e => e.id)];
@@ -138,21 +150,53 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
   </div>;
 
   return <div className="space-y-4 min-w-0">
+    <header className="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="rounded-lg bg-primary/10 p-2.5 text-primary"><Workflow className="h-5 w-5" /></span>
+          <div className="min-w-0"><h3 className="font-semibold text-lg">Ficha de produção</h3><p className="text-sm text-muted-foreground">Da receita à conferência, uma etapa por vez.</p></div>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={() => { setGuiado(v => !v); setConferencia(false); }}>
+          {guiado ? 'Ver ficha completa' : 'Usar passo a passo'}
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+        <Badge variant="secondary">Base: {formatar(ficha.quantidade_base)} {ficha.unidade_produto}</Badge>
+        <Badge variant="outline">{ficha.materiais.length} material(is)</Badge>
+        <Badge variant="outline">{ficha.etapas.length} etapa(s) de máquinas</Badge>
+        <Badge variant="outline">{ficha.checklist?.length || 0} verificação(ões)</Badge>
+      </div>
+      {guiado && <nav aria-label="Etapas da ficha de produção" className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        {passos.map((p, i) => <Button key={p.nome} type="button" variant="ghost" aria-current={passo === i ? 'step' : undefined} aria-label={`Etapa ${i + 1}: ${p.nome}`} className={`h-auto min-w-0 justify-start whitespace-normal gap-2 px-2 py-3 text-left ${passo === i ? 'bg-primary/10 text-primary ring-1 ring-primary/30' : 'bg-muted/40 text-muted-foreground'}`} onClick={() => irPara(i)}>
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs">{i + 1}</span><span className="min-w-0 break-words text-xs">{p.nome}</span>
+        </Button>)}
+      </nav>}
+    </header>
+    {guiado && <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
+      <p className="text-xs font-medium text-primary">Etapa {passo + 1} de {passos.length}</p>
+      <h4 className="font-semibold">{passos[passo].titulo}</h4>
+      <p className="text-sm text-muted-foreground">{passos[passo].texto}</p>
+      <p className="border-t border-primary/10 pt-2 text-xs leading-relaxed text-muted-foreground">{passos[passo].dica}</p>
+    </div>}
+
     <div className="flex flex-wrap items-end gap-2 rounded-md border bg-muted/30 p-2">
-      <div className="min-w-0 w-full sm:w-auto sm:flex-1 sm:min-w-[12rem] space-y-0.5"><Label className={rotuloCompacto + ' block truncate'} title="Carregar receita de outro produto (modelo)">Receita de outro produto</Label><Select value={importar} onValueChange={setImportar}><SelectTrigger aria-label="Receita de outro produto" className={gatilhoCompacto}><SelectValue placeholder={receitasValidas.length ? 'Escolher produto modelo' : 'Nenhum modelo pronto'} /></SelectTrigger><SelectContent>{receitasValidas.map(r => <SelectItem key={r.id} value={r.id}>{r.nome}</SelectItem>)}</SelectContent></Select></div>
+      <div className="min-w-0 w-full space-y-0.5"><Label className={rotuloCompacto + ' block truncate'} title="Carregar receita de outro produto (modelo)">Receita de outro produto</Label><Select value={importar} onValueChange={setImportar}><SelectTrigger aria-label="Receita de outro produto" className={gatilhoCompacto}><SelectValue placeholder={receitasValidas.length ? 'Escolher produto modelo' : 'Nenhum modelo pronto'} /></SelectTrigger><SelectContent>{receitasValidas.map(r => <SelectItem key={r.id} value={r.id}>{r.nome}</SelectItem>)}</SelectContent></Select></div>
       <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" disabled={!importar} onClick={() => { const r = receitas.find(x => x.id === importar); if (r) setRemocao({ nome: 'a receita atual (será substituída pela do modelo)', executar: () => { onChange({ ...importarReceita(lerFicha(r.ficha_producao), produtoAtualId), unidade_produto: ficha.unidade_produto }); setEscolhas({}); } }); }}><Download className="h-3.5 w-3.5 mr-1" />Carregar</Button>
       <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" onClick={() => gerarPdfFichaProducao(nomeProduto, ficha, nomeMateria, nomeMaquina)}><FileDown className="h-3.5 w-3.5 mr-1" />PDF da ficha</Button>
-      <Button type="button" variant={conferencia ? 'default' : 'outline'} size="sm" className="h-8 px-2 text-xs" onClick={() => setConferencia(v => !v)}><Workflow className="h-3.5 w-3.5 mr-1" />{conferencia ? 'Voltar à edição' : 'Conferir em fluxo'}</Button>
+      <Button type="button" variant={conferencia ? 'default' : 'outline'} size="sm" className="h-8 px-2 text-xs" onClick={() => { if (!conferencia && guiado) setPasso(4); setConferencia(v => !v); }}><Workflow className="h-3.5 w-3.5 mr-1" />{conferencia ? 'Voltar à edição' : 'Conferir em fluxo'}</Button>
       {!conferencia && todosIds.length > 0 && <><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => definirTodos(true)}><ChevronsDownUp className="h-3.5 w-3.5 mr-1" />Recolher tudo</Button><Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => definirTodos(false)}><ChevronsUpDown className="h-3.5 w-3.5 mr-1" />Expandir tudo</Button></>}
     </div>
-    {conferencia ? <FluxoConferenciaProducao ficha={ficha} nomeMateria={nomeMateria} nomeMaquina={nomeMaquina} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={id => { setConferencia(false); setFechados(f => ({ ...f, [id]: false, 'secao-materiais': false, 'secao-etapas': false })); }} /> : <>
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+    {conferencia ? <FluxoConferenciaProducao ficha={ficha} nomeMateria={nomeMateria} nomeMaquina={nomeMaquina} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={id => { setConferencia(false); if (guiado) setPasso(ficha.materiais.some(g => g.id === id) || id === 'secao-materiais' ? 1 : 2); setFechados(f => ({ ...f, [id]: false, 'secao-materiais': false, 'secao-etapas': false })); }} /> : <>
+    <div hidden={!visivel(0)} className="rounded-xl border bg-card p-4 space-y-4">
+      {unidadeEmpresa}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
       <Numero obrigatorio label="Quantidade-base produzida" texto="Quantidade-base" valor={ficha.quantidade_base} onChange={v => onChange({ ...ficha, quantidade_base: v })} />
       {(unidadeDoProdutoAtual || '').trim()
         ? <div className="space-y-0.5 min-w-0"><Label className={rotuloCompacto}>Unidade do produto</Label><p aria-label="Unidade do produto acabado (do cadastro)" className="flex h-8 items-center rounded-md border bg-muted/30 px-2 text-sm font-medium">{(unidadeDoProdutoAtual || '').trim()}</p></div>
         : <Unidade label="Unidade do produto acabado" valor={ficha.unidade_produto} onChange={v => onChange({ ...ficha, unidade_produto: v })} />}
+      </div>
     </div>
-    <section className="space-y-2">
+    <section hidden={!visivel(1)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-1.5 border-b pb-1.5">
         <div className="flex min-w-0 items-center gap-1">{seta('secao-materiais', 'Matérias-primas')}<h4 className="min-w-0 font-medium flex items-center gap-2"><Package className="h-4 w-4 shrink-0" /><span className="truncate" title="Matérias-primas">Matérias-primas</span></h4></div>
         <div className={fechados['secao-materiais'] ? 'hidden' : 'flex flex-wrap gap-2'}>
@@ -204,9 +248,10 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
       </div>; })}
       </div>
     </section>
-    <section className="space-y-2">
+    <section hidden={!visivel(2)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-1.5 border-b pb-1.5"><div className="flex min-w-0 items-center gap-1">{seta('secao-etapas', 'Esteira de produção (etapas em sequência)')}<h4 className="min-w-0 font-medium flex items-center gap-2"><Cog className="h-4 w-4 shrink-0" /><span className="truncate" title="Esteira de produção (etapas em sequência)">Esteira de produção (etapas em sequência)</span></h4></div><div className={fechados['secao-etapas'] ? 'hidden' : 'flex flex-wrap gap-1'}><Button type="button" size="sm" className="h-8 px-2 text-xs" onClick={() => setLote({ tipo: 'etapa' })}><Layers className="h-3.5 w-3.5 mr-1" />Etapa com várias máquinas</Button><Button type="button" size="sm" variant="outline" className="h-8 px-2 text-xs" onClick={() => onChange({ ...ficha, etapas: [...ficha.etapas, { id: crypto.randomUUID(), nome: `Etapa ${ficha.etapas.length + 1}`, opcoes: [{ id: crypto.randomUUID(), maquina_id: '', capacidade_minuto: 1 }] }] })}><Plus className="h-3.5 w-3.5 mr-1" />Adicionar etapa</Button></div></div>
       <div hidden={fechados['secao-etapas']} className="space-y-2">
+      {!ficha.etapas.length && <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Comece por <strong>Adicionar etapa</strong> para escolher a primeira máquina. Para várias máquinas alternativas, use <strong>Etapa com várias máquinas</strong>.</p>}
       {ficha.etapas.length > 1 && <p className="text-xs text-muted-foreground">Arraste pelo ícone <GripVertical className="inline h-3 w-3" /> para mudar a ordem (ou use as setas).</p>}
       {ficha.etapas.map((e, index) => { const r = resultado?.etapas[index]; const gargalo = !!r && ficha.etapas.length > 1 && r.capacidade === resultado?.capacidadeLinha && Math.max(...(resultado?.etapas.map(x => x.capacidade) || [0])) > r.capacidade; return <div key={e.id} className="space-y-2">
         {index > 0 && <div className="flex justify-center text-muted-foreground"><ArrowDown className="h-4 w-4" /></div>}
@@ -247,13 +292,14 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
       </div></div>; })}
       </div>
     </section>
-    <section className="space-y-2">
+    <section hidden={!visivel(3)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-1.5 border-b pb-1.5">
         <div className="flex min-w-0 items-center gap-1">{seta('secao-checklist', 'Check list de produção')}<h4 className="min-w-0 font-medium flex items-center gap-2"><ClipboardList className="h-4 w-4 shrink-0" /><span className="truncate" title="Check list de produção">Check list de produção</span></h4></div>
         <div className={fechados['secao-checklist'] ? 'hidden' : 'flex flex-wrap gap-1.5'}><ChecklistModelos ficha={ficha} onChange={onChange} /><Button type="button" variant="outline" size="sm" className="h-8 px-2 text-xs" onClick={() => onChange({ ...ficha, checklist: [...(ficha.checklist ?? []), { id: crypto.randomUUID(), texto: '' }] })}><Plus className="h-3.5 w-3.5 mr-1" />Item avulso</Button></div>
       </div>
       <div hidden={fechados['secao-checklist']} className="space-y-2">
       <p className="text-xs text-muted-foreground">Itens que o operador deve conferir durante a produção deste produto.</p>
+      {!ficha.checklist?.length && <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Use <strong>Item avulso</strong> para escrever uma verificação ou escolha um modelo já cadastrado. Esta parte é opcional.</p>}
       {(ficha.checklist ?? []).map((item, index) => <div key={item.id} className="flex items-center gap-2 min-w-0 rounded-md border border-accent bg-accent/30 px-2 py-1">
         <Checkbox disabled aria-hidden />
         <Input className={campoCompacto + ' flex-1 min-w-0'} aria-label={`Item ${index + 1} do check list`} placeholder="Ex.: Pesar bobina a cada 10 produzidas" value={item.texto} onChange={ev => onChange({ ...ficha, checklist: ficha.checklist?.map(c => c.id === item.id ? { ...c, texto: ev.target.value } : c) })} />
@@ -262,7 +308,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
       </div>)}
       </div>
     </section>
-    <section className="space-y-2">
+    <section hidden={!visivel(3)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-1.5 border-b pb-1.5">
         <div className="flex min-w-0 items-center gap-1">{seta('secao-apoio', 'Funcionários extras')}<h4 className="min-w-0 font-medium flex items-center gap-2"><Users className="h-4 w-4 shrink-0" /><span className="truncate" title="Funcionários extras">Funcionários extras</span></h4></div>
         <Button type="button" variant="outline" size="sm" className={fechados['secao-apoio'] ? 'hidden' : 'h-8 px-2 text-xs'} onClick={() => onChange({ ...ficha, funcionarios_extras: [...(ficha.funcionarios_extras ?? []), { id: crypto.randomUUID(), quantidade: 1, servico: '' }] })}><Plus className="h-3.5 w-3.5 mr-1" />Adicionar serviço</Button>
@@ -276,8 +322,9 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
       <p className="text-xs text-muted-foreground">Total além dos operadores: <strong>{(ficha.funcionarios_extras ?? []).reduce((total, a) => total + (a.quantidade || 0), 0)}</strong></p>
       </div>
     </section>
+    <div hidden={!visivel(3)}>{camposProcesso}</div>
     </>}
-    <section className="space-y-2 border-t pt-3">
+    <section hidden={!visivel(4)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex min-w-0 items-center gap-1">{seta('secao-simulacao', 'Simulação do lote')}<h4 className="truncate font-medium">Simulação do lote</h4></div>
       <div hidden={fechados['secao-simulacao']} className="space-y-2">
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -306,6 +353,11 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
       {!resultado && (erroCadastro || validarFicha(ficha)) && <p className="text-sm text-destructive">{erroCadastro || validarFicha(ficha)}</p>}
       </div>
     </section>
+    {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+      <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
+      {passo < passos.length - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+        : <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground">Conferiu a ficha? Use <strong>Salvar</strong> no cadastro do produto.</p>}
+    </footer>}
     <SelecaoLote aberto={!!lote} titulo={lote?.tipo === 'materias' ? 'Inserir matérias-primas' : lote?.tipo === 'substitutos' ? 'Inserir substitutos' : lote?.tipo === 'etapa' ? 'Nova etapa: marque a máquina principal e as alternativas' : 'Inserir máquinas alternativas'} itens={lote?.tipo === 'materias' || lote?.tipo === 'substitutos' ? itensMaterias : itensMaquinas} onFechar={() => setLote(null)} onConfirmar={confirmarLote} />
     <DeleteConfirmDialog open={!!remocao} onOpenChange={v => { if (!v) setRemocao(null); }} itemName={remocao?.nome} onConfirm={() => { remocao?.executar(); setRemocao(null); }} />
   </div>;
