@@ -8,8 +8,8 @@ describe('classificação de produtos', () => {
     expect(podeComercializar({ ativo: false, comercializavel: true })).toBe(false);
     expect(podeComercializar(undefined)).toBe(false);
   });
-  it('mostra produção e máquinas somente para produtos produzidos', () => {
-    expect(abasProducao({ produzido: true })).toEqual(['producao', 'maquinas']);
+  it('mostra somente produção para produtos produzidos, sem menu separado de máquinas', () => {
+    expect(abasProducao({ produzido: true })).toEqual(['producao']);
     expect(abasProducao({ produzido: false })).toEqual([]);
   });
 });

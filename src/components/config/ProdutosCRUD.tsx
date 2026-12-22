@@ -59,7 +59,7 @@ import { maquinasParaFicha, validarUnidadeProducao } from '@/lib/producao/unidad
 import { ProdutoCubagemTab } from './ProdutoCubagemTab';
 import { ProdutoCargaVeiculosPanel } from './ProdutoCargaVeiculosPanel';
 import { resumoCubagemProduto, validarCubagemProduto, type DadosCubagemProduto } from '@/lib/cubagem/calculosCubagem';
-import { ProdutoProducaoCampos, ProdutoMaquinasCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
+import { ProdutoProducaoCampos, type MaquinaOpcao } from './ProdutoProducaoTabs';
 import { abasProducao } from '@/lib/producao/regrasProduto';
 import { FichaProducaoEditor } from './FichaProducaoEditor';
 import { fichaVazia, lerFicha, validarFicha, unidadesCadastro, type FichaProducao } from '@/lib/producao/fichaProducao';
@@ -1471,7 +1471,6 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                     </Select>
                     <p className="text-[11px] text-muted-foreground">{ficha.unidade_id ? 'As etapas só oferecem as máquinas desta unidade.' : 'Escolha a unidade para liberar as máquinas dela nas etapas.'}</p>
                   </div>} camposProcesso={<ProdutoProducaoCampos tempo={formData.producao_tempo_minutos} observacoes={formData.producao_observacoes} onChange={(campo, valor) => setFormData(prev => ({ ...prev, [campo]: valor }))} />} /></TabsContent>
-                <TabsContent value="maquinas"><ProdutoMaquinasCampos maquinas={unidadesEmpresa.length > 0 ? maquinasParaFicha(maquinas, ficha) : maquinas} selecionadas={maquinasSelecionadas} onChange={setMaquinasSelecionadas} /></TabsContent>
               </>}
 
               <TabsContent value="fornecedores" className="mt-3"><ProdutoFornecedoresTab produtoId={editingProduto?.id} estabelecimentoId={estabelecimentoId} unidadeProduto={formData.unidade} prazoPadrao={formData.prazo_reposicao_dias} /></TabsContent>

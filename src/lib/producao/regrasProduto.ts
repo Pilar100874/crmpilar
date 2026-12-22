@@ -3,7 +3,7 @@ export function podeComercializar(produto: { ativo?: boolean; comercializavel?: 
 }
 
 export function abasProducao(produto: { produzido: boolean }): string[] {
-  return produto.produzido ? ['producao', 'maquinas'] : [];
+  return produto.produzido ? ['producao'] : [];
 }
 
 export const grausConhecimento = [
