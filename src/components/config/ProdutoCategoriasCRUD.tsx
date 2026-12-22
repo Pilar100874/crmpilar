@@ -174,9 +174,8 @@ export function ProdutoCategoriasCRUD({ estabelecimentoId }: ProdutoCategoriasCR
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-semibold">Categorias de Produtos</h3>
-        <Button onClick={openDialog}>
+      <div className="flex justify-end">
+        <Button onClick={openDialog} className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-2" /> Nova Categoria
         </Button>
       </div>
@@ -206,11 +205,11 @@ export function ProdutoCategoriasCRUD({ estabelecimentoId }: ProdutoCategoriasCR
                 )}
               </TableCell>
               <TableCell className="font-medium">{categoria.nome}</TableCell>
-              <TableCell className="text-right">
-                <Button variant="ghost" size="icon" onClick={() => handleEdit(categoria)}>
+              <TableCell className="whitespace-nowrap text-right">
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Editar" title="Editar" onClick={() => handleEdit(categoria)}>
                   <Pencil className="w-4 h-4" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => handleDelete(categoria.id)}>
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Excluir" title="Excluir" onClick={() => handleDelete(categoria.id)}>
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </TableCell>

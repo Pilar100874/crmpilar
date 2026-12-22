@@ -150,8 +150,8 @@ export function DynamicProductFields({ campos, values, onChange }: DynamicProduc
   };
 
   return (
-    <div className="min-w-0 border-t pt-3">
-      <h4 className="text-sm font-medium mb-3 text-muted-foreground">
+    <div className="min-w-0 space-y-3 sm:space-y-4">
+      <h4 className="text-xs sm:text-sm font-medium text-muted-foreground border-b pb-2">
         Campos do Grupo
       </h4>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

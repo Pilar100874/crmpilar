@@ -1359,6 +1359,7 @@ body {
 }
 
 .produto-editor [role="tabpanel"] label {
+  font-weight: 500;
   display: inline-block;
   overflow-wrap: anywhere;
   line-height: 1.4;
@@ -1397,6 +1398,11 @@ body {
   .produto-editor [role="tabpanel"] .grid.grid-cols-1 > * {
     grid-column: 1 / -1;
   }
+
+  /* Opções de escolha ficam uma abaixo da outra em telas estreitas. */
+  .produto-editor [role="tabpanel"] [role="radiogroup"].grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container produto-editor (max-width: 359px) {
@@ -1404,8 +1410,5 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .produto-editor-flags {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
 }

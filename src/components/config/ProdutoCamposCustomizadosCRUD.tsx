@@ -364,19 +364,13 @@ export function ProdutoCamposCustomizadosCRUD({ estabelecimentoId }: ProdutoCamp
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h3 className="text-base sm:text-lg font-semibold flex items-center gap-2">
-            <Settings className="w-4 h-4 sm:w-5 sm:h-5" />
-            Campos Customizados
-          </h3>
-          <Button onClick={openNewDialog} disabled={!selectedGrupo} size="sm" className="w-full sm:w-auto">
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Campo
-          </Button>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+        <Button onClick={openNewDialog} disabled={!selectedGrupo} size="sm" className="w-full sm:w-auto">
+          <Plus className="w-4 h-4 mr-2" />
+          Novo Campo
+        </Button>
         <Select value={selectedGrupo} onValueChange={setSelectedGrupo}>
-          <SelectTrigger className="w-full sm:w-[200px] text-sm">
+          <SelectTrigger aria-label="Grupo dos campos" className="w-full sm:w-[240px] text-sm">
             <SelectValue placeholder="Selecione o grupo" />
           </SelectTrigger>
           <SelectContent>

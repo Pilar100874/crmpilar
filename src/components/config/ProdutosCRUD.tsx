@@ -2,6 +2,7 @@ import { EstoqueMinimoCampos } from './EstoqueMinimoCampos';
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1379,7 +1380,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   <div className="lg:hidden">
                     <Select value={activeTab} onValueChange={setActiveTab}>
                       <SelectTrigger aria-label="Seção do produto" className="h-11 w-full border-primary/30 bg-card text-sm font-medium">
-                        <span className="flex min-w-0 items-center gap-2"><IconeAtual className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{atual?.nome ?? 'Dados básicos'}</span></span>
+                        <span className="!flex min-w-0 items-center gap-2"><IconeAtual className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{atual?.nome ?? 'Dados básicos'}</span></span>
                       </SelectTrigger>
                       <SelectContent>
                         {grupos.map(g => <SelectGroup key={g.titulo}>
@@ -1531,7 +1532,6 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   {/* Campos Customizados do Grupo */}
                   {camposCustomizados.length > 0 && (
                     <div className="space-y-4">
-                      <h4 className="text-sm font-medium text-muted-foreground border-b pb-2">Campos do Grupo</h4>
                       <DynamicProductFields
                         campos={camposCustomizados}
                         values={formData.campos_customizados}
@@ -2223,14 +2223,14 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
   // Cadastro aberto: ocupa a tela inteira no lugar da lista, como o cadastro de clientes.
   if (showDialog) {
     return (
-      <div className="produto-editor flex w-full min-w-0 flex-col bg-background">
-        <header className="border-b border-border/40 bg-card/80 px-3 py-4 sm:px-6 sm:py-5">
-          <div className="flex items-start gap-3">
+      <div className="produto-editor flex w-full min-w-0 flex-col bg-background pb-16 lg:pb-0">
+        <header className="border-b border-border/40 bg-card/80 px-3 py-3 sm:px-6 sm:py-5">
+          <div className="flex items-start gap-2 sm:gap-3">
             <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => { setShowDialog(false); setDuplicandoDe(null); }} disabled={uploading} aria-label="Voltar para a lista">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div className="min-w-0 flex-1">
-              <h1 className="flex items-center gap-2 text-xl font-light sm:text-2xl"><Package className="h-5 w-5 shrink-0 text-primary" />{editingProduto ? 'Editar Produto' : duplicandoDe ? 'Duplicar Produto' : 'Novo Produto'}</h1>
+              <h1 className="flex items-center gap-2 text-lg font-light sm:text-2xl"><Package className="h-5 w-5 shrink-0 text-primary" />{editingProduto ? 'Editar Produto' : duplicandoDe ? 'Duplicar Produto' : 'Novo Produto'}</h1>
               {formData.nome && <p className="mt-1 break-words text-sm font-medium sm:text-base">{formData.nome}</p>}
               {(formData.codigo || formData.sku_secundario) && (
                 <p className="mt-1 break-all text-xs text-muted-foreground sm:text-sm">
@@ -2242,7 +2242,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               {duplicandoDe && !editingProduto && <p className="mt-1 break-words text-xs text-muted-foreground">Cópia de {duplicandoDe}</p>}
             </div>
           </div>
-          <div className="produto-editor-flags mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-6">
+          <div className="produto-editor-flags mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:flex sm:flex-wrap">
             {([
               { campo: 'materia_prima', nome: 'Matéria-prima' },
               { campo: 'peca_manutencao', nome: 'Peça para manutenção' },
@@ -2251,9 +2251,9 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               { campo: 'exige_leitura_separacao', nome: 'Exige leitura na separação', ajuda: 'Só pode ser separado depois de bipar o QR ou o código de barras do produto.' },
               { campo: 'ativo', nome: formData.ativo ? 'Ativo' : 'Inativo' },
             ] as const).map(flag => (
-              <div key={flag.campo} className="flex min-w-0 items-center gap-2">
+              <div key={flag.campo} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-2.5 py-1.5">
                 <Switch id={`produto-${flag.campo}`} checked={formData[flag.campo]} onCheckedChange={checked => setFormData(prev => ({ ...prev, [flag.campo]: checked }))} className="shrink-0" />
-                <Label htmlFor={`produto-${flag.campo}`} title={'ajuda' in flag ? flag.ajuda : undefined} className="break-words text-xs font-normal sm:text-sm">{flag.nome}</Label>
+                <Label htmlFor={`produto-${flag.campo}`} title={'ajuda' in flag ? flag.ajuda : undefined} className="min-w-0 cursor-pointer break-words text-xs font-normal leading-tight sm:text-sm">{flag.nome}</Label>
               </div>
             ))}
           </div>
@@ -2261,10 +2261,18 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         <div className="min-w-0 px-3 py-4 sm:px-6 sm:py-6">
           {formularioProduto}
         </div>
-        <footer className="flex flex-wrap justify-end gap-2 border-t border-border/40 bg-background px-3 py-4 sm:px-6">
+        <footer className="hidden justify-end gap-2 border-t border-border/40 bg-background px-6 py-4 lg:flex">
           <Button variant="outline" onClick={() => setShowDialog(false)} disabled={uploading}>Cancelar</Button>
           <Button onClick={handleSave} disabled={uploading}>{uploading ? 'Salvando...' : 'Salvar'}</Button>
         </footer>
+        {/* Celular e tablet: a página rola por inteiro, então a barra fica presa à base da tela. */}
+        {createPortal(
+          <div data-testid="produto-barra-salvar" className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border/60 bg-background/95 px-3 py-2.5 shadow-[0_-4px_12px_-6px_hsl(var(--foreground)/0.15)] backdrop-blur lg:hidden">
+            <Button variant="outline" className="flex-1" onClick={() => setShowDialog(false)} disabled={uploading}>Cancelar</Button>
+            <Button className="flex-1" onClick={handleSave} disabled={uploading}>{uploading ? 'Salvando...' : 'Salvar'}</Button>
+          </div>,
+          document.body,
+        )}
       </div>
     );
   }
@@ -2273,14 +2281,11 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-base sm:text-lg font-semibold">Produtos</h3>
-          {hasActiveFilters && (
-            <Badge variant="secondary" className="text-xs">
-              {filteredAndSortedProdutos.length} de {produtos.length}
-            </Badge>
-          )}
-        </div>
+        <p className="text-sm text-muted-foreground" data-testid="produtos-contagem">
+          {hasActiveFilters
+            ? `${filteredAndSortedProdutos.length} de ${produtos.length} produtos`
+            : `${produtos.length} ${produtos.length === 1 ? 'produto' : 'produtos'}`}
+        </p>
         <div className="flex gap-2">
           <Button 
             variant="outline" 
@@ -2292,7 +2297,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
             Filtros
             {hasActiveFilters && <span className="ml-1 text-xs">•</span>}
           </Button>
-          <Button onClick={openNewDialog} size="sm" className="w-full sm:w-auto">
+          <Button onClick={openNewDialog} size="sm" className="flex-1 sm:flex-none">
             <Plus className="w-4 h-4 mr-2" />
             Novo Produto
           </Button>
@@ -2501,7 +2506,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
           {hasActiveFilters ? "Nenhum produto encontrado com os filtros aplicados" : "Nenhum produto cadastrado"}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
           {filteredAndSortedProdutos.map((produto) => {
             const p = produto as any;
             const estoque = Number(p.estoque ?? 0);
@@ -2534,13 +2539,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                     {p.comercializavel && <Badge variant="outline" className="font-normal text-[10px]">Comercializável</Badge>}
                   </div>
                 )}
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+                <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
                   {[
                     ["Categoria", produto.categoria?.nome || "-"],
                     ["Grupo", produto.grupo?.nome || "-"],
+                    ["Unidade", p.unidade || "-"],
                     ["Preço", preco],
                     ["NCM", p.ncm_ref?.codigo || p.ncm || "-"],
-                    ["Unidade", p.unidade || "-"],
                   ].map(([label, valor]) => (
                     <div key={label} className="min-w-0">
                       <dt className="text-[10px] uppercase tracking-wider text-muted-foreground/70">{label}</dt>
@@ -2548,7 +2553,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                     </div>
                   ))}
                 </dl>
-                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-border/40 mt-auto" onClick={(ev) => ev.stopPropagation()}>
+                <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-border/40 mt-auto" onClick={(ev) => ev.stopPropagation()}>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
@@ -2574,10 +2579,10 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                       <span>Carga</span>
                     </Button>
                   </div>
-                  <div className="flex flex-wrap justify-end gap-1">
-                  <Button variant="ghost" size="sm" className="h-8" onClick={() => handleEdit(produto)}><Pencil className="w-4 h-4 mr-1" />Editar</Button>
-                  <Button variant="ghost" size="sm" className="h-8" onClick={() => handleDuplicate(produto)}><Copy className="w-4 h-4 mr-1" />Duplicar</Button>
-                  <Button variant="ghost" size="sm" className="h-8 text-destructive hover:text-destructive" onClick={() => setProdutoExcluir(produto)}><Trash2 className="w-4 h-4 mr-1" />Excluir</Button>
+                  <div className="flex shrink-0 justify-end">
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Editar" title="Editar" onClick={() => handleEdit(produto)}><Pencil className="w-4 h-4" /></Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Duplicar" title="Duplicar" onClick={() => handleDuplicate(produto)}><Copy className="w-4 h-4" /></Button>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label="Excluir" title="Excluir" onClick={() => setProdutoExcluir(produto)}><Trash2 className="w-4 h-4" /></Button>
                   </div>
                 </div>
               </div>

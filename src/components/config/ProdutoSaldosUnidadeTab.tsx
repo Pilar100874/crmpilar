@@ -136,7 +136,7 @@ export function ProdutoSaldosUnidadeTab({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2.5 min-[640px]:grid-cols-3 2xl:grid-cols-6">
         <div className="rounded-lg border border-border bg-muted/20 p-3">
           <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Saldo atual</span><Boxes className="h-3.5 w-3.5" /></div>
           <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">{qtd(totais.saldoAtual)} <span className="text-xs font-normal text-muted-foreground">{un}</span></p>

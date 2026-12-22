@@ -183,14 +183,14 @@ export function ProdutoEstoqueMinimoFilialTab({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                       <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{l.nome}</span>
+                      <span className="min-w-0 break-words">{l.nome}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground truncate">
+                    <p className="text-xs text-muted-foreground break-words">
                       {[l.cidade && l.uf ? `${l.cidade}/${l.uf}` : l.uf, `Saldo atual: ${qtd(l.saldo)} ${un}`].filter(Boolean).join(" • ")}
                     </p>
                     {abaixo && <span className="text-[11px] font-medium text-destructive">Saldo abaixo do mínimo</span>}
                   </div>
-                  <div className="w-28 shrink-0">
+                  <div className="w-24 shrink-0 sm:w-28">
                     <Input
                       type="number"
                       min="0"

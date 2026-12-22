@@ -317,7 +317,7 @@ export function ProdutoCargaVeiculosPanel({
                       <div className="grid grid-cols-3 gap-1.5 text-[11px]">
                         <div className="rounded bg-muted/40 px-2 py-1 min-w-0">
                           <span className="block text-[10px] text-muted-foreground">Medidas</span>
-                          <span className="font-medium truncate block" title={medidasTxt}>{medidasTxt}</span>
+                          <span className="font-medium break-words block" title={medidasTxt}>{medidasTxt}</span>
                         </div>
                         <div className="rounded bg-muted/40 px-2 py-1 min-w-0">
                           <span className="block text-[10px] text-muted-foreground">Cubagem</span>

@@ -163,9 +163,8 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-semibold">Grupos de Produtos</h3>
-        <Button onClick={() => {
+      <div className="flex justify-end">
+        <Button className="w-full sm:w-auto" onClick={() => {
           setEditingGrupo(null);
           setFormData({ nome: "", percentual_comissao: "", percentual_frete: "", descritivo_catalogo: "" });
           setShowDialog(true);
@@ -179,8 +178,8 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
         <TableHeader>
           <TableRow>
             <TableHead>Nome</TableHead>
-            <TableHead>% Comissão</TableHead>
-            <TableHead>% Frete no preço</TableHead>
+            <TableHead className="hidden sm:table-cell">Comissão</TableHead>
+            <TableHead className="hidden sm:table-cell">Frete no preço</TableHead>
             <TableHead className="hidden md:table-cell">Descritivo Catálogo</TableHead>
             <TableHead className="text-right">Ações</TableHead>
           </TableRow>
@@ -188,16 +187,24 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
         <TableBody>
           {grupos.map((grupo) => (
             <TableRow key={grupo.id}>
-              <TableCell className="font-medium">{grupo.nome}</TableCell>
-              <TableCell>{grupo.percentual_comissao}%</TableCell>
-              <TableCell>{Number(grupo.percentual_frete) || 0}%</TableCell>
+              <TableCell className="font-medium">
+                <span className="break-words">{grupo.nome}</span>
+                <span className="mt-0.5 block text-xs font-normal text-muted-foreground sm:hidden">
+                  Comissão {grupo.percentual_comissao}% · Frete no preço {Number(grupo.percentual_frete) || 0}%
+                </span>
+              </TableCell>
+              <TableCell className="hidden sm:table-cell">{grupo.percentual_comissao}%</TableCell>
+              <TableCell className="hidden sm:table-cell">{Number(grupo.percentual_frete) || 0}%</TableCell>
               <TableCell className="hidden md:table-cell max-w-[200px] truncate text-muted-foreground">
                 {grupo.descritivo_catalogo || '-'}
               </TableCell>
-              <TableCell className="text-right">
+              <TableCell className="whitespace-nowrap text-right">
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="h-8 w-8"
+                  aria-label="Editar"
+                  title="Editar"
                   onClick={() => handleEdit(grupo)}
                 >
                   <Pencil className="w-4 h-4" />
@@ -205,6 +212,9 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="h-8 w-8"
+                  aria-label="Excluir"
+                  title="Excluir"
                   onClick={() => handleDelete(grupo.id)}
                 >
                   <Trash2 className="w-4 h-4" />
@@ -214,7 +224,7 @@ export function ProdutoGruposCRUD({ estabelecimentoId }: ProdutoGruposCRUDProps)
           ))}
           {grupos.length === 0 && (
             <TableRow>
-              <TableCell colSpan={4} className="text-center text-muted-foreground">
+              <TableCell colSpan={5} className="text-center text-muted-foreground">
                 Nenhum grupo cadastrado
               </TableCell>
             </TableRow>

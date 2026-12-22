@@ -197,7 +197,7 @@ export default function VendasConfig() {
             <TabsContent value="maquinas" className="mt-0">{estabelecimentoId && <MaquinasCRUD estabelecimentoId={estabelecimentoId} />}</TabsContent>
             <TabsContent value="conhecimento-maquinas" className="mt-0">{estabelecimentoId && <MaquinaUsuariosCRUD estabelecimentoId={estabelecimentoId} />}</TabsContent>
             <TabsContent value="produtos" className="mt-0 h-full">
-              <Card className="h-full">
+              <Card className="h-full [&:has(.produto-editor)]:overflow-clip [&:has(.produto-editor)>div:first-child]:hidden [&:has(.produto-editor)>div:last-child]:px-0 [&:has(.produto-editor)>div:last-child]:pb-0 sm:[&:has(.produto-editor)>div:last-child]:px-0">
                 <CardHeader className="px-3 sm:px-6 py-3 sm:pb-4">
                   <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
                     <Package className="h-4 w-4 sm:h-5 sm:w-5" />
