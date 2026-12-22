@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
 import { Plus, Trash2, ArrowUp, ArrowDown, ChevronsUp, Users, Copy, ClipboardPaste, CopyPlus, Layers, LayoutGrid, Rows3, FileDown, Download, GripVertical, ArrowRight, Package, Cog, AlertTriangle, CheckCircle2, Search, ClipboardList, ChevronDown, ChevronRight, Workflow, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { FluxoConferenciaProducao } from './FluxoConferenciaProducao';
-import { SimulacaoLoteWizard } from './SimulacaoLoteWizard';
+import { SimulacaoLoteWizard, type OperadorSimulacao } from './SimulacaoLoteWizard';
 import { adicionarMateriasEmLote, adicionarSubstitutosEmLote, adicionarEtapaComMaquinas, adicionarMaquinasNaEtapa, copiarParametros, colarParametros, duplicarOpcao, tornarSubstituto, moverEtapa, priorizarMateria, importarReceita, custoPorOpcao, type ParametrosMaterial } from '@/lib/producao/montagemFicha';
 import { gerarPdfFichaProducao } from '@/lib/producao/pdfFichaProducao';
 import { lerFicha } from '@/lib/producao/fichaProducao';
@@ -118,12 +118,46 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
   const [arrastando, setArrastando] = useState<number | null>(null);
   const [importar, setImportar] = useState<string>('');
   const [operadores, setOperadores] = useState<Record<string, number>>({});
+  const [usuariosPorMaquina, setUsuariosPorMaquina] = useState<Record<string, OperadorSimulacao[]>>({});
+  const [carregandoOperadores, setCarregandoOperadores] = useState(false);
+  const [erroOperadores, setErroOperadores] = useState(false);
   const idsMaquinas = maquinas.map(m => m.id).join(',');
   useEffect(() => {
-    if (!idsMaquinas) return;
-    supabase.from('producao_maquina_usuarios').select('maquina_id').in('maquina_id', idsMaquinas.split(',')).then(r => {
-      const c: Record<string, number> = {}; for (const v of r.data || []) c[v.maquina_id] = (c[v.maquina_id] || 0) + 1; setOperadores(c);
-    });
+    let cancelado = false;
+    setOperadores({}); setUsuariosPorMaquina({}); setErroOperadores(false);
+    if (!idsMaquinas) { setCarregandoOperadores(false); return; }
+    setCarregandoOperadores(true);
+    const carregar = async () => {
+      try {
+        const grupos: Record<string, OperadorSimulacao[]> = {};
+        for (let inicio = 0; ; ) {
+          const r = await supabase.from('producao_maquina_usuarios')
+            .select('id,maquina_id,grau_conhecimento,usuario:usuarios!inner(id,nome)')
+            .in('maquina_id', idsMaquinas.split(','))
+            .eq('usuario.ativo', true).eq('usuario.operador_maquina', true)
+            .order('id').range(inicio, inicio + 499);
+          if (r.error) throw r.error;
+          if (!r.data?.length) break;
+          for (const v of r.data) {
+            const usuario = v.usuario;
+            if (!usuario) continue;
+            const lista = grupos[v.maquina_id] ||= [];
+            if (!lista.some(u => u.id === usuario.id)) lista.push({ id: usuario.id, nome: usuario.nome, grau: v.grau_conhecimento });
+          }
+          // Continue even on short pages: the service may apply a lower row cap.
+          inicio += r.data.length;
+        }
+        if (!cancelado) {
+          Object.values(grupos).forEach(lista => lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+          setUsuariosPorMaquina(grupos);
+          setOperadores(Object.fromEntries(Object.entries(grupos).map(([id, lista]) => [id, lista.length])));
+        }
+      } catch {
+        if (!cancelado) setErroOperadores(true);
+      } finally { if (!cancelado) setCarregandoOperadores(false); }
+    };
+    void carregar();
+    return () => { cancelado = true; };
   }, [idsMaquinas]);
   const atualizarMaterial = (g: GrupoMaterial) => {
     const materiais = ficha.materiais.map(x => x.id === g.id ? g : x);
@@ -407,7 +441,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     </section>
     <div hidden={!visivel(4)}>{camposProcesso}</div>
     </>}
-    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">Você está na etapa 6 da ficha. Abaixo começa uma simulação própria pelo lote: isso não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
+    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">Você está na etapa 6 da ficha. Abaixo começa uma simulação própria pelo lote: isso não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} usuariosPorMaquina={usuariosPorMaquina} carregandoOperadores={carregandoOperadores} erroOperadores={erroOperadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
     {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
       <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
       {passo < passos.length - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>

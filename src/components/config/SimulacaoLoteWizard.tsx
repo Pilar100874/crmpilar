@@ -9,6 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { FichaProducao } from '@/lib/producao/fichaProducao';
 import { cenarioInicial, duracao, simularLote } from '@/lib/producao/simulacaoLote';
 import type { MaquinaOpcao } from './ProdutoProducaoTabs';
+import { grausConhecimento } from '@/lib/producao/regrasProduto';
+
+export type OperadorSimulacao = { id: string; nome: string; grau: string };
 
 type Materia = { id: string; nome: string; unidade?: string | null; preco_tabela?: number | null };
 type CenarioGuardado = { id: string; nome: string; tempo: string; dias: string; custo: string; pessoas: number; pode: boolean; detalhe: string };
@@ -27,9 +30,10 @@ const moeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curr
 const campo = 'h-10 px-3 text-sm';
 
 /** Step-by-step what-if of one batch; it never reads stock and never changes the recipe. */
-export function SimulacaoLoteWizard({ ficha, quantidade, onQuantidade, escolhas, onEscolhas, materias, maquinas, operadores, erro, onEditar }: {
+export function SimulacaoLoteWizard({ ficha, quantidade, onQuantidade, escolhas, onEscolhas, materias, maquinas, operadores, usuariosPorMaquina = {}, carregandoOperadores = false, erroOperadores = false, erro, onEditar }: {
   ficha: FichaProducao; quantidade: number; onQuantidade: (n: number) => void; escolhas: Record<string, string>; onEscolhas: (e: Record<string, string>) => void;
   materias: Materia[]; maquinas: MaquinaOpcao[]; operadores: Record<string, number>; erro: string | null; onEditar?: (passoDaFicha: number) => void;
+  usuariosPorMaquina?: Record<string, OperadorSimulacao[]>; carregandoOperadores?: boolean; erroOperadores?: boolean;
 }) {
   const [passo, setPasso] = useState(0);
   const [parametros, setParametros] = useState(cenarioInicial);
@@ -122,6 +126,11 @@ export function SimulacaoLoteWizard({ ficha, quantidade, onQuantidade, escolhas,
           <Cog className="h-4 w-4 shrink-0 text-muted-foreground" /><p className="min-w-0 flex-1 basis-40 text-sm break-words"><strong>{i + 1}. {e.nome}</strong> · {nomeMaquina(e.maquina_id)}</p>
           <Badge variant="outline">{e.operadoresNecessarios ? `${e.operadoresNecessarios} para operar` : 'Qtde. para operar não informada'}</Badge>
           <Badge variant={e.operadoresTreinados >= Math.max(1, e.operadoresNecessarios) ? 'secondary' : 'destructive'}>{e.operadoresTreinados} com conhecimento</Badge>
+          <div className="w-full min-w-0 space-y-2 border-t pt-3">
+            <p className="text-xs font-medium">Usuários habilitados para operar esta máquina</p>
+            {carregandoOperadores ? <p className="text-xs text-muted-foreground">Carregando operadores habilitados...</p> : erroOperadores ? <p className="text-xs text-destructive">Não foi possível consultar os operadores habilitados. Reabra a ficha para tentar novamente.</p> : (usuariosPorMaquina[e.maquina_id] || []).length ? <ul className="grid gap-2 sm:grid-cols-2">{usuariosPorMaquina[e.maquina_id].map(u => <li key={u.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-2"><Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 basis-32 break-words text-sm">{u.nome}</span><Badge variant="outline">{grausConhecimento.find(g => g.valor === u.grau)?.nome || 'Conhecimento cadastrado'}</Badge></li>)}</ul> : <p className="text-xs text-muted-foreground">Nenhum usuário ativo com perfil de operador vinculado a esta máquina. Cadastre o vínculo em Máquinas → Usuários.</p>}
+            <p className="text-[11px] text-muted-foreground">Conhecimento cadastrado não confirma presença no turno. A lista acompanha a máquina escolhida na simulação.</p>
+          </div>
         </div>)}
         {(ficha.funcionarios_extras ?? []).map(a => <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3 min-w-0"><Users className="h-4 w-4 shrink-0 text-muted-foreground" /><p className="min-w-0 flex-1 basis-40 text-sm break-words">Apoio: {a.servico || 'serviço não informado'}</p><Badge variant="outline">{a.quantidade} pessoa(s)</Badge></div>)}
       </div>}

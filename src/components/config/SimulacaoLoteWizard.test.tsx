@@ -22,6 +22,24 @@ function Tela() {
 const ir = (nome: string) => fireEvent.click(screen.getByRole('button', { name: nome }));
 
 describe('simulação do lote por etapas', () => {
+  it('mostra somente os usuários da máquina escolhida e acompanha a troca de alternativa', () => {
+    function EquipeHabilitada() {
+      const [escolhas, setEscolhas] = useState<Record<string, string>>({});
+      const f = { ...ficha, etapas: [{ ...ficha.etapas[0], opcoes: [...ficha.etapas[0].opcoes, { id: 'alt', maquina_id: 'maq2', capacidade_minuto: 10 }] }] };
+      return <><button onClick={() => setEscolhas({ e: 'alt' })}>Escolher alternativa no cenário</button><SimulacaoLoteWizard ficha={f} quantidade={100} onQuantidade={() => {}} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={[...maquinas, { id: 'maq2', nome: 'Rebobinadeira 2', codigo: 'R2', ativo: true }]} operadores={{ maq: 1, maq2: 1 }} usuariosPorMaquina={{ maq: [{ id: 'ana', nome: 'Ana', grau: 'avancado' }], maq2: [{ id: 'bruno', nome: 'Bruno', grau: 'basico' }] }} erro={null} /></>;
+    }
+    render(<EquipeHabilitada />);
+    ir('Simulação 4: Equipe');
+    expect(screen.getByText('Ana')).toBeVisible();
+    expect(screen.getByText('Avançado')).toBeVisible();
+    expect(screen.queryByText('Bruno')).not.toBeInTheDocument();
+    ir('Simulação 3: Máquinas');
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher alternativa no cenário' }));
+    ir('Simulação 4: Equipe');
+    expect(screen.getByText('Bruno')).toBeVisible();
+    expect(screen.getByText('Básico')).toBeVisible();
+    expect(screen.queryByText('Ana')).not.toBeInTheDocument();
+  });
   it('percorre lote, matérias-primas, máquinas, equipe, check list e resultado sem citar saldo ou falta de estoque', () => {
     render(<Tela />);
     const tela = screen.getByRole('region', { name: 'Simulação do lote' });
