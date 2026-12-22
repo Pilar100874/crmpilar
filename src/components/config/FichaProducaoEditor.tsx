@@ -15,7 +15,7 @@ import { SimulacaoLoteWizard } from './SimulacaoLoteWizard';
 import { adicionarMateriasEmLote, adicionarSubstitutosEmLote, adicionarEtapaComMaquinas, adicionarMaquinasNaEtapa, copiarParametros, colarParametros, duplicarOpcao, tornarSubstituto, moverEtapa, priorizarMateria, importarReceita, custoPorOpcao, type ParametrosMaterial } from '@/lib/producao/montagemFicha';
 import { gerarPdfFichaProducao } from '@/lib/producao/pdfFichaProducao';
 import { lerFicha } from '@/lib/producao/fichaProducao';
-import { calcularProducao, validarFicha, unidadesConsumo, sincronizarUnidades, unidadeCadastrada, unidadesCompativeis, converterQuantidade, type FichaProducao, type GrupoMaterial, type EtapaProducao, type UnidadesCadastroPorProduto } from '@/lib/producao/fichaProducao';
+import { calcularProducao, materiasDaEsteira, validarFicha, unidadesConsumo, sincronizarUnidades, unidadeCadastrada, unidadesCompativeis, converterQuantidade, type FichaProducao, type GrupoMaterial, type EtapaProducao, type UnidadesCadastroPorProduto } from '@/lib/producao/fichaProducao';
 import type { MaquinaOpcao } from './ProdutoProducaoTabs';
 
 type Materia = { id: string; nome: string; ativo: boolean; materia_prima?: boolean | null; unidade?: string | null; estoque?: number | null; preco_tabela?: number | null };
@@ -138,6 +138,12 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
   const nomeMaquina = (id: string) => maquinas.find(m => m.id === id)?.nome || 'Máquina não disponível';
   const formatar = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
   const moeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const materiaisEsteira = materiasDaEsteira(ficha);
+  const idsEsteira = new Set(materiaisEsteira.map(m => m.id));
+  const marcarEmbalagem = (g: GrupoMaterial, opcaoId: string, index: number, i: number) => {
+    const opcao = g.opcoes.find(o => o.id === opcaoId)!;
+    return <label className="flex min-w-0 items-start gap-2 text-xs"><Checkbox className="mt-0.5 shrink-0" aria-label={`É embalagem material ${index + 1} opção ${i + 1}`} checked={opcao.embalagem === true} onCheckedChange={v => atualizarMaterial({ ...g, opcoes: g.opcoes.map(o => o.id === opcaoId ? { ...o, embalagem: v === true } : o) })} /><span>É embalagem{opcao.embalagem && <span className="block text-muted-foreground">Mantida no consumo; não entra nas regras das máquinas.</span>}</span></label>;
+  };
   const usadas = new Set(ficha.materiais.flatMap(g => g.opcoes.map(o => o.produto_id)));
   const nomesMaterias = Object.fromEntries(materias.map(m => [m.id, m.nome]));
   const itensMaterias = materias.filter(m => m.ativo).map(m => ({ id: m.id, nome: m.nome, detalhe: m.unidade || 'sem unidade', bloqueado: usadas.has(m.id) }));
@@ -256,6 +262,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
           {g.segue_grupo_id ? <div className="min-w-0 space-y-0.5 md:col-span-2"><Label className={rotuloCompacto}>Rendimento</Label><p className="flex h-8 items-center text-[11px] text-muted-foreground">Segue ciclo</p></div> : <Numero className="md:col-span-2" label="Rendimento" valor={o.rendimento ?? 0} onChange={v => mudarOpcao(g, o.id, { rendimento: v > 0 ? v : undefined })} />}
           <Numero className="md:col-span-1" label="Perda %" valor={o.perda_max_percentual ?? 0} onChange={v => mudarOpcao(g, o.id, { perda_max_percentual: v > 0 ? v : undefined })} />
           <div className="col-span-2 md:col-span-2">{acoesOpcao(g, o, index, i)}</div>
+          <div className="col-span-2 md:col-span-12">{marcarEmbalagem(g, o.id, index, i)}</div>
         </div>))}
       </div>}
       {visao === 'blocos' && ficha.materiais.map((g, index) => {
@@ -276,6 +283,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
             {!g.segue_grupo_id && <Numero className="md:col-span-2" texto={`Rendimento (${ficha.unidade_produto})`} label={`Rendimento material ${index + 1} opção ${i + 1} (${ficha.unidade_produto} produzidas com esse consumo)`} valor={o.rendimento ?? 0} onChange={v => mudarOpcao(g, o.id, { rendimento: v > 0 ? v : undefined })} />}
             <Numero className="md:col-span-2" texto="Perda máx. (%)" label={`Perda máxima (%) material ${index + 1} opção ${i + 1}`} valor={o.perda_max_percentual ?? 0} onChange={v => mudarOpcao(g, o.id, { perda_max_percentual: v > 0 ? v : undefined })} />
           </div>
+          {marcarEmbalagem(g, o.id, index, i)}
           <p className="border-t border-dashed pt-1.5 text-xs text-muted-foreground break-words">{leituraConsumo(g, o)}</p>
           </div>
         </div>; })}
@@ -314,7 +322,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
           <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Excluir etapa" aria-label={`Excluir etapa ${index + 1}`} onClick={() => setRemocao({ nome: e.nome, executar: () => onChange({ ...ficha, etapas: ficha.etapas.filter(x => x.id !== e.id) }) })}><Trash2 className="h-3.5 w-3.5" /></Button>
         </div></div>
         {fechados[e.id] ? <p className="pl-10 text-xs text-muted-foreground break-words">{e.opcoes.map(o => o.maquina_id ? `${nomeMaquina(o.maquina_id)} (${formatar(o.capacidade_minuto || 0)}/min)` : 'sem máquina').join(' OU ')}</p> : <>
-        <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">Defina a capacidade padrão e ajuste apenas as exceções por matéria-prima. Cada nome abaixo é um produto individual, nunca um grupo. Rendimento é a quantidade do produto acabado por minuto.</p>
+        <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">Defina a capacidade padrão e abra as regras de cada máquina. Desmarque “Roda nesta máquina” para bloquear uma matéria-prima específica. Embalagens não aparecem nesta lista. Rendimento é a quantidade do produto acabado por minuto.</p>
         {e.opcoes.map((o, i) => { const maq = maquinas.find(m => m.id === o.maquina_id); return <div key={o.id} className={`rounded-md border p-2 grid grid-cols-2 md:grid-cols-12 gap-x-2 gap-y-1.5 items-end ${i === 0 ? '' : 'ml-2 sm:ml-4 border-dashed'}`}>
           <div className="col-span-2 md:col-span-12 flex flex-wrap items-center gap-1.5"><Badge variant={i === 0 ? 'default' : 'outline'}>{i === 0 ? 'Máquina principal' : `OU alternativa ${i}`}</Badge>
             {maq && (maq.em_manutencao ? <Badge variant="destructive">Em manutenção</Badge> : !maq.ativo ? <Badge variant="destructive">Inativa</Badge> : <Badge variant="secondary"><CheckCircle2 className="h-3 w-3 mr-1" />Ativa</Badge>)}
@@ -329,14 +337,14 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
 
           <div className="min-w-0 space-y-0.5 md:col-span-3"><Label className={rotuloCompacto} title="Número máximo de setups por dia (número ideal)">Máx. setups/dia (ideal)</Label><NumeroSetup inteiro label={`Número máximo de setups por dia etapa ${index + 1} opção ${i + 1}`} valor={o.max_setups_dia} onChange={v => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, max_setups_dia: v || undefined } : x) })} /></div>
           <details className="col-span-2 md:col-span-12 min-w-0 rounded-lg border bg-muted/20 p-3">
-            <summary className="cursor-pointer text-sm font-medium">Exceções e rendimento por matéria-prima · {o.regras_materiais?.length || 0} ajuste(s)</summary>
+            <summary className="cursor-pointer text-sm font-medium">Matérias-primas que rodam nesta máquina · {o.regras_materiais?.filter(r => idsEsteira.has(r.material_opcao_id)).length || 0} ajuste(s)</summary>
             <p className="mt-2 text-xs text-muted-foreground">Desmarque apenas o que não roda nesta máquina. Sem ajuste, vale a capacidade padrão. Alterar aqui não muda o consumo cadastrado em Materiais.</p>
-            {!ficha.materiais.length && <p className="mt-2 text-xs text-muted-foreground">Cadastre as matérias-primas na etapa Materiais para definir exceções.</p>}
-            {ficha.materiais.flatMap(g => g.opcoes).filter(m => m.produto_id).map(m => {
+            {!materiaisEsteira.length && <p className="mt-2 text-xs text-muted-foreground">Nenhuma matéria-prima de fabricação. Adicione materiais que não sejam embalagens na etapa Materiais.</p>}
+            {materiaisEsteira.map(m => {
               const regra = o.regras_materiais?.find(r => r.material_opcao_id === m.id) || { material_opcao_id: m.id, permitida: true, simultaneos: 1 };
               const mudar = (valores: Partial<typeof regra>) => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, regras_materiais: [...(x.regras_materiais || []).filter(r => r.material_opcao_id !== m.id), { ...regra, ...valores }] } : x) });
               return <div key={m.id} className="mt-3 flex flex-wrap items-center gap-3 border-t pt-3 min-w-0">
-                <label className="flex items-center gap-2 text-sm min-w-0 flex-1 basis-40"><Checkbox className="shrink-0" aria-label={`Aceita material ${m.id} máquina ${o.id}`} checked={regra.permitida} onCheckedChange={v => mudar({ permitida: v === true })} /><span className="break-words">{nomeMateria(m.produto_id)}</span></label>
+                <label className="flex items-center gap-2 text-sm min-w-0 flex-1 basis-40"><Checkbox className="shrink-0" aria-label={`Roda ${nomeMateria(m.produto_id)} na máquina ${nomeMaquina(o.maquina_id)}`} checked={regra.permitida} onCheckedChange={v => mudar({ permitida: v === true })} /><span className="break-words">{nomeMateria(m.produto_id)}<span className="block text-xs text-muted-foreground">Roda nesta máquina</span></span></label>
                 {regra.permitida ? <div className="min-w-0 space-y-1 basis-40"><Label className="text-xs">Rendimento ({ficha.unidade_produto}/min)</Label><Input className={campoCompacto} aria-label={`Rendimento material ${m.id} máquina ${o.id}`} type="number" min="0.000001" step="any" placeholder={`Padrão: ${formatar(o.capacidade_minuto)}`} value={regra.capacidade_minuto ?? (regra.simultaneos !== 1 ? o.capacidade_minuto * regra.simultaneos : '')} onChange={ev => mudar({ capacidade_minuto: ev.target.value === '' ? undefined : Number(ev.target.value), simultaneos: 1 })} /></div> : <Badge variant="destructive">Não roda nesta máquina</Badge>}
                 {o.regras_materiais?.some(r => r.material_opcao_id === m.id) && <Button type="button" variant="ghost" size="sm" aria-label={`Usar padrão material ${m.id} máquina ${o.id}`} onClick={() => setRemocao({ nome: `a exceção de ${nomeMateria(m.produto_id)}`, executar: () => atualizarEtapa({ ...e, opcoes: e.opcoes.map(x => x.id === o.id ? { ...x, regras_materiais: x.regras_materiais?.filter(r => r.material_opcao_id !== m.id) } : x) }) })}>Usar padrão</Button>}
               </div>;

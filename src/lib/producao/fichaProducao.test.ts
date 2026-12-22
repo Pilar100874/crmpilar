@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { planejar } from './planejamento';
+import { simularLote } from './simulacaoLote';
 import { calcularProducao, validarFicha, lerFicha, unidadesCompativeis, converterQuantidade, sincronizarUnidades, type FichaProducao } from './fichaProducao';
 const ficha: FichaProducao = {
   quantidade_base: 10, unidade_produto: 'un',
@@ -378,5 +380,34 @@ describe('rendimento de máquina por produto individual, sem grupo de regras', (
     f.etapas[0].opcoes[0].regras_materiais![0].capacidade_minuto = 1;
     f.etapas[0].opcoes[0].regras_materiais![0].material_opcao_id = 'inexistente';
     expect(validarFicha(f)).toMatch(/matéria-prima da ficha/);
+  });
+});
+
+
+describe('embalagens fora das regras da esteira', () => {
+  const receita = (): FichaProducao => ({ quantidade_base: 1, unidade_produto: 'un', materiais: [
+    { id: 'g', nome: 'Papel', opcoes: [{ id: 'papel', produto_id: 'p', quantidade: 2, unidade: 'kg' }] },
+    { id: 'emb', nome: 'Saco', opcoes: [{ id: 'saco', produto_id: 's', quantidade: 1, unidade: 'un', embalagem: true, rendimento: 10 }] },
+  ], etapas: [{ id: 'e', nome: 'Produzir', material_regra_id: 'emb', opcoes: [{ id: 'm', maquina_id: 'maq', capacidade_minuto: 10, regras_materiais: [
+    { material_opcao_id: 'saco', permitida: false, simultaneos: 1, capacidade_minuto: 1 },
+  ] }] }] });
+  it('preserva a marcação ao reler e mantém o consumo sem aplicar bloqueio, rendimento ou ciclos de embalagem à máquina', () => {
+    const f = lerFicha(JSON.parse(JSON.stringify(receita())));
+    expect(f.materiais[1].opcoes[0].embalagem).toBe(true);
+    expect(calcularProducao(f, 100)).toMatchObject({ incompativel: false, materiais: [{ quantidade: 200 }, { produto_id: 's', quantidade: 10 }], etapas: [{ capacidade: 10, minutosProducao: 10, material_id: undefined }] });
+    const r = simularLote(f, { quantidade: 100, horasDia: 8, escolhas: {}, semTrocaProduto: [], reposicoes: {} }, { materias: [], operadoresPorMaquina: {}, indisponiveis: [] });
+    expect(r?.etapas[0].reposicoesSugeridas).toBe(0);
+    f.materiais[1].opcoes[0].embalagem = false;
+    expect(calcularProducao(f, 100)?.incompativel).toBe(true);
+  });
+  it('planeja consumindo a embalagem e ignora seu bloqueio antigo, mas continua bloqueando matéria-prima de fabricação', () => {
+    const f = receita();
+    const entrada = { hoje: '2026-01-05', calendario: { horaInicio: '08:00', horaFim: '17:00', intervaloMinutos: 60, diasSemana: [1,2,3,4,5] }, maquinas: [{ id: 'maq', nome: 'Máquina', limpezaMinutos: 0, limpezaQuando: 'fim_ordem' as const, operadores: [] }], ordens: [{ id: 'o', numero: 1, produtoId: 'acabado', quantidade: 100, dataNecessaria: '2026-01-05' }], fichas: { acabado: f }, unidades: { p: 'kg', s: 'un' }, saldos: { p: 200, s: 10 }, compras: [], paradas: [], faltas: [], horasExtras: [] };
+    const r = planejar(entrada).ordens[0];
+    expect(r.bloqueio).toBeNull();
+    expect(r.materiais).toContainEqual(expect.objectContaining({ produtoId: 's', quantidade: 10 }));
+    expect(r.etapas[0].minutos).toBe(10);
+    f.etapas[0].opcoes[0].regras_materiais!.push({ material_opcao_id: 'papel', permitida: false, simultaneos: 1 });
+    expect(planejar(entrada).ordens[0].bloqueio).toBe('sem_maquina');
   });
 });

@@ -1,4 +1,4 @@
-import { calcularProducao, converterQuantidade, unidadeCadastrada, type FichaProducao, type UnidadesCadastroPorProduto } from './fichaProducao.ts';
+import { calcularProducao, materiasDaEsteira, converterQuantidade, unidadeCadastrada, type FichaProducao, type UnidadesCadastroPorProduto } from './fichaProducao.ts';
 
 /**
  * Finite-capacity production plan. Pure: the same input always yields the same plan, so the supervisor can
@@ -92,7 +92,8 @@ export function planejar(e: EntradaPlano): Plano {
 
     // Raw materials: registered option first; a substitute only when it is on hand and the machines accept it.
     const escolhas: Record<string, string> = {}; let liberado = 0;
-    const aceita = (_grupoId: string, opcaoId: string) => f.etapas.every(et => et.opcoes.some(o => maquinas.has(o.maquina_id) && o.regras_materiais?.find(x => x.material_opcao_id === opcaoId)?.permitida !== false));
+    const idsEsteira = new Set(materiasDaEsteira(f).map(m => m.id));
+    const aceita = (_grupoId: string, opcaoId: string) => !idsEsteira.has(opcaoId) || f.etapas.every(et => et.opcoes.some(o => maquinas.has(o.maquina_id) && o.regras_materiais?.find(x => x.material_opcao_id === opcaoId)?.permitida !== false));
     for (const g of [...f.materiais.filter(x => !x.segue_grupo_id), ...f.materiais.filter(x => x.segue_grupo_id)]) {
       const avaliar = (opcaoId: string) => {
         const m = calcularProducao(f, ordem.quantidade, { ...escolhas, [g.id]: opcaoId })!.materiais.find(x => x.grupo_id === g.id)!;
@@ -197,8 +198,9 @@ export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
     juntar('produto', o.produtoId, o.id);
     const f = e.fichas[o.produtoId], et = f?.etapas.find(x => x.material_regra_id || x.opcoes.some(m => m.regras_materiais?.length));
     const regras = new Set(et?.opcoes.flatMap(maq => (maq.regras_materiais ?? []).map(r => r.material_opcao_id)));
-    const produtos = new Set(f?.materiais.flatMap(g => g.opcoes.filter(mp => regras.has(mp.id)).map(mp => mp.produto_id)));
-    const mat = o.materiais.find(m => m.grupoId === et?.material_regra_id || produtos.has(m.produtoId));
+    const materiasEsteira = f ? materiasDaEsteira(f) : [];
+    const produtos = new Set(materiasEsteira.filter(mp => regras.has(mp.id)).map(mp => mp.produto_id));
+    const mat = o.materiais.find(m => (m.grupoId === et?.material_regra_id && materiasEsteira.some(mp => mp.produto_id === m.produtoId)) || produtos.has(m.produtoId));
     const maquina = o.etapas.find(x => x.etapaId === et?.id)?.maquinaId;
     if (mat && maquina) juntar('materia_prima', `${mat.produtoId}|${maquina}`, o.id);
   }

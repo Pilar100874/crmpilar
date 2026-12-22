@@ -1,4 +1,4 @@
-export interface OpcaoMaterial { id: string; produto_id: string; quantidade: number; unidade: string; meta_producao?: number; rendimento?: number; perda_max_percentual?: number }
+export interface OpcaoMaterial { id: string; produto_id: string; quantidade: number; unidade: string; embalagem?: boolean; meta_producao?: number; rendimento?: number; perda_max_percentual?: number }
 /** segue_grupo_id: o consumo informado vale por ciclo do grupo indicado (ex.: 1 saco por ciclo da bobina). opcional: a produção pode rodar sem esse item (falta de estoque não bloqueia). */
 export interface GrupoMaterial { id: string; nome: string; opcoes: OpcaoMaterial[]; segue_grupo_id?: string; opcional?: boolean }
 export interface RegraMaterialMaquina { material_opcao_id: string; permitida: boolean; simultaneos: number; /** Finished-product units/minute for this individual raw material; overrides the machine default. */ capacidade_minuto?: number }
@@ -9,6 +9,8 @@ export interface FichaProducao { quantidade_base: number; unidade_produto: strin
 export interface ItemChecklistProducao { id: string; texto: string }
 export const unidadesConsumo = ['un', 'kg', 'g', 'L', 'mL', 'm', 'm²', 'm³'] as const;
 export const unidadesCadastro = ['un', 'kg', 'g', 't', 'L', 'mL', 'm', 'cm', 'm²', 'm³', 'caixa', 'pote', 'saco', 'balde', 'rolo', 'par', 'cento', 'milheiro'] as const;
+/** Packaging is consumed by the recipe, but never constrains machine compatibility or rates. */
+export const materiasDaEsteira = (f: FichaProducao) => f.materiais.flatMap(g => g.opcoes).filter(o => !o.embalagem && o.produto_id);
 export const fichaVazia = (): FichaProducao => ({ quantidade_base: 1, unidade_produto: 'un', materiais: [], etapas: [] });
 
 // Factors relative to grams, millilitres and centimetres; packaging has no implicit conversion.
@@ -68,7 +70,7 @@ export function lerFicha(valor: unknown): FichaProducao {
     ...(typeof f.unidade_id === 'string' && f.unidade_id ? { unidade_id: f.unidade_id } : {}),
     ...(f.funcionarios_extras ? { funcionarios_extras: f.funcionarios_extras.map(a => ({ id: a.id, quantidade: a.quantidade, servico: a.servico })) } : {}),
     ...(Array.isArray(f.checklist) ? { checklist: f.checklist.map(i => ({ id: i.id, texto: i.texto })) } : {}),
-    materiais: f.materiais.map(g => ({ id: g.id, nome: g.nome, ...(g.segue_grupo_id ? { segue_grupo_id: g.segue_grupo_id } : {}), ...(g.opcional ? { opcional: true } : {}), opcoes: g.opcoes.map(o => ({ id: o.id, produto_id: o.produto_id, quantidade: o.quantidade, unidade: o.unidade, meta_producao: o.meta_producao, rendimento: o.rendimento, perda_max_percentual: o.perda_max_percentual })) })),
+    materiais: f.materiais.map(g => ({ id: g.id, nome: g.nome, ...(g.segue_grupo_id ? { segue_grupo_id: g.segue_grupo_id } : {}), ...(g.opcional ? { opcional: true } : {}), opcoes: g.opcoes.map(o => ({ id: o.id, produto_id: o.produto_id, quantidade: o.quantidade, unidade: o.unidade, ...(o.embalagem === true ? { embalagem: true } : {}), meta_producao: o.meta_producao, rendimento: o.rendimento, perda_max_percentual: o.perda_max_percentual })) })),
     etapas: f.etapas.map(e => {
       const grupo = f.materiais.find(g => g.id === e.material_largura_id);
       return { id: e.id, nome: e.nome, material_regra_id: e.material_regra_id || e.material_largura_id,
@@ -99,6 +101,7 @@ export function validarFicha(f: FichaProducao, unidades?: UnidadesCadastroPorPro
       if (ref.segue_grupo_id) return 'Siga um material que tenha rendimento próprio, não outro que também segue ciclo';
     }
     for (const o of g.opcoes) {
+      if (o.embalagem != null && typeof o.embalagem !== 'boolean') return 'Informe se o material é embalagem';
       if (o.produto_id && materiasUsadas.has(o.produto_id)) return 'Não repita a mesma matéria-prima na ficha de produção, inclusive nos substitutos';
       if (o.produto_id) materiasUsadas.add(o.produto_id);
       if (!o.produto_id || !o.unidade || !Number.isFinite(o.quantidade) || o.quantidade <= 0) return 'Selecione a matéria-prima, a unidade e uma quantidade positiva';
@@ -146,14 +149,14 @@ export function calcularProducao(f: FichaProducao, quantidade: number, escolhas:
     const base = rend ? quantidade / rend * o.quantidade : quantidade / f.quantidade_base * o.quantidade;
     const ciclos = rend ? quantidade / rend : null;
     const perda = o.perda_max_percentual ?? 0;
-    return { grupo_id: g.id, opcao_id: o.id, produto_id: o.produto_id, quantidade: base, rendimento: ref ? undefined : o.rendimento, segue_grupo_id: g.segue_grupo_id, ciclos, quantidade_com_perda: base * (1 + perda / 100), perda_max_percentual: perda, unidade: o.unidade, meta_producao: o.meta_producao };
+    return { grupo_id: g.id, opcao_id: o.id, produto_id: o.produto_id, embalagem: o.embalagem === true, quantidade: base, rendimento: ref ? undefined : o.rendimento, segue_grupo_id: g.segue_grupo_id, ciclos, quantidade_com_perda: base * (1 + perda / 100), perda_max_percentual: perda, unidade: o.unidade, meta_producao: o.meta_producao };
   });
   const etapas = f.etapas.map(e => {
     const o = e.opcoes.find(o => o.id === escolhas[e.id]) || e.opcoes[0];
-    const aplicaveis = (o.regras_materiais ?? []).filter(r => materiais.some(m => m.opcao_id === r.material_opcao_id));
+    const aplicaveis = (o.regras_materiais ?? []).filter(r => materiais.some(m => !m.embalagem && m.opcao_id === r.material_opcao_id));
     // Several consumed materials may constrain a machine: the slowest rate wins, never multiply their yields.
     const regra = aplicaveis.reduce<RegraMaterialMaquina | undefined>((atual, r) => !atual || (r.capacidade_minuto ?? o.capacidade_minuto * r.simultaneos) < (atual.capacidade_minuto ?? o.capacidade_minuto * atual.simultaneos) ? r : atual, undefined);
-    const material = materiais.find(m => m.opcao_id === regra?.material_opcao_id) ?? materiais.find(m => m.grupo_id === e.material_regra_id);
+    const material = materiais.find(m => !m.embalagem && m.opcao_id === regra?.material_opcao_id) ?? materiais.find(m => !m.embalagem && m.grupo_id === e.material_regra_id);
     const simultaneos = regra?.simultaneos ?? 1;
     const erro = aplicaveis.some(r => !r.permitida) ? 'A máquina não aceita a matéria-prima selecionada' : null;
     const capacidade = regra?.capacidade_minuto ?? o.capacidade_minuto * simultaneos;

@@ -129,3 +129,25 @@ describe('digitação dos setups da esteira', () => {
     expect(input).toHaveValue('0');
   });
 });
+
+
+it('marca embalagem nas duas apresentações, oculta na esteira e permite bloquear uma matéria-prima individual', async () => {
+  function Materiais() {
+    const [ficha, setFicha] = useState<FichaProducao>({ ...fichaVazia(), materiais: [
+      { id: 'g', nome: 'Papel', opcoes: [{ id: 'papel', produto_id: 'p', quantidade: 1, unidade: 'kg' }] },
+      { id: 'emb', nome: 'Saco', opcoes: [{ id: 'saco', produto_id: 's', quantidade: 1, unidade: 'un' }] },
+    ], etapas: [{ id: 'e', nome: 'Produzir', opcoes: [{ id: 'm', maquina_id: 'maq', capacidade_minuto: 10 }] }] });
+    return <><FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[{ id: 'p', nome: 'Papel', ativo: true, materia_prima: true, unidade: 'kg' }, { id: 's', nome: 'Saco', ativo: true, materia_prima: true, unidade: 'un' }]} maquinas={[{ id: 'maq', nome: 'Rebobinadeira', codigo: 'M', ativo: true }]} /><output data-testid="ficha-salva">{JSON.stringify(ficha)}</output></>;
+  }
+  await act(async () => { render(<Materiais />); });
+  fireEvent.click(screen.getByRole('button', { name: 'Etapa 2: Materiais' }));
+  fireEvent.click(screen.getByLabelText('É embalagem material 2 opção 1'));
+  expect(JSON.parse(screen.getByTestId('ficha-salva').textContent!).materiais[1].opcoes[0].embalagem).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Ver em tabela rápida' }));
+  expect(screen.getByLabelText('É embalagem material 2 opção 1')).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: Máquinas' }));
+  expect(screen.queryByRole('checkbox', { name: 'Roda Saco na máquina Rebobinadeira' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('Roda Papel na máquina Rebobinadeira'));
+  expect(screen.getByText('Não roda nesta máquina')).toBeInTheDocument();
+  expect(JSON.parse(screen.getByTestId('ficha-salva').textContent!).etapas[0].opcoes[0].regras_materiais).toEqual([{ material_opcao_id: 'papel', permitida: false, simultaneos: 1 }]);
+});
