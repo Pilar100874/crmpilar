@@ -26,7 +26,7 @@ export function FichaSequenciaProducao({ dados, hoje }: { dados: DadosProducao; 
   const prazo = (l: LinhaSequencia) => l.prazo.dias == null ? "sem previsão de produzir" : l.prazo.dias > 0 ? `${l.prazo.dias} dia(s) depois do solicitado` : l.prazo.dias < 0 ? `${-l.prazo.dias} dia(s) de folga` : "no dia solicitado";
   const visiveis = ficha.linhas.filter(l => filtro === "todas" || (filtro === "quebra" ? l.quebras.length > 0 : l.prazo.emRisco));
 
-  if (!ficha.linhas.length) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem na sequência de produção">A ficha completa aparece quando houver ordens abertas. Monte a fila na aba Prioridades e fila.</EstadoVazio>;
+  if (!ficha.linhas.length) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem na sequência de produção">A ficha completa aparece quando houver ordens abertas. Monte a fila na aba Mudar a fila.</EstadoVazio>;
   return <div className="space-y-3" data-testid="ficha-sequencia">
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       <Indicador icone={ListOrdered} rotulo="Ordens na sequência" valor={ficha.linhas.length} tom="primario" aoClicar={() => setFiltro("todas")} />

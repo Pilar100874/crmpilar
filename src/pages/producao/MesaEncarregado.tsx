@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, FileText, CalendarX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, UserX, Wrench } from "lucide-react";
+import { Bot, Boxes, CalendarDays, FileText, CalendarX, PackageX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, mensagemErro, sb, Titulo } from "@/components/producao/comum";
+import { AcompanhamentoProducao } from "@/components/producao/AcompanhamentoProducao";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
+import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { FilaProducao } from "@/components/producao/FilaProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
@@ -18,29 +20,33 @@ import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
 import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, Indicador, PrimeirosPassos } from "@/components/producao/visual";
 import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
+import { agendaDosDias, faltasDeMaterial } from "@/lib/producao/acompanhamento";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
-const ABAS = [["fila", "Prioridades e fila", ListOrdered], ["ficha", "Ficha completa", FileText], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
+const ABAS = [["acompanhar", "Hoje e próximos dias", CalendarDays], ["previsoes", "Falta de material e quebras", TriangleAlert], ["horas", "Simular horas extras", Clock], ["ficha", "Ficha completa", FileText], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["materia", "Conferir matéria-prima", PackageSearch], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
 /** One line under the tabs saying what the open tab is for. */
 const EXPLICA: Record<string, string> = {
-  fila: "A ordem em que as produções serão feitas. Gere tudo automaticamente, marque o que é prioridade ou junte itens iguais: você vê quem passa a atrasar antes de aprovar.",
+  acompanhar: "O que o sistema planejou para hoje e para os próximos dias de trabalho, máquina por máquina, com o que ameaça cada ordem.",
+  previsoes: "Veja com antecedência a matéria-prima que vai acabar antes de a fila terminar, quanto comprar e até quando, além das outras quebras previstas.",
+  horas: "Simule horas extras de hoje ou de dias à frente e veja quais ordens voltam ao prazo e quanto custa, antes de aprovar.",
   ficha: "A sequência inteira, ordem por ordem: tempos, saldo de matéria-prima que passa de uma para a próxima, o que vai dar quebra e a data prevista contra a solicitada.",
   ocorrencias: "Informe quem faltou e qual máquina parou. O plano se ajusta e mostra quem pode cobrir.",
-  previsoes: "O que pode parar a produção nos próximos dias: falta de matéria-prima, de operador ou de máquina.",
-  horas: "Quanto de hora extra é preciso para as ordens atrasadas voltarem ao prazo, e o que já está programado.",
-  reposicao: "Produtos abaixo do estoque mínimo da unidade. Só viram ordem de produção depois que você aprovar.",
   materia: "Peça a matéria-prima com antecedência e confira no local. A ordem só começa com tudo conferido.",
+  fila: "O sistema já monta a fila sozinho. Use esta parte só quando quiser mudar algo: marcar uma prioridade, juntar itens iguais ou gerar tudo de novo. Você vê quem passa a atrasar antes de aprovar.",
+  reposicao: "Produtos abaixo do estoque mínimo da unidade. Só viram ordem de produção depois que você aprovar.",
   config: "Turno, dias de trabalho, prazo padrão e tempo de limpeza de cada máquina.",
 };
 
 /** Supervisor desk: simulate before approving, or let the system manage the plan on its own. */
 export default function MesaEncarregado() {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
-  const [params, setParams] = useSearchParams(), aba = ABAS.some(a => a[0] === params.get("aba")) ? params.get("aba")! : "fila";
+  const [params, setParams] = useSearchParams(), aba = ABAS.some(a => a[0] === params.get("aba")) ? params.get("aba")! : "acompanhar";
   const hoje = hojeIso();
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
+  const faltasMaterial = useMemo(() => (data && plano ? faltasDeMaterial(plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, plano, hoje]);
+  const paraHoje = useMemo(() => (data && plano ? agendaDosDias(plano, data.requisicoes, [hoje])[0].ordens : 0), [data, plano, hoje]);
   const ajuste = useMemo(() => (data ? ajusteAutomatico(data, hoje) : null), [data, hoje]);
   const { data: decisoes = [] } = useQuery({ queryKey: ["producao", "decisoes", estabelecimentoId], enabled: !!estabelecimentoId, queryFn: async () => {
     const { data: d, error } = await sb.from("producao_decisoes").select("id, resumo, automatico, created_at").eq("estabelecimento_id", estabelecimentoId).order("created_at", { ascending: false }).limit(6);
@@ -76,25 +82,30 @@ export default function MesaEncarregado() {
   const avisos: Record<string, number> = { ocorrencias: data.paradas.length + faltasHoje, previsoes: plano.alertas.length, materia: data.requisicoes.filter(q => q.status !== "conferida").length };
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <CabecalhoPcp tela="mesa" icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Organize a fila simulando antes de aprovar, informe faltas e máquinas paradas e veja o que pode atrasar."
+    <CabecalhoPcp tela="mesa" icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Acompanhe o que o sistema planejou para hoje e os próximos dias, antecipe a falta de material e simule horas extras. A fila só muda por você quando quiser."
       acoes={<label className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm sm:w-auto ${data.config.piloto_automatico ? "border-primary/50 bg-primary/10" : "bg-card"}`}><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Piloto automático</span><span className="block text-xs text-muted-foreground">{data.config.piloto_automatico ? "Ligado: remaneja sozinho, mesmo com a tela fechada" : "Desligado: você aprova cada mudança"}</span></span><Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>} />
     <ComoUsar id="mesa" passos={[
-      { titulo: "Veja os números", texto: "Os quadros abaixo mostram o que pede atenção; toque em um deles para abrir a parte certa." },
-      { titulo: "Monte a fila", texto: "Gere tudo automaticamente, marque com a estrela o que é prioridade ou junte itens iguais. Nada muda na produção até você aprovar." },
-      { titulo: "Informe os imprevistos", texto: "Registre quem faltou e a máquina que parou; o plano se ajusta." },
-      { titulo: "Garanta a matéria-prima", texto: "Solicite com antecedência e confira no local antes de a ordem começar." },
+      { titulo: "Acompanhe o dia", texto: "O sistema planeja sozinho. Veja o que está previsto para hoje e para os próximos dias e aja só no que estiver marcado como problema." },
+      { titulo: "Antecipe a falta de material", texto: "Veja qual matéria-prima acaba antes de a fila terminar, quanto comprar e até quando ela precisa chegar." },
+      { titulo: "Simule horas extras", texto: "Teste horas extras de hoje ou de dias à frente e veja quais ordens voltam ao prazo e o custo, antes de aprovar." },
+      { titulo: "Mude só se quiser", texto: "Informe faltas e máquinas paradas; para alterar a ordem da fila, use Mudar a fila. Nada muda na produção sem a sua aprovação." },
     ]} />
     <PrimeirosPassos dados={data} />
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="mesa-resumo">
-      <Indicador icone={ListOrdered} rotulo="Ordens na fila" valor={plano.ordens.length} tom="primario" aoClicar={() => irAba("fila")} />
-      <Indicador icone={CalendarX} rotulo="Fora do prazo" valor={atrasadas} detalhe={atrasadas ? "ver na ficha completa" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba("ficha")} />
-      <Indicador icone={Wrench} rotulo="Máquinas paradas" valor={data.paradas.length} tom={data.paradas.length ? "ruim" : "bom"} aoClicar={() => irAba("ocorrencias")} />
-      <Indicador icone={UserX} rotulo="Faltas hoje" valor={faltasHoje} tom={faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
+      <Indicador icone={CalendarDays} rotulo="Previsto para hoje" valor={paraHoje} detalhe={`${plano.ordens.length} ordem(ns) na fila`} tom="primario" aoClicar={() => irAba("acompanhar")} />
+      <Indicador icone={CalendarX} rotulo="Prazos em risco" valor={atrasadas} detalhe={atrasadas ? "simule horas extras" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba(atrasadas ? "horas" : "ficha")} testId="mesa-prazos" />
+      <Indicador icone={PackageX} rotulo="Material que vai faltar" valor={faltasMaterial.length} detalhe={faltasMaterial.length ? "compre ou antecipe a entrega" : "saldo e compras cobrem a fila"} tom={faltasMaterial.length ? "ruim" : "bom"} aoClicar={() => irAba("previsoes")} testId="mesa-falta-material" />
+      <Indicador icone={Wrench} rotulo="Paradas e faltas hoje" valor={data.paradas.length + faltasHoje} detalhe={`${data.paradas.length} máquina(s) · ${faltasHoje} falta(s)`} tom={data.paradas.length ? "ruim" : faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
     </div>
     {data.config.piloto_automatico
       ? <p className="rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, mesmo com esta tela fechada: age na hora em que algo é lançado na produção e confere tudo de novo a cada hora. Nunca tira a posição de um pedido com entrega programada.{data.config.piloto_ultima_execucao && <span className="block text-xs text-muted-foreground" data-testid="piloto-ultima">Última conferência automática: {new Date(data.config.piloto_ultima_execucao).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>}</p>
       : ajuste?.remanejadas ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/50 bg-warning/5 p-2.5 text-sm"><p className="min-w-0 flex-1 basis-56">{ajuste.remanejadas} ordem(ns) estão em máquina que não pode produzir. Ajuste sugerido: {ajuste.resumo}.</p><Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste sugerido</Button></div> : null}
 
+    <Tabs value={aba} onValueChange={irAba}>
+      <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{!!avisos[id] && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{avisos[id]}</span>}</TabsTrigger>)}</TabsList>
+      <p className="mt-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground" data-testid="explica-aba">{EXPLICA[aba]}</p>
+      <TabsContent value="acompanhar" className="space-y-4">
+        <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />
     <section className="space-y-2" aria-label="Setores e encarregados" data-testid="mesa-setores">
       <Titulo lado={<Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to="/vendas-config?tab=maquinas">Setores e máquinas</Link></Button>}>Setores e encarregados</Titulo>
       {!(data.setores ?? []).length ? <p className="rounded-lg border border-warning/40 bg-warning/5 p-2.5 text-sm">Nenhum setor cadastrado. Cadastre os setores com seus encarregados e informe o setor de cada máquina.</p>
@@ -106,10 +117,7 @@ export default function MesaEncarregado() {
           <div className="mt-auto flex flex-wrap gap-1 pt-1">{g.setor && <Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to={`/producao/tv?setor=${g.setor.id}`}>Quadro do setor</Link></Button>}<Button size="sm" variant="outline" className="h-6 px-2 text-xs" asChild><Link to={`/producao/setor?maquina=${g.maquinas[0].id}`}>Rotina</Link></Button></div>
         </div>)}</div>}
     </section>
-
-    <Tabs value={aba} onValueChange={irAba}>
-      <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{!!avisos[id] && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{avisos[id]}</span>}</TabsTrigger>)}</TabsList>
-      <p className="mt-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground" data-testid="explica-aba">{EXPLICA[aba]}</p>
+      </TabsContent>
       <TabsContent value="fila" className="space-y-3">
         <FilaProducao dados={data} hoje={hoje} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} />
         {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>
@@ -117,7 +125,7 @@ export default function MesaEncarregado() {
       </TabsContent>
       <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
       <TabsContent value="ocorrencias"><OcorrenciasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
-      <TabsContent value="previsoes"><PrevisoesProducao dados={data} hoje={hoje} /></TabsContent>
+      <TabsContent value="previsoes" className="space-y-4"><FaltaMaterialProducao dados={data} hoje={hoje} /><div className="space-y-2"><Titulo>Outras quebras previstas</Titulo><PrevisoesProducao dados={data} hoje={hoje} /></div></TabsContent>
       <TabsContent value="horas"><HorasExtrasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
       <TabsContent value="reposicao"><ReposicaoProducao dados={data} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="materia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
