@@ -1,5 +1,6 @@
 import { EstoqueMinimoCampos } from './EstoqueMinimoCampos';
 import { useState, useEffect, useMemo } from "react";
+import { filtroNcm } from "@/lib/produtos/buscaNcm";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { createPortal } from "react-dom";
@@ -1305,11 +1306,54 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     setShowDialog(true);
   };
 
-  // Filtra NCMs pela busca
-  const filteredNcm = ncmCodigos.filter(ncm => 
-    ncm.codigo.toLowerCase().includes(ncmSearch.toLowerCase()) ||
-    ncm.descricao.toLowerCase().includes(ncmSearch.toLowerCase())
-  );
+  // Busca de NCM direto no banco (por código ou por texto da descrição),
+  // porque a tabela tem mais códigos do que cabe em uma única leitura.
+  const [ncmResultados, setNcmResultados] = useState<NcmCodigo[] | null>(null);
+  const [ncmBuscando, setNcmBuscando] = useState(false);
+  useEffect(() => {
+    if (!ncmOpen) return;
+    const filtro = filtroNcm(ncmSearch);
+    if (filtro.tipo === "todos") {
+      setNcmResultados(null);
+      setNcmBuscando(false);
+      return;
+    }
+    let ativo = true;
+    setNcmBuscando(true);
+    const timer = setTimeout(async () => {
+      let q = supabase.from('ncm_codigos').select('*').order('codigo').limit(50);
+      if (filtro.tipo === "codigo") q = q.ilike('codigo', filtro.padrao);
+      else filtro.padroes.forEach((p) => { q = q.ilike('descricao', p); });
+      const { data, error } = await q;
+      if (!ativo) return;
+      setNcmBuscando(false);
+      if (error) {
+        toast.error("Não foi possível buscar os NCM");
+        return;
+      }
+      const lista = (data || []) as NcmCodigo[];
+      setNcmResultados(lista);
+      setNcmCodigos((prev) => {
+        const ids = new Set(prev.map((n) => n.id));
+        const novos = lista.filter((n) => !ids.has(n.id));
+        return novos.length ? [...prev, ...novos] : prev;
+      });
+    }, 250);
+    return () => { ativo = false; clearTimeout(timer); };
+  }, [ncmSearch, ncmOpen]);
+
+  // NCM já gravado no produto que ficou fora da primeira leitura da lista
+  useEffect(() => {
+    const id = formData.ncm_id;
+    if (!id || loading || ncmCodigos.some((n) => n.id === id)) return;
+    let ativo = true;
+    supabase.from('ncm_codigos').select('*').eq('id', id).maybeSingle().then(({ data }) => {
+      if (ativo && data) setNcmCodigos((prev) => prev.some((n) => n.id === data.id) ? prev : [...prev, data as NcmCodigo]);
+    });
+    return () => { ativo = false; };
+  }, [formData.ncm_id, loading, ncmCodigos]);
+
+  const filteredNcm = ncmResultados ?? ncmCodigos;
 
   const selectedNcmDisplay = ncmCodigos.find(n => n.id === formData.ncm_id);
 
@@ -1610,15 +1654,17 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                           </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-[calc(100vw-2rem)] sm:w-[500px] p-0" align="start">
-                          <Command>
+                          <Command shouldFilter={false}>
                             <CommandInput 
-                              placeholder="Buscar NCM..." 
+                              placeholder="Buscar por código ou descrição..." 
                               value={ncmSearch}
                               onValueChange={setNcmSearch}
                             />
                             <CommandList>
                               <CommandEmpty>
-                                {ncmCodigos.length === 0 
+                                {ncmBuscando
+                                  ? "Buscando..."
+                                  : ncmCodigos.length === 0 
                                   ? "Nenhum NCM cadastrado. Configure os códigos NCM em 'Códigos NCM'."
                                   : "Nenhum NCM encontrado."}
                               </CommandEmpty>
