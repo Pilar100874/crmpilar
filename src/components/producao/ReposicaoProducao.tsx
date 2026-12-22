@@ -5,21 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { qtd } from "@/lib/estoque/contexto";
-import { sugerirReposicao, type SugestaoReposicao } from "@/lib/producao/chaoDeFabrica";
-import { fichasDe, pedidoPrioritario, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
+import type { SugestaoReposicao } from "@/lib/producao/chaoDeFabrica";
+import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
+import { fichasDe, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { somarDias } from "@/lib/producao/planejamento";
 import { mensagemErro, nomesDe, numero, sb, Titulo, Vazio } from "./comum";
 
 /** Stock replenishment: suggested by unit minimums, turned into a production order only when approved. */
 export function ReposicaoProducao({ dados, hoje, usuarioId, estabelecimentoId, recarregar }: { dados: DadosProducao; hoje: string; usuarioId: string | null; estabelecimentoId: string; recarregar: () => void }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
-  const sugestoes = useMemo(() => sugerirReposicao(
-    dados.saldosUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo), minimo: Number(s.estoque_minimo) })),
-    // Everything being produced into the unit's stock: replenishment and what customer orders are waiting for.
-    dados.ordens.filter(o => o.motivo === "reposicao_estoque" || pedidoPrioritario(o)).map(o => ({ produtoId: o.produto_id, reposicaoUnidadeId: o.reposicao_unidade_id ?? o.unidade_id, restante: restante(o) })),
-    Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),
-    dados.comprometidos ?? [],
-  ), [dados, fichas]);
+  const sugestoes = useMemo(() => reposicoesSugeridas(dados), [dados]);
   const [edicao, setEdicao] = useState<Record<string, { quantidade?: string; prazo?: string }>>({}), [gravando, setGravando] = useState(false);
   const chave = (s: SugestaoReposicao) => `${s.produtoId}|${s.unidadeId}`;
   const valores = (s: SugestaoReposicao) => ({ quantidade: edicao[chave(s)]?.quantidade ?? String(s.sugerido).replace(".", ","), prazo: edicao[chave(s)]?.prazo ?? somarDias(hoje, 7) });

@@ -12,7 +12,9 @@ export interface ParadaPlano { maquinaId: string; inicio: string; retorno: strin
 export interface FaltaPlano { funcionarioId: string; data: string }
 export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
 export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
-export interface OrdemPlano { prioridadePedido?: boolean; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */ nivel?: number | null; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+/** Queue level: what the user chose, else customer orders (1) ahead of everything else (0). */
+export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido'>) => o.nivel ?? (o.prioridadePedido ? 1 : 0);
 export interface EntradaPlano {
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
   /** In queue order: the first one is produced first. */
@@ -84,7 +86,7 @@ export function planejar(e: EntradaPlano): Plano {
   };
   const plano: Plano = { ordens: [], alertas: [], setupMinutos: 0, uso: {} };
 
-  for (const ordem of [...e.ordens].sort((a, b) => Number(!!b.prioridadePedido) - Number(!!a.prioridadePedido))) {
+  for (const ordem of [...e.ordens].sort((a, b) => nivelDaOrdem(b) - nivelDaOrdem(a))) {
     const r: OrdemPlanejada = { id: ordem.id, numero: ordem.numero, produtoId: ordem.produtoId, dataNecessaria: ordem.dataNecessaria, inicio: null, fim: null, atrasoDias: 0, bloqueio: null, etapas: [], materiais: [], remanejada: false };
     plano.ordens.push(r);
     const f = e.fichas[ordem.produtoId];
@@ -186,15 +188,24 @@ export function ultrapassagens(antes: string[], depois: string[], travadas: Set<
 export const idsTravados = (ordens: OrdemPlano[]) => new Set(ordens.filter(o => o.travada).map(o => o.id));
 
 export interface SugestaoAgrupamento { tipo: 'produto' | 'materia_prima'; chave: string; ordemIds: string[]; economiaMinutos: number; /** Whole queue after grouping. */ sequencia: string[] }
+export interface GrupoPossivel extends SugestaoAgrupamento {
+  /** Orders that start missing their deadline if the group is formed. */ novasAtrasadas: number; /** Some order ends up later than its deadline by more than today. */ piora: boolean;
+  /** Forming it would pass ahead of a scheduled delivery. */ travado: boolean;
+  /** Level the whole group runs at (the highest among its orders) and the orders raised to it. */ nivel: number; elevadas: string[];
+}
 /**
- * Orders worth running back to back: same product (no new setup) or same raw material on the same machine
- * (no material change). Only groupings that save time without making any order late are suggested.
+ * Every set of orders that could run back to back: same product (no new setup) or same raw material on the same
+ * machine (no material change), with what forming it costs. With `entreNiveis` a group may join customer orders
+ * and replenishment; the lower ones are raised to the level of the highest so they really run together.
  */
-export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
-  const base = planejar(e), grupos = new Map<string, { tipo: 'produto' | 'materia_prima'; chave: string; ids: string[] }>();
-  const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const prioridade = !!e.ordens.find(o => o.id === id)?.prioridadePedido; const g = grupos.get(tipo + prioridade + chave) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(tipo + prioridade + chave, g); };
+export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean } = {}): GrupoPossivel[] {
+  const base = planejar(e), nivelDe = new Map(e.ordens.map(o => [o.id, nivelDaOrdem(o)]));
+  const fila = [...e.ordens].sort((a, b) => nivelDaOrdem(b) - nivelDaOrdem(a)), filaIds = fila.map(o => o.id);
+  const grupos = new Map<string, { tipo: 'produto' | 'materia_prima'; chave: string; ids: string[] }>();
+  const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const k = tipo + (opcoes.entreNiveis ? '' : nivelDe.get(id)) + '|' + chave; const g = grupos.get(k) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(k, g); };
   for (const o of base.ordens) {
-    if (o.bloqueio) continue;
+    // An order that cannot be produced yet is still the same item: the user may line it up with its equals.
+    if (o.bloqueio) { if (opcoes.entreNiveis) juntar('produto', o.produtoId, o.id); continue; }
     juntar('produto', o.produtoId, o.id);
     const f = e.fichas[o.produtoId], et = f?.etapas.find(x => x.material_regra_id || x.opcoes.some(m => m.regras_materiais?.length));
     const regras = new Set(et?.opcoes.flatMap(maq => (maq.regras_materiais ?? []).map(r => r.material_opcao_id)));
@@ -204,21 +215,28 @@ export function sugerirAgrupamentos(e: EntradaPlano): SugestaoAgrupamento[] {
     const maquina = o.etapas.find(x => x.etapaId === et?.id)?.maquinaId;
     if (mat && maquina) juntar('materia_prima', `${mat.produtoId}|${maquina}`, o.id);
   }
-  const vistos = new Set<string>(), sugestoes: SugestaoAgrupamento[] = [];
+  const vistos = new Set<string>(), achados: GrupoPossivel[] = [], travadas = idsTravados(e.ordens);
   for (const g of grupos.values()) {
     if (g.ids.length < 2) continue;
-    const posicoes = g.ids.map(id => e.ordens.findIndex(o => o.id === id));
-    if (posicoes[posicoes.length - 1] - posicoes[0] === g.ids.length - 1) continue; // already together
-    const membros = new Set(g.ids), nova = e.ordens.filter(o => !membros.has(o.id));
-    nova.splice(posicoes[0], 0, ...e.ordens.filter(o => membros.has(o.id)));
-    if (ultrapassagens(e.ordens.map(o => o.id), nova.map(o => o.id), idsTravados(e.ordens)).length) continue; // scheduled deliveries keep their place
-    const assinatura = nova.map(o => o.id).join(',');
+    const membros = new Set(g.ids), ids = filaIds.filter(id => membros.has(id)), posicoes = ids.map(id => filaIds.indexOf(id));
+    const nivel = Math.max(...ids.map(id => nivelDe.get(id)!)), elevadas = ids.filter(id => nivelDe.get(id)! < nivel);
+    if (!elevadas.length && posicoes[posicoes.length - 1] - posicoes[0] === ids.length - 1) continue; // already together
+    const nova = fila.filter(o => !membros.has(o.id));
+    nova.splice(posicoes[0], 0, ...fila.filter(o => membros.has(o.id)).map(o => (elevadas.includes(o.id) ? { ...o, nivel } : o)));
+    const sequencia = nova.map(o => o.id), assinatura = sequencia.join(',');
     if (vistos.has(assinatura)) continue; vistos.add(assinatura);
-    const simulado = planejar({ ...e, ordens: nova }), economia = base.setupMinutos - simulado.setupMinutos;
-    if (economia > 1e-6 && !compararPlanos(base, simulado).novasAtrasadas.length && !simulado.ordens.some(o => o.atrasoDias > (base.ordens.find(b => b.id === o.id)?.atrasoDias ?? 0))) sugestoes.push({ tipo: g.tipo, chave: g.chave, ordemIds: g.ids, economiaMinutos: economia, sequencia: nova.map(o => o.id) });
+    const comum = { tipo: g.tipo, chave: g.chave, ordemIds: ids, sequencia, nivel, elevadas };
+    // Scheduled deliveries keep their place: such a group is listed, never simulated.
+    if (ultrapassagens(filaIds, sequencia, travadas).length) { achados.push({ ...comum, economiaMinutos: 0, novasAtrasadas: 0, piora: false, travado: true }); continue; }
+    const simulado = planejar({ ...e, ordens: nova }), novasAtrasadas = compararPlanos(base, simulado).novasAtrasadas.length;
+    achados.push({ ...comum, economiaMinutos: base.setupMinutos - simulado.setupMinutos, novasAtrasadas, travado: false,
+      piora: novasAtrasadas > 0 || simulado.ordens.some(o => o.atrasoDias > (base.ordens.find(b => b.id === o.id)?.atrasoDias ?? 0)) });
   }
-  return sugestoes.sort((a, b) => b.economiaMinutos - a.economiaMinutos);
+  return achados.sort((a, b) => Number(a.travado) - Number(b.travado) || Number(a.piora) - Number(b.piora) || b.economiaMinutos - a.economiaMinutos);
 }
+/** Only the groupings worth suggesting: they save time, delay nobody and respect scheduled deliveries. */
+export const sugerirAgrupamentos = (e: EntradaPlano): SugestaoAgrupamento[] =>
+  gruposPossiveis(e).filter(g => !g.travado && !g.piora && g.economiaMinutos > 1e-6).sort((a, b) => b.economiaMinutos - a.economiaMinutos);
 
 export interface PlanoHorasExtras { extras: HoraExtraPlano[]; plano: Plano; /** Late orders overtime cannot recover. */ semSolucao: string[]; minutos: number }
 /** Smallest overtime (earliest days first, on the machine that holds each late order) that puts orders back on time. */

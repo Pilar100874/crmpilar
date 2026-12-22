@@ -1,0 +1,42 @@
+import { sugerirReposicao, type SugestaoReposicao } from './chaoDeFabrica';
+import { ajusteAutomatico, fichasDe, pedidoPrioritario, restante, type DadosProducao, type OrdemProducao } from './dadosProducao';
+import { somarDias } from './planejamento';
+
+/** Days given to a replenishment order created from a minimum-stock suggestion. */
+export const PRAZO_REPOSICAO_DIAS = 7;
+export const idNovaReposicao = (s: Pick<SugestaoReposicao, 'produtoId' | 'unidadeId'>) => `nova:${s.produtoId}:${s.unidadeId}`;
+
+/** Minimum-stock replenishments still without a production order. */
+export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
+  const fichas = fichasDe(d);
+  return sugerirReposicao(
+    d.saldosUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo), minimo: Number(s.estoque_minimo) })),
+    // Everything being produced into the unit's stock: replenishment and what customer orders are waiting for.
+    d.ordens.filter(o => o.motivo === 'reposicao_estoque' || pedidoPrioritario(o)).map(o => ({ produtoId: o.produto_id, reposicaoUnidadeId: o.reposicao_unidade_id ?? o.unidade_id, restante: restante(o) })),
+    Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),
+    d.comprometidos ?? [],
+  );
+}
+
+export interface RespostasGeracao { /** People who did not come to work today. */ ausentes: string[]; /** Machines under maintenance today. */ emManutencao: string[]; /** Minimum-stock replenishments to turn into orders. */ reposicoes: SugestaoReposicao[] }
+/**
+ * "Generate everything": the plan the system builds by itself from two answers — who came to work and which
+ * machines are under maintenance. Pure: nothing is written; the screen saves only what the user approves.
+ */
+export function simularGeracao(d: DadosProducao, hoje: string, r: RespostasGeracao) {
+  const jaFaltou = new Set(d.faltas.filter(f => f.data === hoje).map(f => f.funcionario_id));
+  const jaParada = new Set([...d.paradas.map(p => p.maquina_id), ...d.maquinas.filter(m => m.em_manutencao).map(m => m.id)]);
+  const novasFaltas = [...new Set(r.ausentes)].filter(id => !jaFaltou.has(id)), novasParadas = [...new Set(r.emManutencao)].filter(id => !jaParada.has(id));
+  const fichas = fichasDe(d), prazo = somarDias(hoje, PRAZO_REPOSICAO_DIAS);
+  const novasOrdens: OrdemProducao[] = r.reposicoes.map(s => ({
+    id: idNovaReposicao(s), numero: 0, produto_id: s.produtoId, quantidade: s.sugerido, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: prazo, data_necessaria: prazo,
+    status: 'aberta', orcamento_id: null, motivo: 'reposicao_estoque', motivo_detalhe: s.detalhe, unidade_id: fichas[s.produtoId]?.unidade_id ?? null, reposicao_unidade_id: s.unidadeId,
+    sequencia: Number.MAX_SAFE_INTEGER, sequencia_aprovada: false, maquina_id: null, observacoes: null, created_at: `${hoje}T00:00:00`,
+  }));
+  const dados: DadosProducao = {
+    ...d, ordens: [...d.ordens, ...novasOrdens],
+    faltas: [...d.faltas, ...novasFaltas.map(id => ({ id: `nova:${id}`, funcionario_id: id, data: hoje, motivo: null }))],
+    paradas: [...d.paradas, ...novasParadas.map(id => ({ id: `nova:${id}`, maquina_id: id, motivo: 'manutencao', descricao: null, inicio: `${hoje}T00:00:00`, previsao_retorno: null }))],
+  };
+  return { dados, novasFaltas, novasParadas, novasOrdens, prazoReposicao: prazo, ...ajusteAutomatico(dados, hoje) };
+}

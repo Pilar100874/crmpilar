@@ -1,12 +1,14 @@
 import type { RegraEnvio, SetorProducao } from './tipos.ts';
 import { lerFicha, type FichaProducao } from './fichaProducao.ts';
-import { planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
+import { nivelDaOrdem, planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
 
 export interface ConfigProducao { prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
 export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, piloto_automatico: false, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
 export interface OrdemProducao {
   sequencia_aprovada?: boolean; created_at?: string; id: string; numero: number; produto_id: string; quantidade: number; quantidade_produzida: number; quantidade_perda: number; data_prevista: string; data_necessaria: string | null;
   status: string; orcamento_id: string | null; motivo: string | null; motivo_detalhe: string | null; unidade_id: string | null; reposicao_unidade_id: string | null; sequencia: number; maquina_id: string | null; observacoes: string | null;
+  /** Queue level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */
+  prioridade_nivel?: number | null;
 }
 export interface DadosProducao {
   config: ConfigProducao;
@@ -57,11 +59,11 @@ export const entregaProgramada = (d: Pick<DadosProducao, 'pedidos'>, o: Pick<Ord
 export const pedidoPrioritario = (o: Pick<OrdemProducao, 'orcamento_id' | 'motivo'>) => !!o.orcamento_id || o.motivo === 'pedido_cliente';
 
 /** Engine input from what is saved; `fila` overrides queue order and fixed machines for a simulation. */
-export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: string; maquinaId: string | null }[]): EntradaPlano {
+export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: string; maquinaId: string | null; nivel?: number | null }[]): EntradaPlano {
   const porId = new Map(d.ordens.map(o => [o.id, o]));
-  const ordens: OrdemPlano[] = (fila ?? d.ordens.map(o => ({ id: o.id, maquinaId: o.maquina_id }))).flatMap(f => {
+  const ordens: OrdemPlano[] = (fila ?? d.ordens.map(o => ({ id: o.id, maquinaId: o.maquina_id } as { id: string; maquinaId: string | null; nivel?: number | null }))).flatMap(f => {
     const o = porId.get(f.id);
-    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), travada: !!entregaProgramada(d, o), maquinaId: f.maquinaId }] : [];
+    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), travada: !!entregaProgramada(d, o), maquinaId: f.maquinaId, nivel: (f.nivel !== undefined ? f.nivel : o.prioridade_nivel) ?? null }] : [];
   });
   // Preserve approved relative order. New orders join by deadline without undoing prior approvals.
   const ordenar = (grupo: OrdemPlano[]) => {
@@ -76,7 +78,8 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
     }
     return aprovadas;
   };
-  ordens.splice(0, ordens.length, ...ordenar(ordens.filter(o => o.prioridadePedido)), ...ordenar(ordens.filter(o => !o.prioridadePedido)));
+  // What the user chose as priority first, then customer orders, then replenishment and the rest.
+  ordens.splice(0, ordens.length, ...[2, 1, 0].flatMap(n => ordenar(ordens.filter(o => Math.min(2, Math.max(0, nivelDaOrdem(o))) === n))));
   const dia = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
   return {
     hoje, calendario: calendarioDe(d.config), ordens, fichas: fichasDe(d),
@@ -92,16 +95,16 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
   };
 }
 
-export interface ItemPlano { id: string; sequencia: number; maquina_id: string | null; data_prevista: string | null }
+export interface ItemPlano { id: string; sequencia: number; maquina_id: string | null; data_prevista: string | null; prioridade_nivel?: number | null }
 /** What approving a plan writes: queue position, machine (the planned one when the fixed machine cannot run) and forecast. */
 export function itensDoPlano(e: EntradaPlano, plano: Plano): ItemPlano[] {
-  return plano.ordens.map((o, i) => ({ id: o.id, sequencia: i + 1, maquina_id: o.remanejada ? o.etapas[0]?.maquinaId ?? null : e.ordens.find(x => x.id === o.id)?.maquinaId ?? null, data_prevista: o.fim }));
+  return plano.ordens.map((o, i) => ({ id: o.id, sequencia: i + 1, maquina_id: o.remanejada ? o.etapas[0]?.maquinaId ?? null : e.ordens.find(x => x.id === o.id)?.maquinaId ?? null, data_prevista: o.fim, prioridade_nivel: e.ordens.find(x => x.id === o.id)?.nivel ?? null }));
 }
 /**
  * Self-management: regroups while it saves setup without delaying anyone, moves orders off machines that cannot
  * run and refreshes forecasts. Returns nothing to write when the saved plan already matches.
  */
-export function ajusteAutomatico(d: DadosProducao, hoje: string): { itens: ItemPlano[]; mudou: boolean; resumo: string; remanejadas: number; agrupadas: number; previsoes: number } {
+export function ajusteAutomatico(d: DadosProducao, hoje: string): { entrada: EntradaPlano; plano: Plano; itens: ItemPlano[]; mudou: boolean; resumo: string; remanejadas: number; agrupadas: number; previsoes: number } {
   let entrada = montarEntrada(d, hoje), agrupadas = 0;
   for (let i = 0; i < 5; i++) { const [s] = sugerirAgrupamentos(entrada); if (!s) break; agrupadas += s.ordemIds.length; const pos = new Map(s.sequencia.map((id, n) => [id, n])); entrada = { ...entrada, ordens: [...entrada.ordens].sort((a, b) => pos.get(a.id)! - pos.get(b.id)!) }; }
   const plano = planejar(entrada), itens = itensDoPlano(entrada, plano), salvas = new Map(d.ordens.map(o => [o.id, o]));
@@ -109,5 +112,5 @@ export function ajusteAutomatico(d: DadosProducao, hoje: string): { itens: ItemP
   const previsoes = itens.filter(i => i.data_prevista && i.data_prevista !== salvas.get(i.id)?.data_prevista).length;
   const prioridades = itens.filter(i => i.sequencia !== salvas.get(i.id)?.sequencia).length;
   const partes = [prioridades && `${prioridades} posição(ões) ajustada(s) por prioridade e prazo`, remanejadas && `${remanejadas} ordem(ns) remanejada(s) de máquina`, agrupadas && `${agrupadas} ordem(ns) agrupada(s)`, previsoes && `${previsoes} previsão(ões) atualizada(s)`].filter(Boolean);
-  return { itens, mudou: partes.length > 0, resumo: partes.join(', '), remanejadas, agrupadas, previsoes };
+  return { entrada, plano, itens, mudou: partes.length > 0, resumo: partes.join(', '), remanejadas, agrupadas, previsoes };
 }

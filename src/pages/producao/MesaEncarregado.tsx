@@ -21,10 +21,10 @@ import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosPr
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
-const ABAS = [["fila", "Fila e simulação", ListOrdered], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
+const ABAS = [["fila", "Prioridades e fila", ListOrdered], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
 /** One line under the tabs saying what the open tab is for. */
 const EXPLICA: Record<string, string> = {
-  fila: "A ordem em que as produções serão feitas. Mude a posição ou a máquina para simular: você vê quem passa a atrasar antes de aprovar.",
+  fila: "A ordem em que as produções serão feitas. Gere tudo automaticamente, marque o que é prioridade ou junte itens iguais: você vê quem passa a atrasar antes de aprovar.",
   ocorrencias: "Informe quem faltou e qual máquina parou. O plano se ajusta e mostra quem pode cobrir.",
   previsoes: "O que pode parar a produção nos próximos dias: falta de matéria-prima, de operador ou de máquina.",
   horas: "Quanto de hora extra é preciso para as ordens atrasadas voltarem ao prazo, e o que já está programado.",
@@ -78,7 +78,7 @@ export default function MesaEncarregado() {
       acoes={<label className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm sm:w-auto ${data.config.piloto_automatico ? "border-primary/50 bg-primary/10" : "bg-card"}`}><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Piloto automático</span><span className="block text-xs text-muted-foreground">{data.config.piloto_automatico ? "Ligado: remaneja sozinho, mesmo com a tela fechada" : "Desligado: você aprova cada mudança"}</span></span><Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>} />
     <ComoUsar id="mesa" passos={[
       { titulo: "Veja os números", texto: "Os quadros abaixo mostram o que pede atenção; toque em um deles para abrir a parte certa." },
-      { titulo: "Simule a fila", texto: "Suba, desça ou troque a máquina de uma ordem. Nada muda na produção até você aprovar." },
+      { titulo: "Monte a fila", texto: "Gere tudo automaticamente, marque com a estrela o que é prioridade ou junte itens iguais. Nada muda na produção até você aprovar." },
       { titulo: "Informe os imprevistos", texto: "Registre quem faltou e a máquina que parou; o plano se ajusta." },
       { titulo: "Garanta a matéria-prima", texto: "Solicite com antecedência e confira no local antes de a ordem começar." },
     ]} />
@@ -109,7 +109,7 @@ export default function MesaEncarregado() {
       <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{!!avisos[id] && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{avisos[id]}</span>}</TabsTrigger>)}</TabsList>
       <p className="mt-2 rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground" data-testid="explica-aba">{EXPLICA[aba]}</p>
       <TabsContent value="fila" className="space-y-3">
-        <FilaProducao dados={data} hoje={hoje} recarregar={recarregar} />
+        <FilaProducao dados={data} hoje={hoje} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} />
         {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>
           {decisoes.map(d => <p key={d.id} className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {d.automatico ? "automático" : "aprovado"} · {d.resumo}</p>)}</CardContent></Card>}
       </TabsContent>

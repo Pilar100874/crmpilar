@@ -27383,6 +27383,7 @@ export type Database = {
           numero: number
           observacoes: string | null
           orcamento_id: string | null
+          prioridade_nivel: number | null
           produto_id: string
           quantidade: number
           quantidade_perda: number
@@ -27410,6 +27411,7 @@ export type Database = {
           numero?: number
           observacoes?: string | null
           orcamento_id?: string | null
+          prioridade_nivel?: number | null
           produto_id: string
           quantidade: number
           quantidade_perda?: number
@@ -27436,6 +27438,7 @@ export type Database = {
           numero?: number
           observacoes?: string | null
           orcamento_id?: string | null
+          prioridade_nivel?: number | null
           produto_id?: string
           quantidade?: number
           quantidade_perda?: number

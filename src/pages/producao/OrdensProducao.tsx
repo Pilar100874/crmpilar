@@ -113,7 +113,7 @@ export default function OrdensProducao() {
   return (
     <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="ordens-producao">
       <CabecalhoPcp tela="ordens" icone={Factory} titulo="Ordens de Produção" descricao="Tudo o que a empresa está produzindo, o motivo de cada produção e a previsão de ficar pronto."
-        acoes={!novo && <Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button>} />
+        acoes={!novo && <><Button variant="outline" className="w-full sm:w-auto" asChild><Link to="/producao/encarregado?aba=fila">Definir prioridades e gerar a fila</Link></Button><Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></>} />
       <ComoUsar id="ordens" passos={[
         { titulo: "Crie a ordem", texto: "Toque em Nova ordem e siga as três etapas: produto, motivo e prazo." },
         { titulo: "A fila organiza sozinha", texto: "A ordem entra na fila da Mesa do Encarregado, que calcula a previsão." },
