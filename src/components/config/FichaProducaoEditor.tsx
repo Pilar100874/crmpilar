@@ -103,7 +103,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     { nome: 'Máquinas', titulo: 'Como o produto será fabricado?', texto: 'Monte as etapas na ordem de fabricação e escolha as máquinas. Todas aceitam os materiais da ficha por padrão. Abra as exceções da máquina para bloquear um material ou definir seu rendimento específico.', dica: 'Setup inicial é a preparação da máquina. Setup de reposição é o tempo para reabastecer a matéria-prima. Máquinas alternativas ficam dentro da mesma etapa.', icone: Cog },
     { nome: 'Equipe', titulo: 'Quantas pessoas serão necessárias?', texto: 'Defina os operadores de cada máquina e os auxiliares de apoio, com a quantidade e o serviço realizado.', dica: 'Máquinas alternativas não somam operadores: a simulação considera apenas a máquina escolhida em cada etapa, mais os auxiliares.', icone: Users },
     { nome: 'Rotina', titulo: 'O que a equipe precisa saber?', texto: 'Defina o check list e as observações do processo. Preencha apenas as verificações que fazem parte da rotina.', dica: 'O check list orienta o operador durante a fabricação. A quantidade de pessoas fica na etapa Equipe.', icone: ClipboardList },
-    { nome: 'Conferência', titulo: 'Simule antes de salvar', texto: 'Simule um lote passo a passo: quantidade, matérias-primas, máquinas, equipe e check list. Troque a matéria-prima, a máquina ou a equipe para comparar cenários.', dica: 'A simulação usa só os parâmetros da ficha: não consulta o estoque, não cria ordem e não altera a ficha. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
+    { nome: 'Simulador', titulo: 'Simule antes de salvar', texto: 'Simule um lote passo a passo: quantidade, matérias-primas, máquinas, equipe e check list. Troque a matéria-prima, a máquina ou a equipe para comparar cenários.', dica: 'A simulação usa só os parâmetros da ficha: não consulta o estoque, não cria ordem e não altera a ficha. Para guardar a ficha, use Salvar no cadastro do produto.', icone: CheckCircle2 },
   ];
   const CONFERENCIA = passos.length - 1;
   const criacao = passos.slice(0, CONFERENCIA);
@@ -236,7 +236,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="rounded-lg bg-primary/10 p-2.5 text-primary"><Workflow className="h-5 w-5" /></span>
-          <div className="min-w-0"><h3 className="font-semibold text-lg">Ficha de produção</h3><p className="text-sm text-muted-foreground">Crie a ficha uma etapa por vez. A conferência fica à parte, para simular quando quiser.</p></div>
+          <div className="min-w-0"><h3 className="font-semibold text-lg">Ficha de produção</h3><p className="text-sm text-muted-foreground">Crie a ficha uma etapa por vez. O simulador fica à parte, para usar quando quiser.</p></div>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => { setGuiado(v => !v); setConferencia(false); }}>
           {guiado ? 'Ver ficha completa' : 'Usar passo a passo'}
@@ -259,14 +259,14 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
         </nav>
         <div className="min-w-0 space-y-1.5 border-t pt-3 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0" data-testid="area-conferencia">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Depois de criar</p>
-          <Button type="button" variant={naConferencia ? 'default' : 'outline'} aria-pressed={naConferencia} aria-label="Conferência da ficha" className="h-auto w-full min-w-0 justify-start whitespace-normal gap-2 px-3 py-3 text-left" onClick={() => irPara(CONFERENCIA)}>
-            <CheckCircle2 className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words text-xs">Conferência e simulação</span>
+          <Button type="button" variant={naConferencia ? 'default' : 'outline'} aria-pressed={naConferencia} aria-label="Simulador" className="h-auto w-full min-w-0 justify-start whitespace-normal gap-2 px-3 py-3 text-left" onClick={() => irPara(CONFERENCIA)}>
+            <CheckCircle2 className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words text-xs">Simulador</span>
           </Button>
         </div>
       </div>}
     </header>
     {guiado && <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
-      <p className="text-xs font-medium text-primary">{naConferencia ? 'Conferência · fora das etapas de criação' : `Etapa ${passo + 1} de ${criacao.length}`}</p>
+      <p className="text-xs font-medium text-primary">{naConferencia ? 'Simulador · fora das etapas de criação' : `Etapa ${passo + 1} de ${criacao.length}`}</p>
       <h4 className="font-semibold">{passos[passo].titulo}</h4>
       <p className="text-sm text-muted-foreground">{passos[passo].texto}</p>
       <p className="border-t border-primary/10 pt-2 text-xs leading-relaxed text-muted-foreground">{passos[passo].dica}</p>
@@ -455,15 +455,15 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     </section>
     <div hidden={!visivel(4)}>{camposProcesso}</div>
     </>}
-    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">A conferência é separada das etapas de criação. Abaixo começa uma simulação própria pelo lote: ela não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} usuariosPorMaquina={usuariosPorMaquina} carregandoOperadores={carregandoOperadores} erroOperadores={erroOperadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
+    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Simulador da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">O simulador é separado das etapas de criação. Abaixo começa uma simulação própria pelo lote: ela não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} usuariosPorMaquina={usuariosPorMaquina} carregandoOperadores={carregandoOperadores} erroOperadores={erroOperadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
     {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
       {naConferencia ? <>
         <Button type="button" variant="outline" onClick={() => irPara(CONFERENCIA - 1)}>Voltar à criação da ficha</Button>
-        <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground">Conferiu a ficha? Use <strong>Salvar</strong> no cadastro do produto.</p>
+        <p className="min-w-0 flex-1 text-right text-xs text-muted-foreground">Simulou a ficha? Use <strong>Salvar</strong> no cadastro do produto.</p>
       </> : <>
         <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
         {passo < CONFERENCIA - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>
-          : <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"><p className="min-w-0 text-right text-xs text-muted-foreground">Última etapa da criação. Use <strong>Salvar</strong> no cadastro do produto.</p><Button type="button" variant="outline" onClick={() => irPara(CONFERENCIA)}><CheckCircle2 className="mr-2 h-4 w-4" />Conferir e simular</Button></div>}
+          : <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"><p className="min-w-0 text-right text-xs text-muted-foreground">Última etapa da criação. Use <strong>Salvar</strong> no cadastro do produto.</p><Button type="button" variant="outline" onClick={() => irPara(CONFERENCIA)}><CheckCircle2 className="mr-2 h-4 w-4" />Abrir o simulador</Button></div>}
       </>}
     </footer>}
     <SelecaoLote aberto={!!lote} titulo={lote?.tipo === 'materias' ? 'Inserir matérias-primas' : lote?.tipo === 'substitutos' ? 'Inserir substitutos' : lote?.tipo === 'etapa' ? 'Nova etapa: marque a máquina principal e as alternativas' : 'Inserir máquinas alternativas'} itens={lote?.tipo === 'materias' || lote?.tipo === 'substitutos' ? itensMaterias : itensMaquinas} onFechar={() => setLote(null)} onConfirmar={confirmarLote} />

@@ -14,17 +14,17 @@ function Tela() {
   return <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[]} maquinas={[]} unidadeDoProdutoAtual="un" camposProcesso={<input aria-label="Observações do processo" />} />;
 }
 describe('navegação da ficha de produção', () => {
-  it('mantém a Conferência separada das cinco etapas de criação', async () => {
+  it('mantém o Simulador separado das cinco etapas de criação', async () => {
     await act(async () => { render(<Tela />); });
     const etapas = screen.getByRole('navigation', { name: 'Etapas da ficha de produção' });
     expect(etapas.querySelectorAll('button')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: /Etapa 6/ })).toBeNull();
-    const conferencia = screen.getByRole('button', { name: 'Conferência da ficha' });
+    const conferencia = screen.getByRole('button', { name: 'Simulador' });
     expect(etapas.contains(conferencia)).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Etapa 5: Rotina' }));
     expect(screen.getByText('Etapa 5 de 5')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Próximo/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Conferir e simular' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir o simulador' }));
     expect(conferencia).toHaveAttribute('aria-pressed', 'true');
     expect(etapas.querySelector('[aria-current="step"]')).toBeNull();
     expect(screen.getByRole('region', { name: 'Simulação do lote' })).toBeVisible();
