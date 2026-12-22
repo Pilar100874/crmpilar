@@ -2568,6 +2568,9 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
           {filteredAndSortedProdutos.map((produto) => {
             const p = produto as any;
+            const fichaCard = lerFicha(p.ficha_producao);
+            const temFicha = fichaCard.materiais.length > 0 || fichaCard.etapas.length > 0;
+            const fichaCompleta = temFicha && fichaCard.etapas.length > 0 && !validarFicha(fichaCard);
             const estoque = Number(p.estoque ?? 0);
             const minimo = Number(p.estoque_minimo ?? 0);
             const baixo = minimo > 0 && estoque < minimo;
@@ -2590,9 +2593,17 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   </div>
                   <Badge variant={produto.ativo ? "default" : "secondary"} className="shrink-0 font-normal">{produto.ativo ? "Ativo" : "Inativo"}</Badge>
                 </div>
-                {(p.produzido || p.materia_prima || p.peca_manutencao || p.comercializavel) && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/50 bg-muted/20 p-2">
+                  <Badge variant={p.produzido ? "default" : "secondary"} className="gap-1 font-normal text-[11px]">
+                    <Factory className="h-3 w-3 shrink-0" />{p.produzido ? "Produzido" : "Não produzido"}
+                  </Badge>
+                  <Badge variant={fichaCompleta ? "outline" : p.produzido ? "destructive" : "secondary"} className="gap-1 font-normal text-[11px] whitespace-normal">
+                    {fichaCompleta ? <Check className="h-3 w-3 shrink-0" /> : <ClipboardPaste className="h-3 w-3 shrink-0" />}
+                    {fichaCompleta ? "Regra de produção informada" : temFicha ? "Regra de produção incompleta" : "Regra de produção não informada"}
+                  </Badge>
+                </div>
+                {(p.materia_prima || p.peca_manutencao || p.comercializavel) && (
                   <div className="flex flex-wrap gap-1">
-                    {p.produzido && <Badge variant="outline" className="font-normal text-[10px]">Produzido</Badge>}
                     {p.materia_prima && <Badge variant="outline" className="font-normal text-[10px]">Matéria-prima</Badge>}
                     {p.peca_manutencao && <Badge variant="outline" className="font-normal text-[10px]">Peça para manutenção</Badge>}
                     {p.comercializavel && <Badge variant="outline" className="font-normal text-[10px]">Comercializável</Badge>}
