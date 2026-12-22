@@ -1,7 +1,8 @@
 import { lerRecebimentoPalete } from './exigenciasRecebimento';
 
 /** What a customer demands for one product: shipped on pallets or in boxes, and how it must be stacked. */
-export interface RegraEnvio { id?: string; empresa_id: string; produto_id: string; forma: 'palete' | 'caixa'; por_camada: number | null; camadas: number | null; quantidade_por_caixa: number | null; codigo_no_cliente: string | null; orientacao: string | null }
+import type { RegraEnvio } from '../../../supabase/functions/_shared/producao/tipos.ts';
+export type { RegraEnvio };
 export const FORMAS_ENVIO = [{ id: 'palete', rotulo: 'Em paletes' }, { id: 'caixa', rotulo: 'Em caixas' }] as const;
 
 const n = (v: unknown) => (Number(v) > 0 ? Number(v) : 0);

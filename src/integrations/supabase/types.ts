@@ -26907,7 +26907,10 @@ export type Database = {
       }
       producao_config: {
         Row: {
+          adicional_folga_pct: number
+          adicional_hora_extra_pct: number
           antecedencia_materia_horas: number
+          custo_hora_operador: number
           dias_semana: number[]
           estabelecimento_id: string
           hora_fim: string
@@ -26915,13 +26918,17 @@ export type Database = {
           intervalo_minutos: number
           max_hora_extra_dia_minutos: number
           piloto_automatico: boolean
+          piloto_ultima_execucao: string | null
           prazo_dias_trabalho: boolean
           prazo_padrao_dias: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          adicional_folga_pct?: number
+          adicional_hora_extra_pct?: number
           antecedencia_materia_horas?: number
+          custo_hora_operador?: number
           dias_semana?: number[]
           estabelecimento_id?: string
           hora_fim?: string
@@ -26929,12 +26936,16 @@ export type Database = {
           intervalo_minutos?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
+          piloto_ultima_execucao?: string | null
           prazo_dias_trabalho?: boolean
           prazo_padrao_dias?: number
           updated_at?: string
         }
         Update: {
+          adicional_folga_pct?: number
+          adicional_hora_extra_pct?: number
           antecedencia_materia_horas?: number
+          custo_hora_operador?: number
           dias_semana?: number[]
           estabelecimento_id?: string
           hora_fim?: string
@@ -26942,6 +26953,7 @@ export type Database = {
           intervalo_minutos?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
+          piloto_ultima_execucao?: string | null
           prazo_dias_trabalho?: boolean
           prazo_padrao_dias?: number
           updated_at?: string
@@ -27061,33 +27073,39 @@ export type Database = {
       producao_horas_extras: {
         Row: {
           created_at: string
+          custo_estimado: number | null
           data: string
           estabelecimento_id: string
           id: string
           maquina_id: string | null
           minutos: number
           observacao: string | null
+          pessoas: number | null
           registrado_por: string | null
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          custo_estimado?: number | null
           data: string
           estabelecimento_id?: string
           id?: string
           maquina_id?: string | null
           minutos: number
           observacao?: string | null
+          pessoas?: number | null
           registrado_por?: string | null
         }
         Update: {
           created_at?: string
+          custo_estimado?: number | null
           data?: string
           estabelecimento_id?: string
           id?: string
           maquina_id?: string | null
           minutos?: number
           observacao?: string | null
+          pessoas?: number | null
           registrado_por?: string | null
         }
         Relationships: [
@@ -38583,6 +38601,15 @@ export type Database = {
         }
         Returns: number
       }
+      producao_aplicar_plano_servico: {
+        Args: {
+          p_estabelecimento: string
+          p_itens: Json
+          p_resumo: string
+          p_tipo: string
+        }
+        Returns: number
+      }
       producao_cadastrar_maquina_com_usuario: {
         Args: {
           p_conhecimento: string
@@ -38595,6 +38622,15 @@ export type Database = {
       producao_concluir_ordem: {
         Args: { p_baixas?: Json; p_ordem: string }
         Returns: undefined
+      }
+      producao_pedidos_comprometidos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          pedidos: number
+          produto_id: string
+          quantidade: number
+          unidade_id: string
+        }[]
       }
       producao_pode_liberar_fila: {
         Args: Record<PropertyKey, never>

@@ -1,5 +1,6 @@
 /** Production sectors: every machine belongs to one and each sector has a supervisor. */
-export interface SetorProducao { id: string; nome: string; unidade_id: string; encarregado_id: string | null; encarregado_nome?: string | null; ativo?: boolean }
+import type { SetorProducao } from '../../../supabase/functions/_shared/producao/tipos.ts';
+export type { SetorProducao };
 type MaquinaSetor = { id: string; nome: string; setor_id?: string | null };
 
 export const SEM_SETOR_ID = 'sem-setor';

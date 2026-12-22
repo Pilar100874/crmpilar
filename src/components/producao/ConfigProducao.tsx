@@ -22,7 +22,9 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
     setSalvando(true);
     const { piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, updated_at: new Date().toISOString() });
+    const custos = { custo_hora_operador: Number(c.custo_hora_operador) || 0, adicional_hora_extra_pct: Number(c.adicional_hora_extra_pct) || 0, adicional_folga_pct: Number(c.adicional_folga_pct) || 0 };
+    if (Object.values(custos).some(v => v < 0)) { setSalvando(false); return toast.error("Os valores do custo da hora extra não podem ser negativos"); }
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -50,6 +52,13 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="cfg-antecedencia">Pedir matéria-prima com antecedência de (horas)</Label><Input id="cfg-antecedencia" inputMode="numeric" className="h-8" value={c.antecedencia_materia_horas} onChange={e => inteiro("antecedencia_materia_horas", e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="cfg-extra">Máximo de hora extra por dia (min)</Label><Input id="cfg-extra" inputMode="numeric" className="h-8" value={c.max_hora_extra_dia_minutos} onChange={e => inteiro("max_hora_extra_dia_minutos", e.target.value)} /></div>
+      </div>
+      <Titulo>Custo da hora extra</Titulo>
+      <p className="text-xs text-muted-foreground">Usado para mostrar quanto a hora extra custa antes de aprovar: horas × pessoas × valor da hora, mais o adicional. Dia de folga é qualquer dia fora dos dias de trabalho marcados acima.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="space-y-1"><Label htmlFor="cfg-custo-hora">Valor da hora por pessoa (R$)</Label><Input id="cfg-custo-hora" type="number" min="0" step="0.01" className="h-8" value={c.custo_hora_operador ?? 0} onChange={e => setC({ ...c, custo_hora_operador: Number(e.target.value) })} /></div>
+        <div className="space-y-1"><Label htmlFor="cfg-adicional">Adicional em dia de trabalho (%)</Label><Input id="cfg-adicional" type="number" min="0" step="1" className="h-8" value={c.adicional_hora_extra_pct ?? 50} onChange={e => setC({ ...c, adicional_hora_extra_pct: Number(e.target.value) })} /></div>
+        <div className="space-y-1"><Label htmlFor="cfg-adicional-folga">Adicional em dia de folga (%)</Label><Input id="cfg-adicional-folga" type="number" min="0" step="1" className="h-8" value={c.adicional_folga_pct ?? 100} onChange={e => setC({ ...c, adicional_folga_pct: Number(e.target.value) })} /></div>
       </div>
     </CardContent></Card>
     <Card><CardContent className="space-y-3 p-3">

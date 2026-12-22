@@ -1,0 +1,54 @@
+import { lerFicha } from './fichaProducao.ts';
+import { CONFIG_PADRAO, type DadosProducao } from './dadosProducao.ts';
+
+const ok = <T,>(r: { data: T | null; error: any }): T => { if (r.error) throw r.error; return (r.data ?? []) as T; };
+const emLotes = async <T,>(ids: string[], buscar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>) => {
+  const tudo: T[] = [];
+  for (let i = 0; i < ids.length; i += 150) tudo.push(...ok(await buscar(ids.slice(i, i + 150))));
+  return tudo;
+};
+const paginado = async <T,>(buscar: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: any }>) => {
+  const tudo: T[] = [];
+  for (let de = 0; ; de += 1000) { const lote = ok(await buscar(de, de + 999)); tudo.push(...lote); if (lote.length < 1000) return tudo; }
+};
+
+/**
+ * The single read every production screen and the server autopilot plan with. `sb` is any Supabase client: the
+ * signed-in user's on the screens, the service client on the server (always filtered by company here).
+ */
+export async function carregarDadosProducao(sb: any, estabelecimentoId: string, hoje: string): Promise<DadosProducao> {
+  const e = (t: string) => sb.from(t).select('*').eq('estabelecimento_id', estabelecimentoId);
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores] = await Promise.all([
+    sb.from('producao_config').select('*').eq('estabelecimento_id', estabelecimentoId).maybeSingle(),
+    sb.from('producao_maquinas').select('id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('nome'),
+    sb.from('usuarios').select('id, nome').eq('estabelecimento_id', estabelecimentoId).eq('operador_maquina', true).order('nome'),
+    sb.from('unidades').select('id, nome').eq('estabelecimento_id', estabelecimentoId).order('nome'),
+    e('producao_ordens').in('status', ['aberta', 'em_producao']).order('sequencia').order('numero').limit(1000),
+    e('producao_paradas').is('fim', null).order('inicio', { ascending: false }),
+    e('producao_faltas').gte('data', hoje).order('data'),
+    e('producao_horas_extras').gte('data', hoje).order('data'),
+    e('producao_requisicoes').neq('status', 'cancelada').order('necessario_em').limit(1000),
+    sb.from('compras_pedido_itens').select('produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)').eq('estabelecimento_id', estabelecimentoId).eq('compras_pedidos.status', 'aberto').limit(1000),
+    paginado<any>((de, ate) => sb.from('produtos').select('id, nome, codigo, unidade, ficha_producao').eq('estabelecimento_id', estabelecimentoId).eq('produzido', true).order('id').range(de, ate)),
+    sb.from('producao_setores').select('id, nome, unidade_id, encarregado_id, ativo, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).order('nome'),
+  ]);
+  if (config.error) throw config.error;
+  const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
+  const materiaIds = [...new Set(produzidos.flatMap((p: any) => (p.ficha_producao ? lerFicha(p.ficha_producao).materiais.flatMap(g => g.opcoes.map(o => o.produto_id)) : [])))].filter(Boolean) as string[];
+  const pedidoIds = [...new Set(listaOrdens.map(o => o.orcamento_id).filter(Boolean))] as string[];
+  const [habilitados, materias, pedidos, saldosUnidade] = await Promise.all([
+    emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from('producao_maquina_usuarios').select('maquina_id, usuario_id').in('maquina_id', l)),
+    emLotes<any>(materiaIds, l => sb.from('produtos').select('id, nome, codigo, unidade, estoque_saldo').in('id', l)),
+    emLotes<any>(pedidoIds, l => sb.from('orcamentos').select('id, created_at, data_entrega_cliente, empresa_id, recebimento_palete, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)').in('id', l)),
+    emLotes<any>(produzidos.map((p: any) => p.id), l => sb.from('estoque_saldos_unidade').select('produto_id, unidade_id, saldo, estoque_minimo').in('produto_id', l).gt('estoque_minimo', 0)),
+  ]);
+  const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from('empresa_regras_envio').select('*').in('empresa_id', l).limit(1000));
+  return {
+    config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas,
+    setores: ok<any[]>(setores).map(x => ({ id: x.id, nome: x.nome, unidade_id: x.unidade_id, encarregado_id: x.encarregado_id, encarregado_nome: x.encarregado?.nome ?? null, ativo: x.ativo })),
+    habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos, materias, ordens: listaOrdens,
+    pedidos: pedidos.map(p => ({ id: p.id, created_at: p.created_at, data_entrega_cliente: p.data_entrega_cliente, cliente: p.empresas?.nome_fantasia || p.empresas?.nome || '—', empresaId: p.empresa_id, recebimentoPalete: p.recebimento_palete })), regrasEnvio,
+    compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
+    paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
+  };
+}

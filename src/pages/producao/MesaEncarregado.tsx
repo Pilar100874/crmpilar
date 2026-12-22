@@ -16,7 +16,7 @@ import { OcorrenciasProducao } from "@/components/producao/OcorrenciasProducao";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
 import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, Indicador, PrimeirosPassos } from "@/components/producao/visual";
-import { useDadosProducao } from "@/hooks/useProducao";
+import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
@@ -51,13 +51,14 @@ export default function MesaEncarregado() {
     if (error) return toast.error(mensagemErro(error, "Não foi possível aplicar o ajuste do plano"));
     toast.success(`${automatico ? "Piloto automático: " : ""}${ajuste.resumo}`); recarregar();
   };
-  // Self-management: whenever the saved plan no longer matches reality (absence, stopped machine), it is rewritten.
+  // Self-management runs on the server; with this screen open it is asked to replan as soon as the saved plan no longer matches.
   const aplicado = useRef("");
   useEffect(() => {
     if (!data?.config.piloto_automatico || !ajuste?.mudou) return;
     const assinatura = JSON.stringify(ajuste.itens);
     if (aplicado.current === assinatura) return;
-    aplicado.current = assinatura; void aplicarAjuste(true);
+    aplicado.current = assinatura;
+    void rodarPilotoAutomatico().then(r => { if (r.erro) toast.error(r.erro); else if (r.ajustadas) { toast.success(`Piloto automático: ${ajuste.resumo}`); recarregar(); } });
   }, [data, ajuste]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const alternarPiloto = async (ligado: boolean) => {
@@ -74,7 +75,7 @@ export default function MesaEncarregado() {
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="mesa-encarregado">
     <CabecalhoPcp tela="mesa" icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Organize a fila simulando antes de aprovar, informe faltas e máquinas paradas e veja o que pode atrasar."
-      acoes={<label className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm sm:w-auto ${data.config.piloto_automatico ? "border-primary/50 bg-primary/10" : "bg-card"}`}><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Piloto automático</span><span className="block text-xs text-muted-foreground">{data.config.piloto_automatico ? "Ligado: o sistema remaneja sozinho" : "Desligado: você aprova cada mudança"}</span></span><Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>} />
+      acoes={<label className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm sm:w-auto ${data.config.piloto_automatico ? "border-primary/50 bg-primary/10" : "bg-card"}`}><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1"><span className="block font-medium leading-tight">Piloto automático</span><span className="block text-xs text-muted-foreground">{data.config.piloto_automatico ? "Ligado: remaneja sozinho, mesmo com a tela fechada" : "Desligado: você aprova cada mudança"}</span></span><Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" /></label>} />
     <ComoUsar id="mesa" passos={[
       { titulo: "Veja os números", texto: "Os quadros abaixo mostram o que pede atenção; toque em um deles para abrir a parte certa." },
       { titulo: "Simule a fila", texto: "Suba, desça ou troque a máquina de uma ordem. Nada muda na produção até você aprovar." },
@@ -89,7 +90,7 @@ export default function MesaEncarregado() {
       <Indicador icone={UserX} rotulo="Faltas hoje" valor={faltasHoje} tom={faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
     </div>
     {data.config.piloto_automatico
-      ? <p className="rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, enquanto esta tela estiver aberta.</p>
+      ? <p className="rounded-lg border border-primary/40 bg-primary/5 p-2.5 text-sm">Piloto automático ligado: ao registrar uma falta ou máquina parada, o sistema remaneja as ordens, agrupa o que economiza setup sem atrasar ninguém e atualiza as previsões sozinho, mesmo com esta tela fechada: age na hora em que algo é lançado na produção e confere tudo de novo a cada hora. Nunca tira a posição de um pedido com entrega programada.{data.config.piloto_ultima_execucao && <span className="block text-xs text-muted-foreground" data-testid="piloto-ultima">Última conferência automática: {new Date(data.config.piloto_ultima_execucao).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>}</p>
       : ajuste?.remanejadas ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/50 bg-warning/5 p-2.5 text-sm"><p className="min-w-0 flex-1 basis-56">{ajuste.remanejadas} ordem(ns) estão em máquina que não pode produzir. Ajuste sugerido: {ajuste.resumo}.</p><Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste sugerido</Button></div> : null}
 
     <section className="space-y-2" aria-label="Setores e encarregados" data-testid="mesa-setores">

@@ -1,50 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { carregarTodosPaginado, nomeEmpresa, useContextoInterno } from "@/lib/estoque/contexto";
-import { lerFicha } from "@/lib/producao/fichaProducao";
-import { CONFIG_PADRAO, hojeIso, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { useContextoInterno } from "@/lib/estoque/contexto";
+import { hojeIso, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { carregarDadosProducao } from "../../supabase/functions/_shared/producao/carregar.ts";
 
 const sb = supabase as any;
-const ok = <T,>(r: { data: T | null; error: any }): T => { if (r.error) throw r.error; return (r.data ?? []) as T; };
-const emLotes = async <T,>(ids: string[], buscar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>) => {
-  const tudo: T[] = [];
-  for (let i = 0; i < ids.length; i += 150) tudo.push(...ok(await buscar(ids.slice(i, i + 150))));
-  return tudo;
-};
 
 async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
-  const hoje = hojeIso(), e = (t: string) => sb.from(t).select("*").eq("estabelecimento_id", estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores] = await Promise.all([
-    sb.from("producao_config").select("*").eq("estabelecimento_id", estabelecimentoId).maybeSingle(),
-    sb.from("producao_maquinas").select("id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando").eq("estabelecimento_id", estabelecimentoId).eq("ativo", true).order("nome"),
-    sb.from("usuarios").select("id, nome").eq("estabelecimento_id", estabelecimentoId).eq("operador_maquina", true).order("nome"),
-    sb.from("unidades").select("id, nome").eq("estabelecimento_id", estabelecimentoId).order("nome"),
-    e("producao_ordens").in("status", ["aberta", "em_producao"]).order("sequencia").order("numero").limit(1000),
-    e("producao_paradas").is("fim", null).order("inicio", { ascending: false }),
-    e("producao_faltas").gte("data", hoje).order("data"),
-    e("producao_horas_extras").gte("data", hoje).order("data"),
-    e("producao_requisicoes").neq("status", "cancelada").order("necessario_em").limit(1000),
-    sb.from("compras_pedido_itens").select("produto_id, quantidade, quantidade_recebida, data_prevista, compras_pedidos!inner(numero, status)").eq("estabelecimento_id", estabelecimentoId).eq("compras_pedidos.status", "aberto").limit(1000),
-    carregarTodosPaginado<any>((de, ate) => sb.from("produtos").select("id, nome, codigo, unidade, ficha_producao").eq("estabelecimento_id", estabelecimentoId).eq("produzido", true).order("id").range(de, ate)),
-    sb.from("producao_setores").select("id, nome, unidade_id, encarregado_id, ativo, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome)").eq("estabelecimento_id", estabelecimentoId).order("nome"),
-  ]);
-  const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
-  const materiaIds = [...new Set((produzidos as any[]).flatMap(p => (p.ficha_producao ? lerFicha(p.ficha_producao).materiais.flatMap(g => g.opcoes.map(o => o.produto_id)) : [])))].filter(Boolean);
-  const pedidoIds = [...new Set(listaOrdens.map(o => o.orcamento_id).filter(Boolean))] as string[];
-  const [habilitados, materias, pedidos, saldosUnidade] = await Promise.all([
-    emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from("producao_maquina_usuarios").select("maquina_id, usuario_id").in("maquina_id", l)),
-    emLotes<any>(materiaIds, l => sb.from("produtos").select("id, nome, codigo, unidade, estoque_saldo").in("id", l)),
-    emLotes<any>(pedidoIds, l => sb.from("orcamentos").select("id, created_at, data_entrega_cliente, empresa_id, recebimento_palete, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)").in("id", l)),
-    emLotes<any>((produzidos as any[]).map(p => p.id), l => sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo, estoque_minimo").in("produto_id", l).gt("estoque_minimo", 0)),
-  ]);
-  if (config.error) throw config.error;
-  const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from("empresa_regras_envio").select("*").in("empresa_id", l).limit(1000));
-  return {
-    config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas, setores: ok<any[]>(setores).map(x => ({ id: x.id, nome: x.nome, unidade_id: x.unidade_id, encarregado_id: x.encarregado_id, encarregado_nome: x.encarregado?.nome ?? null, ativo: x.ativo })), habilitados, operadores: ok(operadores), unidades: ok(unidades), produzidos: produzidos as any[], materias,
-    ordens: listaOrdens, pedidos: pedidos.map(p => ({ id: p.id, created_at: p.created_at, data_entrega_cliente: p.data_entrega_cliente, cliente: nomeEmpresa(p.empresas), empresaId: p.empresa_id, recebimentoPalete: p.recebimento_palete })), regrasEnvio,
-    compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
-    paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
-  };
+  const [dados, comprometidos] = await Promise.all([carregarDadosProducao(sb, estabelecimentoId, hojeIso()), sb.rpc("producao_pedidos_comprometidos")]);
+  if (comprometidos.error) throw comprometidos.error;
+  return { ...dados, comprometidos: (comprometidos.data ?? []).map((c: any) => ({ produtoId: c.produto_id, unidadeId: c.unidade_id, quantidade: Number(c.quantidade) || 0, pedidos: Number(c.pedidos) || 0 })) };
+}
+
+let pilotoEmAndamento: Promise<{ ajustadas: number; erro?: string }> | null = null;
+/** Asks the server autopilot to replan now; calls made while one is running share its answer, so a change is never applied twice. */
+export function rodarPilotoAutomatico(): Promise<{ ajustadas: number; erro?: string }> {
+  pilotoEmAndamento ??= supabase.functions.invoke("producao-piloto", { body: {} })
+    .then(({ data, error }) => (error ? { ajustadas: 0, erro: "Não foi possível acionar o piloto automático" } : { ajustadas: Number(data?.ajustadas) || 0, erro: data?.resultados?.find((r: any) => r.erro)?.erro }))
+    .finally(() => { pilotoEmAndamento = null; });
+  return pilotoEmAndamento;
 }
 
 /** Everything the production screens plan with, in one read shared by all of them. */
@@ -52,5 +26,8 @@ export function useDadosProducao() {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const consulta = useQuery({ queryKey: ["producao", "dados", estabelecimentoId], enabled: !!estabelecimentoId, queryFn: () => carregar(estabelecimentoId!), refetchInterval: 60000 });
   const cliente = useQueryClient();
-  return { ...consulta, estabelecimentoId, usuarioId, recarregar: () => cliente.invalidateQueries({ queryKey: ["producao"] }) };
+  const atualizar = () => cliente.invalidateQueries({ queryKey: ["producao"] });
+  // With the autopilot on, anything saved on a production screen (absence, stopped machine, note) makes the server replan right away.
+  const recarregar = () => { const pronto = atualizar(); if (consulta.data?.config.piloto_automatico) void rodarPilotoAutomatico().then(r => r.ajustadas && atualizar()); return pronto; };
+  return { ...consulta, estabelecimentoId, usuarioId, recarregar };
 }

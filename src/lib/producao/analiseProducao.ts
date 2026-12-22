@@ -6,7 +6,7 @@ export type MaquinaAnalise = { id: string; nome: string; setor: string | null; u
 export type DadosAnalise = {
   producao: LinhaProducao[]; paradas: ParadaDia[]; faltas: FaltaDia[];
   perdas: { maquinaId: string; motivo: string; quantidade: number }[];
-  horasExtras: { maquinaId: string; minutos: number }[];
+  horasExtras: { maquinaId: string; minutos: number; /** Estimated cost saved with each overtime; `semCusto` counts the ones saved before the hourly value existed. */ custo: number; semCusto: number }[];
   operadores: { operadorId: string; boa: number; perda: number; meta: number; boaComMeta: number }[];
 };
 export type Dimensao = 'setor' | 'maquina' | 'unidade' | 'produto' | 'semana' | 'dia';
@@ -25,7 +25,7 @@ export function lerAnalise(bruto: any): DadosAnalise {
     paradas: l('paradas').map(r => ({ data: r.data, maquinaId: r.maquina_id, motivo: r.motivo, minutos: n(r.minutos) })),
     faltas: l('faltas').map(r => ({ data: r.data, motivo: r.motivo, pessoas: n(r.pessoas) })),
     perdas: l('perdas').map(r => ({ maquinaId: r.maquina_id, motivo: r.motivo, quantidade: n(r.quantidade) })),
-    horasExtras: l('horas_extras').map(r => ({ maquinaId: r.maquina_id, minutos: n(r.minutos) })),
+    horasExtras: l('horas_extras').map(r => ({ maquinaId: r.maquina_id, minutos: n(r.minutos), custo: n(r.custo), semCusto: n(r.sem_custo) })),
     operadores: l('operadores').map(r => ({ operadorId: r.operador_id, boa: n(r.boa), perda: n(r.perda), meta: n(r.meta), boaComMeta: n(r.boa_com_meta) })),
   };
 }

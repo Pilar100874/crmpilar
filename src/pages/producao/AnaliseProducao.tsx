@@ -1,3 +1,4 @@
+import { reais } from "@/lib/producao/custoHorasExtras";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -70,7 +71,7 @@ export default function AnaliseProducao() {
   const perdas = useMemo(() => porMotivo((dados?.perdas ?? []).map(p => ({ motivo: p.motivo, valor: p.quantidade }))), [dados]);
   const paradas = useMemo(() => porMotivo((dados?.paradas ?? []).map(p => ({ motivo: p.motivo, valor: p.minutos }))), [dados]);
   const faltas = useMemo(() => porMotivo((dados?.faltas ?? []).map(f => ({ motivo: f.motivo, valor: f.pessoas }))), [dados]);
-  const extras = (dados?.horasExtras ?? []).reduce((t, h) => t + h.minutos, 0);
+  const extras = (dados?.horasExtras ?? []).reduce((t, h) => t + h.minutos, 0), custoExtras = (dados?.horasExtras ?? []).reduce((t, h) => t + h.custo, 0), extrasSemCusto = (dados?.horasExtras ?? []).reduce((t, h) => t + h.semCusto, 0);
   const pessoas = useMemo(() => (dados?.operadores ?? []).map(o => ({ ...o, atingido: atingimento(o.boaComMeta, o.meta), perdaPct: perdaPct(o.boa, o.perda) })).sort((a, b) => (a.atingido ?? Infinity) - (b.atingido ?? Infinity)), [dados]);
   const periodo = (n: number) => mudar({ de: somarDias(hoje, -(n - 1)), ate: hoje });
 
@@ -103,7 +104,7 @@ export default function AnaliseProducao() {
         <Indicador icone={Factory} rotulo="Produzido" valor={qtd(total.boa)} detalhe={total.atingido != null ? `${Math.round(total.atingido)}% da meta` : "sem meta cadastrada"} tom={TOM[total.situacao] === "neutro" ? "neutro" : TOM[total.situacao]} />
         <Indicador icone={Trash} rotulo="Perda" valor={qtd(total.perda)} detalhe={`${umaCasa(total.perdaPct)}%`} tom={total.perda ? "ruim" : "bom"} />
         <Indicador icone={Timer} rotulo="Tempo parado" valor={duracao(total.paradaMin)} tom={total.paradaMin ? "aviso" : "bom"} />
-        <Indicador icone={UserX} rotulo="Faltas e horas extras" valor={`${faltas.reduce((t, f) => t + f.valor, 0)} faltas`} detalhe={extras ? `${duracao(extras)} extras` : "sem hora extra"} />
+        <Indicador icone={UserX} rotulo="Faltas e horas extras" valor={`${faltas.reduce((t, f) => t + f.valor, 0)} faltas`} detalhe={extras ? `${duracao(extras)} extras${custoExtras ? ` · ${reais(custoExtras)}` : ""}${extrasSemCusto ? ` · ${extrasSemCusto} sem custo` : ""}` : "sem hora extra"} />
       </div>
 
       {!!fatores.length && <Card data-testid="analise-fatores"><CardContent className="space-y-2 p-3">
