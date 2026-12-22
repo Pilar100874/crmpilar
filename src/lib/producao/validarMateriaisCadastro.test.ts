@@ -5,6 +5,14 @@ const material = { id: 'a', nome: 'Bobina', estabelecimento_id: 'empresa', mater
 it('permite material cadastrado como matéria-prima na mesma empresa', () => {
   expect(validarMateriaisCadastro(ficha, [material], 'empresa', 'b')).toBeNull();
 });
+it('recusa a mesma matéria-prima em grupos diferentes', () => {
+  const repetida = { ...ficha, materiais: [...ficha.materiais, { ...ficha.materiais[0], id: 'g2', opcoes: [{ ...ficha.materiais[0].opcoes[0], id: 'o2' }] }] };
+  expect(validarMateriaisCadastro(repetida, [material], 'empresa', 'b')).toContain('Não repita');
+});
+it('recusa a mesma matéria-prima como principal e substituto', () => {
+  const repetida = { ...ficha, materiais: [{ ...ficha.materiais[0], opcoes: [...ficha.materiais[0].opcoes, { ...ficha.materiais[0].opcoes[0], id: 'o2' }] }] };
+  expect(validarMateriaisCadastro(repetida, [material], 'empresa', 'b')).toContain('Não repita');
+});
 it('recusa colar uma ficha que usa o próprio produto de destino', () => {
   expect(validarMateriaisCadastro(ficha, [material], 'empresa', 'a')).toContain('si mesmo');
 });

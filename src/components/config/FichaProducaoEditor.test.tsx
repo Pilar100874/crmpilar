@@ -14,6 +14,25 @@ function Tela() {
   return <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[]} maquinas={[]} unidadeDoProdutoAtual="un" camposProcesso={<input aria-label="Observações do processo" />} />;
 }
 describe('navegação da ficha de produção', () => {
+  it('oferece somente matérias-primas e bloqueia as já usadas, inclusive substitutos', async () => {
+    const materias = [
+      { id: 'a', nome: 'Papel', ativo: true, materia_prima: true, unidade: 'kg' },
+      { id: 'b', nome: 'Tubete', ativo: true, materia_prima: true, unidade: 'un' },
+      { id: 'c', nome: 'Produto de venda', ativo: true, materia_prima: false, unidade: 'un' },
+      { id: 'd', nome: 'Cola', ativo: true, materia_prima: true, unidade: 'kg' },
+    ];
+    const ficha = { ...fichaVazia(), materiais: [{ id: 'g', nome: 'Papel', opcoes: [
+      { id: 'o', produto_id: 'a', quantidade: 1, unidade: 'kg' },
+      { id: 's', produto_id: 'b', quantidade: 1, unidade: 'un' },
+    ] }] };
+    await act(async () => { render(<FichaProducaoEditor ficha={ficha} onChange={() => {}} materias={materias} maquinas={[]} />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 2: Materiais' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Inserir várias$/ }));
+    expect(screen.queryByRole('checkbox', { name: 'Selecionar Produto de venda' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Papel' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Tubete' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Cola' })).toBeEnabled();
+  });
   it('mantém a quantidade-base e materiais adicionados ao avançar e voltar', async () => {
     await act(async () => { render(<Tela />); });
     fireEvent.change(screen.getByLabelText('Quantidade-base produzida'), { target: { value: '100' } });

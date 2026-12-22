@@ -17,7 +17,7 @@ import { lerFicha } from '@/lib/producao/fichaProducao';
 import { calcularProducao, validarFicha, unidadesConsumo, sincronizarUnidades, unidadeCadastrada, unidadesCompativeis, converterQuantidade, type FichaProducao, type GrupoMaterial, type EtapaProducao, type UnidadesCadastroPorProduto } from '@/lib/producao/fichaProducao';
 import type { MaquinaOpcao } from './ProdutoProducaoTabs';
 
-type Materia = { id: string; nome: string; ativo: boolean; unidade?: string | null; estoque?: number | null; preco_tabela?: number | null };
+type Materia = { id: string; nome: string; ativo: boolean; materia_prima?: boolean | null; unidade?: string | null; estoque?: number | null; preco_tabela?: number | null };
 export type ReceitaOrigem = { id: string; nome: string; ficha_producao?: unknown };
 const rotuloCompacto = 'block max-w-full truncate text-[11px] leading-4 text-muted-foreground';
 const campoCompacto = 'h-8 px-2 text-sm';
@@ -59,10 +59,11 @@ function SelecaoLote({ aberto, titulo, itens, onFechar, onConfirmar }: { aberto:
   </DialogContent></Dialog>;
 }
 
-export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unidadeDoProdutoAtual, erroCadastro, receitas = [], nomeProduto = '', produtoAtualId, unidadeEmpresa, camposProcesso }: {
+export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastradas, maquinas, unidadeDoProdutoAtual, erroCadastro, receitas = [], nomeProduto = '', produtoAtualId, unidadeEmpresa, camposProcesso }: {
   ficha: FichaProducao; onChange: (f: FichaProducao) => void; materias: Materia[]; maquinas: MaquinaOpcao[]; unidadeDoProdutoAtual?: string | null; erroCadastro?: string | null;
   receitas?: ReceitaOrigem[]; nomeProduto?: string; produtoAtualId?: string; unidadeEmpresa?: ReactNode; camposProcesso?: ReactNode;
 }) {
+  const materias = useMemo(() => materiasCadastradas.filter(m => m.materia_prima === true && m.id !== produtoAtualId), [materiasCadastradas, produtoAtualId]);
   const unidades: UnidadesCadastroPorProduto = useMemo(() => Object.fromEntries(materias.map(m => [m.id, m.unidade])), [materias]);
   // Keep compatible consumption units when the recipe or product registration changes.
   useEffect(() => {
@@ -125,7 +126,13 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
     if (lote?.tipo === 'etapa') onChange(adicionarEtapaComMaquinas(ficha, ids, nomeMaquina(ids[0])));
     if (lote?.tipo === 'maquinas' && lote.alvo) onChange(adicionarMaquinasNaEtapa(ficha, lote.alvo, ids));
   };
-  const mudarOpcao = (g: GrupoMaterial, id: string, valores: Partial<GrupoMaterial['opcoes'][number]>) => atualizarMaterial({ ...g, opcoes: g.opcoes.map(x => x.id === id ? { ...x, ...valores } : x) });
+  const mudarOpcao = (g: GrupoMaterial, id: string, valores: Partial<GrupoMaterial['opcoes'][number]>) => {
+    if (valores.produto_id && (!materias.some(m => m.id === valores.produto_id) || ficha.materiais.some(grupo => grupo.opcoes.some(o => o.id !== id && o.produto_id === valores.produto_id)))) {
+      toast.error('Escolha uma matéria-prima que ainda não foi usada nesta ficha.');
+      return;
+    }
+    atualizarMaterial({ ...g, opcoes: g.opcoes.map(x => x.id === id ? { ...x, ...valores } : x) });
+  };
   const mudarPrioridade = (g: GrupoMaterial, opcaoId: string, posicao: number) => {
     onChange(priorizarMateria(ficha, g.id, opcaoId, posicao));
     // A priority change returns this group's simulation to its new default.
@@ -133,7 +140,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias, maquinas, unida
   };
   const receitasValidas = receitas.filter(r => { const f = lerFicha(r.ficha_producao); return f.materiais.length || f.etapas.length; });
 
-  const campoMateria = (g: GrupoMaterial, o: GrupoMaterial['opcoes'][number], index: number, i: number) => <Select value={o.produto_id} onValueChange={v => mudarOpcao(g, o.id, { produto_id: v, unidade: unidadeCadastrada(unidades, v) || o.unidade })}><SelectTrigger aria-label={`Matéria-prima ${index + 1} opção ${i + 1}`} className={gatilhoCompacto + ' min-w-0'}><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{materias.filter(m => m.ativo || m.id === o.produto_id).map(m => <SelectItem key={m.id} value={m.id} disabled={ficha.materiais.some(grupo => grupo.opcoes.some(opcao => opcao.id !== o.id && opcao.produto_id === m.id))}>{m.nome}{!m.ativo && ' (inativa)'}</SelectItem>)}</SelectContent></Select>;
+  const campoMateria = (g: GrupoMaterial, o: GrupoMaterial['opcoes'][number], index: number, i: number) => <Select value={o.produto_id} onValueChange={v => mudarOpcao(g, o.id, { produto_id: v, unidade: unidadeCadastrada(unidades, v) || o.unidade })}><SelectTrigger aria-label={`Matéria-prima ${index + 1} opção ${i + 1}`} className={gatilhoCompacto + ' min-w-0'}><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{materias.filter(m => (m.ativo || m.id === o.produto_id) && (m.id === o.produto_id || !usadas.has(m.id))).map(m => <SelectItem key={m.id} value={m.id}>{m.nome}{!m.ativo && ' (inativa)'}</SelectItem>)}</SelectContent></Select>;
   const campoUnidade = (g: GrupoMaterial, o: GrupoMaterial['opcoes'][number], index: number, i: number, label = `Unidade material ${index + 1} opção ${i + 1}`, className = '') => <UnidadeDoCadastro className={className} label={label} produtoId={o.produto_id} unidades={unidades} valor={o.unidade} onChange={v => {
     const q = converterQuantidade(o.quantidade, o.unidade, v); if (q == null) return; mudarOpcao(g, o.id, { unidade: v, quantidade: q });
   }} />;

@@ -1163,6 +1163,13 @@
       "when": 1797942927528,
       "tag": "0165_produto_peca_manutencao_exclusiva",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1797943086688,
+      "tag": "0166_ficha_producao_materias_sem_repeticao",
+      "breakpoints": true
     }
   ]
 }
