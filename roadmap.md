@@ -223,3 +223,7 @@
 ## Carga no cartão do produto
 - [x] Estabilizar a abertura e preservar a seleção do veículo e o modo 3D; carga calculada em worker sem remontar o canvas. Conferido em computador, tablet e celular com página isolada e respostas simuladas, pois a sessão disponível não acessa Configurações de Vendas.
 - [x] Melhorar a compactação das bobinas sem alterar a orientação cadastrada; Bob Interfolha 60 testado com as medidas reais e limites de peso/empilhamento. 144 testes de carga passaram.
+
+## Ficha: máquinas por matéria-prima e equipe
+- [x] Regras de exceção e rendimento por material individual, preservando fichas antigas no cálculo, simulação e planejamento; validações atualizadas no banco.
+- [x] Etapa Equipe separada para operadores e auxiliares; 142 testes passaram e computador/tablet/celular conferidos com dados simulados, sem gravar produtos reais.

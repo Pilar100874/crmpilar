@@ -1170,6 +1170,20 @@
       "when": 1797943086688,
       "tag": "0166_ficha_producao_materias_sem_repeticao",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1797943891147,
+      "tag": "0167_ficha_rendimento_maquina_por_materia",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1797944119520,
+      "tag": "0168_ficha_excecoes_sem_grupo_validacao_legada",
+      "breakpoints": true
     }
   ]
 }

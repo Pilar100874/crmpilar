@@ -1,7 +1,7 @@
 export interface OpcaoMaterial { id: string; produto_id: string; quantidade: number; unidade: string; meta_producao?: number; rendimento?: number; perda_max_percentual?: number }
 /** segue_grupo_id: o consumo informado vale por ciclo do grupo indicado (ex.: 1 saco por ciclo da bobina). opcional: a produção pode rodar sem esse item (falta de estoque não bloqueia). */
 export interface GrupoMaterial { id: string; nome: string; opcoes: OpcaoMaterial[]; segue_grupo_id?: string; opcional?: boolean }
-export interface RegraMaterialMaquina { material_opcao_id: string; permitida: boolean; simultaneos: number }
+export interface RegraMaterialMaquina { material_opcao_id: string; permitida: boolean; simultaneos: number; /** Finished-product units/minute for this individual raw material; overrides the machine default. */ capacidade_minuto?: number }
 export interface OpcaoMaquina { id: string; maquina_id: string; capacidade_minuto: number; setup_minutos?: number; setup_troca_material_minutos?: number; operadores_necessarios?: number; max_setups_dia?: number; regras_materiais?: RegraMaterialMaquina[] }
 export interface EtapaProducao { id: string; nome: string; opcoes: OpcaoMaquina[]; material_regra_id?: string }
 export interface ApoioProducao { id: string; quantidade: number; servico: string }
@@ -124,8 +124,9 @@ export function validarFicha(f: FichaProducao, unidades?: UnidadesCadastroPorPro
       const regras = o.regras_materiais || [];
       if (new Set(regras.map(r => r.material_opcao_id)).size !== regras.length) return 'Não repita regras para a mesma matéria-prima na máquina';
       for (const r of regras) {
-        if (!material?.opcoes.some(m => m.id === r.material_opcao_id)) return 'A regra da máquina deve usar uma opção do material da etapa';
+        if (!f.materiais.some(g => g.opcoes.some(m => m.id === r.material_opcao_id))) return 'A regra da máquina deve usar uma matéria-prima da ficha';
         if (typeof r.permitida !== 'boolean' || !Number.isInteger(r.simultaneos) || r.simultaneos <= 0) return 'Informe uma quantidade inteira maior que zero para produção por vez';
+        if (r.capacidade_minuto != null && (!Number.isFinite(r.capacidade_minuto) || r.capacidade_minuto <= 0)) return 'O rendimento por matéria-prima deve ser maior que zero';
       }
     }
   }
@@ -149,11 +150,13 @@ export function calcularProducao(f: FichaProducao, quantidade: number, escolhas:
   });
   const etapas = f.etapas.map(e => {
     const o = e.opcoes.find(o => o.id === escolhas[e.id]) || e.opcoes[0];
-    const material = materiais.find(m => m.grupo_id === e.material_regra_id);
-    const regra = o.regras_materiais?.find(r => r.material_opcao_id === material?.opcao_id);
+    const aplicaveis = (o.regras_materiais ?? []).filter(r => materiais.some(m => m.opcao_id === r.material_opcao_id));
+    // Several consumed materials may constrain a machine: the slowest rate wins, never multiply their yields.
+    const regra = aplicaveis.reduce<RegraMaterialMaquina | undefined>((atual, r) => !atual || (r.capacidade_minuto ?? o.capacidade_minuto * r.simultaneos) < (atual.capacidade_minuto ?? o.capacidade_minuto * atual.simultaneos) ? r : atual, undefined);
+    const material = materiais.find(m => m.opcao_id === regra?.material_opcao_id) ?? materiais.find(m => m.grupo_id === e.material_regra_id);
     const simultaneos = regra?.simultaneos ?? 1;
-    const erro = regra?.permitida === false ? 'A máquina não aceita a matéria-prima selecionada' : null;
-    const capacidade = o.capacidade_minuto * simultaneos;
+    const erro = aplicaveis.some(r => !r.permitida) ? 'A máquina não aceita a matéria-prima selecionada' : null;
+    const capacidade = regra?.capacidade_minuto ?? o.capacidade_minuto * simultaneos;
     const minutosProducao = erro ? null : quantidade / capacidade;
     return { etapa_id: e.id, maquina_id: o.maquina_id, material_id: material?.produto_id, capacidade, simultaneos, erro, setup: o.setup_minutos || 0, setupTrocaMaterial: o.setup_troca_material_minutos || 0, minutosProducao, minutos: minutosProducao == null ? null : (o.setup_minutos || 0) + minutosProducao, indisponivel: indisponiveis.includes(o.maquina_id) || !!erro };
   });

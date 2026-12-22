@@ -147,3 +147,13 @@ describe('chão de fábrica', () => {
     expect(semSaldo['2026-01-12'][0].materiais[0]).toMatchObject({ situacao: 'nao_solicitada' });
   });
 });
+
+
+it('planejamento respeita exceção individual sem grupo e usa rendimento da máquina alternativa', () => {
+  const f = ficha(['M1', 'M2'], { materiais: [{ id: 'g', nome: 'Papel', opcoes: [{ id: 'mp', produto_id: 'papel', quantidade: 1, unidade: 'kg' }] }] });
+  f.etapas[0].opcoes[0].regras_materiais = [{ material_opcao_id: 'mp', permitida: false, simultaneos: 1 }];
+  f.etapas[0].opcoes[1].regras_materiais = [{ material_opcao_id: 'mp', permitida: true, simultaneos: 1, capacidade_minuto: 2 }];
+  const p = planejar(base({ maquinas: [maquina('M1'), maquina('M2')], fichas: { A: f }, saldos: { papel: 100 }, ordens: [ordem('o1', 'A', 100, '2026-01-05', 'M1')] }));
+  expect(p.ordens[0]).toMatchObject({ bloqueio: null, remanejada: true });
+  expect(p.ordens[0].etapas[0]).toMatchObject({ maquinaId: 'M2', minutos: 50 });
+});

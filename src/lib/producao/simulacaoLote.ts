@@ -54,7 +54,7 @@ export function simularLote(f: FichaProducao, c: CenarioLote, d: DadosSimulacaoL
   const etapas = r.etapas.map((e, i) => {
     const etapa = f.etapas[i];
     const o = etapa.opcoes.find(x => x.id === c.escolhas[etapa.id]) || etapa.opcoes[0];
-    const material = materiais.find(m => m.grupo_id === etapa.material_regra_id);
+    const material = materiais.find(m => m.produto_id === e.material_id);
     const reposicoesSugeridas = material?.cargas ? Math.max(0, material.cargas - 1) : 0;
     const reposicoes = c.reposicoes[etapa.id] == null ? reposicoesSugeridas : inteiro(c.reposicoes[etapa.id]);
     const trocaProduto = !c.semTrocaProduto.includes(etapa.id);

@@ -343,3 +343,40 @@ describe('produção sem o item, funcionários e setups por dia', () => {
     expect(m.alertasLinha(f, 10, {}, { m1: 2 }).join(' ')).not.toMatch(/precisa de 2 funcionário/);
   });
 });
+
+
+describe('rendimento de máquina por produto individual, sem grupo de regras', () => {
+  const receita = (): FichaProducao => ({ quantidade_base: 1, unidade_produto: 'un', materiais: [
+    { id: 'g', nome: 'Papel', opcoes: [{ id: 'a', produto_id: 'p1', quantidade: 1, unidade: 'kg' }, { id: 'b', produto_id: 'p2', quantidade: 1, unidade: 'kg' }] },
+    { id: 'outro', nome: 'Embalagem', opcoes: [{ id: 'c', produto_id: 'p3', quantidade: 1, unidade: 'un' }] },
+  ], etapas: [{ id: 'e', nome: 'Produzir', opcoes: [{ id: 'm', maquina_id: 'maq', capacidade_minuto: 10, regras_materiais: [
+    { material_opcao_id: 'a', permitida: true, simultaneos: 1, capacidade_minuto: 20 },
+    { material_opcao_id: 'b', permitida: false, simultaneos: 1 },
+  ] }] }] });
+  it('usa o rendimento individual e preserva ao reler a ficha', () => {
+    const f = lerFicha(receita());
+    expect(validarFicha(f)).toBeNull();
+    expect(calcularProducao(f, 100)?.etapas[0]).toMatchObject({ capacidade: 20, minutosProducao: 5, material_id: 'p1' });
+  });
+  it('bloqueia só o substituto específico, sem exigir grupo de regras', () => {
+    expect(calcularProducao(receita(), 100, { g: 'b' })).toMatchObject({ incompativel: true, minutosSequenciais: null });
+    expect(calcularProducao(receita(), 100)).toMatchObject({ incompativel: false });
+  });
+  it('sem exceção usa a capacidade padrão da máquina', () => {
+    const f = receita(); f.etapas[0].opcoes[0].regras_materiais = [];
+    expect(calcularProducao(f, 100, { g: 'b' })?.etapas[0]).toMatchObject({ capacidade: 10, minutosProducao: 10 });
+  });
+  it('não ignora bloqueio de outro material consumido e não multiplica rendimentos', () => {
+    const f = receita(); f.etapas[0].opcoes[0].regras_materiais!.push({ material_opcao_id: 'c', permitida: true, simultaneos: 1, capacidade_minuto: 5 });
+    expect(calcularProducao(f, 100)?.etapas[0].capacidade).toBe(5);
+    f.etapas[0].opcoes[0].regras_materiais![2].permitida = false;
+    expect(calcularProducao(f, 100)?.incompativel).toBe(true);
+  });
+  it('recusa rendimento inválido e referência que não existe na ficha', () => {
+    const f = receita(); f.etapas[0].opcoes[0].regras_materiais![0].capacidade_minuto = 0;
+    expect(validarFicha(f)).toMatch(/rendimento/);
+    f.etapas[0].opcoes[0].regras_materiais![0].capacidade_minuto = 1;
+    f.etapas[0].opcoes[0].regras_materiais![0].material_opcao_id = 'inexistente';
+    expect(validarFicha(f)).toMatch(/matéria-prima da ficha/);
+  });
+});

@@ -73,3 +73,12 @@ describe('simulação do lote', () => {
     expect(duracao(null)).toBe('—');
   });
 });
+
+
+it('simulação usa rendimento individual sem grupo e mantém operadores e auxiliares separados', () => {
+  const f = ficha(); f.etapas[0].material_regra_id = undefined;
+  f.etapas[0].opcoes[0].regras_materiais = [{ material_opcao_id: 'p1', permitida: true, simultaneos: 1, capacidade_minuto: 25 }];
+  const r = simularLote(f, cenario(), dados)!;
+  expect(r.etapas[0]).toMatchObject({ capacidade: 25, minutosProducao: 40, reposicoesSugeridas: 3, operadoresNecessarios: 2 });
+  expect(r.equipe).toMatchObject({ operadores: 3, extras: 2, pessoas: 5 });
+});

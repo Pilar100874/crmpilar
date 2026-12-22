@@ -50,7 +50,7 @@ export function tornarSubstituto(f: FichaProducao, origemId: string, destinoId: 
   return {
     ...f,
     materiais: f.materiais.filter(g => g.id !== origemId).map(g => ({ ...(g.id === destinoId ? { ...g, opcoes: [...g.opcoes, ...origem.opcoes] } : g), ...(g.segue_grupo_id === origemId ? { segue_grupo_id: undefined } : {}) })),
-    etapas: f.etapas.map(e => e.material_regra_id === origemId ? { ...e, material_regra_id: undefined, opcoes: e.opcoes.map(o => ({ ...o, regras_materiais: [] })) } : e),
+    etapas: f.etapas.map(e => e.material_regra_id === origemId ? { ...e, material_regra_id: undefined } : e),
   };
 }
 export function moverEtapa(f: FichaProducao, de: number, para: number): FichaProducao {

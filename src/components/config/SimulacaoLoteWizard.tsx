@@ -133,7 +133,7 @@ export function SimulacaoLoteWizard({ ficha, quantidade, onQuantidade, escolhas,
     </div>}
 
     {passo === 4 && <div className="space-y-2">
-      {!checklist.length && <Vazio texto="A ficha não tem itens de check list. Eles são opcionais." ir={3} rotulo="Ir para Rotina" />}
+      {!checklist.length && <Vazio texto="A ficha não tem itens de check list. Eles são opcionais." ir={4} rotulo="Ir para Rotina" />}
       {checklist.map((c, i) => <label key={c.id} className="flex items-start gap-2 rounded-lg border p-3 text-sm min-w-0 cursor-pointer"><Checkbox className="mt-0.5 shrink-0" aria-label={`Conferir item ${i + 1} do check list`} checked={conferidos.includes(c.id)} onCheckedChange={v => setConferidos(l => v === true ? [...l, c.id] : l.filter(id => id !== c.id))} /><span className="min-w-0 break-words">{c.texto || 'Item sem texto'}</span></label>)}
       {!!checklist.length && <p className="text-xs text-muted-foreground">{conferidos.filter(id => checklist.some(c => c.id === id)).length} de {checklist.length} verificações ensaiadas.</p>}
     </div>}

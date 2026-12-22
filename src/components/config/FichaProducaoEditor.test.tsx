@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FichaProducaoEditor } from './FichaProducaoEditor';
-import { fichaVazia } from '@/lib/producao/fichaProducao';
+import { fichaVazia, type FichaProducao } from '@/lib/producao/fichaProducao';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: async () => ({ data: { user: null } }) }, from: () => {
   const q: any = { select: () => q, in: () => q, order: () => q, then: (f: any) => Promise.resolve({ data: [], error: null }).then(f) };
   return q;
@@ -48,7 +48,7 @@ describe('navegação da ficha de produção', () => {
   });
   it('preserva observações ao alternar entre ficha completa e passo a passo', async () => {
     await act(async () => { render(<Tela />); });
-    fireEvent.click(screen.getByRole('button', { name: 'Etapa 4: Rotina' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 5: Rotina' }));
     fireEvent.change(screen.getByLabelText('Observações do processo'), { target: { value: 'Conferir peso' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ver ficha completa' }));
     expect(screen.getByLabelText('Observações do processo')).toHaveValue('Conferir peso');
@@ -56,4 +56,25 @@ describe('navegação da ficha de produção', () => {
     expect(screen.getByLabelText('Observações do processo')).toHaveValue('Conferir peso');
     await act(async () => {});
   });
+});
+
+
+it('separa operadores e auxiliares e mantém os números ao navegar', async () => {
+  function Equipe() {
+    const [f, setF] = useState<FichaProducao>({ ...fichaVazia(), etapas: [{ id: 'e', nome: 'Produzir', opcoes: [{ id: 'm', maquina_id: 'maq', capacidade_minuto: 10, operadores_necessarios: 2 }] }] });
+    return <FichaProducaoEditor ficha={f} onChange={setF} materias={[]} maquinas={[{ id: 'maq', nome: 'Máquina 1', codigo: 'M', ativo: true }]} />;
+  }
+  await act(async () => { render(<Equipe />); });
+  fireEvent.click(screen.getByRole('button', { name: 'Etapa 3: Máquinas' }));
+  expect(screen.getByLabelText('Funcionários necessários para operar etapa 1 opção 1')).not.toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Próximo: Equipe' }));
+  fireEvent.change(screen.getByLabelText('Funcionários necessários para operar etapa 1 opção 1'), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Adicionar serviço' }));
+  fireEvent.change(screen.getByLabelText('Quantidade de funcionários extras serviço 1'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Serviço realizado pelos funcionários extras 1'), { target: { value: 'Abastecer' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Próximo: Rotina' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Anterior$/ }));
+  expect(screen.getByLabelText('Funcionários necessários para operar etapa 1 opção 1')).toHaveValue(3);
+  expect(screen.getByLabelText('Quantidade de funcionários extras serviço 1')).toHaveValue(2);
+  expect(screen.getByLabelText('Serviço realizado pelos funcionários extras 1')).toHaveValue('Abastecer');
 });
