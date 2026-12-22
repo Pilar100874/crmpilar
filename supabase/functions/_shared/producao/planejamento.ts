@@ -24,8 +24,11 @@ export interface EntradaPlano {
   saldos: Record<string, number>; compras: CompraPlano[];
   paradas: ParadaPlano[]; faltas: FaltaPlano[]; horasExtras: HoraExtraPlano[]; horizonteDias?: number;
 }
-export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: string; inicio: string; fim: string; minutos: number; setupEvitado: number; limpeza: number; semOperador: string[]; remanejada: boolean }
-export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null }
+export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: string; inicio: string; fim: string; minutos: number; setupEvitado: number; limpeza: number; semOperador: string[]; remanejada: boolean;
+  /** Where the minutes go: preparation paid, material change at the start, reel/material replenishments during the run and pure production. */
+  setup?: number; trocaMaterial?: number; reposicoes?: number; minutosReposicao?: number; producao?: number }
+export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null;
+  /** Stock left for this order after the earlier ones in the queue took theirs, and what it leaves for the next (negative = missing). */ saldoAntes?: number; saldoDepois?: number }
 export type BloqueioOrdem = 'sem_ficha' | 'sem_materia' | 'sem_maquina';
 export interface OrdemPlanejada { id: string; numero: number; produtoId: string; dataNecessaria: string; inicio: string | null; fim: string | null; atrasoDias: number; bloqueio: BloqueioOrdem | null; etapas: EtapaPlanejada[]; materiais: MaterialPlanejado[]; remanejada: boolean }
 export type AlertaPlano =
@@ -108,8 +111,9 @@ export function planejar(e: EntradaPlano): Plano {
       const escolhida = padrao.dia === 0 ? padrao : opcoes.find(o => o.dia === 0) ?? opcoes.filter(o => o.dia != null).sort((a, b) => a.dia! - b.dia!)[0] ?? padrao;
       escolhas[g.id] = escolhida.opcaoId;
       if (g.opcional && escolhida.dia !== 0) continue;
+      const saldoAntes = (e.saldos[escolhida.produtoId] ?? 0) - (consumido[escolhida.produtoId] ?? 0);
       consumido[escolhida.produtoId] = (consumido[escolhida.produtoId] ?? 0) + escolhida.quantidade;
-      r.materiais.push({ grupoId: g.id, grupo: g.nome, produtoId: escolhida.produtoId, quantidade: escolhida.quantidade, unidade: escolhida.unidade, ...(escolhida.produtoId !== padrao.produtoId ? { substitutoDe: padrao.produtoId } : {}), disponivelEm: escolhida.dia == null ? null : datas[Math.min(escolhida.dia, horizonte)] });
+      r.materiais.push({ saldoAntes, saldoDepois: saldoAntes - escolhida.quantidade, grupoId: g.id, grupo: g.nome, produtoId: escolhida.produtoId, quantidade: escolhida.quantidade, unidade: escolhida.unidade, ...(escolhida.produtoId !== padrao.produtoId ? { substitutoDe: padrao.produtoId } : {}), disponivelEm: escolhida.dia == null ? null : datas[Math.min(escolhida.dia, horizonte)] });
       if (escolhida.dia !== 0) plano.alertas.push({ tipo: 'materia_prima', ordemId: r.id, produtoId: escolhida.produtoId, ate: escolhida.dia == null ? null : datas[Math.min(escolhida.dia, horizonte)] });
       if (escolhida.dia == null) r.bloqueio = 'sem_materia'; else liberado = Math.max(liberado, escolhida.dia);
     }
@@ -120,14 +124,17 @@ export function planejar(e: EntradaPlano): Plano {
     for (let i = 0; i < f.etapas.length; i++) {
       const et = f.etapas[i];
       const candidatas = et.opcoes.flatMap(o => {
-        const m = maquinas.get(o.maquina_id), c = calcularProducao(f, ordem.quantidade, { ...escolhas, [et.id]: o.id })?.etapas[i];
+        const calc = calcularProducao(f, ordem.quantidade, { ...escolhas, [et.id]: o.id }), m = maquinas.get(o.maquina_id), c = calc?.etapas[i];
         if (!m || !c || c.erro || c.minutosProducao == null) return [];
         const antes = ultimo.get(m.id);
         const setup = antes?.produtoId === ordem.produtoId ? 0 : c.setup, troca = c.material_id && antes?.materialId === c.material_id ? 0 : c.setupTrocaMaterial;
         const limpeza = m.limpezaQuando === 'fim_ordem' ? m.limpezaMinutos : m.limpezaQuando === 'troca_produto' && antes && antes.produtoId !== ordem.produtoId ? m.limpezaMinutos : 0;
-        const minutos = setup + troca + c.minutosProducao + limpeza;
+        // A long run uses several reels of the step's material: each one after the first stops the machine for a replenishment.
+        const ciclos = calc!.materiais.find(x => !x.embalagem && x.produto_id === c.material_id)?.ciclos;
+        const reposicoes = ciclos != null && c.setupTrocaMaterial > 0 ? Math.max(0, Math.ceil(ciclos - 1e-9) - 1) : 0, minutosReposicao = reposicoes * c.setupTrocaMaterial;
+        const minutos = setup + troca + minutosReposicao + c.minutosProducao + limpeza;
         const vaga = alocar(m, minutos, apartir, o.operadores_necessarios ?? 1);
-        return vaga ? [{ m, vaga, minutos, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
+        return vaga ? [{ m, vaga, minutos, setup, troca, reposicoes, minutosReposicao, producao: c.minutosProducao, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
       });
       const fixa = candidatas.find(c => c.m.id === ordem.maquinaId);
       const melhor = fixa ?? [...candidatas].sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min)[0];
@@ -142,7 +149,7 @@ export function planejar(e: EntradaPlano): Plano {
       plano.setupMinutos += melhor.pago;
       for (const [dia, min] of melhor.vaga.uso) (plano.uso[melhor.m.id] ??= {})[datas[dia]] = (plano.uso[melhor.m.id][datas[dia]] ?? 0) + min;
       if (melhor.vaga.semOperador.length) plano.alertas.push({ tipo: 'funcionario', ordemId: r.id, maquinaId: melhor.m.id, datas: melhor.vaga.semOperador });
-      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada });
+      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada, setup: melhor.setup, trocaMaterial: melhor.troca, reposicoes: melhor.reposicoes, minutosReposicao: melhor.minutosReposicao, producao: melhor.producao });
       apartir = melhor.vaga.fim;
     }
     if (r.bloqueio) { r.etapas = []; continue; }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, CalendarX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, UserX, Wrench } from "lucide-react";
+import { Bot, Boxes, FileText, CalendarX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, UserX, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
+import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { FilaProducao } from "@/components/producao/FilaProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
@@ -21,10 +22,11 @@ import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosPr
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
-const ABAS = [["fila", "Prioridades e fila", ListOrdered], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
+const ABAS = [["fila", "Prioridades e fila", ListOrdered], ["ficha", "Ficha completa", FileText], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["previsoes", "Previsões de quebra", TriangleAlert], ["horas", "Horas extras", Clock], ["reposicao", "Reposição de estoque", Boxes], ["materia", "Matéria-prima", PackageSearch], ["config", "Configuração", Settings]] as const;
 /** One line under the tabs saying what the open tab is for. */
 const EXPLICA: Record<string, string> = {
   fila: "A ordem em que as produções serão feitas. Gere tudo automaticamente, marque o que é prioridade ou junte itens iguais: você vê quem passa a atrasar antes de aprovar.",
+  ficha: "A sequência inteira, ordem por ordem: tempos, saldo de matéria-prima que passa de uma para a próxima, o que vai dar quebra e a data prevista contra a solicitada.",
   ocorrencias: "Informe quem faltou e qual máquina parou. O plano se ajusta e mostra quem pode cobrir.",
   previsoes: "O que pode parar a produção nos próximos dias: falta de matéria-prima, de operador ou de máquina.",
   horas: "Quanto de hora extra é preciso para as ordens atrasadas voltarem ao prazo, e o que já está programado.",
@@ -85,7 +87,7 @@ export default function MesaEncarregado() {
     <PrimeirosPassos dados={data} />
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="mesa-resumo">
       <Indicador icone={ListOrdered} rotulo="Ordens na fila" valor={plano.ordens.length} tom="primario" aoClicar={() => irAba("fila")} />
-      <Indicador icone={CalendarX} rotulo="Fora do prazo" valor={atrasadas} detalhe={atrasadas ? "ver previsões" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba("previsoes")} />
+      <Indicador icone={CalendarX} rotulo="Fora do prazo" valor={atrasadas} detalhe={atrasadas ? "ver na ficha completa" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba("ficha")} />
       <Indicador icone={Wrench} rotulo="Máquinas paradas" valor={data.paradas.length} tom={data.paradas.length ? "ruim" : "bom"} aoClicar={() => irAba("ocorrencias")} />
       <Indicador icone={UserX} rotulo="Faltas hoje" valor={faltasHoje} tom={faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
     </div>
@@ -113,6 +115,7 @@ export default function MesaEncarregado() {
         {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>
           {decisoes.map(d => <p key={d.id} className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {d.automatico ? "automático" : "aprovado"} · {d.resumo}</p>)}</CardContent></Card>}
       </TabsContent>
+      <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
       <TabsContent value="ocorrencias"><OcorrenciasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
       <TabsContent value="previsoes"><PrevisoesProducao dados={data} hoje={hoje} /></TabsContent>
       <TabsContent value="horas"><HorasExtrasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
