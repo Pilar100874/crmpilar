@@ -66,6 +66,7 @@ import { fichaVazia, lerFicha, validarFicha, unidadesCadastro, type FichaProduca
 import { gerarCopiaDeProduto } from '@/lib/produtos/duplicarProduto';
 import { colarDadosProduto } from '@/lib/produtos/colarDadosProduto';
 import { CHAVE_MINIMO_VENDA, lerMinimoVenda, minimoVendaValido, salvarMinimoVenda } from '@/lib/produtos/quantidadeMinimaVenda';
+import { estadoAposSalvarProduto, type ImagemSalva } from '@/lib/produtos/saidaCadastroProduto';
 import { validarMateriaisCadastro } from '@/lib/producao/validarMateriaisCadastro';
 import type { Json } from '@/integrations/supabase/types';
 import { TIPOS_ITEM_FISCAL } from '@/lib/fiscal/motorFiscal';
@@ -965,6 +966,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       };
 
       let produtoId: string | null = editingProduto?.id || null;
+      let produtoSalvo: Produto | null = editingProduto;
 
       if (editingProduto) {
         const { error } = await supabase
@@ -990,7 +992,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
         const { data: inserted, error } = await supabase
           .from('produtos')
           .insert(produtoData)
-          .select('id')
+          .select('*')
           .single();
 
         if (error) {
@@ -1007,6 +1009,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
           return;
         }
         produtoId = inserted?.id || null;
+        produtoSalvo = (inserted as Produto) || null;
         toast.success("Produto criado!");
       }
 
@@ -1058,13 +1061,20 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
       }
 
-      setShowDialog(false);
-      setEditingProduto(null);
-      setDuplicandoDe(null);
-      setSelectedFile(null);
-      setProductImages([]);
-      setFormData(initialFormData);
-      setActiveTab("basico");
+      // O cadastro continua na tela: sair somente pelo botão Voltar.
+      if (produtoId && produtoSalvo) {
+        const { data: imgs } = await supabase
+          .from('produto_imagens')
+          .select('*')
+          .eq('produto_id', produtoId)
+          .order('ordem', { ascending: true });
+        const apos = estadoAposSalvarProduto(produtoSalvo, (imgs || []) as ImagemSalva[]);
+        setShowDialog(apos.showDialog);
+        setEditingProduto(apos.editingProduto);
+        setProductImages(apos.productImages);
+        setSelectedFile(apos.selectedFile);
+        setDuplicandoDe(apos.duplicandoDe);
+      }
       loadData();
 
     } catch (error: any) {
@@ -2283,8 +2293,9 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
       <div className="produto-editor flex w-full min-w-0 flex-col bg-background pb-16 lg:pb-0">
         <header className="border-b border-border/40 bg-card/80 px-3 py-3 sm:px-6 sm:py-5">
           <div className="flex items-start gap-2 sm:gap-3">
-            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => { setShowDialog(false); setDuplicandoDe(null); }} disabled={uploading} aria-label="Voltar para a lista">
+            <Button variant="ghost" className="h-9 shrink-0 gap-1.5 px-2.5" onClick={() => { setShowDialog(false); setDuplicandoDe(null); }} disabled={uploading} aria-label="Voltar para a lista de produtos">
               <ArrowLeft className="h-4 w-4" />
+              <span className="text-sm">Voltar</span>
             </Button>
             <div className="min-w-0 flex-1">
               <h1 className="flex items-center gap-2 text-lg font-light sm:text-2xl"><Package className="h-5 w-5 shrink-0 text-primary" />{editingProduto ? 'Editar Produto' : duplicandoDe ? 'Duplicar Produto' : 'Novo Produto'}</h1>
@@ -2320,13 +2331,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
           {formularioProduto}
         </div>
         <footer className="hidden justify-end gap-2 border-t border-border/40 bg-background px-6 py-4 lg:flex">
-          <Button variant="outline" onClick={() => setShowDialog(false)} disabled={uploading}>Cancelar</Button>
+          <Button variant="outline" onClick={() => setShowDialog(false)} disabled={uploading}>Voltar</Button>
           <Button onClick={handleSave} disabled={uploading}>{uploading ? 'Salvando...' : 'Salvar'}</Button>
         </footer>
         {/* Celular e tablet: a página rola por inteiro, então a barra fica presa à base da tela. */}
         {createPortal(
           <div data-testid="produto-barra-salvar" className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border/60 bg-background/95 px-3 py-2.5 shadow-[0_-4px_12px_-6px_hsl(var(--foreground)/0.15)] backdrop-blur lg:hidden">
-            <Button variant="outline" className="flex-1" onClick={() => setShowDialog(false)} disabled={uploading}>Cancelar</Button>
+            <Button variant="outline" className="flex-1" onClick={() => setShowDialog(false)} disabled={uploading}>Voltar</Button>
             <Button className="flex-1" onClick={handleSave} disabled={uploading}>{uploading ? 'Salvando...' : 'Salvar'}</Button>
           </div>,
           document.body,
