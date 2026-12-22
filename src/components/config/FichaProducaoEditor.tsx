@@ -407,7 +407,7 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     </section>
     <div hidden={!visivel(4)}>{camposProcesso}</div>
     </>}
-    <div hidden={!visivel(5)}><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
+    <div hidden={!visivel(5)} className="space-y-3"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><h4 className="font-semibold">Conferência da ficha de produção</h4><p className="mt-1 text-sm text-muted-foreground">Você está na etapa 6 da ficha. Abaixo começa uma simulação própria pelo lote: isso não volta para a etapa Base nem altera os dados preenchidos.</p></div><SimulacaoLoteWizard ficha={ficha} quantidade={quantidade} onQuantidade={setQuantidade} escolhas={escolhas} onEscolhas={setEscolhas} materias={materias} maquinas={maquinas} operadores={operadores} erro={erroCadastro || validarFicha(ficha, unidades)} onEditar={guiado ? irPara : undefined} /></div>
     {guiado && <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
       <Button type="button" variant="outline" disabled={passo === 0} onClick={() => irPara(passo - 1)}>Anterior</Button>
       {passo < passos.length - 1 ? <Button type="button" onClick={() => irPara(passo + 1)}>Próximo: {passos[passo + 1].nome}<ArrowRight className="ml-2 h-4 w-4" /></Button>

@@ -14,6 +14,20 @@ function Tela() {
   return <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[]} maquinas={[]} unidadeDoProdutoAtual="un" camposProcesso={<input aria-label="Observações do processo" />} />;
 }
 describe('navegação da ficha de produção', () => {
+  it('abre a Conferência sem voltar para a Base, por avanço e por clique direto', async () => {
+    await act(async () => { render(<Tela />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 5: Rotina' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo: Conferência' }));
+    expect(screen.getByRole('button', { name: 'Etapa 6: Conferência' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('region', { name: 'Simulação do lote' })).toBeVisible();
+    expect(screen.getByLabelText('Quantidade-base produzida')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 1: Base' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Etapa 6: Conferência' }));
+    expect(screen.getByRole('button', { name: 'Etapa 6: Conferência' })).toHaveAttribute('aria-current', 'step');
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar: Matérias-primas' }));
+    expect(screen.getByRole('button', { name: 'Etapa 6: Conferência' })).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('button', { name: 'Simulação 2: Matérias-primas' })).toHaveAttribute('aria-current', 'step');
+  });
   it('oferece somente matérias-primas e bloqueia as já usadas, inclusive substitutos', async () => {
     const materias = [
       { id: 'a', nome: 'Papel', ativo: true, materia_prima: true, unidade: 'kg' },

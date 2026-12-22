@@ -9,7 +9,7 @@ export function ProdutoProducaoCampos({ tempo, observacoes, onChange }: {
   tempo: string; observacoes: string; onChange: (campo: 'producao_tempo_minutos' | 'producao_observacoes', valor: string) => void;
 }) {
   return <div className="grid grid-cols-1 md:grid-cols-4 gap-4 rounded-xl border bg-card p-4">
-    <div className="space-y-1"><Label className="text-xs text-muted-foreground" htmlFor="tempo-producao">Tempo por unidade (min)</Label><Input className="h-10 px-3 text-sm" id="tempo-producao" type="number" min="0" step="0.01" value={tempo} onChange={e => onChange('producao_tempo_minutos', e.target.value)} /><p className="text-xs text-muted-foreground">Referência de tempo para uma unidade do produto.</p></div>
+    <div className="space-y-1"><Label className="text-xs text-muted-foreground" htmlFor="tempo-producao">Tempo por unidade (min) · opcional</Label><Input className="h-10 px-3 text-sm" id="tempo-producao" type="number" min="0" step="0.01" value={tempo} onChange={e => onChange('producao_tempo_minutos', e.target.value)} /><p className="text-xs leading-relaxed text-muted-foreground">Anotação manual do tempo estimado para uma unidade. Não entra no cálculo da esteira nem da simulação: os tempos são calculados pelas máquinas, capacidades e setups.</p></div>
     <div className="space-y-1 md:col-span-3"><Label className="text-xs text-muted-foreground" htmlFor="observacoes-producao">Processo e observações</Label><Textarea className="min-h-16 px-2 py-1.5 text-sm" id="observacoes-producao" rows={3} placeholder="Descreva a sequência do processo, cuidados e orientações para a equipe." value={observacoes} onChange={e => onChange('producao_observacoes', e.target.value)} /></div>
   </div>;
 }

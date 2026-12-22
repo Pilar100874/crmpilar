@@ -63,7 +63,7 @@ export function SimulacaoLoteWizard({ ficha, quantidade, onQuantidade, escolhas,
       </Button>)}
     </nav>
     <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 space-y-1">
-      <p className="text-xs font-medium text-primary">Simulação · passo {passo + 1} de {PASSOS.length}</p>
+      <p className="text-xs font-medium text-primary">Cenário de simulação · {atual.nome} ({passo + 1} de {PASSOS.length})</p>
       <h5 className="font-semibold">{atual.titulo}</h5>
       <p className="text-sm text-muted-foreground">{atual.texto}</p>
     </div>
