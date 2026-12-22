@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
-import { Plus, Pencil, Trash2, ArrowLeft, Cog, Wrench } from 'lucide-react';
+import { Plus, Pencil, Trash2, ArrowLeft, Cog, Wrench, Copy } from 'lucide-react';
 import { toast } from '@/lib/toast-config';
 import type { Tables } from '@/integrations/supabase/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -18,16 +18,18 @@ import { grausConhecimento } from '@/lib/producao/regrasProduto';
 import { conhecimentoMaquinaValido } from '@/lib/producao/conhecimentoMaquina';
 import { rotuloSetor, setorDaMaquina, setoresParaMaquina, type SetorProducao } from '@/lib/producao/setoresProducao';
 import { SetoresProducaoCRUD } from './SetoresProducaoCRUD';
+import { dadosParaDuplicarMaquina, type FormMaquina } from '@/lib/producao/duplicarMaquina';
 
 type Maquina = Tables<'producao_maquinas'>;
-const vazio = { nome: '', fabricante: '', modelo: '', setor_id: '', observacoes: '', ativo: true, em_manutencao: false, unidade_id: '' };
+const vazio: FormMaquina = { nome: '', fabricante: '', modelo: '', setor_id: '', observacoes: '', ativo: true, em_manutencao: false, unidade_id: '' };
 
 export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string }) {
   const [items, setItems] = useState<Maquina[]>([]);
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
-  const [form, setForm] = useState(vazio);
+  const [duplicandoDe, setDuplicandoDe] = useState<string | null>(null);
+  const [form, setForm] = useState<FormMaquina>(vazio);
   const [excluir, setExcluir] = useState<Maquina | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [unidades, setUnidades] = useState<{ id: string; nome: string }[]>([]);
@@ -75,7 +77,8 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
     const r = editando ? await supabase.from('producao_maquinas').update(dados).eq('id', editando).select('id').single() : await supabase.rpc('producao_cadastrar_maquina_com_usuario', { p_dados: dados, p_usuario: primeiroUsuario.usuario_id, p_conhecimento: primeiroUsuario.grau_conhecimento, p_observacoes: primeiroUsuario.observacoes });
     setOcupado(false);
     if (r.error) { toast.error(r.error.code === '23514' ? r.error.message : 'Não foi possível salvar a máquina'); return; }
-    toast.success('Máquina salva');
+    toast.success(duplicandoDe ? 'Máquina duplicada' : 'Máquina salva');
+    setDuplicandoDe(null);
     if (!editando && typeof r.data === 'string') { setEditando(r.data); setAba('usuarios'); } else setAberto(false);
     void carregar();
   };
@@ -87,9 +90,18 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
     if (r.error) { toast.error('Não foi possível excluir a máquina'); return; }
     setExcluir(null); void carregar();
   };
-  const abrirEdicao = (m: Maquina) => { setAba('dados'); setEditando(m.id); setForm({ nome: m.nome, fabricante: m.fabricante || '', modelo: m.modelo || '', setor_id: m.setor_id || '', observacoes: m.observacoes || '', ativo: m.ativo, em_manutencao: m.em_manutencao, unidade_id: m.unidade_id || '' }); setAberto(true); };
+  const abrirEdicao = (m: Maquina) => { setAba('dados'); setDuplicandoDe(null); setEditando(m.id); setForm({ nome: m.nome, fabricante: m.fabricante || '', modelo: m.modelo || '', setor_id: m.setor_id || '', observacoes: m.observacoes || '', ativo: m.ativo, em_manutencao: m.em_manutencao, unidade_id: m.unidade_id || '' }); setAberto(true); };
+  const abrirDuplicacao = (m: Maquina) => {
+    setAba('dados');
+    setEditando(null);
+    setDuplicandoDe(m.nome);
+    setPrimeiroUsuario({ usuario_id: '', grau_conhecimento: '', observacoes: '' });
+    setForm(dadosParaDuplicarMaquina(m, items));
+    setAberto(true);
+  };
   if (aberto) return <section className="space-y-4 min-w-0">
-    <div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={() => setAberto(false)}><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Button><h2 className="text-lg font-semibold break-words min-w-0">{editando ? `Editar máquina: ${form.nome}` : 'Nova máquina'}</h2></div>
+    <div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={() => setAberto(false)}><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Button><h2 className="text-lg font-semibold break-words min-w-0">{editando ? `Editar máquina: ${form.nome}` : duplicandoDe ? `Duplicar máquina: ${duplicandoDe}` : 'Nova máquina'}</h2></div>
+    {duplicandoDe && <p className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm" data-testid="aviso-duplicacao-maquina">Os dados de <strong>{duplicandoDe}</strong> foram copiados. Revise, informe o primeiro usuário e salve para criar a nova máquina. A original não será alterada.</p>}
     <div className="rounded-lg border bg-card p-4">
       <Tabs value={aba} onValueChange={setAba}><TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-3"><TabsTrigger value="dados">Dados da máquina</TabsTrigger><TabsTrigger value="pecas" disabled={!editando}>Peças de manutenção</TabsTrigger><TabsTrigger value="usuarios">Usuários e conhecimento *</TabsTrigger></TabsList>
       <TabsContent value="dados"><form onSubmit={salvar} className="space-y-4">
@@ -119,7 +131,7 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
     <Tabs value={visao} onValueChange={setVisao}><TabsList className="h-auto w-fit max-w-full flex-wrap"><TabsTrigger value="maquinas">Máquinas</TabsTrigger><TabsTrigger value="setores">Setores e encarregados</TabsTrigger></TabsList></Tabs>
     {visao === 'setores' ? <SetoresProducaoCRUD estabelecimentoId={estabelecimentoId} onMudou={carregarSetores} /> : <>
     {items.some(m => !m.setor_id) && <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-sm" data-testid="maquinas-sem-setor">{items.filter(m => !m.setor_id).length} máquina(s) ainda sem setor. Abra cada uma e informe o setor.</p>}
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Máquinas</h2><Button onClick={() => { setAba('dados'); setPrimeiroUsuario({ usuario_id: '', grau_conhecimento: '', observacoes: '' }); setEditando(null); setForm(vazio); setAberto(true); }}><Plus className="mr-2 h-4 w-4" />Nova máquina</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Máquinas</h2><Button onClick={() => { setAba('dados'); setPrimeiroUsuario({ usuario_id: '', grau_conhecimento: '', observacoes: '' }); setEditando(null); setDuplicandoDe(null); setForm(vazio); setAberto(true); }}><Plus className="mr-2 h-4 w-4" />Nova máquina</Button></div>
     <Input aria-label="Buscar máquinas" placeholder="Buscar por nome, fabricante ou modelo" value={busca} onChange={e => setBusca(e.target.value)} />
     {!items.length && <p className="text-muted-foreground text-sm">Nenhuma máquina cadastrada.</p>}
     <div className="grid gap-3 sm:grid-cols-2">
@@ -128,7 +140,7 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
         <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{m.nome}</p></div></div>
       <div className="mt-3 flex flex-wrap gap-1"><Badge variant={m.ativo ? 'default' : 'secondary'}>{m.ativo ? 'Ativa' : 'Inativa'}</Badge>{m.em_manutencao && <Badge variant="destructive"><Wrench className="mr-1 h-3 w-3" />Em manutenção</Badge>}<Badge variant="outline" className="max-w-full truncate">{nomeUnidade(m.unidade_id) || 'Sem unidade'}</Badge><Badge variant={m.setor_id ? 'outline' : 'destructive'} className="max-w-full truncate">{rotuloSetor(setorDaMaquina(setores, m))}</Badge></div>
       <p className="mt-2 text-sm text-muted-foreground break-words">{[m.fabricante, m.modelo].filter(Boolean).join(' · ') || 'Sem fabricante/modelo'}</p>
-      <div className="mt-3 flex justify-end gap-1 border-t pt-2" onClick={e => e.stopPropagation()}><Button variant="ghost" size="sm" aria-label={`Editar ${m.nome}`} onClick={() => abrirEdicao(m)}><Pencil className="mr-1 h-4 w-4" />Editar</Button><Button variant="ghost" size="sm" aria-label={`Excluir ${m.nome}`} onClick={() => setExcluir(m)}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button></div>
+      <div className="mt-3 flex flex-wrap justify-end gap-1 border-t pt-2" onClick={e => e.stopPropagation()}><Button variant="ghost" size="sm" aria-label={`Duplicar ${m.nome}`} title="Criar uma nova máquina com estes dados" onClick={() => abrirDuplicacao(m)}><Copy className="mr-1 h-4 w-4" />Duplicar</Button><Button variant="ghost" size="sm" aria-label={`Editar ${m.nome}`} onClick={() => abrirEdicao(m)}><Pencil className="mr-1 h-4 w-4" />Editar</Button><Button variant="ghost" size="sm" aria-label={`Excluir ${m.nome}`} onClick={() => setExcluir(m)}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button></div>
     </div>)}
     </div>
     <DeleteConfirmDialog open={!!excluir} onOpenChange={v => { if (!v) setExcluir(null); }} onConfirm={remover} itemName={excluir?.nome} description="Excluir esta máquina também remove seus vínculos com produtos e usuários. Deseja continuar?" isLoading={ocupado} />
