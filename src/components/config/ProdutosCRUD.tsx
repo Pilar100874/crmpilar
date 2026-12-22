@@ -806,7 +806,8 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     if (formData.cest && formData.cest.replace(/\D/g, "").length !== 7) { toast.error("CEST deve ter 7 dígitos (aba Inf. fiscal)"); setActiveTab('fiscal'); return; }
 
     if (!formData.marca?.trim()) {
-      toast.error("Marca é obrigatória (aba Marketplace)");
+      toast.error("Marca é obrigatória (aba Dados básicos)");
+      setActiveTab('basico');
       return;
     }
 
@@ -1506,6 +1507,16 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                         />
                       </div>
                       <div className="space-y-1.5 sm:space-y-2">
+                        <Label htmlFor="produto-marca" className="text-xs sm:text-sm font-medium">Marca *</Label>
+                        <Input
+                          id="produto-marca"
+                          value={formData.marca}
+                          onChange={(e) => setFormData({ ...formData, marca: e.target.value })}
+                          placeholder="Ex: Samsung, Apple, Nike..."
+                          className="h-9 sm:h-10 text-sm"
+                        />
+                      </div>
+                      <div className="space-y-1.5 sm:space-y-2">
                         <Label className="text-xs sm:text-sm font-medium">Unidade *</Label>
                         <Select
                           value={formData.unidade || "none"}
@@ -2042,15 +2053,6 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <div className="space-y-1.5 sm:space-y-2">
-                      <Label className="text-xs sm:text-sm font-medium">Marca *</Label>
-                      <Input
-                        value={formData.marca}
-                        onChange={(e) => setFormData({ ...formData, marca: e.target.value })}
-                        placeholder="Ex: Samsung, Apple, Nike..."
-                        className="h-9 sm:h-10 text-sm"
-                      />
-                    </div>
                     <div className="space-y-1.5 sm:space-y-2">
                       <Label className="text-xs sm:text-sm font-medium">Estoque</Label>
                       <Input
