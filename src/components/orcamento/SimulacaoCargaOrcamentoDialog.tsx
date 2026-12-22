@@ -1,3 +1,4 @@
+import { AVISO_CALCULO_CARGA_DEMORADO, vigiarCalculoCarga } from "@/lib/cubagem/vigiaCalculoCarga";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -180,12 +181,20 @@ export function SimulacaoCargaOrcamentoDialog({
     workerRef.current?.terminate();
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     workerRef.current = w;
+    const vigia = vigiarCalculoCarga(() => {
+      if (workerRef.current !== w) return;
+      toast.error(AVISO_CALCULO_CARGA_DEMORADO);
+      setCalculando(false);
+      w.terminate();
+      workerRef.current = null;
+    });
     setCalculando(true);
     setProgresso({ porcentagem: 0, veiculoAtual: veiculos[0]?.name ?? "" });
 
     w.onmessage = (e) => {
       if (workerRef.current !== w) return;
       if (e.data?.tipo === "progresso") {
+        vigia.renovar();
         setProgresso({
           porcentagem: e.data.porcentagem ?? 0,
           veiculoAtual: e.data.veiculoAtual ?? "",
@@ -193,6 +202,7 @@ export function SimulacaoCargaOrcamentoDialog({
         return;
       }
       if (e.data?.tipo === "analise_orcamento") {
+        vigia.parar();
         const res = e.data.analise as AnaliseCargaOrcamento<VeiculoOrcamento>;
         setAnalise(res);
         const padrao = res.sugestoes.find(s => s.veiculo.id === veiculoPadraoRef.current && s.cabeTudo);
@@ -205,6 +215,7 @@ export function SimulacaoCargaOrcamentoDialog({
         return;
       }
       if (e.data?.erro) {
+        vigia.parar();
         toast.error(e.data.erro);
         setCalculando(false);
         w.terminate();
@@ -214,6 +225,7 @@ export function SimulacaoCargaOrcamentoDialog({
 
     w.onerror = () => {
       if (workerRef.current !== w) return;
+      vigia.parar();
       toast.error("Não foi possível analisar a carga deste orçamento.");
       setCalculando(false);
       w.terminate();
@@ -223,6 +235,7 @@ export function SimulacaoCargaOrcamentoDialog({
     w.postMessage({ tipo: "analisar_orcamento", veiculos, linhas });
 
     return () => {
+      vigia.parar();
       if (workerRef.current === w) {
         w.terminate();
         workerRef.current = null;
@@ -255,7 +268,15 @@ export function SimulacaoCargaOrcamentoDialog({
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     workerAumentoRef.current = w;
     setCalculandoAumento(true);
+    const vigia = vigiarCalculoCarga(() => {
+      if (workerAumentoRef.current !== w) return;
+      toast.error(AVISO_CALCULO_CARGA_DEMORADO);
+      setCalculandoAumento(false);
+      w.terminate();
+      workerAumentoRef.current = null;
+    });
     w.onmessage = (e) => {
+      vigia.parar();
       if (workerAumentoRef.current !== w) return;
       if (e.data?.tipo === "sugestoes_aumento") {
         setSugestoesAumentoAtuais(e.data.sugestoesAumento as SugestaoAumentoItem[]);
@@ -265,6 +286,7 @@ export function SimulacaoCargaOrcamentoDialog({
       workerAumentoRef.current = null;
     };
     w.onerror = () => {
+      vigia.parar();
       setCalculandoAumento(false);
       w.terminate();
       workerAumentoRef.current = null;

@@ -1,3 +1,4 @@
+import { AVISO_CALCULO_CARGA_DEMORADO, LIMITE_VOLUMES_CALCULO_NA_TELA, vigiarCalculoCarga } from "@/lib/cubagem/vigiaCalculoCarga";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { validarPedidosParaCarga } from "@/lib/estoque/preparacaoCarga";
 import { createPortal } from "react-dom";
@@ -261,6 +262,13 @@ export default function CVPlanejamentoCargas() {
     workerSugestoes.current?.terminate();
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     workerSugestoes.current = w;
+    const vigia = vigiarCalculoCarga(() => {
+      if (workerSugestoes.current !== w) return;
+      toast.error(AVISO_CALCULO_CARGA_DEMORADO);
+      setProgressoSugestoes((p) => ({ ...p, calculando: false }));
+      w.terminate();
+      workerSugestoes.current = null;
+    });
     setProgressoSugestoes({
       calculando: true,
       porcentagem: 0,
@@ -272,6 +280,7 @@ export default function CVPlanejamentoCargas() {
     w.onmessage = (e) => {
       if (workerSugestoes.current !== w) return;
       if (e.data?.tipo === "progresso") {
+        vigia.renovar();
         setProgressoSugestoes({
           calculando: true,
           porcentagem: e.data.porcentagem ?? 0,
@@ -282,6 +291,7 @@ export default function CVPlanejamentoCargas() {
         return;
       }
       if (e.data?.tipo === "concluido") {
+        vigia.parar();
         assinaturaSugestoesRef.current = assinaturaSugestoes;
         setSugestoesVeiculos(e.data.sugestoes as SugestaoVeiculo<Veiculo>[]);
         setProgressoSugestoes({
@@ -296,6 +306,7 @@ export default function CVPlanejamentoCargas() {
         return;
       }
       if (e.data?.erro) {
+        vigia.parar();
         toast.error(e.data.erro);
         setProgressoSugestoes((p) => ({ ...p, calculando: false }));
         w.terminate();
@@ -305,6 +316,7 @@ export default function CVPlanejamentoCargas() {
 
     w.onerror = () => {
       if (workerSugestoes.current !== w) return;
+      vigia.parar();
       toast.error("Não foi possível analisar os veículos para esta carga.");
       setProgressoSugestoes((p) => ({ ...p, calculando: false }));
       w.terminate();
@@ -314,6 +326,7 @@ export default function CVPlanejamentoCargas() {
     w.postMessage({ tipo: "sugerir_veiculos", veiculos, linhas: linhasMotor });
 
     return () => {
+      vigia.parar();
       if (workerSugestoes.current === w) {
         w.terminate();
         workerSugestoes.current = null;
@@ -340,6 +353,9 @@ export default function CVPlanejamentoCargas() {
       return { resultado: sugestaoPronta.resultado, tempoMs: tempoSimulacaoMs || 15 };
     }
     if (validarMontagem(veiculoComp, linhasMotor) !== null) return null;
+    // Sem resultado pronto da análise dos veículos, só cargas pequenas são calculadas aqui:
+    // o motor completo roda na própria tela e travaria a página com muitos volumes.
+    if (linhasMotor.reduce((n, l) => n + l.quantidade, 0) > LIMITE_VOLUMES_CALCULO_NA_TELA) return null;
     try {
       const t0 = performance.now();
       const res = simularCarga(veiculoComp, linhasMotor);
@@ -539,7 +555,15 @@ export default function CVPlanejamentoCargas() {
     const inicioMs = performance.now();
     const w = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
     worker.current = w;
+    const vigia = vigiarCalculoCarga(() => {
+      if (worker.current !== w) return;
+      setSimulando(false);
+      toast.error(AVISO_CALCULO_CARGA_DEMORADO);
+      w.terminate();
+      worker.current = null;
+    });
     w.onmessage = (e) => {
+      vigia.parar();
       if (worker.current !== w) return;
       setSimulando(false);
       if (e.data.erro) {
@@ -554,6 +578,7 @@ export default function CVPlanejamentoCargas() {
       worker.current = null;
     };
     w.onerror = () => {
+      vigia.parar();
       if (worker.current !== w) return;
       setSimulando(false);
       toast.error("Não foi possível calcular a carga.");

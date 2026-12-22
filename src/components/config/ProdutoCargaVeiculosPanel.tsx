@@ -1,3 +1,4 @@
+import { AVISO_CALCULO_CARGA_DEMORADO, vigiarCalculoCarga } from "@/lib/cubagem/vigiaCalculoCarga";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Package, Truck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -153,16 +154,22 @@ export function ProdutoCargaVeiculosPanel({
     setCalculandoCena(true);
     setErroCena(null);
     const worker = new Worker(new URL("../../lib/cubagem/planejamentoCarga.worker.ts", import.meta.url), { type: "module" });
+    const vigia = vigiarCalculoCarga(() => {
+      worker.terminate();
+      setErroCena(AVISO_CALCULO_CARGA_DEMORADO);
+      setCalculandoCena(false);
+    });
     worker.onmessage = ({ data }) => {
+      vigia.parar();
       if (data.erro) { setErroCena("Não foi possível organizar a carga. Tente selecionar o veículo novamente."); setCalculandoCena(false); return; }
       if (!data.posicoes) return;
       const posicoes = data.posicoes as PosicaoCarga[];
       setCena3D({ linhas: pedidoCena.linhas, posicoes, truncado: pedidoCena.truncado || Boolean(data.truncado), volumesExibidos: posicoes.length, veiculoId: pedidoCena.veiculo.id });
       setCalculandoCena(false);
     };
-    worker.onerror = () => { setErroCena("Não foi possível calcular a organização da carga."); setCalculandoCena(false); };
+    worker.onerror = () => { vigia.parar(); setErroCena("Não foi possível calcular a organização da carga."); setCalculandoCena(false); };
     worker.postMessage({ tipo: "carga_produto", veiculo: pedidoCena.veiculo, linha: pedidoCena.linhas[0] });
-    return () => { worker.onmessage = null; worker.onerror = null; worker.terminate(); };
+    return () => { vigia.parar(); worker.onmessage = null; worker.onerror = null; worker.terminate(); };
   }, [pedidoCena]);
 
   useLayoutEffect(() => {
