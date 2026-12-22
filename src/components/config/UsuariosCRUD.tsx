@@ -203,7 +203,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
         operador_maquina,
         pode_liberar_fila_producao,
         setor_produtivo,
-        unidades(nome),
+        unidades!usuarios_unidade_id_fkey(nome),
         grupos_acesso(nome),
         estabelecimentos(nome)
       `);

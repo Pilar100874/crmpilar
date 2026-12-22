@@ -34,7 +34,7 @@ export function useUnidadeAtual(): UnidadeAtual {
       const [{ data: usuario }, { data: admin }] = await Promise.all([
         supabase
           .from("usuarios")
-          .select("unidade_id, unidades(nome)")
+          .select("unidade_id, unidades!usuarios_unidade_id_fkey(nome)")
           .eq("auth_user_id", authId)
           .maybeSingle(),
         supabase.from("administradores").select("id").eq("id", authId).maybeSingle(),

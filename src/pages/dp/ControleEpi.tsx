@@ -51,7 +51,7 @@ export default function ControleEpi() {
     if (!empresaId) return;
     const [a, b, c, d, e2, f2] = await Promise.all([
       sb.from("epi_itens").select("*").eq("empresa_id", empresaId).order("nome"),
-      sb.from("usuarios").select("id, nome, email, unidade_id, unidades(nome)").eq("usa_epi", true).eq("ativo", true).order("nome"),
+      sb.from("usuarios").select("id, nome, email, unidade_id, unidades!usuarios_unidade_id_fkey(nome)").eq("usa_epi", true).eq("ativo", true).order("nome"),
       sb.from("epi_entregas").select("*").eq("empresa_id", empresaId).order("data_entrega", { ascending: false }),
       sb.from("epi_setores").select("id, nome").eq("empresa_id", empresaId).order("nome"),
       sb.from("epi_setor_itens").select("id, setor_id, epi_id, quantidade").eq("empresa_id", empresaId),
