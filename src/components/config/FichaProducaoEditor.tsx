@@ -137,6 +137,15 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
     // A priority change returns this group's simulation to its new default.
     setEscolhas(atual => { const nova = { ...atual }; delete nova[g.id]; return nova; });
   };
+  const semMateria = ficha.materiais.reduce((t, g) => t + g.opcoes.filter(o => !o.produto_id).length, 0);
+  /** Plain-language reading of one consumption line, so the numbers explain themselves. */
+  const leituraConsumo = (g: GrupoMaterial, o: GrupoMaterial['opcoes'][number]) => {
+    if (!o.produto_id) return 'Escolha a matéria-prima para ver como este consumo será lido.';
+    const base = `${formatar(o.quantidade || 0)} ${o.unidade} de ${nomeMateria(o.produto_id)}`;
+    const seguido = ficha.materiais.find(x => x.id === g.segue_grupo_id);
+    const regra = seguido ? `${base} a cada ciclo de ${seguido.nome}` : o.rendimento ? `${base} produzem ${formatar(o.rendimento)} ${ficha.unidade_produto}` : `${base} para cada ${formatar(ficha.quantidade_base || 0)} ${ficha.unidade_produto} produzidas`;
+    return `Leitura: ${regra}${o.perda_max_percentual ? `, com perda máxima de ${formatar(o.perda_max_percentual)}%` : ''}.`;
+  };
   const receitasValidas = receitas.filter(r => { const f = lerFicha(r.ficha_producao); return f.materiais.length || f.etapas.length; });
 
   const campoMateria = (g: GrupoMaterial, o: GrupoMaterial['opcoes'][number], index: number, i: number) => <Select value={o.produto_id} onValueChange={v => mudarOpcao(g, o.id, { produto_id: v, unidade: unidadeCadastrada(unidades, v) || o.unidade })}><SelectTrigger aria-label={`Matéria-prima ${index + 1} opção ${i + 1}`} className={gatilhoCompacto + ' min-w-0'}><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{materias.filter(m => (m.ativo || m.id === o.produto_id) && (m.id === o.produto_id || !usadas.has(m.id))).map(m => <SelectItem key={m.id} value={m.id}>{m.nome}{!m.ativo && ' (inativa)'}</SelectItem>)}</SelectContent></Select>;
@@ -203,17 +212,18 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
       </div>
     </div>
     <section hidden={!visivel(1)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
-      <div className="flex flex-wrap justify-between items-center gap-1.5 border-b pb-1.5">
-        <div className="flex min-w-0 items-center gap-1">{seta('secao-materiais', 'Matérias-primas')}<h4 className="min-w-0 font-medium flex items-center gap-2"><Package className="h-4 w-4 shrink-0" /><span className="truncate" title="Matérias-primas">Matérias-primas</span></h4></div>
-        <div className={fechados['secao-materiais'] ? 'hidden' : 'flex flex-wrap gap-2'}>
-          <div className="flex rounded-md border"><Button type="button" size="sm" variant={visao === 'blocos' ? 'secondary' : 'ghost'} onClick={() => setVisao('blocos')} aria-label="Ver em blocos"><LayoutGrid className="h-4 w-4" /></Button><Button type="button" size="sm" variant={visao === 'tabela' ? 'secondary' : 'ghost'} onClick={() => setVisao('tabela')} aria-label="Ver em tabela rápida"><Rows3 className="h-4 w-4" /></Button></div>
+      <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-3">
+        <div className="flex min-w-0 items-center gap-2">{seta('secao-materiais', 'Matérias-primas')}<span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary"><Package className="h-4 w-4" /></span>
+          <div className="min-w-0"><h4 className="truncate font-semibold" title="Matérias-primas">Matérias-primas</h4><p className="text-xs text-muted-foreground break-words">{ficha.materiais.length ? `${ficha.materiais.length} material(is) · ${ficha.materiais.reduce((t, g) => t + Math.max(0, g.opcoes.length - 1), 0)} substituto(s)` : 'Nenhum material ainda'}{semMateria > 0 && <span className="text-destructive"> · {semMateria} sem matéria-prima escolhida</span>}</p></div></div>
+        <div className={fechados['secao-materiais'] ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
+          <div className="flex rounded-full border p-0.5"><Button type="button" size="sm" className="h-8 px-2.5" variant={visao === 'blocos' ? 'secondary' : 'ghost'} onClick={() => setVisao('blocos')} aria-label="Ver em blocos" title="Ver em blocos"><LayoutGrid className="h-4 w-4" /></Button><Button type="button" size="sm" className="h-8 px-2.5" variant={visao === 'tabela' ? 'secondary' : 'ghost'} onClick={() => setVisao('tabela')} aria-label="Ver em tabela rápida" title="Ver em tabela rápida"><Rows3 className="h-4 w-4" /></Button></div>
           <Button type="button" size="sm" onClick={() => setLote({ tipo: 'materias' })}><Layers className="h-4 w-4 mr-1" />Inserir várias</Button>
           <Button type="button" variant="outline" size="sm" onClick={() => onChange({ ...ficha, materiais: [...ficha.materiais, { id: crypto.randomUUID(), nome: `Material ${ficha.materiais.length + 1}`, opcoes: [{ id: crypto.randomUUID(), produto_id: '', quantidade: 1, unidade: '' }] }] })}><Plus className="h-4 w-4 mr-1" />Adicionar material</Button>
         </div>
       </div>
-      <div hidden={fechados['secao-materiais']} className="space-y-2">
-      {parametros && <p className="flex items-center gap-2 text-xs text-muted-foreground min-w-0"><ClipboardPaste className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate">Copiado: {formatar(parametros.quantidade)} {parametros.unidade}{parametros.rendimento ? ` · rende ${formatar(parametros.rendimento)}` : ''}{parametros.perda_max_percentual ? ` · perda ${formatar(parametros.perda_max_percentual)}%` : ''} — cole em outra matéria-prima</span><Button type="button" variant="link" size="sm" className="h-auto p-0 shrink-0" onClick={() => setParametros(null)}>Limpar</Button></p>}
-      {!ficha.materiais.length && <p className="rounded-md border border-dashed p-4 text-center text-sm text-muted-foreground">Clique em <strong>Inserir várias</strong> para marcar todas as matérias-primas de uma vez.</p>}
+      <div hidden={fechados['secao-materiais']} className="space-y-3">
+      {parametros && <p className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground min-w-0"><ClipboardPaste className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 truncate">Copiado: {formatar(parametros.quantidade)} {parametros.unidade}{parametros.rendimento ? ` · rende ${formatar(parametros.rendimento)}` : ''}{parametros.perda_max_percentual ? ` · perda ${formatar(parametros.perda_max_percentual)}%` : ''} — cole em outra matéria-prima</span><Button type="button" variant="link" size="sm" className="h-auto p-0 shrink-0" onClick={() => setParametros(null)}>Limpar</Button></p>}
+      {!ficha.materiais.length && <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-6 text-center"><span className="rounded-full bg-muted p-3 text-muted-foreground"><Package className="h-5 w-5" /></span><p className="text-sm font-medium">Nenhuma matéria-prima na ficha</p><p className="max-w-md text-sm text-muted-foreground">Clique em <strong>Inserir várias</strong> para marcar todas as matérias-primas de uma vez, ou em <strong>Adicionar material</strong> para incluir uma por vez.</p></div>}
       {visao === 'tabela' && ficha.materiais.length > 0 && <div className="rounded-md border divide-y">
         {ficha.materiais.flatMap((g, index) => g.opcoes.map((o, i) => <div key={o.id} className="grid grid-cols-2 md:grid-cols-12 gap-x-2 gap-y-1.5 p-2 items-end">
           <div className="col-span-2 md:col-span-3 min-w-0 space-y-0.5"><Label className={rotuloCompacto}>{g.nome} · {i + 1}ª<Obrig /></Label>{campoMateria(g, o, index, i)}</div>
@@ -226,18 +236,14 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
       </div>}
       {visao === 'blocos' && ficha.materiais.map((g, index) => {
         const custos = resultado && g.opcoes.length > 1 ? custoPorOpcao(ficha, g.id, quantidade, escolhas, materias) : [];
-        return <div key={g.id} className="border rounded-md p-2 space-y-2 min-w-0 bg-card">
-        <div className="flex items-center gap-1.5">{seta(g.id, `material ${index + 1}`)}<Badge variant="secondary" className="shrink-0">{index + 1}</Badge><Input className={campoCompacto + (g.nome.trim() ? '' : ' border-destructive')} placeholder="Nome do material *" aria-required aria-label={`Nome do material ${index + 1}`} value={g.nome} onChange={e => atualizarMaterial({ ...g, nome: e.target.value })} /><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" title="Excluir material" aria-label={`Excluir material ${index + 1}`} onClick={() => setRemocao({ nome: g.nome, executar: () => onChange({ ...ficha, materiais: ficha.materiais.filter(x => x.id !== g.id).map(x => x.segue_grupo_id === g.id ? { ...x, segue_grupo_id: undefined } : x), etapas: ficha.etapas.map(e => e.material_regra_id === g.id ? { ...e, material_regra_id: undefined } : e) }) })}><Trash2 className="h-3.5 w-3.5" /></Button></div>
-        {fechados[g.id] ? <p className="pl-10 text-xs text-muted-foreground break-words">{g.opcoes.map(o => o.produto_id ? nomeMateria(o.produto_id) : 'sem matéria-prima').join(' OU ')}{g.segue_grupo_id ? ' · segue ciclo' : ''}</p> : <>
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-x-2 gap-y-1.5">
-          <div className="min-w-0 space-y-0.5 md:col-span-5"><Label className={rotuloCompacto}>Cálculo do consumo</Label><Select value={g.segue_grupo_id || 'proprio'} onValueChange={v => atualizarMaterial({ ...g, segue_grupo_id: v === 'proprio' ? undefined : v })}><SelectTrigger aria-label={`Cálculo do material ${index + 1}`} className={gatilhoCompacto}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="proprio">Rendimento próprio (ou por quantidade-base)</SelectItem>{ficha.materiais.filter(x => x.id !== g.id && !x.segue_grupo_id).map(x => <SelectItem key={x.id} value={x.id}>Seguir o ciclo de: {x.nome}</SelectItem>)}</SelectContent></Select></div>
-          {g.segue_grupo_id ? <p className="text-[11px] leading-4 text-muted-foreground self-center md:col-span-7 min-w-0 truncate" title={`Consumo por ciclo de ${ficha.materiais.find(x => x.id === g.segue_grupo_id)?.nome}; acompanha o rendimento escolhido lá`}>Consumo por ciclo de {ficha.materiais.find(x => x.id === g.segue_grupo_id)?.nome}</p>
-            : <p className="text-[11px] leading-4 text-muted-foreground self-center md:col-span-7 min-w-0 truncate" title={`Rendimento = ${ficha.unidade_produto} produzidas com esse consumo. Zero conta pela quantidade-base.`}>Rendimento = {ficha.unidade_produto} produzidas por consumo</p>}
-          <label className="md:col-span-12 flex items-center gap-2 text-xs min-w-0 cursor-pointer"><Checkbox aria-label={`Permite rodar produção sem o material ${index + 1}`} checked={!!g.opcional} onCheckedChange={v => atualizarMaterial({ ...g, opcional: v === true ? true : undefined })} /><span className="break-words">Permite rodar produção sem esse item <span className="text-muted-foreground">(a falta dele em estoque não bloqueia a produção)</span></span></label>
-          {!g.segue_grupo_id && ficha.materiais.length > 1 && <div className="md:col-span-12 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ArrowRight className="h-3.5 w-3.5" />Tornar substituto de:
-            <Select value="" onValueChange={v => onChange(tornarSubstituto(ficha, g.id, v))}><SelectTrigger aria-label={`Tornar material ${index + 1} substituto`} className="h-8 w-full sm:w-44 px-2 text-xs"><SelectValue placeholder="Escolha o material" /></SelectTrigger><SelectContent>{ficha.materiais.filter(x => x.id !== g.id).map(x => <SelectItem key={x.id} value={x.id}>{x.nome}</SelectItem>)}</SelectContent></Select></div>}
-        </div>
-        {g.opcoes.map((o, i) => { const custo = custos.find(c => c.opcao_id === o.id)?.custoUnitario; return <div key={o.id} className={`rounded-md border p-2 space-y-1.5 ${i === 0 ? 'border-primary/40' : 'ml-2 sm:ml-4 border-dashed'}`}>
+        const seguido = ficha.materiais.find(x => x.id === g.segue_grupo_id);
+        return <div key={g.id} className="min-w-0 overflow-hidden rounded-xl border bg-card">
+        <div className="flex items-center gap-1.5 border-b bg-muted/40 px-2 py-2 sm:px-3">{seta(g.id, `material ${index + 1}`)}<span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{index + 1}</span><Input className={campoCompacto + (g.nome.trim() ? '' : ' border-destructive')} placeholder="Nome do material *" aria-required aria-label={`Nome do material ${index + 1}`} value={g.nome} onChange={e => atualizarMaterial({ ...g, nome: e.target.value })} />{g.opcoes.length > 1 && <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">{g.opcoes.length - 1} substituto(s)</Badge>}{g.opcional && <Badge variant="secondary" className="hidden shrink-0 sm:inline-flex">Opcional</Badge>}<Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" title="Excluir material" aria-label={`Excluir material ${index + 1}`} onClick={() => setRemocao({ nome: g.nome, executar: () => onChange({ ...ficha, materiais: ficha.materiais.filter(x => x.id !== g.id).map(x => x.segue_grupo_id === g.id ? { ...x, segue_grupo_id: undefined } : x), etapas: ficha.etapas.map(e => e.material_regra_id === g.id ? { ...e, material_regra_id: undefined } : e) }) })}><Trash2 className="h-3.5 w-3.5" /></Button></div>
+        {fechados[g.id] ? <p className="px-3 py-2 text-xs text-muted-foreground break-words">{g.opcoes.map(o => o.produto_id ? nomeMateria(o.produto_id) : 'sem matéria-prima').join(' OU ')}{g.segue_grupo_id ? ' · segue ciclo' : ''}</p> : <div className="space-y-3 p-2 sm:p-3">
+        <div className="space-y-1">
+        {g.opcoes.map((o, i) => { const custo = custos.find(c => c.opcao_id === o.id)?.custoUnitario; return <div key={o.id} className="space-y-1">
+          {i > 0 && <div className="flex items-center gap-2 text-[11px] font-semibold text-muted-foreground"><span className="h-px flex-1 bg-border" />OU<span className="h-px flex-1 bg-border" /></div>}
+          <div className={`rounded-lg border p-2.5 space-y-2 ${i === 0 ? 'border-primary/40 bg-primary/5' : 'border-dashed'}`}>
           <div className="flex flex-wrap items-center gap-1.5"><Badge variant={i === 0 ? 'default' : 'outline'}>{i + 1}ª prioridade · {i === 0 ? 'Principal' : 'OU substituto'}</Badge>{custo != null && <span className="text-[11px] text-muted-foreground">Custo/{ficha.unidade_produto}: <strong>{moeda(custo)}</strong></span>}<div className="ml-auto">{acoesOpcao(g, o, index, i)}</div></div>
           <div className="grid grid-cols-2 md:grid-cols-12 gap-x-2 gap-y-1.5 items-end">
             <div className="min-w-0 space-y-0.5 col-span-2 md:col-span-4"><Label className={rotuloCompacto}>Matéria-prima<Obrig /></Label>{campoMateria(g, o, index, i)}</div>
@@ -246,11 +252,27 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
             {!g.segue_grupo_id && <Numero className="md:col-span-2" texto={`Rendimento (${ficha.unidade_produto})`} label={`Rendimento material ${index + 1} opção ${i + 1} (${ficha.unidade_produto} produzidas com esse consumo)`} valor={o.rendimento ?? 0} onChange={v => mudarOpcao(g, o.id, { rendimento: v > 0 ? v : undefined })} />}
             <Numero className="md:col-span-2" texto="Perda máx. (%)" label={`Perda máxima (%) material ${index + 1} opção ${i + 1}`} valor={o.perda_max_percentual ?? 0} onChange={v => mudarOpcao(g, o.id, { perda_max_percentual: v > 0 ? v : undefined })} />
           </div>
+          <p className="border-t border-dashed pt-1.5 text-xs text-muted-foreground break-words">{leituraConsumo(g, o)}</p>
+          </div>
         </div>; })}
-        <div className="flex flex-wrap gap-1">
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setLote({ tipo: 'substitutos', alvo: g.id })}><Layers className="h-3.5 w-3.5 mr-1" />Inserir substitutos</Button>
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => atualizarMaterial({ ...g, opcoes: [...g.opcoes, { id: crypto.randomUUID(), produto_id: '', quantidade: 1, unidade: '' }] })}><Plus className="h-3.5 w-3.5 mr-1" />Adicionar substituto</Button>
-        </div></>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" className="h-8 border-dashed px-3 text-xs" onClick={() => setLote({ tipo: 'substitutos', alvo: g.id })}><Layers className="h-3.5 w-3.5 mr-1" />Inserir substitutos</Button>
+          <Button type="button" variant="outline" size="sm" className="h-8 border-dashed px-3 text-xs" onClick={() => atualizarMaterial({ ...g, opcoes: [...g.opcoes, { id: crypto.randomUUID(), produto_id: '', quantidade: 1, unidade: '' }] })}><Plus className="h-3.5 w-3.5 mr-1" />Adicionar substituto</Button>
+        </div>
+        <div className="rounded-lg bg-muted/30 p-2.5 space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Regras deste material</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">
+            <div className="min-w-0 space-y-1"><Label className={rotuloCompacto}>Cálculo do consumo</Label><Select value={g.segue_grupo_id || 'proprio'} onValueChange={v => atualizarMaterial({ ...g, segue_grupo_id: v === 'proprio' ? undefined : v })}><SelectTrigger aria-label={`Cálculo do material ${index + 1}`} className={gatilhoCompacto}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="proprio">Rendimento próprio (ou por quantidade-base)</SelectItem>{ficha.materiais.filter(x => x.id !== g.id && !x.segue_grupo_id).map(x => <SelectItem key={x.id} value={x.id}>Seguir o ciclo de: {x.nome}</SelectItem>)}</SelectContent></Select>
+              <p className="text-[11px] leading-4 text-muted-foreground break-words">{seguido ? `O consumo informado vale para cada ciclo de ${seguido.nome} e acompanha o rendimento escolhido lá.` : `Rendimento é quantas ${ficha.unidade_produto} saem com o consumo informado. Sem rendimento, o consumo vale para a quantidade-base.`}</p></div>
+            <div className="min-w-0 space-y-2">
+              <div className="flex items-start gap-2 text-xs min-w-0"><Checkbox id={`opcional-${g.id}`} className="mt-0.5 shrink-0" aria-label={`Permite rodar produção sem o material ${index + 1}`} checked={!!g.opcional} onCheckedChange={v => atualizarMaterial({ ...g, opcional: v === true ? true : undefined })} /><label htmlFor={`opcional-${g.id}`} className="min-w-0 cursor-pointer break-words">Permite rodar produção sem esse item <span className="text-muted-foreground">(a falta dele não bloqueia a produção)</span></label></div>
+              {!g.segue_grupo_id && ficha.materiais.length > 1 && <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ArrowRight className="h-3.5 w-3.5 shrink-0" />Tornar substituto de:
+                <Select value="" onValueChange={v => onChange(tornarSubstituto(ficha, g.id, v))}><SelectTrigger aria-label={`Tornar material ${index + 1} substituto`} className="h-8 w-full sm:w-44 px-2 text-xs"><SelectValue placeholder="Escolha o material" /></SelectTrigger><SelectContent>{ficha.materiais.filter(x => x.id !== g.id).map(x => <SelectItem key={x.id} value={x.id}>{x.nome}</SelectItem>)}</SelectContent></Select></div>}
+            </div>
+          </div>
+        </div>
+        </div>}
       </div>; })}
       </div>
     </section>
