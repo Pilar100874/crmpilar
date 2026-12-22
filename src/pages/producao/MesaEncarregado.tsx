@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, CalendarDays, FileText, CalendarX, PackageX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, Boxes, CalendarClock, CalendarDays, FileText, CalendarX, PackageX, ClipboardList, Clock, Layers, ListOrdered, PackageSearch, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, mensagemErro, sb, Titulo } from "@/components/producao/comum";
+import { AgendaProducao } from "@/components/producao/AgendaProducao";
 import { AcompanhamentoProducao } from "@/components/producao/AcompanhamentoProducao";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
@@ -25,10 +26,11 @@ import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosPr
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 
-const ABAS = [["acompanhar", "Hoje e próximos dias", CalendarDays], ["previsoes", "Falta de material e quebras", TriangleAlert], ["horas", "Simular horas extras", Clock], ["ficha", "Ficha completa", FileText], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["materia", "Conferir matéria-prima", PackageSearch], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
+const ABAS = [["acompanhar", "Hoje e próximos dias", CalendarDays], ["agenda", "Agenda de produção", CalendarClock], ["previsoes", "Falta de material e quebras", TriangleAlert], ["horas", "Simular horas extras", Clock], ["ficha", "Ficha completa", FileText], ["ocorrencias", "Faltas e máquinas paradas", Wrench], ["materia", "Conferir matéria-prima", PackageSearch], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
 /** One line under the tabs saying what the open tab is for. */
 const EXPLICA: Record<string, string> = {
   acompanhar: "O que o sistema planejou para hoje e para os próximos dias de trabalho, máquina por máquina, com o que ameaça cada ordem.",
+  agenda: "A agenda dia a dia, por colaborador: o horário de cada item, quanto produzir no dia, a máquina, a equipe e a matéria-prima necessária com o saldo que sobra.",
   previsoes: "Veja com antecedência a matéria-prima que vai acabar antes de a fila terminar, quanto comprar e até quando, além das outras quebras previstas.",
   horas: "Simule horas extras de hoje ou de dias à frente e veja quais ordens voltam ao prazo e quanto custa, antes de aprovar.",
   ficha: "A sequência inteira, ordem por ordem: tempos, saldo de matéria-prima que passa de uma para a próxima, o que vai dar quebra e a data prevista contra a solicitada.",
@@ -118,6 +120,7 @@ export default function MesaEncarregado() {
         </div>)}</div>}
     </section>
       </TabsContent>
+      <TabsContent value="agenda"><AgendaProducao dados={data} hoje={hoje} irAba={irAba} /></TabsContent>
       <TabsContent value="fila" className="space-y-3">
         <FilaProducao dados={data} hoje={hoje} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} />
         {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>

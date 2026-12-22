@@ -26,7 +26,9 @@ export interface EntradaPlano {
 }
 export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: string; inicio: string; fim: string; minutos: number; setupEvitado: number; limpeza: number; semOperador: string[]; remanejada: boolean;
   /** Where the minutes go: preparation paid, material change at the start, reel/material replenishments during the run and pure production. */
-  setup?: number; trocaMaterial?: number; reposicoes?: number; minutosReposicao?: number; producao?: number }
+  setup?: number; trocaMaterial?: number; reposicoes?: number; minutosReposicao?: number; producao?: number;
+  /** People the machine needs for this step, and the piece of each day it occupies (`inicio` = minutes of the day's capacity already used when it starts). */
+  operadores?: number; fatias?: { data: string; inicio: number; minutos: number }[] }
 export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null;
   /** Stock left for this order after the earlier ones in the queue took theirs, and what it leaves for the next (negative = missing). */ saldoAntes?: number; saldoDepois?: number }
 export type BloqueioOrdem = 'sem_ficha' | 'sem_materia' | 'sem_maquina';
@@ -68,12 +70,12 @@ export function planejar(e: EntradaPlano): Plano {
   const cursor = new Map<string, Ponto>(), ultimo = new Map<string, { produtoId: string; materialId?: string }>();
   const alocar = (m: MaquinaPlano, minutos: number, apartir: Ponto, operadores: number) => {
     const p = depois(cursor.get(m.id) ?? { dia: 0, min: 0 }, apartir);
-    let resto = minutos, inicio: Ponto | null = null; const semOperador: string[] = [], uso: [number, number][] = [];
+    let resto = minutos, inicio: Ponto | null = null; const semOperador: string[] = [], uso: [number, number, number][] = [];
     for (let dia = p.dia; dia <= horizonte; dia++) {
       const c = capacidade(m, dia, operadores), usado = dia === p.dia ? p.min : 0, livre = c.min - usado;
       if (livre <= 1e-9) { if (c.motivo) semOperador.push(datas[dia]); continue; }
       inicio ??= { dia, min: usado };
-      const t = Math.min(livre, resto); resto -= t; uso.push([dia, t]);
+      const t = Math.min(livre, resto); resto -= t; uso.push([dia, t, usado]);
       if (resto <= 1e-9) return { inicio, fim: { dia, min: usado + t }, semOperador, uso };
     }
     return null;
@@ -134,7 +136,7 @@ export function planejar(e: EntradaPlano): Plano {
         const reposicoes = ciclos != null && c.setupTrocaMaterial > 0 ? Math.max(0, Math.ceil(ciclos - 1e-9) - 1) : 0, minutosReposicao = reposicoes * c.setupTrocaMaterial;
         const minutos = setup + troca + minutosReposicao + c.minutosProducao + limpeza;
         const vaga = alocar(m, minutos, apartir, o.operadores_necessarios ?? 1);
-        return vaga ? [{ m, vaga, minutos, setup, troca, reposicoes, minutosReposicao, producao: c.minutosProducao, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
+        return vaga ? [{ m, vaga, minutos, setup, troca, reposicoes, minutosReposicao, producao: c.minutosProducao, operadores: o.operadores_necessarios ?? 1, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
       });
       const fixa = candidatas.find(c => c.m.id === ordem.maquinaId);
       const melhor = fixa ?? [...candidatas].sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min)[0];
@@ -149,7 +151,7 @@ export function planejar(e: EntradaPlano): Plano {
       plano.setupMinutos += melhor.pago;
       for (const [dia, min] of melhor.vaga.uso) (plano.uso[melhor.m.id] ??= {})[datas[dia]] = (plano.uso[melhor.m.id][datas[dia]] ?? 0) + min;
       if (melhor.vaga.semOperador.length) plano.alertas.push({ tipo: 'funcionario', ordemId: r.id, maquinaId: melhor.m.id, datas: melhor.vaga.semOperador });
-      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada, setup: melhor.setup, trocaMaterial: melhor.troca, reposicoes: melhor.reposicoes, minutosReposicao: melhor.minutosReposicao, producao: melhor.producao });
+      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada, setup: melhor.setup, trocaMaterial: melhor.troca, reposicoes: melhor.reposicoes, minutosReposicao: melhor.minutosReposicao, producao: melhor.producao, operadores: melhor.operadores, fatias: melhor.vaga.uso.map(([dia, minutos, inicio]) => ({ data: datas[dia], inicio, minutos })) });
       apartir = melhor.vaga.fim;
     }
     if (r.bloqueio) { r.etapas = []; continue; }
