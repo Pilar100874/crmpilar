@@ -1,6 +1,7 @@
 import { EstoqueMinimoCampos } from './EstoqueMinimoCampos';
 import { useState, useEffect, useMemo } from "react";
 import { filtroNcm } from "@/lib/produtos/buscaNcm";
+import { normalizarClassificacaoProduto } from "@/lib/produtos/classificacaoProduto";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast-config";
 import { createPortal } from "react-dom";
@@ -877,11 +878,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
 
       const produtoData = {
         ficha_producao: ficha as unknown as Json,
-        materia_prima: formData.materia_prima,
-        peca_manutencao: formData.peca_manutencao,
+        ...normalizarClassificacaoProduto({
+          materia_prima: formData.materia_prima,
+          peca_manutencao: formData.peca_manutencao,
+          produzido: formData.produzido,
+          comercializavel: formData.comercializavel,
+        }),
         exige_leitura_separacao: formData.exige_leitura_separacao,
-        produzido: formData.produzido,
-        comercializavel: formData.comercializavel,
         producao_observacoes: formData.producao_observacoes || null,
         producao_tempo_minutos: formData.producao_tempo_minutos ? Number(formData.producao_tempo_minutos) : null,
         estabelecimento_id: estabelecimentoId,
@@ -1108,11 +1111,13 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     const p = produto as any;
     setFormData({
       nome: produto.nome,
-      materia_prima: produto.materia_prima ?? false,
-      peca_manutencao: (produto as any).peca_manutencao ?? false,
+      ...normalizarClassificacaoProduto({
+        materia_prima: produto.materia_prima ?? false,
+        peca_manutencao: (produto as any).peca_manutencao ?? false,
+        produzido: produto.produzido ?? false,
+        comercializavel: produto.comercializavel ?? true,
+      }),
       exige_leitura_separacao: (produto as any).exige_leitura_separacao ?? false,
-      produzido: produto.produzido ?? false,
-      comercializavel: produto.comercializavel ?? true,
       producao_observacoes: produto.producao_observacoes || '',
       producao_tempo_minutos: produto.producao_tempo_minutos?.toString() || '',
       codigo: p.codigo || "",
@@ -1292,7 +1297,7 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
     if (error) { toast.error('Não foi possível conferir as matérias-primas. Tente colar novamente.'); return; }
     const erroMaterial = validarMateriaisCadastro(dadosCopiados.ficha, data || [], estabelecimentoId, editingProduto?.id);
     if (erroMaterial) { toast.error(erroMaterial); return; }
-    setFormData(atual => colarDadosProduto(atual, dadosCopiados.form));
+    setFormData(atual => normalizarClassificacaoProduto(colarDadosProduto(atual, dadosCopiados.form)));
     setFicha(structuredClone(dadosCopiados.ficha));
     setMaquinasSelecionadas([...dadosCopiados.maquinas]);
     setProductImages(dadosCopiados.fotos.map(img => ({ ...img })));
@@ -2305,11 +2310,12 @@ export function ProdutosCRUD({ estabelecimentoId }: ProdutosCRUDProps) {
               { campo: 'ativo', nome: formData.ativo ? 'Ativo' : 'Inativo' },
             ] as const).map(flag => (
               <div key={flag.campo} className="flex min-w-0 items-center gap-2 rounded-xl border border-border/60 bg-background px-2.5 py-1.5">
-                <Switch id={`produto-${flag.campo}`} checked={formData[flag.campo]} onCheckedChange={checked => setFormData(prev => ({ ...prev, [flag.campo]: checked }))} className="shrink-0" />
+                <Switch id={`produto-${flag.campo}`} checked={formData[flag.campo]} disabled={formData.peca_manutencao && ['comercializavel', 'materia_prima', 'produzido'].includes(flag.campo)} onCheckedChange={checked => setFormData(prev => normalizarClassificacaoProduto({ ...prev, [flag.campo]: checked }))} className="shrink-0" />
                 <Label htmlFor={`produto-${flag.campo}`} title={'ajuda' in flag ? flag.ajuda : undefined} className="min-w-0 cursor-pointer break-words text-xs font-normal leading-tight sm:text-sm">{flag.nome}</Label>
               </div>
             ))}
           </div>
+          {formData.peca_manutencao && <p className="mt-2 text-xs text-muted-foreground">Peça para manutenção não pode ser comercializável, matéria-prima nem produzido. Desmarque esta opção para liberar as outras classificações.</p>}
         </header>
         <div className="min-w-0 px-3 py-4 sm:px-6 sm:py-6">
           {formularioProduto}
