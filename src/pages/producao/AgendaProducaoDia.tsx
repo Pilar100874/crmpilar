@@ -14,6 +14,7 @@ import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
+import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
 
 const SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 const FASES: Record<TipoFase, { rotulo: string; cor: string }> = {
@@ -28,7 +29,7 @@ const SITUACAO: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" |
   solicitada: { rotulo: "Solicitada ao estoque", tom: "aviso" }, nao_solicitada: { rotulo: "Ainda não solicitada", tom: "neutro" }, sem_saldo: { rotulo: "Saldo não cobre o dia", tom: "ruim" },
 };
 const BLOQUEIO = { sem_ficha: "Produto sem ficha de produção", sem_materia: "Sem matéria-prima e sem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
-const VISOES = [["maquinas", "Sequência por máquina", Cog], ["pessoas", "Pessoas envolvidas", Users], ["materias", "Matérias-primas", Boxes]] as const;
+const VISOES = [["pedidos", "Pedidos e reposições", ClipboardList], ["maquinas", "Sequência por máquina", Cog], ["pessoas", "Pessoas envolvidas", Users], ["materias", "Matérias-primas", Boxes]] as const;
 const DIAS_NA_BARRA = 7;
 
 /** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
@@ -50,13 +51,13 @@ export default function AgendaProducaoDia() {
   const { data, isLoading, isError, estabelecimentoId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
-  const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje); return { e, agenda: agendaProducao(planejar(e), e) }; }, [data, hoje]);
+  const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
   const setor = setores.some(s => s.id === params.get("setor")) ? params.get("setor")! : "todos";
   const doSetor = useMemo(() => (data && setor !== "todos" ? new Set(data.maquinas.filter(m => m.setor_id === setor).map(m => m.id)) : undefined), [data, setor]);
   const dias = useMemo(() => (base ? base.agenda.dias.filter(d => !doSetor || d.colaboradores.some(c => c.itens.some(i => doSetor.has(i.maquinaId)))).map(d => d.dia) : []), [base, doSetor]);
   const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : dias[0];
-  const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
+  const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "pedidos";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
@@ -74,14 +75,17 @@ export default function AgendaProducaoDia() {
     <CabecalhoPcp tela="agenda" icone={CalendarClock} titulo="Agenda de Produção" descricao="O ciclo completo de cada dia: a sequência de serviços em cada máquina, preparação e limpeza, as pessoas envolvidas e a matéria-prima que entra e sobra."
       acoes={<><Button size="sm" variant="outline" className="flex-1 sm:flex-none" asChild><Link to="/producao/encarregado"><ClipboardList className="mr-1 h-4 w-4" />Mesa do Encarregado</Link></Button><Button size="sm" variant="outline" className="flex-1 sm:flex-none" asChild><Link to="/producao/tv"><Tv className="mr-1 h-4 w-4" />Modo TV</Link></Button></>} />
     <ComoUsar id="agenda" passos={[
-      { titulo: "Escolha o dia", texto: "A agenda é montada sozinha a partir da fila. Navegue pelos dias; o ponto vermelho marca dia com falta de material ou de gente." },
+      { titulo: "Veja pedidos e reposições", texto: "Uma linha por ordem na fila completa. Reposições aparecem em verde, com a unidade de destino; necessidades ainda sem ordem ficam aguardando aprovação." },
       { titulo: "Siga a sequência da máquina", texto: "Cada máquina mostra os serviços na ordem, com horário, preparação, trocas de bobina, produção e limpeza." },
       { titulo: "Veja quem está envolvido", texto: "Em Pessoas envolvidas aparece cada colaborador, onde trabalha, em que horário, quem faltou e quem está livre." },
       { titulo: "Confira a matéria-prima", texto: "Em Matérias-primas veja o saldo ao começar o dia, o consumo, a sobra para o dia seguinte e se já foi solicitada e conferida." },
     ]} />
     <PrimeirosPassos dados={data} />
+    <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
+    <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} plano={base.plano} /></TabsContent>
 
-    {!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/ordens?novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
+    {visao !== "pedidos" && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/ordens?novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" aria-label="Dia da agenda" data-testid="agenda-dias">
         <div className="flex flex-wrap items-center gap-2">
@@ -101,8 +105,8 @@ export default function AgendaProducaoDia() {
       </section>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="agenda-resumo">
-        <Indicador icone={ClipboardList} rotulo="Serviços no dia" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} de máquina`} tom="primario" aoClicar={() => mudar("ver", null)} />
-        <Indicador icone={Cog} rotulo="Máquinas rodando" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", null)} />
+        <Indicador icone={ClipboardList} rotulo="Serviços no dia" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} de máquina`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
+        <Indicador icone={Cog} rotulo="Máquinas rodando" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", "maquinas")} />
         <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
@@ -111,8 +115,6 @@ export default function AgendaProducaoDia() {
         <BarraCiclo partes={partesDoDia} legenda />
       </section>
 
-      <Tabs value={visao} onValueChange={v => mudar("ver", v === "maquinas" ? null : v)}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
 
         <TabsContent value="maquinas" className="space-y-3">
           {ciclo.maquinas.map(m => { const s = nomes.setor(m.maquinaId), uso = m.capacidade ? Math.min(100, ((m.minutos + m.limpezaFimDia) / m.capacidade) * 100) : 100;
@@ -168,13 +170,13 @@ export default function AgendaProducaoDia() {
             </section>; })}</div>
           {!!ciclo.materiais.length && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=materia"><PackageSearch className="mr-1 h-4 w-4" />Solicitar e conferir matéria-prima</Link></Button>{!!semMaterial && <Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=previsoes"><TriangleAlert className="mr-1 h-4 w-4" />Ver falta de material prevista</Link></Button>}</div>}
         </TabsContent>
-      </Tabs>
-    </>}
+    </>)}
 
-    {!!agenda.semAgenda.length && <section className="space-y-1.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3" data-testid="agenda-sem-data">
+    {visao !== "pedidos" && !!agenda.semAgenda.length && <section className="space-y-1.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3" data-testid="agenda-sem-data">
       <Titulo lado={<Button size="sm" variant="outline" className="h-7" asChild><Link to="/producao/encarregado?aba=previsoes">Ver o que falta</Link></Button>}><TriangleAlert className="mr-1 inline h-4 w-4 text-destructive" />{agenda.semAgenda.length} ordem(ns) sem data na agenda</Titulo>
       {agenda.semAgenda.map(o => <p key={o.id} className="break-words text-sm">OP nº {o.numero} · {nomes.produto(o.produtoId)} · prazo {dataBr(o.dataNecessaria)} — <span className="text-destructive">{BLOQUEIO[o.bloqueio!]}</span></p>)}
     </section>}
+    </Tabs>
   </div>;
 
   function Servico({ i }: { i: ItemAgenda }) {
