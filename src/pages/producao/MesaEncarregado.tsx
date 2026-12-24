@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Factory, Layers, PackageX, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Factory, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -96,9 +96,6 @@ export default function MesaEncarregado() {
           </span>
           <Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" />
         </label>
-        <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" asChild title="Configuração da produção">
-          <Link to="/producao/encarregado?aba=ordens&ordensVer=config" aria-label="Configuração da produção"><Settings className="h-4 w-4" /></Link>
-        </Button>
       </div>} />
     <PrimeirosPassos dados={data} />
     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-testid="mesa-resumo">
