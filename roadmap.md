@@ -245,3 +245,8 @@
 ## Ordens dentro da Mesa
 - [x] Integrar as ordens, reposições e configuração na Mesa, preservando atalhos antigos.
 - [x] Remover Ordens de Produção dos menus separados; navegação e formulário conferidos em computador, tablet e celular, sem gravação real.
+
+## Lista unificada da Mesa
+- [x] Unir pedidos, ordens e reposições, preservando criação, histórico e configuração.
+- [x] Manter agrupamento, geração automática e aprovação de reposições junto da lista.
+- [x] Conferir testes, atalhos e visual em computador, tablet e celular com respostas simuladas, sem alterar ordens reais.

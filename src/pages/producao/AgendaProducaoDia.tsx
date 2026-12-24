@@ -16,7 +16,7 @@ import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
-import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
+import OrdensProducao from "./OrdensProducao";
 
 const SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 const FASES: Record<TipoFase, { rotulo: string; cor: string }> = {
@@ -32,7 +32,7 @@ const SITUACAO: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" |
 };
 const BLOQUEIO = { sem_ficha: "Produto sem ficha de produção", sem_materia: "Sem matéria-prima e sem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
 const VISOES = [
-  ["pedidos", "Pedidos e reposições", ClipboardList],
+  ["pedidos", "Lista completa", ClipboardList],
   ["maquinas", "Sequência por máquina", Cog],
   ["pessoas", "Pessoas envolvidas", Users],
   ["materias", "Matérias-primas", Boxes],
@@ -91,7 +91,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}</TabsTrigger>)}</TabsList>
-    <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} /></TabsContent>
+    <TabsContent value="pedidos"><OrdensProducao embedded unified /></TabsContent>
     <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
     <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
 

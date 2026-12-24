@@ -14,6 +14,7 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { Chip, Titulo } from "@/components/producao/comum";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
+import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
 import { FilaProducao } from "@/components/producao/FilaProducao";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
 import { Carregando, ComoUsar, Dica, ErroCarga, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
@@ -23,13 +24,14 @@ import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorP
 import { dataBr, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { MOTIVOS_PRODUCAO, rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
 import { CONFIG_PADRAO, hojeIso, prazoPadrao } from "@/lib/producao/dadosProducao";
+import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
 import { lerFicha } from "@/lib/producao/fichaProducao";
 
 const sb = supabase as any;
 const STATUS: [string, string][] = [["aberta", "Aberta"], ["em_producao", "Em produção"], ["concluida", "Concluída"], ["cancelada", "Cancelada"]];
 const numero = (texto: string) => Number(String(texto).replace(/\./g, "").replace(",", "."));
 const curto = (id?: string | null) => (id ? id.slice(0, 8).toUpperCase() : "");
-const FILTROS = [{ id: "todas", rotulo: "Todas" }, { id: "andamento", rotulo: "Em andamento" }, { id: "em_producao", rotulo: "Em produção" }, { id: "atrasadas", rotulo: "Previsão vencida" }, { id: "concluida", rotulo: "Concluídas" }, { id: "cancelada", rotulo: "Canceladas" }];
+const FILTROS = [{ id: "todas", rotulo: "Todas" }, { id: "reposicoes", rotulo: "Reposições" }, { id: "pendentes", rotulo: "Aguardando aprovação" }, { id: "andamento", rotulo: "Em andamento" }, { id: "em_producao", rotulo: "Em produção" }, { id: "atrasadas", rotulo: "Previsão vencida" }, { id: "concluida", rotulo: "Concluídas" }, { id: "cancelada", rotulo: "Canceladas" }];
 const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "aviso" | "ruim" }> = { aberta: { rotulo: "Aberta", tom: "aviso" }, em_producao: { rotulo: "Em produção", tom: "bom" }, concluida: { rotulo: "Concluída", tom: "neutro" }, cancelada: { rotulo: "Cancelada", tom: "ruim" } };
 const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
   reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
@@ -37,11 +39,11 @@ const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
 const ABAS_ORDENS = [["ordens", "Ordens", Factory], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
-export default function OrdensProducao({ embedded = false }: { embedded?: boolean }) {
+export default function OrdensProducao({ embedded = false, unified = false }: { embedded?: boolean; unified?: boolean }) {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const { data: dadosPcp, isLoading: carregandoPcp, isError: erroPcp, recarregar: recarregarPcp } = useDadosProducao();
   const [params, setParams] = useSearchParams();
-  const aba = ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
+  const aba = unified ? (params.get("ordensVer") === "config" ? "config" : "ordens") : ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
   const [lista, setLista] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<ProdutoOpcao[]>([]);
   const [novo, setNovo] = useState<{ produto_id: string; quantidade: string; data_prevista: string; orcamento_id: string; observacoes: string; motivo: string; reposicao_unidade_id: string } | null>(null);
@@ -106,10 +108,10 @@ export default function OrdensProducao({ embedded = false }: { embedded?: boolea
   };
   const atualizar = async (id: string, campos: any) => { const { error } = await sb.from("producao_ordens").update(campos).eq("id", id); if (error) toast.error("Não foi possível atualizar a ordem"); carregar(); recarregarPcp(); };
 
-  const hoje = hojeIso(), situacao = FILTROS.some(f => f.id === params.get("situacao")) ? params.get("situacao")! : "todas", busca = params.get("busca") ?? "";
-  const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor && !(chave === "situacao" && valor === "todas")) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
+  const hoje = hojeIso(), situacao = FILTROS.some(f => f.id === params.get("situacao")) ? params.get("situacao")! : unified && params.get("ordensVer") === "reposicao" ? "pendentes" : "todas", busca = params.get("busca") ?? "";
+  const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (unified) n.delete("ordensVer"); if (valor && !(chave === "situacao" && valor === "todas")) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
-  const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id));
+  const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "reposicoes" ? o.motivo === "reposicao_estoque" : id === "pendentes" ? false : (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id)));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
   const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
   const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
@@ -128,21 +130,21 @@ export default function OrdensProducao({ embedded = false }: { embedded?: boolea
     const destino = new URLSearchParams(params);
     const antiga = destino.get("aba");
     if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
-    destino.set("aba", "ordens");
+    destino.set("aba", "agenda"); destino.set("ver", "pedidos");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
   return (
     <div className="min-w-0 space-y-3" data-testid="ordens-producao">
-      {!novo && <div className="flex justify-end"><Button onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></div>}
+      {!novo && <div className="flex flex-wrap justify-end gap-2">{unified && <Button variant="outline" size="sm" onClick={() => irAba(aba === "config" ? "ordens" : "config")}>{aba === "config" ? "Voltar à lista" : "Configuração"}</Button>}<Button onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
+        {!unified && <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>}
         <TabsContent value="ordens" className="mt-0 space-y-3">
-      <ComoUsar id="ordens" passos={[
+      {!unified && <ComoUsar id="ordens" passos={[
         { titulo: "Crie a ordem", texto: "Toque em Nova ordem e siga as três etapas: produto, motivo e prazo." },
         { titulo: "A fila organiza sozinha", texto: "A ordem entra na fila da Mesa do Encarregado, que calcula a previsão." },
         { titulo: "Aponte a produção", texto: "Ao fim do dia, registre o que foi produzido em Apontamento ou na Rotina do Setor." },
         { titulo: "Conclua", texto: "Com tudo produzido, conclua a ordem no Apontamento: o produto entra no estoque." },
-      ]} />
+      ]} />}
 
       {novo && (
         <Card className="border-primary/40" data-testid="nova-ordem"><CardContent className="space-y-3 p-3 sm:p-4">
@@ -188,24 +190,38 @@ export default function OrdensProducao({ embedded = false }: { embedded?: boolea
         </CardContent></Card>
       )}
 
-      {!!lista.length && <>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="ordens-resumo">
+      {(unified || !!lista.length) && <>
+        {!unified && <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="ordens-resumo">
           <Indicador icone={ListChecks} rotulo="Em andamento" valor={doFiltro("andamento").length} tom="primario" aoClicar={() => definir("situacao", "andamento")} />
           <Indicador icone={PlayCircle} rotulo="Em produção agora" valor={doFiltro("em_producao").length} tom="bom" aoClicar={() => definir("situacao", "em_producao")} />
           <Indicador icone={CalendarX} rotulo="Previsão vencida" valor={doFiltro("atrasadas").length} tom={doFiltro("atrasadas").length ? "ruim" : "bom"} aoClicar={() => definir("situacao", "atrasadas")} />
           <Indicador icone={CircleCheck} rotulo="Concluídas" valor={doFiltro("concluida").length} aoClicar={() => definir("situacao", "concluida")} />
-        </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{FILTROS.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length})</Button>)}</div>
+          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{FILTROS.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0)})</Button>)}</div>
           <div className="relative w-full sm:w-64"><Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 pl-8" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
         </div>
       </>}
 
-      {!lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Criar a primeira ordem</Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
-      {!!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>Ver todas</Button>} />}
-      <div className="grid gap-3 lg:grid-cols-2">
-        {visiveis.map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (
-          <Card key={o.id} data-testid="ordem-producao" className={cn("transition-shadow hover:shadow-md", atrasada(o) && "border-destructive/50")}><CardContent className="space-y-2.5 p-3">
+      {!unified && !lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Criar a primeira ordem</Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
+      {!unified && !!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>Ver todas</Button>} />}
+      {unified && aba === "ordens" && (carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <PedidosAgendaProducao dados={dadosPcp} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }}
+        filtrarLinha={l => {
+          const o = dadosPcp.ordens.find(o => o.id === l.id);
+          const corresponde = !termo || `${l.numero ?? ""} ${l.cliente} ${dadosPcp.produzidos.find(p => p.id === l.produtoId)?.nome ?? ""}`.toLowerCase().includes(termo);
+          return corresponde && (l.necessidade != null ? ["todas", "andamento", "reposicoes", "pendentes"].includes(situacao) : !!o && (situacao === "todas" || (situacao === "reposicoes" ? o.motivo === "reposicao_estoque" : situacao === "andamento" ? emAndamento(o) : situacao === "atrasadas" ? atrasada(o) : o.status === situacao)));
+        }}
+        renderizarAcoes={id => { const o = dadosPcp.ordens.find(o => o.id === id); return o && <>
+          <Select value={o.status} onValueChange={v => atualizar(id, { status: v })}><SelectTrigger className="h-8 w-36" aria-label={`Situação da OP nº ${o.numero}`}><SelectValue /></SelectTrigger><SelectContent>{STATUS.filter(([v]) => v !== "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent></Select>
+          <label className="text-xs text-muted-foreground">Previsão<Input type="date" className="h-8 w-36" aria-label={`Previsão da OP nº ${o.numero}`} defaultValue={o.data_prevista} onBlur={e => e.target.value && e.target.value !== o.data_prevista && atualizar(id, { data_prevista: e.target.value })} /></label>
+          <Button size="sm" variant="outline" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Excluir OP nº ${o.numero}`} onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>
+        </>; }}
+        renderizarReposicao={l => <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} compact produtoId={l.produtoId} unidadeId={l.id.split(":")[2]} recarregar={() => { recarregarPcp(); carregar(); }} />}
+      />)}
+      <div className={unified ? "grid gap-2" : "grid gap-3 lg:grid-cols-2"}>
+        {visiveis.filter(o => !unified || ["concluida", "cancelada"].includes(o.status)).map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (
+          <Card key={o.id} data-testid="ordem-producao" className={cn("transition-shadow hover:shadow-md", o.motivo === "reposicao_estoque" && "border-success/30 bg-success/5", atrasada(o) && "border-destructive/50")}><CardContent className="space-y-2.5 p-3">
             <div className="flex flex-wrap items-start gap-2">
               <div className="min-w-0 flex-1 basis-40"><p className="text-xs text-muted-foreground">OP nº {o.numero}</p><p className="break-words font-medium leading-snug">{o.produtos?.nome}</p></div>
               <Chip tom={st.tom}>{st.rotulo}</Chip>

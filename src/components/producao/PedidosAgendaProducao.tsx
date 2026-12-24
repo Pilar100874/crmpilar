@@ -1,31 +1,31 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FilaProducao, type ControlesFilaAgenda } from './FilaProducao';
-import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Boxes, ClipboardList, Lock, Maximize2, Minimize2, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardList, Lock, Maximize2, Minimize2, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
 import { hojeIso, montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
-import { linhasDaAgenda } from '@/lib/producao/linhasAgenda';
+import { linhasDaAgenda, type LinhaAgenda } from '@/lib/producao/linhasAgenda';
 import { agendaProducao } from '@/lib/producao/agendaProducao';
 import type { Plano } from '@/lib/producao/planejamento';
 import { cn } from '@/lib/utils';
 import { Chip, duracao, nomesDe, Titulo, Vazio } from './comum';
 
-export function PedidosAgendaProducao({ dados, recarregar, usuarioId, estabelecimentoId }: { dados: DadosProducao; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string }) {
-  return <FilaProducao dados={dados} hoje={hojeIso()} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} renderizarLinhas={c => <LinhasPedidos dados={dados} plano={c.plano} controles={c} />} />;
+type ExtrasLista = { filtrarLinha?: (linha: LinhaAgenda) => boolean; renderizarAcoes?: (id: string) => ReactNode; renderizarReposicao?: (linha: LinhaAgenda) => ReactNode };
+export function PedidosAgendaProducao({ dados, recarregar, usuarioId, estabelecimentoId, ...extras }: { dados: DadosProducao; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string } & ExtrasLista) {
+  return <FilaProducao dados={dados} hoje={hojeIso()} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} renderizarLinhas={c => <LinhasPedidos dados={dados} plano={c.plano} controles={c} {...extras} />} />;
 }
 
-function LinhasPedidos({ dados, plano, controles }: { dados: DadosProducao; plano: Plano; controles: ControlesFilaAgenda }) {
+function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes, renderizarReposicao }: { dados: DadosProducao; plano: Plano; controles: ControlesFilaAgenda } & ExtrasLista) {
   const [ampliados, setAmpliados] = useState<string[]>([]);
   const ampliar = (id: string) => setAmpliados(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
-  const nomes = nomesDe(dados), linhas = linhasDaAgenda(dados, plano);
+  const nomes = nomesDe(dados), linhas = linhasDaAgenda(dados, plano).filter(l => !filtrarLinha || filtrarLinha(l));
   const agenda = agendaProducao(plano, montarEntrada(dados, hojeIso())), itens = agenda.dias.flatMap(d => d.colaboradores.flatMap(c => c.itens));
   const necessidades = linhas.filter(l => l.necessidade != null).length;
   return <section className="min-w-0 space-y-3" aria-label="Pedidos e reposições" data-testid="agenda-pedidos">
     <div className="space-y-2 rounded-xl border bg-card p-3">
-      <Titulo lado={<Chip>{linhas.length} item(ns) · {necessidades} aguardando aprovação</Chip>}><ClipboardList className="mr-1 inline h-4 w-4 text-primary" />Pedidos e reposições · fila completa</Titulo>
-      <p className="text-xs text-muted-foreground">Uma linha por ordem, em todos os dias da fila. Use Ampliar item para ver o ciclo completo; as setas simulam outra sequência e a estrela muda a prioridade. Confira o impacto acima e aprove para gravar. As reposições aparecem em verde. Necessidades abaixo do mínimo ainda sem ordem aparecem no fim, sem data prevista; precisam de aprovação para entrar na produção.</p>
-      <div className="flex flex-wrap gap-2 text-xs"><Chip>Pedidos de clientes</Chip><Chip tom="bom">Reposição de estoque</Chip><Button variant="outline" size="sm" asChild><Link to="/producao/encarregado?aba=ordens&ordensVer=reposicao"><Boxes className="mr-1 h-4 w-4" />Conferir e aprovar reposições</Link></Button></div>
+      <Titulo lado={<Chip>{linhas.length} item(ns) · {necessidades} aguardando aprovação</Chip>}><ClipboardList className="mr-1 inline h-4 w-4 text-primary" />Pedidos, ordens e reposições</Titulo>
+      <p className="text-xs text-muted-foreground">Amplie o item para ver o ciclo. As setas e a estrela simulam mudanças; aprove o impacto para gravar. Reposições em verde, com aprovação na própria linha.</p>
+      <div className="flex flex-wrap gap-2 text-xs"><Chip>Pedidos de clientes</Chip><Chip tom="bom">Reposição de estoque</Chip></div>
     </div>
     <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)] gap-3 px-3 text-xs font-medium text-muted-foreground lg:grid" aria-hidden="true"><span>Ordem / produto</span><span>Cliente / destino</span><span>A produzir</span><span>Previsto / solicitado</span><span>Máquinas / situação</span></div>
     {!linhas.length && <Vazio>Nenhuma ordem aberta nem necessidade de reposição de estoque mínimo encontrada.</Vazio>}
@@ -49,7 +49,9 @@ function LinhasPedidos({ dados, plano, controles }: { dados: DadosProducao; plan
             {a.travada && <Chip><Lock className="mr-1 h-3 w-3" />Entrega programada · posição travada</Chip>}
             {a.podeLiberar && <Button size="sm" variant="outline" className="h-8" onClick={a.liberar}>Liberar posição</Button>}
           </>}
+          {!pendente && renderizarAcoes?.(l.id)}
         </div>
+        {pendente && renderizarReposicao?.(l)}
         {aberto && <div id={`detalhes-${l.id}`} data-testid="agenda-item-ampliado" className="mt-3 space-y-3 rounded-lg border bg-background p-3">
           <Titulo>{nomes.produto(l.produtoId)} · {l.cliente}</Titulo>
           {pendente ? <p className="text-sm text-muted-foreground">{l.necessidade} · A reposição precisa ser aprovada para receber posição, máquina e previsão.</p> : <>

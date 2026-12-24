@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Factory, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -20,11 +20,10 @@ import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 
 import AgendaProducaoDia from "./AgendaProducaoDia";
-import OrdensProducao from "./OrdensProducao";
+
 
 const ABAS = [
-  ["agenda", "Agenda de produção", CalendarClock],
-  ["ordens", "Ordens e reposições", Factory],
+  ["agenda", "Pedidos, ordens e reposições", CalendarClock],
   ["acompanhar", "Hoje e próximos dias", CalendarDays],
   ["previsoes", "Falta de material", TriangleAlert],
   ["horas", "Horas extras", Clock],
@@ -73,6 +72,10 @@ export default function MesaEncarregado() {
   };
 
 
+  if (abaParam === "ordens") {
+    const destino = new URLSearchParams(params); destino.set("aba", "agenda"); destino.set("ver", "pedidos");
+    return <Navigate to={`/producao/encarregado?${destino}`} replace />;
+  }
   if (REDIRECT_ABAS[abaParam]) return <Navigate to={REDIRECT_ABAS[abaParam]} replace />;
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !data || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
@@ -113,7 +116,7 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-6">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-5">
         {ABAS.map(([id, rotulo, Icone]) => (
           <TabsTrigger key={id} value={id} className="min-w-0 gap-1.5 rounded-lg py-2 text-xs font-medium data-[state=active]:shadow-sm sm:text-sm">
             <Icone className="h-4 w-4 shrink-0" />
@@ -122,7 +125,6 @@ export default function MesaEncarregado() {
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="ordens" className="mt-0"><OrdensProducao embedded /></TabsContent>
       <TabsContent value="agenda" className="mt-0"><AgendaProducaoDia embedded /></TabsContent>
       <TabsContent value="acompanhar" className="mt-0 space-y-5">
         <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />
