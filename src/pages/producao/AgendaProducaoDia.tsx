@@ -1,11 +1,13 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, Tv, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, Tv, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, nomesDe, SeloMotivo, Titulo } from "@/components/producao/comum";
+import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
+import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, EstadoVazio, Indicador, PrimeirosPassos } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
@@ -29,7 +31,15 @@ const SITUACAO: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" |
   solicitada: { rotulo: "Solicitada ao estoque", tom: "aviso" }, nao_solicitada: { rotulo: "Ainda não solicitada", tom: "neutro" }, sem_saldo: { rotulo: "Saldo não cobre o dia", tom: "ruim" },
 };
 const BLOQUEIO = { sem_ficha: "Produto sem ficha de produção", sem_materia: "Sem matéria-prima e sem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
-const VISOES = [["pedidos", "Pedidos e reposições", ClipboardList], ["maquinas", "Sequência por máquina", Cog], ["pessoas", "Pessoas envolvidas", Users], ["materias", "Matérias-primas", Boxes]] as const;
+const VISOES = [
+  ["pedidos", "Pedidos e reposições", ClipboardList],
+  ["maquinas", "Sequência por máquina", Cog],
+  ["pessoas", "Pessoas envolvidas", Users],
+  ["materias", "Matérias-primas", Boxes],
+  ["conferencia", "Conferir matéria-prima", PackageSearch],
+  ["ficha", "Ficha completa", FileText],
+] as const;
+const VISOES_SEM_DIA = new Set(["pedidos", "conferencia", "ficha"]);
 const DIAS_NA_BARRA = 7;
 
 /** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
@@ -70,6 +80,8 @@ export default function AgendaProducaoDia() {
   const semMaterial = ciclo?.materiais.filter(m => m.situacao === "sem_saldo").length ?? 0, equipeIncompleta = ciclo?.itens.filter(i => i.faltamPessoas > 0).length ?? 0;
   const partesDoDia = ciclo ? ORDEM_FASES.map(tipo => ({ tipo, minutos: ciclo.tempos[tipo] })) : [];
   const limpezaDoDia = ciclo ? ciclo.tempos.limpeza + ciclo.maquinas.reduce((s, m) => s + m.limpezaFimDia, 0) : 0;
+  const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
+  const usaDia = !VISOES_SEM_DIA.has(visao);
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="agenda-producao-tela">
     <CabecalhoPcp tela="agenda" icone={CalendarClock} titulo="Agenda de Produção" descricao="O ciclo completo de cada dia: a sequência de serviços em cada máquina, preparação e limpeza, as pessoas envolvidas e a matéria-prima que entra e sobra."
@@ -82,10 +94,12 @@ export default function AgendaProducaoDia() {
     ]} />
     <PrimeirosPassos dados={data} />
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}</TabsTrigger>)}</TabsList>
     <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} /></TabsContent>
+    <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
+    <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
 
-    {visao !== "pedidos" && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/ordens?novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
+    {usaDia && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/ordens?novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" aria-label="Dia da agenda" data-testid="agenda-dias">
         <div className="flex flex-wrap items-center gap-2">
@@ -168,11 +182,11 @@ export default function AgendaProducaoDia() {
               <p className="break-words text-xs text-muted-foreground">Em {m.unidade} · usada na(s) OP nº {m.ordens.join(", ")}</p>
               {m.chegadas.map((c, n) => <p key={n} className="flex items-center gap-1 text-xs text-success"><Truck className="h-3.5 w-3.5 shrink-0" />Compra{c.numero ? ` nº ${c.numero}` : ""} prevista para este dia: {qtd(c.quantidade)} {m.unidade}</p>)}
             </section>; })}</div>
-          {!!ciclo.materiais.length && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=materia"><PackageSearch className="mr-1 h-4 w-4" />Solicitar e conferir matéria-prima</Link></Button>{!!semMaterial && <Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=previsoes"><TriangleAlert className="mr-1 h-4 w-4" />Ver falta de material prevista</Link></Button>}</div>}
+          {!!ciclo.materiais.length && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" onClick={() => mudar("ver", "conferencia")}><PackageSearch className="mr-1 h-4 w-4" />Solicitar e conferir matéria-prima</Button>{!!semMaterial && <Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=previsoes"><TriangleAlert className="mr-1 h-4 w-4" />Ver falta de material prevista</Link></Button>}</div>}
         </TabsContent>
     </>)}
 
-    {visao !== "pedidos" && !!agenda.semAgenda.length && <section className="space-y-1.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3" data-testid="agenda-sem-data">
+    {usaDia && !!agenda.semAgenda.length && <section className="space-y-1.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3" data-testid="agenda-sem-data">
       <Titulo lado={<Button size="sm" variant="outline" className="h-7" asChild><Link to="/producao/encarregado?aba=previsoes">Ver o que falta</Link></Button>}><TriangleAlert className="mr-1 inline h-4 w-4 text-destructive" />{agenda.semAgenda.length} ordem(ns) sem data na agenda</Titulo>
       {agenda.semAgenda.map(o => <p key={o.id} className="break-words text-sm">OP nº {o.numero} · {nomes.produto(o.produtoId)} · prazo {dataBr(o.dataNecessaria)} — <span className="text-destructive">{BLOQUEIO[o.bloqueio!]}</span></p>)}
     </section>}

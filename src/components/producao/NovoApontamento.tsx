@@ -24,7 +24,7 @@ const vazio = { ordem: "", maquina: "", boa: "", perda: "", motivo: "", horas: "
  * The production note form (made, lost, why, hours, people and reel use), shared by the end-of-day screen and the
  * sector routine opened by QR code; `maquinaId` fixes the machine and lists only the orders that run on it.
  */
-export function NovoApontamento({ dados, dia, bobinas, recarregar, maquinaId, lado, linkConferencia = "/producao/encarregado?aba=materia" }: { dados: DadosProducao; dia: string; bobinas: Bobina[]; recarregar: () => void; maquinaId?: string; lado?: ReactNode; linkConferencia?: string }) {
+export function NovoApontamento({ dados, dia, bobinas, recarregar, maquinaId, lado, linkConferencia = "/producao/agenda?ver=conferencia" }: { dados: DadosProducao; dia: string; bobinas: Bobina[]; recarregar: () => void; maquinaId?: string; lado?: ReactNode; linkConferencia?: string }) {
   const [f, setF] = useState({ ...vazio, maquina: maquinaId ?? "" }), [salvando, setSalvando] = useState(false), [passo, setPasso] = useState(0);
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
   const ordens = useMemo(() => (maquinaId ? ordensDaMaquina(dados.ordens, fichas, maquinaId) : dados.ordens), [dados, fichas, maquinaId]);

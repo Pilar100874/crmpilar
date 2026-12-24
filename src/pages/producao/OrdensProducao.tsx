@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarX, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Boxes, CalendarX, CircleCheck, Factory, FlaskConical, ListChecks, ListOrdered, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,10 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
-import { Chip } from "@/components/producao/comum";
-import { CabecalhoPcp, ComoUsar, Dica, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
+import { Chip, Titulo } from "@/components/producao/comum";
+import { ConfigProducao } from "@/components/producao/ConfigProducao";
+import { FilaProducao } from "@/components/producao/FilaProducao";
+import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
+import { CabecalhoPcp, Carregando, ComoUsar, Dica, ErroCarga, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
+import { useDadosProducao } from "@/hooks/useProducao";
 import { cn } from "@/lib/utils";
 import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorProduto";
 import { dataBr, qtd, useContextoInterno } from "@/lib/estoque/contexto";
@@ -28,11 +34,14 @@ const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "a
 const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
   reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
 };
+const ABAS_ORDENS = [["ordens", "Ordens", Factory], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
 export default function OrdensProducao() {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
+  const { data: dadosPcp, isLoading: carregandoPcp, isError: erroPcp, recarregar: recarregarPcp } = useDadosProducao();
   const [params, setParams] = useSearchParams();
+  const aba = ABAS_ORDENS.some(a => a[0] === params.get("aba")) ? params.get("aba")! : "ordens";
   const [lista, setLista] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<ProdutoOpcao[]>([]);
   const [novo, setNovo] = useState<{ produto_id: string; quantidade: string; data_prevista: string; orcamento_id: string; observacoes: string; motivo: string; reposicao_unidade_id: string } | null>(null);
@@ -41,6 +50,10 @@ export default function OrdensProducao() {
   const [salvando, setSalvando] = useState(false);
   const [passo, setPasso] = useState(0);
   const [excluir, setExcluir] = useState<any | null>(null);
+  const { data: decisoes = [] } = useQuery({ queryKey: ["producao", "decisoes", estabelecimentoId], enabled: !!estabelecimentoId && aba === "fila", queryFn: async () => {
+    const { data: d, error } = await sb.from("producao_decisoes").select("id, resumo, automatico, created_at").eq("estabelecimento_id", estabelecimentoId).order("created_at", { ascending: false }).limit(6);
+    if (error) throw error; return d as { id: string; resumo: string; automatico: boolean; created_at: string }[];
+  } });
 
   const carregar = async () => {
     if (!estabelecimentoId) return;
@@ -62,7 +75,7 @@ export default function OrdensProducao() {
     if (params.get("novo") !== "1") return;
     setPasso(0);
     setNovo({ produto_id: params.get("produto") ?? "", quantidade: params.get("quantidade") ?? "", data_prevista: "", orcamento_id: params.get("pedido") ?? "", observacoes: "", motivo: params.get("pedido") ? "pedido_cliente" : "reposicao_estoque", reposicao_unidade_id: "" });
-    const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido"].forEach((k) => limpo.delete(k));
+    const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido", "aba"].forEach((k) => limpo.delete(k));
     setParams(limpo, { replace: true });
   }, [params]);
 
@@ -98,7 +111,8 @@ export default function OrdensProducao() {
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
   const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
-  const abrirNova = () => { setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (v === "ordens") n.delete("aba"); else n.set("aba", v); return n; }, { replace: true });
+  const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
   const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
   const pendencia = (etapa: number) => {
     if (!novo) return null;
@@ -113,7 +127,10 @@ export default function OrdensProducao() {
   return (
     <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="ordens-producao">
       <CabecalhoPcp tela="ordens" icone={Factory} titulo="Ordens de Produção" descricao="Tudo o que a empresa está produzindo, o motivo de cada produção e a previsão de ficar pronto."
-        acoes={!novo && <><Button variant="outline" className="w-full sm:w-auto" asChild><Link to="/producao/encarregado?aba=fila">Definir prioridades e gerar a fila</Link></Button><Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></>} />
+        acoes={!novo && <Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button>} />
+      <Tabs value={aba} onValueChange={irAba} className="space-y-3">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
+        <TabsContent value="ordens" className="mt-0 space-y-3">
       <ComoUsar id="ordens" passos={[
         { titulo: "Crie a ordem", texto: "Toque em Nova ordem e siga as três etapas: produto, motivo e prazo." },
         { titulo: "A fila organiza sozinha", texto: "A ordem entra na fila da Mesa do Encarregado, que calcula a previsão." },
@@ -212,6 +229,21 @@ export default function OrdensProducao() {
 
       <DeleteConfirmDialog open={!!excluir} onOpenChange={(a) => !a && setExcluir(null)} itemName={excluir ? `OP nº ${excluir.numero}` : undefined}
         onConfirm={async () => { const { error } = await sb.from("producao_ordens").delete().eq("id", excluir.id); if (error) toast.error("Não foi possível excluir"); setExcluir(null); carregar(); }} />
+        </TabsContent>
+        <TabsContent value="fila" className="mt-0 space-y-3">
+          {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <>
+            <FilaProducao dados={dadosPcp} hoje={hoje} recarregar={() => { recarregarPcp(); carregar(); }} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} />
+            {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>
+              {decisoes.map(d => <p key={d.id} className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {d.automatico ? "automático" : "aprovado"} · {d.resumo}</p>)}</CardContent></Card>}
+          </>}
+        </TabsContent>
+        <TabsContent value="reposicao" className="mt-0">
+          {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} />}
+        </TabsContent>
+        <TabsContent value="config" className="mt-0">
+          {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <ConfigProducao dados={dadosPcp} estabelecimentoId={estabelecimentoId} recarregar={recarregarPcp} />}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
