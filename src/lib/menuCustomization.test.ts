@@ -70,6 +70,7 @@ describe("novos programas no menu personalizado", () => {
     const idsProducao = [
       "Ordens de Produção",
       "Mesa do Encarregado",
+      "Agenda de Produção",
       "Apontamento da Produção",
       "Metas de Produção",
       "Análise da Produção",
@@ -109,6 +110,7 @@ describe("novos programas no menu personalizado", () => {
     const idsProducao = [
       "Ordens de Produção",
       "Mesa do Encarregado",
+      "Agenda de Produção",
       "Apontamento da Produção",
       "Metas de Produção",
       "Análise da Produção",

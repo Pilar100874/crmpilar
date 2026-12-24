@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ChartColumn, Check, ChevronDown, CircleCheck, ClipboardList, ClipboardPen, Factory, HelpCircle, Inbox, Loader2, QrCode, Target, Tv, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, ChartColumn, Check, ChevronDown, CircleCheck, ClipboardList, ClipboardPen, Factory, HelpCircle, Inbox, Loader2, QrCode, Target, Tv, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { fichasDe, type DadosProducao } from "@/lib/producao/dadosProducao";
@@ -13,6 +13,7 @@ const FUNDO_TOM: Record<Tom, string> = { neutro: "bg-muted text-muted-foreground
 export const TELAS_PCP = [
   { id: "ordens", rotulo: "Ordens", para: "/producao/ordens", icone: Factory, dica: "Criar o que será produzido" },
   { id: "mesa", rotulo: "Mesa do Encarregado", para: "/producao/encarregado", icone: ClipboardList, dica: "Acompanhar o plano, antecipar faltas e simular horas extras" },
+  { id: "agenda", rotulo: "Agenda", para: "/producao/agenda", icone: CalendarClock, dica: "O ciclo de cada dia: máquinas, pessoas e matéria-prima" },
   { id: "setor", rotulo: "Rotina do Setor", para: "/producao/setor", icone: QrCode, dica: "O dia de cada máquina" },
   { id: "apontamento", rotulo: "Apontamento", para: "/producao/apontamento", icone: ClipboardPen, dica: "Registrar o que foi produzido" },
   { id: "metas", rotulo: "Metas", para: "/producao/metas", icone: Target, dica: "Meta do dia x produzido" },

@@ -37,6 +37,7 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   { id: "PCP", label: "PCP (Categoria)", category: "PCP" },
   { id: "Ordens de Produção", label: "Ordens de Produção", category: "PCP" },
   { id: "Mesa do Encarregado", label: "Mesa do Encarregado", category: "PCP" },
+  { id: "Agenda de Produção", label: "Agenda de Produção", category: "PCP" },
   { id: "Apontamento da Produção", label: "Apontamento da Produção", category: "PCP" },
   { id: "Metas de Produção", label: "Metas de Produção", category: "PCP" },
   { id: "Análise da Produção", label: "Análise da Produção", category: "PCP" },

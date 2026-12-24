@@ -10,6 +10,7 @@ export const MENU_CUSTOMIZATION_EVENT = "menu-customization-changed";
 const PROGRAMAS_PCP = new Set<string>([
   "Ordens de Produção",
   "Mesa do Encarregado",
+  "Agenda de Produção",
   "Apontamento da Produção",
   "Metas de Produção",
   "Análise da Produção",

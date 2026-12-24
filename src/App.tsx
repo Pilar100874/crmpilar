@@ -132,6 +132,7 @@ const MonitorPedidos = React.lazy(() => import("./pages/MonitorPedidos"));
 const EntradaSeparacaoAvulsa = React.lazy(() => import('./pages/estoque/SeparacaoPedidos').then(m => ({ default: m.EntradaSeparacaoAvulsa })));
 const OrdensProducao = React.lazy(() => import("./pages/producao/OrdensProducao"));
 const MesaEncarregado = React.lazy(() => import("./pages/producao/MesaEncarregado"));
+const AgendaProducaoDia = React.lazy(() => import("./pages/producao/AgendaProducaoDia"));
 const ApontamentoProducao = React.lazy(() => import("./pages/producao/ApontamentoProducao"));
 const MetasProducao = React.lazy(() => import("./pages/producao/MetasProducao"));
 const AnaliseProducao = React.lazy(() => import("./pages/producao/AnaliseProducao"));
@@ -719,6 +720,7 @@ const App = () => (
               <Route path="/monitor-pedidos" element={<MonitorPedidos />} />
               <Route path="/producao/ordens" element={<OrdensProducao />} />
               <Route path="/producao/encarregado" element={<MesaEncarregado />} />
+              <Route path="/producao/agenda" element={<AgendaProducaoDia />} />
               <Route path="/producao/apontamento" element={<ApontamentoProducao />} />
               <Route path="/producao/metas" element={<MetasProducao />} />
               <Route path="/producao/analise" element={<AnaliseProducao />} />

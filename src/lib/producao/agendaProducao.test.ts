@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FichaProducao } from './fichaProducao';
 import { planejar, type EntradaPlano, type OrdemPlano } from './planejamento';
-import { agendaProducao, horarioDoDia } from './agendaProducao';
+import { agendaProducao, cicloDoDia, horarioDoDia } from './agendaProducao';
 
 // 2026-01-05 é segunda-feira; turno 08:00–17:00 com 60 min de pausa (480 min); 1 unidade por minuto; 1 bobina por unidade.
 const ficha: FichaProducao = {
@@ -56,5 +56,37 @@ describe('agenda de produção', () => {
   it('informa quando terminam os pedidos de clientes e a fila inteira', () => {
     const a = agenda({ ordens: [ordem('o1', 120, '2026-01-05', { prioridadePedido: true }), ordem('o2', 600, '2026-01-09')] });
     expect([a.terminaPedidos, a.terminaTudo, a.ordensPedido, a.ordensDemais]).toEqual(['2026-01-05', '2026-01-06', 1, 1]);
+  });
+  it('separa o ciclo do item em preparação, produção com trocas de bobina e limpeza, com horário', () => {
+    // 20 min de preparação antes de rodar e 30 min de limpeza ao fim da ordem.
+    const comCiclo: FichaProducao = { ...ficha,
+      etapas: [{ id: 'e', nome: 'Rebobinar', opcoes: [{ id: 'o', maquina_id: 'M1', capacidade_minuto: 1, setup_minutos: 20 }] }] };
+    const e = entrada({ fichas: { A: comCiclo }, ordens: [ordem('o1', 120, '2026-01-05')], maquinas: [{ id: 'M1', nome: 'M1', limpezaMinutos: 30, limpezaQuando: 'fim_ordem', operadores: ['ana'] }] });
+    const a = agendaProducao(planejar(e), e), [item] = a.dias[0].colaboradores[0].itens;
+    expect(item.fila).toBe(1);
+    expect(item.fases.reduce((s, f) => s + f.minutos, 0)).toBe(item.minutos);
+    expect(item.fases[item.fases.length - 1]).toEqual({ tipo: 'limpeza', inicio: horarioDoDia(e.calendario, '2026-01-05', item.minutos - 30), fim: item.fim, minutos: 30 });
+    expect(item.fases.map(f => [f.tipo, f.inicio, f.fim, f.minutos])).toEqual([['preparacao', '08:00', '08:20', 20], ['producao', '08:20', '10:20', 120], ['limpeza', '10:20', '10:50', 30]]);
+    expect(cicloDoDia(a, e, '2026-01-05').tempos.limpeza).toBe(30);
+  });
+  it('lê o ciclo do dia por máquina, pessoas e matéria-prima', () => {
+    const e = entrada({ faltas: [{ funcionarioId: 'caio', data: '2026-01-05' }], compras: [{ produtoId: 'BOB', quantidade: 50, data: '2026-01-06', numero: 7 }] });
+    const a = agendaProducao(planejar(e), e), hoje = cicloDoDia(a, e, '2026-01-05', [{ ordem_id: 'o1', produto_id: 'BOB', status: 'conferida' }]), amanha = cicloDoDia(a, e, '2026-01-06');
+    expect(hoje.maquinas.map(m => [m.maquinaId, m.itens.map(i => i.numero), m.minutos, m.capacidade])).toEqual([['M1', [1, 2], 480, 480]]);
+    expect(hoje.pessoas.map(p => [p.id, p.minutos, p.itens.map(x => x.responsavel)])).toEqual([['ana', 480, [true, true]], ['bia', 480, [false, false]]]);
+    expect([hoje.ausentes, hoje.livres]).toEqual([['caio'], []]);
+    // 1000 em estoque; o dia usa 120 + 360; a ordem 2 ainda não foi solicitada, então é a situação que vale.
+    expect(hoje.materiais).toEqual([{ produtoId: 'BOB', unidade: 'un', saldoInicio: 1000, consumo: 480, sobra: 520, situacao: 'nao_solicitada', ordens: [1, 2], chegadas: [] }]);
+    // No dia seguinte chegam 50 da compra: 520 + 50 no início, menos 240.
+    expect(amanha.materiais[0]).toMatchObject({ saldoInicio: 570, consumo: 240, sobra: 330, chegadas: [{ quantidade: 50, numero: 7 }] });
+    expect(amanha.livres).toEqual(['caio']);
+    expect(cicloDoDia(a, e, '2026-01-05', [], new Set(['M2'])).itens).toEqual([]);
+  });
+  it('marca a matéria-prima que não cobre o dia e a máquina parada', () => {
+    const e = entrada({ ordens: [ordem('o1', 120, '2026-01-05')], saldos: { BOB: 500 }, paradas: [{ maquinaId: 'M9', inicio: '2026-01-05', retorno: null }] });
+    const a = agendaProducao(planejar(e), e);
+    a.dias[0].colaboradores[0].itens[0].materiais[0].disponivel = 100;
+    const c = cicloDoDia(a, e, '2026-01-05');
+    expect([c.materiais[0].situacao, c.materiais[0].sobra, c.paradas]).toEqual(['sem_saldo', -20, ['M9']]);
   });
 });

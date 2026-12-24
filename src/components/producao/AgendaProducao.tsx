@@ -27,6 +27,7 @@ export function AgendaProducao({ dados, hoje, irAba }: { dados: DadosProducao; h
 
   if (!agenda.dias.length && !agenda.semAgenda.length) return <EstadoVazio icone={CalendarDays} titulo="Nenhuma agenda para mostrar">Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: quem produz o quê, em que horário e com qual matéria-prima.</EstadoVazio>;
   return <div className="space-y-3" data-testid="agenda-producao">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5 text-sm"><p className="min-w-0 flex-1 basis-56">Quer ver o ciclo completo do dia, com a sequência de cada máquina, limpeza, pessoas e matéria-prima?</p><Button size="sm" asChild><Link to="/producao/agenda">Abrir a Agenda de Produção</Link></Button></div>
     <div className="grid gap-2 sm:grid-cols-2">
       <div className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pedidos">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><ShoppingBag className="h-4 w-4" /></span>

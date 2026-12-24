@@ -1,3 +1,4 @@
+import type { SituacaoMateria } from './chaoDeFabrica';
 import { diaDaSemana, minutosDoTurno, nivelDaOrdem, type CalendarioProducao, type EntradaPlano, type OrdemPlanejada, type Plano } from './planejamento';
 
 /**
@@ -6,7 +7,14 @@ import { diaDaSemana, minutosDoTurno, nivelDaOrdem, type CalendarioProducao, typ
  * plan: it never plans anything on its own, so it cannot disagree with the queue.
  */
 export interface MaterialDoDia { produtoId: string; unidade: string; necessario: number; disponivel: number; sobra: number }
+export type TipoFase = 'preparacao' | 'troca_material' | 'producao' | 'limpeza';
+/** One stretch of the machine cycle inside a day: preparation, material change, the run itself or cleaning. */
+export interface FaseCiclo { tipo: TipoFase; inicio: string; fim: string; minutos: number; /** Reel replenishments that happen during this run. */ reposicoes?: number }
 export interface ItemAgenda {
+  /** Position of the order in the production queue, starting at 1. */
+  fila: number;
+  /** The day's piece split into the stretches of the cycle, in clock order. */
+  fases: FaseCiclo[];
   ordemId: string; numero: number; produtoId: string; etapa: string; maquinaId: string; dia: string;
   /** Clock times, HH:MM. */
   inicio: string; fim: string; minutos: number;
@@ -43,17 +51,26 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
   const quantidades = new Map(e.ordens.map(o => [o.id, o.quantidade])), maquinas = new Map(e.maquinas.map(m => [m.id, m]));
   const faltas = new Set(e.faltas.map(f => `${f.funcionarioId}|${f.data}`));
   const itens: (ItemAgenda & { pessoas: number })[] = [];
-  for (const o of plano.ordens) o.etapas.forEach((et, indice) => {
+  plano.ordens.forEach((o, posicao) => o.etapas.forEach((et, indice) => {
     const total = quantidades.get(o.id) ?? 0, fatias = et.fatias ?? [];
     const antes = (et.setup ?? 0) + (et.trocaMaterial ?? 0), rodando = (et.minutosReposicao ?? 0) + (et.producao ?? 0);
     // Share of the run already done at a point of the step: preparation comes first and cleaning last.
     const feito = (min: number) => (rodando > 0 ? Math.min(1, Math.max(0, (min - antes) / rodando)) : 0);
+    // Stretches of the step in step minutes: preparation, material change, the run and cleaning, in this order.
+    const trechos: [TipoFase, number, number][] = [['preparacao', 0, et.setup ?? 0], ['troca_material', et.setup ?? 0, antes], ['producao', antes, antes + rodando], ['limpeza', antes + rodando, Math.max(antes + rodando, et.minutos)]];
     let decorrido = 0;
     fatias.forEach((f, i) => {
       const ultima = i === fatias.length - 1, de = feito(decorrido), ate = ultima ? 1 : feito(decorrido + f.minutos);
       const antesUn = Math.round(total * de), quantidade = Math.round(total * ate) - antesUn;
+      const fases = trechos.flatMap(([tipo, a, b]): FaseCiclo[] => {
+        const de0 = Math.max(a, decorrido), ate0 = Math.min(b, decorrido + f.minutos);
+        if (ate0 - de0 <= 1e-9) return [];
+        const reposicoes = tipo === 'producao' ? Math.round((et.reposicoes ?? 0) * ate) - Math.round((et.reposicoes ?? 0) * de) : 0;
+        return [{ tipo, inicio: horarioDoDia(e.calendario, f.data, f.inicio + de0 - decorrido), fim: horarioDoDia(e.calendario, f.data, f.inicio + ate0 - decorrido, true), minutos: ate0 - de0, ...(reposicoes ? { reposicoes } : {}) }];
+      });
       decorrido += f.minutos;
       itens.push({
+        fila: posicao + 1, fases,
         ordemId: o.id, numero: o.numero, produtoId: o.produtoId, etapa: et.nome, maquinaId: et.maquinaId, dia: f.data,
         inicio: horarioDoDia(e.calendario, f.data, f.inicio), fim: horarioDoDia(e.calendario, f.data, f.inicio + f.minutos, true), minutos: f.minutos,
         quantidade, total, parte: i + 1, partes: fatias.length, equipe: [], faltamPessoas: 0, pessoas: et.operadores ?? 1,
@@ -65,7 +82,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
         dataNecessaria: o.dataNecessaria, atrasoDias: o.atrasoDias,
       });
     });
-  });
+  }));
 
   // People: the machine keeps the same team during the day; whoever has fewer hours that day is called first.
   const porDia = new Map<string, typeof itens>();
@@ -97,5 +114,80 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
   return {
     dias, semAgenda: plano.ordens.filter(o => o.bloqueio), terminaPedidos: ultimo(plano.ordens.filter(o => pedido.has(o.id))), terminaTudo: ultimo(plano.ordens),
     ordensPedido: plano.ordens.filter(o => pedido.has(o.id)).length, ordensDemais: plano.ordens.filter(o => !pedido.has(o.id)).length,
+  };
+}
+
+export interface MaquinaDoDia {
+  maquinaId: string; itens: ItemAgenda[]; minutos: number;
+  /** Minutes the machine can work that day: the shift plus approved overtime. */
+  capacidade: number;
+  /** Sector cleaning kept at the end of the day (machines cleaned once a day), outside the items. */
+  limpezaFimDia: number;
+}
+export interface PessoaDoDia { id: string; minutos: number; itens: { item: ItemAgenda; responsavel: boolean }[] }
+export interface MateriaDoDia {
+  produtoId: string; unidade: string;
+  /** Balance when the day starts (stock, purchases already arrived, less what the earlier orders took), what the day uses and what is left for the next day. */
+  saldoInicio: number; consumo: number; sobra: number;
+  /** The least advanced situation among the orders that use it that day. */
+  situacao: SituacaoMateria; ordens: number[];
+  /** Purchases expected on this very day. */
+  chegadas: { quantidade: number; numero?: number }[];
+}
+export interface CicloDia {
+  dia: string; itens: ItemAgenda[]; maquinas: MaquinaDoDia[]; pessoas: PessoaDoDia[];
+  /** People who reported absence, and enabled people with nothing scheduled that day. */
+  ausentes: string[]; livres: string[];
+  /** Machines stopped that day. */
+  paradas: string[];
+  materiais: MateriaDoDia[]; tempos: Record<TipoFase, number>; trocasBobina: number;
+}
+const PESO_SITUACAO: Record<SituacaoMateria, number> = { sem_saldo: 0, nao_solicitada: 1, solicitada: 2, entregue: 3, conferida: 4 };
+/**
+ * The whole cycle of one day of the agenda: the sequence of each machine with its occupation and cleaning, everyone
+ * involved (responsible or support), and each raw material with the balance at the start, the day's use and what is
+ * left. `maquinas` narrows the reading (a sector); nothing here plans, it only reads the agenda.
+ */
+export function cicloDoDia(agenda: AgendaProducao, e: EntradaPlano, dia: string, requisicoes: { ordem_id: string; produto_id: string; status: string }[] = [], maquinas?: Set<string>): CicloDia {
+  const itens = (agenda.dias.find(d => d.dia === dia)?.colaboradores.flatMap(c => c.itens) ?? []).filter(i => !maquinas || maquinas.has(i.maquinaId))
+    .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fila - b.fila);
+  const turno = e.calendario.diasSemana.includes(diaDaSemana(dia)) ? minutosDoTurno(e.calendario) : 0;
+  const porMaquina = new Map<string, ItemAgenda[]>(), porPessoa = new Map<string, PessoaDoDia>(), porMateria = new Map<string, MateriaDoDia & { fila: number }>();
+  const tempos: Record<TipoFase, number> = { preparacao: 0, troca_material: 0, producao: 0, limpeza: 0 };
+  let trocasBobina = 0;
+  for (const i of itens) {
+    porMaquina.set(i.maquinaId, [...(porMaquina.get(i.maquinaId) ?? []), i]);
+    i.equipe.forEach((id, n) => { const p = porPessoa.get(id) ?? { id, minutos: 0, itens: [] }; p.minutos += i.minutos; p.itens.push({ item: i, responsavel: n === 0 }); porPessoa.set(id, p); });
+    for (const f of i.fases) { tempos[f.tipo] += f.minutos; trocasBobina += f.reposicoes ?? 0; }
+    for (const m of i.materiais) {
+      const pedido = requisicoes.find(q => q.ordem_id === i.ordemId && q.produto_id === m.produtoId)?.status;
+      const situacao: SituacaoMateria = pedido === 'conferida' || pedido === 'entregue' || pedido === 'solicitada' ? pedido : 'nao_solicitada';
+      const chegou = e.compras.filter(c => c.produtoId === m.produtoId && c.data <= dia).reduce((s, c) => s + c.quantidade, 0);
+      const atual = porMateria.get(m.produtoId);
+      if (!atual) { porMateria.set(m.produtoId, { produtoId: m.produtoId, unidade: m.unidade, saldoInicio: m.disponivel + chegou, consumo: m.necessario, sobra: 0, situacao, ordens: [i.numero], chegadas: e.compras.filter(c => c.produtoId === m.produtoId && c.data === dia).map(c => ({ quantidade: c.quantidade, numero: c.numero })), fila: i.fila }); continue; }
+      // The balance of the day is the one found by the order that comes first in the queue.
+      if (i.fila < atual.fila) { atual.fila = i.fila; atual.saldoInicio = m.disponivel + chegou; }
+      atual.consumo += m.necessario;
+      if (PESO_SITUACAO[situacao] < PESO_SITUACAO[atual.situacao]) atual.situacao = situacao;
+      if (!atual.ordens.includes(i.numero)) atual.ordens.push(i.numero);
+    }
+  }
+  const ausentes = [...new Set(e.faltas.filter(f => f.data === dia).map(f => f.funcionarioId))];
+  const habilitados = new Set(e.maquinas.filter(m => !maquinas || maquinas.has(m.id)).flatMap(m => m.operadores));
+  return {
+    dia, itens, tempos, trocasBobina, ausentes: ausentes.filter(id => habilitados.has(id)),
+    livres: [...habilitados].filter(id => !porPessoa.has(id) && !ausentes.includes(id)),
+    paradas: [...new Set(e.paradas.filter(p => p.inicio <= dia && (p.retorno == null || p.retorno > dia) && (!maquinas || maquinas.has(p.maquinaId))).map(p => p.maquinaId))],
+    maquinas: [...porMaquina.entries()].map(([maquinaId, lista]) => {
+      const m = e.maquinas.find(x => x.id === maquinaId);
+      return {
+        maquinaId, itens: lista, minutos: lista.reduce((s, i) => s + i.minutos, 0),
+        capacidade: turno + e.horasExtras.filter(h => h.data === dia && (h.maquinaId == null || h.maquinaId === maquinaId)).reduce((s, h) => s + h.minutos, 0),
+        limpezaFimDia: m?.limpezaQuando === 'fim_dia' ? m.limpezaMinutos : 0,
+      };
+    }),
+    pessoas: [...porPessoa.values()].sort((a, b) => a.itens[0].item.inicio.localeCompare(b.itens[0].item.inicio) || a.id.localeCompare(b.id)),
+    materiais: [...porMateria.values()].map(({ fila: _f, ...m }) => { const sobra = m.saldoInicio - m.consumo; return { ...m, sobra, situacao: (sobra < -1e-9 ? 'sem_saldo' : m.situacao) as SituacaoMateria }; })
+      .sort((a, b) => PESO_SITUACAO[a.situacao] - PESO_SITUACAO[b.situacao] || a.produtoId.localeCompare(b.produtoId)),
   };
 }
