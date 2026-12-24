@@ -48,7 +48,7 @@ function BarraCiclo({ partes, legenda }: { partes: { tipo: TipoFase; minutos: nu
 
 /** Production agenda as a screen of its own: one day at a time, with the whole cycle of machines, cleaning, people and raw materials. */
 export default function AgendaProducaoDia() {
-  const { data, isLoading, isError, estabelecimentoId, recarregar } = useDadosProducao();
+  const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
@@ -83,7 +83,7 @@ export default function AgendaProducaoDia() {
     <PrimeirosPassos dados={data} />
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
-    <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} plano={base.plano} /></TabsContent>
+    <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} /></TabsContent>
 
     {visao !== "pedidos" && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/ordens?novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>

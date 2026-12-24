@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Bot, ChevronsUp, Layers, ListOrdered, Lock, LockOpen, Sparkles, Star, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -8,18 +8,25 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { entregaProgramada, fichasDe, itensDoPlano, montarEntrada, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
-import { compararPlanos, gruposPossiveis, idsTravados, moverNaFila, nivelDaOrdem, planejar, sugerirAgrupamentos, ultrapassagens, type GrupoPossivel, type OrdemPlanejada } from "@/lib/producao/planejamento";
+import { compararPlanos, gruposPossiveis, idsTravados, moverNaFila, nivelDaOrdem, planejar, sugerirAgrupamentos, ultrapassagens, type GrupoPossivel, type OrdemPlanejada, type Plano } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } from "./comum";
 import { GerarProducaoAutomatica } from "./GerarProducaoAutomatica";
 import { EstadoVazio, OpcaoCartao } from "./visual";
 
 type Fila = { id: string; maquinaId: string | null; nivel: number | null }[];
+export interface ControlesFilaAgenda {
+  plano: Plano; simulando: boolean; gravando: boolean;
+  acoes: (id: string) => {
+    podeSubir: boolean; podeDescer: boolean; travada: boolean; prioridade: boolean; podeLiberar: boolean;
+    subir: () => void; descer: () => void; priorizar: () => void; liberar: () => void;
+  };
+}
 const NIVEIS: Record<number, string> = { 2: "Prioridade definida por você", 1: "Pedidos de clientes", 0: "Reposição de estoque e demais produções" };
 const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "Sem matéria-prima nem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
 
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
-export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string }) {
+export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
   const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: o.maquinaId ?? null, nivel: o.nivel ?? null })), [dados, hoje]);
   const [painel, setPainel] = useState<"" | "automatico" | "juntar">("");
@@ -72,13 +79,13 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
   </>;
 
   if (!fila.length && painel === "automatico") return <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />;
-  if (!fila.length) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem de produção aberta" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" asChild><Link to="/producao/ordens?novo=1">Criar ordem de produção</Link></Button><Button size="sm" variant="outline" onClick={() => setPainel("automatico")}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button></div>}>A fila se forma com as ordens abertas. Crie uma ordem ou aprove uma sugestão na aba Reposição de estoque.</EstadoVazio>;
+  if (!fila.length && !renderizarLinhas) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem de produção aberta" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" asChild><Link to="/producao/ordens?novo=1">Criar ordem de produção</Link></Button><Button size="sm" variant="outline" onClick={() => setPainel("automatico")}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button></div>}>A fila se forma com as ordens abertas. Crie uma ordem ou aprove uma sugestão na aba Reposição de estoque.</EstadoVazio>;
   return <div className="space-y-3" data-testid="fila-producao">
-    <section className="grid gap-2 lg:grid-cols-3" aria-label="Como montar a produção" data-testid="metodo-producao">
+    {!renderizarLinhas && <section className="grid gap-2 lg:grid-cols-3" aria-label="Como montar a produção" data-testid="metodo-producao">
       <OpcaoCartao testId="metodo-automatico" icone={Bot} titulo="Gerar tudo automaticamente" texto="O sistema monta a fila sozinho. Você só informa quem veio trabalhar e se há máquina em manutenção." marcado={painel === "automatico"} aoEscolher={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }} />
       <OpcaoCartao testId="metodo-prioridade" icone={Star} titulo="Definir o que é prioridade" texto="Toque na estrela de um pedido ou de uma reposição de estoque para produzir antes de todo o resto." marcado={false} aoEscolher={() => { setPainel(""); document.querySelector('[data-testid="ordem-fila"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); }} lado={<span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{fila.filter(x => x.nivel === 2).length} marcada(s)</span>} />
       <OpcaoCartao testId="metodo-juntar" icone={Layers} titulo="Juntar itens" texto="Produza em sequência itens iguais ou de mesma matéria-prima e máquina, se você quiser." marcado={painel === "juntar"} aoEscolher={() => setPainel(painel === "juntar" ? "" : "juntar")} />
-    </section>
+    </section>}
     {painel === "automatico" && <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />}
     {painel === "juntar" && <Card data-testid="juntar-itens"><CardContent className="space-y-2 p-3">
       <Titulo lado={grupos.some(g => !g.travado && !g.piora && g.economiaMinutos > 0) && <Button size="sm" variant="outline" onClick={() => juntar(grupos.filter(g => !g.travado && !g.piora && g.economiaMinutos > 0))}>Juntar o melhor sem atraso</Button>}><Layers className="mr-1 inline h-4 w-4 text-primary" />Itens que podem ser produzidos juntos</Titulo>
@@ -113,12 +120,12 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>
     </CardContent></Card>}
 
-    {!simulando && desatualizadas > 0 && <Card><CardContent className="flex flex-wrap items-center gap-2 p-3">
+    {!renderizarLinhas && !simulando && desatualizadas > 0 && <Card><CardContent className="flex flex-wrap items-center gap-2 p-3">
       <p className="min-w-0 flex-1 text-sm">A prioridade, posição ou previsão calculada de {desatualizadas} ordem(ns) é diferente do plano gravado.</p>
       <Button size="sm" variant="outline" disabled={gravando} onClick={() => gravar("prioridade", `${desatualizadas} previsão(ões) atualizada(s)`)}>Gravar plano calculado</Button>
     </CardContent></Card>}
 
-    {!!agrupamentos.length && <Card data-testid="sugestoes-agrupamento"><CardContent className="space-y-2 p-3">
+    {!renderizarLinhas && !!agrupamentos.length && <Card data-testid="sugestoes-agrupamento"><CardContent className="space-y-2 p-3">
       <Titulo><Sparkles className="mr-1 inline h-4 w-4 text-primary" />Agrupamentos sugeridos</Titulo>
       {agrupamentos.slice(0, 4).map(s => <div key={s.tipo + s.chave} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
         <Layers className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -127,7 +134,16 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>)}
     </CardContent></Card>}
 
-    <div className="space-y-2">
+    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, acoes: id => {
+      const i = fila.findIndex(x => x.id === id), f = fila[i];
+      const podeSubir = !gravando && i > 0 && podeMover(id, i - 1), podeDescer = !gravando && i >= 0 && i < fila.length - 1 && podeMover(id, i + 1);
+      return { podeSubir, podeDescer, travada: travadas.has(id), prioridade: f?.nivel === 2, podeLiberar: !gravando && !!podeLiberar && travadas.has(id),
+        subir: () => { if (podeSubir) setRascunho(moverNaFila(fila, id, i - 1)); },
+        descer: () => { if (podeDescer) setRascunho(moverNaFila(fila, id, i + 1)); },
+        priorizar: () => { if (f && !gravando && !travadas.has(id)) definirNivel(id, f.nivel === 2 ? null : 2); },
+        liberar: () => { if (!gravando && podeLiberar && travadas.has(id)) setLiberadas([...liberadas, id]); },
+      };
+    } }) : <div className="space-y-2">
       {fila.map((f, i) => {
         const o = ordem(f.id), r = planejada.get(f.id), maquinas = [...new Set((fichas[o.produto_id]?.etapas ?? []).flatMap(e => e.opcoes.map(x => x.maquina_id)))].filter(id => dados.maquinas.some(m => m.id === id));
         const mudou = impacto.ordens.find(x => x.id === f.id);
@@ -160,6 +176,6 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
           </div>
         </CardContent></Card></div>;
       })}
-    </div>
+    </div>}
   </div>;
 }

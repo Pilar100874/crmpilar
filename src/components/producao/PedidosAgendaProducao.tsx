@@ -1,25 +1,34 @@
+import { useState } from 'react';
+import { FilaProducao, type ControlesFilaAgenda } from './FilaProducao';
 import { Link } from 'react-router-dom';
-import { Boxes, ClipboardList } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, ClipboardList, Lock, Maximize2, Minimize2, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
-import type { DadosProducao } from '@/lib/producao/dadosProducao';
+import { hojeIso, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { linhasDaAgenda } from '@/lib/producao/linhasAgenda';
 import type { Plano } from '@/lib/producao/planejamento';
 import { cn } from '@/lib/utils';
 import { Chip, duracao, nomesDe, Titulo, Vazio } from './comum';
 
-export function PedidosAgendaProducao({ dados, plano }: { dados: DadosProducao; plano: Plano }) {
+export function PedidosAgendaProducao({ dados, recarregar, usuarioId, estabelecimentoId }: { dados: DadosProducao; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string }) {
+  return <FilaProducao dados={dados} hoje={hojeIso()} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} renderizarLinhas={c => <LinhasPedidos dados={dados} plano={c.plano} controles={c} />} />;
+}
+
+function LinhasPedidos({ dados, plano, controles }: { dados: DadosProducao; plano: Plano; controles: ControlesFilaAgenda }) {
+  const [ampliados, setAmpliados] = useState<string[]>([]);
+  const ampliar = (id: string) => setAmpliados(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
   const nomes = nomesDe(dados), linhas = linhasDaAgenda(dados, plano);
   const necessidades = linhas.filter(l => l.necessidade != null).length;
   return <section className="min-w-0 space-y-3" aria-label="Pedidos e reposições" data-testid="agenda-pedidos">
     <div className="space-y-2 rounded-xl border bg-card p-3">
       <Titulo lado={<Chip>{linhas.length} item(ns) · {necessidades} aguardando aprovação</Chip>}><ClipboardList className="mr-1 inline h-4 w-4 text-primary" />Pedidos e reposições · fila completa</Titulo>
-      <p className="text-xs text-muted-foreground">Uma linha por ordem, em todos os dias da fila. As reposições aparecem em verde. Necessidades abaixo do mínimo ainda sem ordem aparecem no fim, sem data prevista; precisam de aprovação para entrar na produção.</p>
+      <p className="text-xs text-muted-foreground">Uma linha por ordem, em todos os dias da fila. Use Ampliar item para ver o ciclo completo; as setas simulam outra sequência e a estrela muda a prioridade. Confira o impacto acima e aprove para gravar. As reposições aparecem em verde. Necessidades abaixo do mínimo ainda sem ordem aparecem no fim, sem data prevista; precisam de aprovação para entrar na produção.</p>
       <div className="flex flex-wrap gap-2 text-xs"><Chip>Pedidos de clientes</Chip><Chip tom="bom">Reposição de estoque</Chip><Button variant="outline" size="sm" asChild><Link to="/producao/encarregado?aba=reposicao"><Boxes className="mr-1 h-4 w-4" />Conferir e aprovar reposições</Link></Button></div>
     </div>
     <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)] gap-3 px-3 text-xs font-medium text-muted-foreground lg:grid" aria-hidden="true"><span>Ordem / produto</span><span>Cliente / destino</span><span>A produzir</span><span>Previsto / solicitado</span><span>Máquinas / situação</span></div>
     {!linhas.length && <Vazio>Nenhuma ordem aberta nem necessidade de reposição de estoque mínimo encontrada.</Vazio>}
     <ol className="space-y-2">{linhas.map(l => {
+      const a = controles.acoes(l.id), aberto = ampliados.includes(l.id);
       const p = l.plano, produto = dados.produzidos.find(x => x.id === l.produtoId), pendente = l.necessidade != null;
       return <li key={l.id} data-testid="agenda-linha-pedido" data-reposicao={l.reposicao} className={cn('min-w-0 rounded-xl border border-l-4 p-3 shadow-sm', l.reposicao ? 'border-success/30 border-l-success bg-success/5' : 'border-border border-l-primary bg-card')}>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)]">
@@ -29,8 +38,27 @@ export function PedidosAgendaProducao({ dados, plano }: { dados: DadosProducao; 
           <div className="min-w-0 text-xs"><p><span className="text-muted-foreground">Previsto: </span>{p?.fim ? dataBr(p.fim) : 'Sem previsão'}</p><p><span className="text-muted-foreground">Solicitado: </span>{p ? dataBr(p.dataNecessaria) : 'A definir na aprovação'}</p>{!!p?.atrasoDias && <Chip tom="aviso">{p.atrasoDias} dia(s) de atraso</Chip>}</div>
           <div className="min-w-0 space-y-1"><p className="break-words text-xs">{p?.etapas.length ? [...new Set(p.etapas.map(e => nomes.maquina(e.maquinaId)))].join(', ') : 'Máquina a definir'}</p><Chip tom={pendente ? 'aviso' : p?.bloqueio ? 'ruim' : 'neutro'}>{pendente ? 'Aguardando aprovação' : p?.bloqueio === 'sem_materia' ? 'Falta matéria-prima' : p?.bloqueio === 'sem_ficha' ? 'Sem ficha de produção' : p?.bloqueio ? 'Sem máquina disponível' : 'Na fila de produção'}</Chip></div>
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
+          <Button size="sm" variant="outline" className="h-8" onClick={() => ampliar(l.id)} aria-expanded={aberto} aria-controls={`detalhes-${l.id}`} aria-label={`${aberto ? 'Recolher' : 'Ampliar'} item ${l.numero != null ? `OP nº ${l.numero}` : l.cliente}`}>{aberto ? <Minimize2 className="mr-1 h-3.5 w-3.5" /> : <Maximize2 className="mr-1 h-3.5 w-3.5" />}{aberto ? 'Recolher item' : 'Ampliar item'}</Button>
+          {!pendente && <>
+            <Button size="sm" variant="outline" className="h-8" aria-label={`Subir OP nº ${l.numero}`} disabled={!a.podeSubir} onClick={a.subir}><ArrowUp className="mr-1 h-3.5 w-3.5" />Subir</Button>
+            <Button size="sm" variant="outline" className="h-8" aria-label={`Descer OP nº ${l.numero}`} disabled={!a.podeDescer} onClick={a.descer}><ArrowDown className="mr-1 h-3.5 w-3.5" />Descer</Button>
+            <Button size="sm" variant={a.prioridade ? 'default' : 'outline'} className="h-8" aria-pressed={a.prioridade} aria-label={`${a.prioridade ? 'Tirar prioridade da' : 'Priorizar'} OP nº ${l.numero}`} disabled={a.travada || controles.gravando} onClick={a.priorizar}><Star className="mr-1 h-3.5 w-3.5" />{a.prioridade ? 'Prioridade marcada' : 'Priorizar'}</Button>
+            {a.travada && <Chip><Lock className="mr-1 h-3 w-3" />Entrega programada · posição travada</Chip>}
+            {a.podeLiberar && <Button size="sm" variant="outline" className="h-8" onClick={a.liberar}>Liberar posição</Button>}
+          </>}
+        </div>
+        {aberto && <div id={`detalhes-${l.id}`} data-testid="agenda-item-ampliado" className="mt-3 space-y-3 rounded-lg border bg-background p-3">
+          <Titulo>{nomes.produto(l.produtoId)} · {l.cliente}</Titulo>
+          {pendente ? <p className="text-sm text-muted-foreground">{l.necessidade} · A reposição precisa ser aprovada para receber posição, máquina e previsão.</p> : <>
+            <div className="grid gap-2 sm:grid-cols-2"><p className="text-sm">Quantidade da ordem: <b>{qtd(dados.ordens.find(o => o.id === l.id)?.quantidade ?? 0)}</b> · produzido: <b>{qtd(dados.ordens.find(o => o.id === l.id)?.quantidade_produzida ?? 0)}</b></p><p className="text-sm">Início previsto: <b>{p?.inicio ? dataBr(p.inicio) : 'Sem previsão'}</b> · término: <b>{p?.fim ? dataBr(p.fim) : 'Sem previsão'}</b></p></div>
+            <p className="text-xs text-muted-foreground">Os tempos e saldos abaixo acompanham {controles.simulando ? 'a sequência simulada; nada foi gravado ainda' : 'a fila atual'}.</p>
+            {!!dados.ordens.find(o => o.id === l.id)?.observacoes && <p className="break-words text-sm">Observações: {dados.ordens.find(o => o.id === l.id)?.observacoes}</p>}
+            {!p?.etapas.length && <p className="text-sm text-muted-foreground">Sem ciclo previsto. Confira a ficha, a disponibilidade de máquinas e materiais.</p>}
+          </>}
+        </div>}
         {pendente && <p className="mt-2 break-words text-xs text-muted-foreground">{l.necessidade}</p>}
-        {p && <details className="mt-2 border-t pt-2 text-xs"><summary className="cursor-pointer font-medium">Ver ciclo e matérias-primas</summary><div className="mt-2 space-y-2">{p.etapas.map((e, n) => <p key={n} className="break-words"><b>{e.nome} · {nomes.maquina(e.maquinaId)}</b> · preparação {duracao(e.setup ?? 0)} · troca {duracao(e.trocaMaterial ?? 0)} · produção {duracao(e.producao ?? 0)} · reposições de bobina {duracao(e.minutosReposicao ?? 0)} · limpeza {duracao(Math.max(0, e.minutos - (e.setup ?? 0) - (e.trocaMaterial ?? 0) - (e.producao ?? 0) - (e.minutosReposicao ?? 0)))} · total {duracao(e.minutos)}</p>)}{p.materiais.map(m => <p key={m.produtoId} className="break-words">{nomes.produto(m.produtoId)} · necessário {qtd(m.quantidade)} {m.unidade} · saldo antes {qtd(m.saldoAntes ?? 0)} · saldo depois {qtd(m.saldoDepois ?? 0)}</p>)}</div></details>}
+        {p && <details open={aberto} onToggle={e => { if (e.currentTarget.open !== aberto) ampliar(l.id); }} className="mt-2 border-t pt-2 text-xs"><summary className="cursor-pointer font-medium">Ver ciclo e matérias-primas</summary><div className="mt-2 space-y-2">{p.etapas.map((e, n) => <p key={n} className="break-words"><b>{e.nome} · {nomes.maquina(e.maquinaId)}</b> · preparação {duracao(e.setup ?? 0)} · troca {duracao(e.trocaMaterial ?? 0)} · produção {duracao(e.producao ?? 0)} · reposições de bobina {duracao(e.minutosReposicao ?? 0)} · limpeza {duracao(Math.max(0, e.minutos - (e.setup ?? 0) - (e.trocaMaterial ?? 0) - (e.producao ?? 0) - (e.minutosReposicao ?? 0)))} · total {duracao(e.minutos)}</p>)}{p.materiais.map(m => <p key={m.produtoId} className="break-words">{nomes.produto(m.produtoId)} · necessário {qtd(m.quantidade)} {m.unidade} · saldo antes {qtd(m.saldoAntes ?? 0)} · saldo depois {qtd(m.saldoDepois ?? 0)}</p>)}</div></details>}
       </li>;
     })}</ol>
   </section>;
