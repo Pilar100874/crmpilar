@@ -14,6 +14,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, MOTIVOS_PARADA, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
+import { fechamentoDoDia, lerItensAprovados } from "@/lib/producao/rotinaDoDia";
 import { alertasTv } from "@/lib/producao/alertasTv";
 import { lerFicha } from "@/lib/producao/fichaProducao";
 import { maquinasPorSetor, rotuloSetor } from "@/lib/producao/setoresProducao";
@@ -35,7 +36,7 @@ export default function ProducaoTv() {
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); const f = () => setCheia(document.fullscreenElement === quadroRef.current); document.addEventListener("fullscreenchange", f); return () => { clearInterval(t); document.removeEventListener("fullscreenchange", f); }; }, []);
   const hoje = hojeIso();
   const { data: apontamentos = [] } = useQuery({ queryKey: ["producao", "apontamentos", estabelecimentoId, hoje, "tv"], enabled: !!estabelecimentoId, refetchInterval: 60000, queryFn: async () => {
-    const { data, error } = await sb.from("producao_apontamentos").select("maquina_id, quantidade_boa, quantidade_perda, motivo_perda, meta_quantidade, operadores").eq("estabelecimento_id", estabelecimentoId).eq("data", hoje).limit(1000);
+    const { data, error } = await sb.from("producao_apontamentos").select("ordem_id, maquina_id, quantidade_boa, quantidade_perda, motivo_perda, meta_quantidade, operadores").eq("estabelecimento_id", estabelecimentoId).eq("data", hoje).limit(1000);
     if (error) throw error; return data as any[];
   } });
   const nomes = useMemo(() => (dados ? nomesDe(dados) : null), [dados]);
@@ -43,6 +44,11 @@ export default function ProducaoTv() {
   const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4), [hoje, dados]);
   const quadro = useMemo(() => (plano && dados ? quadroProducao(plano.ordens, dados.requisicoes, dias) : {}), [plano, dados, dias]);
   const metas = useMemo(() => new Map(resumoPorMaquina(apontamentos.map(a => ({ maquinaId: a.maquina_id, boa: Number(a.quantidade_boa), perda: Number(a.quantidade_perda), meta: a.meta_quantidade == null ? null : Number(a.meta_quantidade), operadores: a.operadores ?? [], motivoPerda: a.motivo_perda }))).map(r => [r.maquinaId, r])), [apontamentos]);
+
+  // Today's sequence only goes on the board after the supervisor approved it in the day routine.
+  const aprovacao = useMemo(() => (dados?.diasAprovados ?? []).find(a => a.data === hoje), [dados, hoje]);
+  const aprovados = useMemo(() => lerItensAprovados(aprovacao?.itens), [aprovacao]);
+  const fechamento = useMemo(() => fechamentoDoDia(aprovados, apontamentos), [aprovados, apontamentos]);
 
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !dados || !nomes || !plano) return <div className="p-3 sm:p-6"><ErroCarga>Não foi possível carregar o quadro da produção.</ErroCarga></div>;
@@ -81,6 +87,11 @@ export default function ProducaoTv() {
      </div>
      {!cheia && <FluxoPcp atual="tv" />}
     </header>
+
+    <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm sm:text-base", aprovacao ? "border-success/40 bg-success/5" : "border-warning/50 bg-warning/10")} data-testid="tv-aprovacao">
+      {aprovacao ? <><CheckCircle2 className="h-5 w-5 shrink-0 text-success" /><p className="min-w-0 flex-1 basis-56"><strong>Sequência de hoje aprovada</strong>{aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""} às {new Date(aprovacao.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Ao terminar cada serviço, aponte a produção e a perda.</p></>
+        : <><CircleAlert className="h-5 w-5 shrink-0 text-warning" /><p className="min-w-0 flex-1 basis-56"><strong>Aguardando o encarregado aprovar a sequência de hoje.</strong> Os serviços de hoje aparecem aqui depois da aprovação na rotina do dia.</p>{!cheia && <Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=rotina&passo=3">Abrir a rotina do dia</Link></Button>}</>}
+    </div>
 
     <section className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">
       <div className="flex flex-wrap items-center gap-2"><CircleAlert className="h-5 w-5 text-primary" /><h2 className="text-lg font-semibold sm:text-xl">Atenção do encarregado</h2><span className="text-sm text-muted-foreground">Agendamentos e pendências da seleção · inclusive ordens sem previsão</span></div>
@@ -128,13 +139,15 @@ export default function ProducaoTv() {
           </> : <span className="text-sm text-muted-foreground sm:text-base">ainda sem apontamento hoje</span>}
         </div>
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {dias.map((dia, i) => { const itens = quadro[m.id]?.[dia] ?? []; return <div key={dia} className={cn("min-w-0 space-y-2 rounded-md border p-2", dia === hoje && "border-primary/60 bg-primary/5")} data-testid="tv-dia">
+          {dias.map((dia, i) => { const aguardaAprovacao = dia === hoje && !aprovacao, itens = aguardaAprovacao ? [] : quadro[m.id]?.[dia] ?? []; return <div key={dia} className={cn("min-w-0 space-y-2 rounded-md border p-2", dia === hoje && "border-primary/60 bg-primary/5")} data-testid="tv-dia">
             <p className="text-sm font-semibold sm:text-base">{nomeDoDia(dia, hoje, i)} <span className="font-normal text-muted-foreground">{dataBr(dia)}</span></p>
-            {!itens.length && <p className="text-sm text-muted-foreground">Nada planejado.</p>}
-            {itens.map(it => { const o = ordem(it.ordemId); return <div key={it.ordemId + it.etapa} className="space-y-1 rounded-md bg-background p-2 shadow-sm" data-testid="tv-ordem">
+            {aguardaAprovacao ? <p className="text-sm text-warning" data-testid="tv-aguardando-aprovacao">Aguardando a aprovação do encarregado.</p> : !itens.length && <p className="text-sm text-muted-foreground">Nada planejado.</p>}
+            {itens.map(it => { const o = ordem(it.ordemId), aprovado = dia === hoje ? aprovados.find(a => a.ordemId === it.ordemId && a.maquinaId === m.id) : undefined, apontado = dia === hoje ? fechamento.find(l => l.ordemId === it.ordemId && l.maquinaId === m.id) : undefined; return <div key={it.ordemId + it.etapa} className="space-y-1 rounded-md bg-background p-2 shadow-sm" data-testid="tv-ordem">
               <p className="text-sm font-semibold sm:text-lg">OP nº {it.numero} · {nomes.produto(it.produtoId)}</p>
               {o && <p className="text-xs text-muted-foreground sm:text-sm">{nomes.motivo(o)} · falta produzir {qtd(Math.max(0, Number(o.quantidade) - Number(o.quantidade_produzida)))} · {it.etapa} · {it.inicio === it.fim ? "começa e termina neste dia" : `de ${dataBr(it.inicio)} a ${dataBr(it.fim)}`}</p>}
+              {aprovado && <p className="text-xs sm:text-sm" data-testid="tv-equipe">{aprovado.inicio}–{aprovado.fim} · produzir {qtd(aprovado.quantidade)}{!!aprovado.equipe.length && <> · Equipe: <strong>{aprovado.equipe.map(nomes.pessoa).join(", ")}</strong></>}{!!aprovado.apoios.length && <> · Apoio: {aprovado.apoios.map(a => nomes.pessoa(a.id)).join(", ")}</>}</p>}
               <div className="flex flex-wrap gap-1">
+                {apontado && <Chip tom={apontado.situacao === "apontado" ? "bom" : "aviso"}>{apontado.situacao === "aguardando" ? "Aguardando apontamento" : `Apontado ${qtd(apontado.boa)} de ${qtd(apontado.planejado)}${apontado.perda > 0 ? ` · perda ${qtd(apontado.perda)}` : ""}`}</Chip>}
                 {o && avisos.find(a => a.ordem.id === o.id)?.entrega && <Chip><LockKeyhole className="mr-1 h-3 w-3" />Entrega {dataBr(avisos.find(a => a.ordem.id === o.id)!.entrega)} · posição travada</Chip>}
                 {o && !!avisos.find(a => a.ordem.id === o.id)?.impedimentos.length && <Chip tom="ruim"><CircleAlert className="mr-1 h-3 w-3" />Pendências antes de iniciar</Chip>}
                 {o && nomes.exigencia(o) && <Chip tom="aviso">Cliente exige: {nomes.exigencia(o)}</Chip>}

@@ -9,13 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dataBr } from "@/lib/estoque/contexto";
 import { MOTIVOS_PARADA } from "@/lib/producao/chaoDeFabrica";
+import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import type { DadosProducao } from "@/lib/producao/dadosProducao";
 import { Chip, mensagemErro, nomesDe, sb, Titulo, Vazio } from "./comum";
 
 /** The supervisor only reports who is absent and which machine stopped; the plan reacts to it. */
 export function OcorrenciasProducao({ dados: todos, hoje, recarregar, maquinaId }: { dados: DadosProducao; hoje: string; recarregar: () => void; /** Sector routine: only this machine and the people enabled on it. */ maquinaId?: string }) {
-  const dados = useMemo(() => { if (!maquinaId) return todos; const equipe = todos.habilitados.filter(h => h.maquina_id === maquinaId).map(h => h.usuario_id), doSetor = (id: string) => !equipe.length || equipe.includes(id);
-    return { ...todos, operadores: todos.operadores.filter(o => doSetor(o.id)), faltas: todos.faltas.filter(f => doSetor(f.funcionario_id)), paradas: todos.paradas.filter(p => p.maquina_id === maquinaId) }; }, [todos, maquinaId]);
+  const dados = useMemo(() => { if (!maquinaId) return { ...todos, operadores: pessoasDaProducao(todos) }; const equipe = todos.habilitados.filter(h => h.maquina_id === maquinaId).map(h => h.usuario_id), doSetor = (id: string) => !equipe.length || equipe.includes(id);
+    return { ...todos, operadores: pessoasDaProducao(todos).filter(o => doSetor(o.id)), faltas: todos.faltas.filter(f => doSetor(f.funcionario_id)), paradas: todos.paradas.filter(p => p.maquina_id === maquinaId) }; }, [todos, maquinaId]);
   const nomes = useMemo(() => nomesDe(todos), [todos]);
   const [falta, setFalta] = useState({ funcionario: "", data: hoje, motivo: "" });
   const [parada, setParada] = useState({ maquina: maquinaId ?? "", motivo: "defeito", descricao: "", retorno: "" });

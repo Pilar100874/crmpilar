@@ -79,6 +79,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/monitor-pedidos", titulo: "Monitor de Pedidos", aliases: ["monitoramento de pedidos", "aprovação de pedidos", "pedidos aguardando aprovação", "pedidos a faturar"] },
   { path: "/producao/encarregado?aba=ordens", titulo: "Ordens da Mesa do Encarregado", aliases: ["ordem de produção", "produção"] },
   { path: "/producao/encarregado", titulo: "Mesa do Encarregado", aliases: ["mesa do encarregado", "encarregado", "fila de produção", "prioridades da produção", "planejamento da produção", "acompanhamento da produção", "simular horas extras", "falta de material"] },
+  { path: "/producao/encarregado?aba=rotina", titulo: "Rotina do Dia do Encarregado", aliases: ["rotina do dia", "aprovar sequência do dia", "faltas da produção", "faltas futuras", "manutenção programada", "trocar funcionário de máquina", "equipe do dia"] },
   { path: "/producao/encarregado?aba=agenda", titulo: "Agenda da Mesa do Encarregado", aliases: ["agenda de produção", "agenda da produção", "ciclo da produção", "sequência das máquinas", "agenda das máquinas", "pessoas da produção"] },
   { path: "/producao/apontamento", titulo: "Apontamento da Produção", aliases: ["apontamento de produção", "apontar produção", "bobinas em máquina", "perda de produção"] },
   { path: "/producao/metas", titulo: "Metas de Produção", aliases: ["metas de produção", "meta diária", "metas x produzido"] },

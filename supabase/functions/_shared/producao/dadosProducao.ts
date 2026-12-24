@@ -27,6 +27,12 @@ export interface DadosProducao {
   regrasEnvio?: RegraEnvio[];
   compras: { produtoId: string; quantidade: number; data: string; numero?: number }[];
   paradas: { id: string; maquina_id: string; motivo: string; descricao: string | null; inicio: string; previsao_retorno: string | null }[];
+  /** Stops scheduled to start later (planned maintenance): they only count in the plan from their first day on. */
+  paradasProgramadas?: { id: string; maquina_id: string; motivo: string; descricao: string | null; inicio: string; previsao_retorno: string | null }[];
+  /** People the supervisor placed on a machine for a day, as operator or as an extra hand. */
+  escala?: { id: string; data: string; maquina_id: string; funcionario_id: string; papel: 'operador' | 'extra' }[];
+  /** Days whose sequence the supervisor approved, with what was approved. */
+  diasAprovados?: { id: string; data: string; aprovado_em: string; aprovado_por: string | null; aprovador: string | null; itens: unknown }[];
   faltas: { id: string; funcionario_id: string; data: string; motivo: string | null }[];
   horasExtras: { id: string; maquina_id: string | null; data: string; minutos: number; observacao: string | null; pessoas?: number | null; custo_estimado?: number | null }[];
   requisicoes: { id: string; ordem_id: string; maquina_id: string | null; produto_id: string; quantidade: number; unidade: string; necessario_em: string; local_entrega: string; status: string; quantidade_conferida: number | null }[];
@@ -89,10 +95,11 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
     unidades: Object.fromEntries([...d.materias, ...d.produzidos].map(p => [p.id, p.unidade])),
     saldos: Object.fromEntries(d.materias.map(p => [p.id, Number(p.estoque_saldo) || 0])), compras: d.compras,
     paradas: [
-      ...d.paradas.map(p => ({ maquinaId: p.maquina_id, inicio: dia(p.inicio), retorno: p.previsao_retorno ? dia(p.previsao_retorno) : null })),
+      ...[...d.paradas, ...(d.paradasProgramadas ?? [])].map(p => ({ maquinaId: p.maquina_id, inicio: dia(p.inicio), retorno: p.previsao_retorno ? dia(p.previsao_retorno) : null })),
       ...d.maquinas.filter(m => m.em_manutencao).map(m => ({ maquinaId: m.id, inicio: hoje, retorno: null })),
     ],
     faltas: d.faltas.map(f => ({ funcionarioId: f.funcionario_id, data: f.data })),
+    escala: (d.escala ?? []).map(x => ({ data: x.data, funcionarioId: x.funcionario_id, maquinaId: x.maquina_id, papel: x.papel })),
     horasExtras: d.horasExtras.map(h => ({ maquinaId: h.maquina_id, data: h.data, minutos: h.minutos })),
   };
 }

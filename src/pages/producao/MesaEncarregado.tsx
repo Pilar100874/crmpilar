@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, ListChecks, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -10,6 +10,7 @@ import { AcompanhamentoProducao } from "@/components/producao/AcompanhamentoProd
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { OcorrenciasProducao } from "@/components/producao/OcorrenciasProducao";
+import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { CabecalhoPcp, Carregando, ErroCarga, Indicador, PrimeirosPassos } from "@/components/producao/visual";
 import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
@@ -23,6 +24,7 @@ import AgendaProducaoDia from "./AgendaProducaoDia";
 
 
 const ABAS = [
+  ["rotina", "Rotina do dia", ListChecks],
   ["agenda", "Pedidos, ordens e reposições", CalendarClock],
   ["acompanhar", "Hoje e próximos dias", CalendarDays],
   ["previsoes", "Falta de material", TriangleAlert],
@@ -42,7 +44,7 @@ export default function MesaEncarregado() {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams();
   const abaParam = params.get("aba") ?? "";
-  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "agenda";
+  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "rotina";
   const hoje = hojeIso();
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
   const faltasMaterial = useMemo(() => (data && plano ? faltasDeMaterial(plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, plano, hoje]);
@@ -81,11 +83,11 @@ export default function MesaEncarregado() {
   if (isError || !data || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
   const atrasadas = plano.ordens.filter(ordemAtrasada).length, faltasHoje = data.faltas.filter(f => f.data === hoje).length;
   const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("aba", v); return n; }, { replace: true });
-  const avisos: Record<string, number> = { ocorrencias: data.paradas.length + faltasHoje, previsoes: faltasMaterial.length || plano.alertas.length };
+  const avisos: Record<string, number> = { rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1, ocorrencias: data.paradas.length + faltasHoje, previsoes: faltasMaterial.length || plano.alertas.length };
   const setoresResumo = resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens });
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Acompanhe o dia, antecipe faltas de material, simule horas extras e registre paradas."
+    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Comece pela rotina do dia: faltas, máquinas, equipe e aprovação da sequência. Depois acompanhe e antecipe problemas."
       acoes={<div className="flex w-full items-center gap-2 sm:w-auto">
         <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/10" : "bg-card")}>
           <Bot className="h-4 w-4 shrink-0 text-primary" />
@@ -116,7 +118,7 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-5">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-6">
         {ABAS.map(([id, rotulo, Icone]) => (
           <TabsTrigger key={id} value={id} className="min-w-0 gap-1.5 rounded-lg py-2 text-xs font-medium data-[state=active]:shadow-sm sm:text-sm">
             <Icone className="h-4 w-4 shrink-0" />
@@ -125,6 +127,7 @@ export default function MesaEncarregado() {
           </TabsTrigger>
         ))}
       </TabsList>
+      <TabsContent value="rotina" className="mt-0"><RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} /></TabsContent>
       <TabsContent value="agenda" className="mt-0"><AgendaProducaoDia embedded /></TabsContent>
       <TabsContent value="acompanhar" className="mt-0 space-y-5">
         <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />

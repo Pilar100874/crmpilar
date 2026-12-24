@@ -18,7 +18,7 @@ const paginado = async <T,>(buscar: (de: number, ate: number) => PromiseLike<{ d
  */
 export async function carregarDadosProducao(sb: any, estabelecimentoId: string, hoje: string): Promise<DadosProducao> {
   const e = (t: string) => sb.from(t).select('*').eq('estabelecimento_id', estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes] = await Promise.all([
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados] = await Promise.all([
     sb.from('producao_config').select('*').eq('estabelecimento_id', estabelecimentoId).maybeSingle(),
     sb.from('producao_maquinas').select('id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('operador_maquina', true).order('id').range(de, ate)),
@@ -32,6 +32,8 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     paginado<any>((de, ate) => sb.from('produtos').select('id, nome, codigo, unidade, ficha_producao').eq('estabelecimento_id', estabelecimentoId).eq('produzido', true).order('id').range(de, ate)),
     sb.from('producao_setores').select('id, nome, unidade_id, encarregado_id, ativo, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome, unidade_id').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('setor_produtivo', true).order('id').range(de, ate)),
+    e('producao_escala_dia').gte('data', hoje).order('data').limit(1000),
+    sb.from('producao_dias_aprovados').select('id, data, aprovado_em, aprovado_por, itens, aprovador:usuarios!producao_dias_aprovados_aprovado_por_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(100),
   ]);
   if (config.error) throw config.error;
   const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
@@ -50,6 +52,9 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     habilitados: habilitados.filter(h => operadores.some(o => o.id === h.usuario_id)), operadores, ajudantes, unidades: ok(unidades), produzidos, materias, ordens: listaOrdens,
     pedidos: pedidos.map(p => ({ id: p.id, created_at: p.created_at, data_entrega_cliente: p.data_entrega_cliente, cliente: p.empresas?.nome_fantasia || p.empresas?.nome || '—', empresaId: p.empresa_id, recebimentoPalete: p.recebimento_palete })), regrasEnvio,
     compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
-    paradas: ok(paradas), faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
+    // A stop whose start is still ahead is planned maintenance: it is not a machine stopped now.
+    paradas: ok<any[]>(paradas).filter(p => new Date(p.inicio).getTime() <= Date.now()), paradasProgramadas: ok<any[]>(paradas).filter(p => new Date(p.inicio).getTime() > Date.now()),
+    escala: ok<any[]>(escala), diasAprovados: ok<any[]>(diasAprovados).map(a => ({ id: a.id, data: a.data, aprovado_em: a.aprovado_em, aprovado_por: a.aprovado_por, aprovador: a.aprovador?.nome ?? null, itens: a.itens })),
+    faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
   };
 }

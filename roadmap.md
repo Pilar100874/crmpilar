@@ -250,3 +250,9 @@
 - [x] Unir pedidos, ordens e reposições, preservando criação, histórico e configuração.
 - [x] Manter agrupamento, geração automática e aprovação de reposições junto da lista.
 - [x] Conferir testes, atalhos e visual em computador, tablet e celular com respostas simuladas, sem alterar ordens reais.
+
+## Rotina do dia do encarregado
+- [x] Faltas de hoje e futuras, horas extras de hoje e futuras, máquina parada e manutenção programada.
+- [x] Sequência do dia com troca de funcionário entre máquinas e pessoas extras, valendo mais que a sugestão.
+- [x] Aprovação do dia liberando a TV e conferência dos apontamentos; dias futuros visíveis e ajustáveis.
+- [x] Conferido em computador, tablet e celular com gravações simuladas, sem alterar dados reais.

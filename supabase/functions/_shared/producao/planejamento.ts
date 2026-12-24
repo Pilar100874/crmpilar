@@ -10,6 +10,8 @@ export interface MaquinaPlano { unidadeId?: string | null; id: string; nome: str
 /** `retorno` is the first day the machine works again; null = no forecast. */
 export interface ParadaPlano { maquinaId: string; inicio: string; retorno: string | null }
 export interface FaltaPlano { funcionarioId: string; data: string }
+/** Supervisor's choice for one day: this person works on this machine, as operator or as an extra hand. */
+export interface EscalaPlano { data: string; funcionarioId: string; maquinaId: string; papel: 'operador' | 'extra' }
 export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
 export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
 export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */ nivel?: number | null; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
@@ -24,6 +26,8 @@ export interface EntradaPlano {
   /** Raw-material balance per product, in the product's registered unit. */
   saldos: Record<string, number>; compras: CompraPlano[];
   paradas: ParadaPlano[]; faltas: FaltaPlano[]; horasExtras: HoraExtraPlano[]; horizonteDias?: number;
+  /** People the supervisor placed by hand; it wins over the registered machine operators on that day. */
+  escala?: EscalaPlano[];
 }
 export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: string; inicio: string; fim: string; minutos: number; setupEvitado: number; limpeza: number; semOperador: string[]; remanejada: boolean;
   /** Where the minutes go: preparation paid, material change at the start, reel/material replenishments during the run and pure production. */
@@ -59,13 +63,25 @@ export function planejar(e: EntradaPlano): Plano {
   const maquinas = new Map(e.maquinas.map(m => [m.id, m]));
   const datas = Array.from({ length: horizonte + 1 }, (_, i) => somarDias(e.hoje, i));
   const faltas = new Set(e.faltas.map(f => `${f.funcionarioId}|${f.data}`));
+  const escalaPorDia = new Map<string, EscalaPlano[]>();
+  for (const x of e.escala ?? []) escalaPorDia.set(x.data, [...(escalaPorDia.get(x.data) ?? []), x]);
+  /** Who can run the machine on a day: the registered operators, minus who was placed elsewhere, plus who was placed here. */
+  const equipeDoDia = (m: MaquinaPlano, data: string): { pessoas: number; exige: boolean } => {
+    const escala = escalaPorDia.get(data);
+    if (!escala) return { pessoas: m.operadores.filter(o => !faltas.has(`${o}|${data}`)).length, exige: m.operadores.length > 0 };
+    const fora = new Set(escala.filter(x => x.maquinaId !== m.id || x.papel === 'extra').map(x => x.funcionarioId));
+    const aqui = escala.filter(x => x.maquinaId === m.id && x.papel === 'operador').map(x => x.funcionarioId);
+    const todos = [...new Set([...m.operadores.filter(o => !fora.has(o)), ...aqui])];
+    return { pessoas: todos.filter(o => !faltas.has(`${o}|${data}`)).length, exige: m.operadores.length > 0 || aqui.length > 0 };
+  };
   const capacidade = (m: MaquinaPlano, dia: number, operadores: number): { min: number; motivo?: 'operador' } => {
     const data = datas[dia];
     if (e.paradas.some(p => p.maquinaId === m.id && p.inicio <= data && (!p.retorno || data < p.retorno))) return { min: 0 };
     const extra = e.horasExtras.reduce((s, h) => s + (h.data === data && (!h.maquinaId || h.maquinaId === m.id) ? h.minutos : 0), 0);
     const base = (e.calendario.diasSemana.includes(diaDaSemana(data)) ? turno : 0) + extra;
     if (base <= 0) return { min: 0 };
-    if (m.operadores.length && m.operadores.filter(o => !faltas.has(`${o}|${data}`)).length < operadores) return { min: 0, motivo: 'operador' };
+    const equipe = equipeDoDia(m, data);
+    if (equipe.exige && equipe.pessoas < operadores) return { min: 0, motivo: 'operador' };
     return { min: Math.max(0, base - (m.limpezaQuando === 'fim_dia' ? m.limpezaMinutos : 0)) };
   };
   const cursor = new Map<string, Ponto>(), ultimo = new Map<string, { produtoId: string; materialId?: string }>();

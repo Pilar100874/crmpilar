@@ -27017,6 +27017,112 @@ export type Database = {
           },
         ]
       }
+      producao_dias_aprovados: {
+        Row: {
+          aprovado_em: string
+          aprovado_por: string | null
+          data: string
+          estabelecimento_id: string
+          id: string
+          itens: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          aprovado_em?: string
+          aprovado_por?: string | null
+          data: string
+          estabelecimento_id?: string
+          id?: string
+          itens?: NonNullable<Json>
+        }
+        Update: {
+          aprovado_em?: string
+          aprovado_por?: string | null
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          itens?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_dias_aprovados_aprovado_por_fkey"
+            columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_dias_aprovados_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_escala_dia: {
+        Row: {
+          created_at: string
+          data: string
+          estabelecimento_id: string
+          funcionario_id: string
+          id: string
+          maquina_id: string
+          papel: string
+          registrado_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data: string
+          estabelecimento_id?: string
+          funcionario_id: string
+          id?: string
+          maquina_id: string
+          papel?: string
+          registrado_por?: string | null
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          estabelecimento_id?: string
+          funcionario_id?: string
+          id?: string
+          maquina_id?: string
+          papel?: string
+          registrado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_escala_dia_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_escala_dia_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_escala_dia_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_escala_dia_registrado_por_fkey"
+            columns: ["registrado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_faltas: {
         Row: {
           created_at: string

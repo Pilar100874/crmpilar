@@ -23,7 +23,9 @@ export interface ItemAgenda {
   /** This is day `parte` of `partes` of the same step. */
   parte: number; partes: number;
   /** People assigned (the first one is responsible), and how many are still missing for the machine to run. */
-  apoios?: { id: string; servico: string }[];
+  apoios?: { id: string; servico: string; /** Added by the supervisor beyond what the recipe asks. */ extra?: boolean }[];
+  /** People of this item the supervisor placed by hand. */
+  manuais?: string[];
   faltamAjudantes?: number;
   equipe: string[]; faltamPessoas: number;
   materiais: MaterialDoDia[]; dataNecessaria: string; atrasoDias: number;
@@ -92,14 +94,17 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
   const dias: DiaAgenda[] = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, doDia]) => {
     const carga = new Map<string, number>(), times = new Map<string, string[]>(), ocupado = new Map<string, [string, string][]>();
     doDia.sort((a, b) => a.inicio.localeCompare(b.inicio) || a.numero - b.numero);
+    // The supervisor's choice wins over the suggestion: whoever was placed on a machine stays there all day and is not called elsewhere.
+    const escala = (e.escala ?? []).filter(x => x.data === dia && !faltas.has(`${x.funcionarioId}|${dia}`)), lugar = new Map(escala.map(x => [x.funcionarioId, x]));
     for (const i of doDia) {
+      const fixos = escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'operador').map(x => x.funcionarioId);
       // Nobody is put on two machines at the same time: whoever is busy in this period is not called.
       const livre = (id: string) => !(ocupado.get(id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate);
-      const aptos = (maquinas.get(i.maquinaId)?.operadores ?? []).filter(id => !faltas.has(`${id}|${dia}`) && livre(id));
-      const time = (times.get(i.maquinaId) ?? []).filter(livre);
+      const aptos = (maquinas.get(i.maquinaId)?.operadores ?? []).filter(id => !faltas.has(`${id}|${dia}`) && livre(id) && !lugar.has(id));
+      const time = [...fixos, ...(times.get(i.maquinaId) ?? []).filter(id => livre(id) && !lugar.has(id))];
       for (const id of [...aptos].sort((a, b) => (carga.get(a) ?? 0) - (carga.get(b) ?? 0) || a.localeCompare(b))) { if (time.length >= i.pessoas) break; if (!time.includes(id)) time.push(id); }
       times.set(i.maquinaId, time);
-      i.equipe = time.slice(0, Math.max(i.pessoas, 1));
+      i.equipe = time.slice(0, Math.max(i.pessoas, fixos.length, 1)); i.manuais = fixos;
       i.faltamPessoas = Math.max(0, i.pessoas - i.equipe.length);
       for (const id of i.equipe) { carga.set(id, (carga.get(id) ?? 0) + i.minutos); ocupado.set(id, [...(ocupado.get(id) ?? []), [i.inicio, i.fim]]); }
     }
@@ -107,7 +112,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       i.apoios = []; i.faltamAjudantes = 0;
       const unidadeId = maquinas.get(i.maquinaId)?.unidadeId ?? e.fichas[i.produtoId]?.unidade_id;
       for (const servico of e.fichas[i.produtoId]?.funcionarios_extras ?? []) {
-        const aptos = (e.ajudantes ?? []).filter(a => (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
+        const aptos = (e.ajudantes ?? []).filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
           .sort((a, b) => (carga.get(a.id) ?? 0) - (carga.get(b.id) ?? 0) || a.id.localeCompare(b.id));
         const escolhidos = aptos.slice(0, servico.quantidade);
         i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidos.length);
@@ -118,6 +123,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
         }
       }
       i.faltamPessoas += i.faltamAjudantes;
+      for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; }
     }
     const grupos = new Map<string | null, ItemAgenda[]>();
     for (const { pessoas: _p, ...i } of doDia) { const id = i.equipe[0] ?? null; grupos.set(id, [...(grupos.get(id) ?? []), i]); }

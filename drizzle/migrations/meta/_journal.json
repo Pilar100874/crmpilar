@@ -1191,6 +1191,13 @@
       "when": 1797953915191,
       "tag": "0169_producao_prioridade_definida_pelo_usuario",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1798119389306,
+      "tag": "0170_producao_rotina_dia_escala_aprovacao",
+      "breakpoints": true
     }
   ]
 }
