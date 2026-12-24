@@ -241,3 +241,7 @@
 - [x] Integrar a Agenda na Mesa e manter os endereços antigos compatíveis.
 - [x] Retirar atalhos de TV/Metas da Mesa e a Agenda duplicada dos menus.
 - [x] Conferir navegação e visual em computador, tablet e celular; 11 testes passaram.
+
+## Ordens dentro da Mesa
+- [x] Integrar as ordens, reposições e configuração na Mesa, preservando atalhos antigos.
+- [x] Remover Ordens de Produção dos menus separados; navegação e formulário conferidos em computador, tablet e celular, sem gravação real.

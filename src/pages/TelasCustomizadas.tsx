@@ -101,7 +101,6 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Pedido / Tracking", value: "/pedido-tracking", grupo: "Vendas" },
 
   // PCP
-  { label: "Ordens de Produção", value: "/producao/ordens", grupo: "PCP" },
   { label: "Mesa do Encarregado", value: "/producao/encarregado", grupo: "PCP" },
   { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "PCP" },
   { label: "Metas de Produção", value: "/producao/metas", grupo: "PCP" },

@@ -40,7 +40,7 @@ export function AcompanhamentoProducao({ dados, hoje, irAba }: { dados: DadosPro
     </div>
 
     <section className="space-y-3" aria-label="Previsto para o dia">
-      <Titulo lado={<Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" asChild><Link to="/producao/ordens?aba=fila"><ListOrdered className="mr-1 h-3.5 w-3.5" />Ajustar fila</Link></Button>}>Previsto para {dia.dia === hoje ? "hoje" : nomeDia(dia.dia)}, {dataBr(dia.dia)}</Titulo>
+      <Titulo lado={<Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" asChild><Link to="/producao/encarregado?aba=ordens&ordensVer=fila"><ListOrdered className="mr-1 h-3.5 w-3.5" />Ajustar fila</Link></Button>}>Previsto para {dia.dia === hoje ? "hoje" : nomeDia(dia.dia)}, {dataBr(dia.dia)}</Titulo>
       {!dia.maquinas.length ? <EstadoVazio titulo="Nenhuma máquina tem produção prevista neste dia" />
         : <div className="grid gap-3 lg:grid-cols-2">{dia.maquinas.map(m => { const uso = plano.uso[m.maquinaId]?.[dia.dia] ?? 0, setor = nomes.setor(m.maquinaId), pct = turno > 0 ? Math.min(100, (uso / turno) * 100) : 100;
           return <div key={m.maquinaId} data-testid="maquina-acompanhada" className="min-w-0 space-y-2.5 rounded-xl border bg-card p-3.5 shadow-sm">

@@ -11,7 +11,6 @@ const FUNDO_TOM: Record<Tom, string> = { neutro: "bg-muted text-muted-foreground
 
 /** The production screens in the order the work flows, shown under every header so nobody gets lost. */
 export const TELAS_PCP = [
-  { id: "ordens", rotulo: "Ordens", para: "/producao/ordens", icone: Factory, dica: "Criar o que será produzido" },
   { id: "mesa", rotulo: "Mesa do Encarregado", para: "/producao/encarregado", icone: ClipboardList, dica: "Acompanhar o plano, antecipar faltas e simular horas extras" },
   { id: "setor", rotulo: "Rotina do Setor", para: "/producao/setor", icone: QrCode, dica: "O dia de cada máquina" },
   { id: "apontamento", rotulo: "Apontamento", para: "/producao/apontamento", icone: ClipboardPen, dica: "Registrar o que foi produzido" },
@@ -123,7 +122,7 @@ export function passosIniciais(d: DadosProducao) {
     { titulo: "Informe o setor de cada máquina", texto: "Toda máquina pertence a um setor; é assim que o quadro e a análise se organizam.", feito: !!d.maquinas.length && d.maquinas.every(m => !!m.setor_id), para: "/vendas-config?tab=maquinas", acao: "Abrir máquinas" },
     { titulo: "Diga quem opera cada máquina", texto: "Com isso o sistema sabe quem pode cobrir uma falta.", feito: !!d.habilitados.length, para: "/vendas-config?tab=conhecimento-maquinas", acao: "Definir operadores" },
     { titulo: "Monte a ficha de produção dos produtos", texto: "Máquinas, capacidade e matérias-primas de cada produto produzido. Sem ficha não há previsão nem meta.", feito: !!Object.keys(fichasDe(d)).length, para: "/vendas-config?tab=produtos", acao: "Abrir produtos" },
-    { titulo: "Crie a primeira ordem de produção", texto: "A ordem entra na fila e o sistema calcula a previsão.", feito: !!d.ordens.length, para: "/producao/ordens?novo=1", acao: "Nova ordem" },
+    { titulo: "Crie a primeira ordem de produção", texto: "A ordem entra na fila e o sistema calcula a previsão.", feito: !!d.ordens.length, para: "/producao/encarregado?aba=ordens&novo=1", acao: "Nova ordem" },
   ];
 }
 

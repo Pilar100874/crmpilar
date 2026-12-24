@@ -80,7 +80,6 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   { path: "/compras/pedidos", label: "Compras - Pedidos de Compra", categoria: "Compras" },
   { path: "/monitor-pedidos", label: "Monitor de Pedidos", categoria: "Vendas" },
   // PCP
-  { path: "/producao/ordens", label: "Ordens de Produção", categoria: "PCP" },
   { path: "/producao/encarregado", label: "Mesa do Encarregado", categoria: "PCP" },
   { path: "/producao/apontamento", label: "Apontamento da Produção", categoria: "PCP" },
   { path: "/producao/metas", label: "Metas de Produção", categoria: "PCP" },

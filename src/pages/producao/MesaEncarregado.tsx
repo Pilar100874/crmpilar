@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Factory, Layers, PackageX, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -20,9 +20,11 @@ import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 
 import AgendaProducaoDia from "./AgendaProducaoDia";
+import OrdensProducao from "./OrdensProducao";
 
 const ABAS = [
   ["agenda", "Agenda de produção", CalendarClock],
+  ["ordens", "Ordens e reposições", Factory],
   ["acompanhar", "Hoje e próximos dias", CalendarDays],
   ["previsoes", "Falta de material", TriangleAlert],
   ["horas", "Horas extras", Clock],
@@ -31,9 +33,9 @@ const ABAS = [
 const REDIRECT_ABAS: Record<string, string> = {
   materia: "/producao/encarregado?aba=agenda&ver=conferencia",
   ficha: "/producao/encarregado?aba=agenda&ver=ficha",
-  fila: "/producao/ordens?aba=fila",
-  reposicao: "/producao/ordens?aba=reposicao",
-  config: "/producao/ordens?aba=config",
+  fila: "/producao/encarregado?aba=ordens&ordensVer=fila",
+  reposicao: "/producao/encarregado?aba=ordens&ordensVer=reposicao",
+  config: "/producao/encarregado?aba=ordens&ordensVer=config",
 };
 
 /** Supervisor desk: simulate before approving, or let the system manage the plan on its own. */
@@ -95,7 +97,7 @@ export default function MesaEncarregado() {
           <Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" />
         </label>
         <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" asChild title="Configuração da produção">
-          <Link to="/producao/ordens?aba=config" aria-label="Configuração da produção"><Settings className="h-4 w-4" /></Link>
+          <Link to="/producao/encarregado?aba=ordens&ordensVer=config" aria-label="Configuração da produção"><Settings className="h-4 w-4" /></Link>
         </Button>
       </div>} />
     <PrimeirosPassos dados={data} />
@@ -114,7 +116,7 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-5">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-6">
         {ABAS.map(([id, rotulo, Icone]) => (
           <TabsTrigger key={id} value={id} className="min-w-0 gap-1.5 rounded-lg py-2 text-xs font-medium data-[state=active]:shadow-sm sm:text-sm">
             <Icone className="h-4 w-4 shrink-0" />
@@ -123,6 +125,7 @@ export default function MesaEncarregado() {
           </TabsTrigger>
         ))}
       </TabsList>
+      <TabsContent value="ordens" className="mt-0"><OrdensProducao embedded /></TabsContent>
       <TabsContent value="agenda" className="mt-0"><AgendaProducaoDia embedded /></TabsContent>
       <TabsContent value="acompanhar" className="mt-0 space-y-5">
         <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />

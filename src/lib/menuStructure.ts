@@ -68,7 +68,6 @@ export const menuStructure: MenuCategory[] = [
     title: "PCP",
     icon: LucideIcons.Factory,
     subItems: [
-      { id: "Ordens de Produção", title: "Ordens de Produção", url: "/producao/ordens", icon: LucideIcons.Factory },
       { id: "Mesa do Encarregado", title: "Mesa do Encarregado", url: "/producao/encarregado", icon: LucideIcons.ClipboardList },
       { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
       { id: "Metas de Produção", title: "Metas de Produção", url: "/producao/metas", icon: LucideIcons.Target },

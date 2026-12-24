@@ -68,7 +68,6 @@ describe("novos programas no menu personalizado", () => {
   });
   it("move a produção para o PCP em uma personalização antiga", () => {
     const idsProducao = [
-      "Ordens de Produção",
       "Mesa do Encarregado",
       "Apontamento da Produção",
       "Metas de Produção",
@@ -107,7 +106,6 @@ describe("novos programas no menu personalizado", () => {
   });
   it("remove cópias de produção fora do PCP e dos menus de rodapé", () => {
     const idsProducao = [
-      "Ordens de Produção",
       "Mesa do Encarregado",
       "Apontamento da Produção",
       "Metas de Produção",
@@ -129,12 +127,12 @@ describe("novos programas no menu personalizado", () => {
         { kind: "container", id: "c-PCP", title: "PCP", children: idsProducao.map((programId) => ({ kind: "program", programId })) },
         { kind: "container", id: "c-Vendas", title: "Vendas", children: [
           { kind: "program", programId: "Monitor de Pedidos" },
-          { kind: "program", programId: "Ordens de Produção" },
+          { kind: "program", programId: "Mesa do Encarregado" },
         ] },
         { kind: "program", programId: "Metas de Produção" },
       ],
       adminRoots: [
-        { kind: "program", programId: "Ordens de Produção" },
+        { kind: "program", programId: "Mesa do Encarregado" },
         { kind: "program", programId: "Admin Apps" },
       ],
       userFooterRoots: [{ kind: "program", programId: "Mesa do Encarregado" }],
@@ -146,29 +144,31 @@ describe("novos programas no menu personalizado", () => {
       { kind: "program", programId: "Monitor de Pedidos" },
     ]);
     expect(effective.roots).not.toContainEqual({ kind: "program", programId: "Metas de Produção" });
-    expect(JSON.stringify(effective.roots).match(/Ordens de Produção/g)).toHaveLength(1);
+    expect(JSON.stringify(effective.roots).match(/Mesa do Encarregado/g)).toHaveLength(1);
     expect(getEffectiveMainCustomization(baseComPcp, effective)).toEqual(effective);
 
     localStorage.setItem("menu_customization_v1", JSON.stringify(duplicado));
     try {
       const admin = applyAdminFooterCustomization(baseComPcp);
       const usuario = applyUserFooterCustomization(baseComPcp);
-      expect(JSON.stringify(admin)).not.toContain("Ordens de Produção");
+      expect(JSON.stringify(admin)).not.toContain("Mesa do Encarregado");
       expect(JSON.stringify(admin)).toContain("Admin Apps");
       expect(JSON.stringify(usuario)).not.toContain("Mesa do Encarregado");
     } finally {
       localStorage.removeItem("menu_customization_v1");
     }
   });
-  it("retira a Agenda integrada sem alterar a personalização salva", () => {
+  it("retira Agenda e Ordens integradas sem alterar a personalização salva", () => {
     const personalizado: MenuCustomization = { version: 1, roots: [
       { kind: "container", id: "c-PCP", title: "PCP", children: [
         { kind: "program", programId: "Mesa do Encarregado" },
         { kind: "program", programId: "Agenda de Produção" },
+        { kind: "program", programId: "Ordens de Produção" },
       ] },
     ] };
     const resultado = getEffectiveMainCustomization(base, personalizado);
     expect(JSON.stringify(resultado.roots)).not.toContain("Agenda de Produção");
+    expect(JSON.stringify(resultado.roots)).not.toContain("Ordens de Produção");
     expect(JSON.stringify(resultado.roots)).toContain("Mesa do Encarregado");
     expect(JSON.stringify(personalizado.roots)).toContain("Agenda de Produção");
   });

@@ -350,7 +350,7 @@ export default function MonitorPedidos() {
                               {item.falta > 0 && ` · faltam ${qtd(item.falta)}`}
                             </span>
                             {item.falta > 0 && (item.produzido ? (
-                              <Button size="sm" variant="outline" asChild><Link to={`/producao/ordens?novo=1&produto=${i.produto_id}&quantidade=${item.falta}&pedido=${o.id}`}><Factory className="mr-1 h-3.5 w-3.5" />Criar ordem de produção</Link></Button>
+                              <Button size="sm" variant="outline" asChild><Link to={`/producao/encarregado?aba=ordens&novo=1&produto=${i.produto_id}&quantidade=${item.falta}&pedido=${o.id}`}><Factory className="mr-1 h-3.5 w-3.5" />Criar ordem de produção</Link></Button>
                             ) : (
                               <Button size="sm" variant="outline" asChild><Link to={`/compras/pedidos?novo=1&produto=${i.produto_id}&quantidade=${item.falta}`}><ShoppingCart className="mr-1 h-3.5 w-3.5" />Criar pedido de compra</Link></Button>
                             ))}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Boxes, CalendarX, CircleCheck, Factory, FlaskConical, ListChecks, ListOrdered, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import { Chip, Titulo } from "@/components/producao/comum";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
 import { FilaProducao } from "@/components/producao/FilaProducao";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
-import { CabecalhoPcp, Carregando, ComoUsar, Dica, ErroCarga, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
+import { Carregando, ComoUsar, Dica, ErroCarga, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { cn } from "@/lib/utils";
 import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorProduto";
@@ -37,11 +37,11 @@ const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
 const ABAS_ORDENS = [["ordens", "Ordens", Factory], ["fila", "Mudar a fila", ListOrdered], ["reposicao", "Reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
-export default function OrdensProducao() {
+export default function OrdensProducao({ embedded = false }: { embedded?: boolean }) {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const { data: dadosPcp, isLoading: carregandoPcp, isError: erroPcp, recarregar: recarregarPcp } = useDadosProducao();
   const [params, setParams] = useSearchParams();
-  const aba = ABAS_ORDENS.some(a => a[0] === params.get("aba")) ? params.get("aba")! : "ordens";
+  const aba = ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
   const [lista, setLista] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<ProdutoOpcao[]>([]);
   const [novo, setNovo] = useState<{ produto_id: string; quantidade: string; data_prevista: string; orcamento_id: string; observacoes: string; motivo: string; reposicao_unidade_id: string } | null>(null);
@@ -72,12 +72,12 @@ export default function OrdensProducao() {
 
   // Atalho vindo do Monitor de Pedidos: abre a ordem nova já ligada ao pedido
   useEffect(() => {
-    if (params.get("novo") !== "1") return;
+    if (!embedded || params.get("novo") !== "1") return;
     setPasso(0);
     setNovo({ produto_id: params.get("produto") ?? "", quantidade: params.get("quantidade") ?? "", data_prevista: "", orcamento_id: params.get("pedido") ?? "", observacoes: "", motivo: params.get("pedido") ? "pedido_cliente" : "reposicao_estoque", reposicao_unidade_id: "" });
-    const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido", "aba"].forEach((k) => limpo.delete(k));
+    const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido"].forEach((k) => limpo.delete(k));
     setParams(limpo, { replace: true });
-  }, [params]);
+  }, [params, embedded]);
 
   const salvar = async () => {
     if (!novo || !estabelecimentoId) return;
@@ -102,16 +102,16 @@ export default function OrdensProducao() {
     });
     setSalvando(false);
     if (error) return toast.error("Não foi possível salvar a ordem de produção");
-    setNovo(null); toast.success("Ordem de produção salva"); carregar();
+    setNovo(null); toast.success("Ordem de produção salva"); carregar(); recarregarPcp();
   };
-  const atualizar = async (id: string, campos: any) => { const { error } = await sb.from("producao_ordens").update(campos).eq("id", id); if (error) toast.error("Não foi possível atualizar a ordem"); carregar(); };
+  const atualizar = async (id: string, campos: any) => { const { error } = await sb.from("producao_ordens").update(campos).eq("id", id); if (error) toast.error("Não foi possível atualizar a ordem"); carregar(); recarregarPcp(); };
 
   const hoje = hojeIso(), situacao = FILTROS.some(f => f.id === params.get("situacao")) ? params.get("situacao")! : "todas", busca = params.get("busca") ?? "";
   const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor && !(chave === "situacao" && valor === "todas")) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
   const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
-  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (v === "ordens") n.delete("aba"); else n.set("aba", v); return n; }, { replace: true });
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
   const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
   const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
   const pendencia = (etapa: number) => {
@@ -124,10 +124,16 @@ export default function OrdensProducao() {
   const avancar = () => { const erro = pendencia(passo); if (erro) return toast.error(erro); setPasso(passo + 1); };
   const produtoNovo = produtos.find(p => p.id === novo?.produto_id);
 
+  if (!embedded) {
+    const destino = new URLSearchParams(params);
+    const antiga = destino.get("aba");
+    if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
+    destino.set("aba", "ordens");
+    return <Navigate to={`/producao/encarregado?${destino}`} replace />;
+  }
   return (
-    <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="ordens-producao">
-      <CabecalhoPcp tela="ordens" icone={Factory} titulo="Ordens de Produção" descricao="Tudo o que a empresa está produzindo, o motivo de cada produção e a previsão de ficar pronto."
-        acoes={!novo && <Button className="w-full sm:w-auto" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button>} />
+    <div className="min-w-0 space-y-3" data-testid="ordens-producao">
+      {!novo && <div className="flex justify-end"><Button onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>
         <TabsContent value="ordens" className="mt-0 space-y-3">
@@ -196,7 +202,7 @@ export default function OrdensProducao() {
       </>}
 
       {!lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Criar a primeira ordem</Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
-      {!!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(new URLSearchParams(), { replace: true })}>Ver todas</Button>} />}
+      {!!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>Ver todas</Button>} />}
       <div className="grid gap-3 lg:grid-cols-2">
         {visiveis.map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (
           <Card key={o.id} data-testid="ordem-producao" className={cn("transition-shadow hover:shadow-md", atrasada(o) && "border-destructive/50")}><CardContent className="space-y-2.5 p-3">
@@ -228,7 +234,7 @@ export default function OrdensProducao() {
       </div>
 
       <DeleteConfirmDialog open={!!excluir} onOpenChange={(a) => !a && setExcluir(null)} itemName={excluir ? `OP nº ${excluir.numero}` : undefined}
-        onConfirm={async () => { const { error } = await sb.from("producao_ordens").delete().eq("id", excluir.id); if (error) toast.error("Não foi possível excluir"); setExcluir(null); carregar(); }} />
+        onConfirm={async () => { const { error } = await sb.from("producao_ordens").delete().eq("id", excluir.id); if (error) toast.error("Não foi possível excluir"); setExcluir(null); carregar(); recarregarPcp(); }} />
         </TabsContent>
         <TabsContent value="fila" className="mt-0 space-y-3">
           {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <>

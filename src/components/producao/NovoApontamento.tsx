@@ -79,7 +79,7 @@ export function NovoApontamento({ dados, dia, bobinas, recarregar, maquinaId, la
 
     {passo === 0 && <div className="space-y-3" data-testid="passo-ordem">
       <div className="min-w-0 space-y-1.5"><p className="text-sm font-medium" id="ap-ordem">Qual ordem foi produzida?</p><Dica>Toque na ordem em que a máquina trabalhou{maquinaId ? " hoje" : " neste dia"}.</Dica>
-        {!ordens.length ? <EstadoVazio titulo={`Nenhuma ordem aberta${maquinaId ? " para esta máquina" : ""}`} acao={<Button size="sm" variant="outline" asChild><Link to="/producao/ordens?novo=1">Criar ordem de produção</Link></Button>}>Só é possível apontar produção de uma ordem aberta.</EstadoVazio>
+        {!ordens.length ? <EstadoVazio titulo={`Nenhuma ordem aberta${maquinaId ? " para esta máquina" : ""}`} acao={<Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Criar ordem de produção</Link></Button>}>Só é possível apontar produção de uma ordem aberta.</EstadoVazio>
           : <div role="group" aria-labelledby="ap-ordem" className={cn("grid gap-2", ordens.length > 5 && "max-h-72 overflow-y-auto pr-1")}>{ordens.map(o => <OpcaoCartao key={o.id} testId="opcao-ordem" icone={Factory} marcado={f.ordem === o.id} aoEscolher={() => escolherOrdem(o.id)}
             titulo={<>OP nº {o.numero} · {nomes.produto(o.produto_id)}</>} texto={<>{nomes.motivo(o)} · falta produzir {qtd(restante(o))} de {qtd(o.quantidade)}{nomes.exigencia(o) && <> · cliente exige: {nomes.exigencia(o)}</>}</>} />)}</div>}
       </div>
