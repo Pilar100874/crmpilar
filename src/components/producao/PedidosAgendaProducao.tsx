@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Boxes, ClipboardList, Lock, Maximize2, Minimize2, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
-import { hojeIso, type DadosProducao } from '@/lib/producao/dadosProducao';
+import { hojeIso, montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { linhasDaAgenda } from '@/lib/producao/linhasAgenda';
+import { agendaProducao } from '@/lib/producao/agendaProducao';
 import type { Plano } from '@/lib/producao/planejamento';
 import { cn } from '@/lib/utils';
 import { Chip, duracao, nomesDe, Titulo, Vazio } from './comum';
@@ -18,6 +19,7 @@ function LinhasPedidos({ dados, plano, controles }: { dados: DadosProducao; plan
   const [ampliados, setAmpliados] = useState<string[]>([]);
   const ampliar = (id: string) => setAmpliados(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
   const nomes = nomesDe(dados), linhas = linhasDaAgenda(dados, plano);
+  const agenda = agendaProducao(plano, montarEntrada(dados, hojeIso())), itens = agenda.dias.flatMap(d => d.colaboradores.flatMap(c => c.itens));
   const necessidades = linhas.filter(l => l.necessidade != null).length;
   return <section className="min-w-0 space-y-3" aria-label="Pedidos e reposições" data-testid="agenda-pedidos">
     <div className="space-y-2 rounded-xl border bg-card p-3">
@@ -52,6 +54,12 @@ function LinhasPedidos({ dados, plano, controles }: { dados: DadosProducao; plan
           <Titulo>{nomes.produto(l.produtoId)} · {l.cliente}</Titulo>
           {pendente ? <p className="text-sm text-muted-foreground">{l.necessidade} · A reposição precisa ser aprovada para receber posição, máquina e previsão.</p> : <>
             <div className="grid gap-2 sm:grid-cols-2"><p className="text-sm">Quantidade da ordem: <b>{qtd(dados.ordens.find(o => o.id === l.id)?.quantidade ?? 0)}</b> · produzido: <b>{qtd(dados.ordens.find(o => o.id === l.id)?.quantidade_produzida ?? 0)}</b></p><p className="text-sm">Início previsto: <b>{p?.inicio ? dataBr(p.inicio) : 'Sem previsão'}</b> · término: <b>{p?.fim ? dataBr(p.fim) : 'Sem previsão'}</b></p></div>
+            <div className="space-y-2" data-testid="agenda-equipe-automatica">{itens.filter(i => i.ordemId === l.id).map((i, n) => <div key={n} className="rounded-lg bg-muted/40 p-2 text-sm">
+              <p className="font-medium">{dataBr(i.dia)} · {i.inicio} – {i.fim} · {nomes.maquina(i.maquinaId)}</p>
+              <p>Operadores: {i.equipe.length ? i.equipe.map((id, n) => `${nomes.pessoa(id)}${n ? '' : ' (responsável)'}`).join(', ') : 'Nenhum habilitado disponível'}</p>
+              <p>Ajudantes: {i.apoios?.length ? i.apoios.map(a => `${nomes.pessoa(a.id)} — ${a.servico}`).join(', ') : 'Nenhum escalado'}</p>
+              {!!i.faltamPessoas && <Chip tom="aviso">Equipe incompleta: faltam {i.faltamPessoas} pessoa(s){i.faltamAjudantes ? `, incluindo ${i.faltamAjudantes} ajudante(s)` : ''}</Chip>}
+            </div>)}</div>
             <p className="text-xs text-muted-foreground">Os tempos e saldos abaixo acompanham {controles.simulando ? 'a sequência simulada; nada foi gravado ainda' : 'a fila atual'}.</p>
             {!!dados.ordens.find(o => o.id === l.id)?.observacoes && <p className="break-words text-sm">Observações: {dados.ordens.find(o => o.id === l.id)?.observacoes}</p>}
             {!p?.etapas.length && <p className="text-sm text-muted-foreground">Sem ciclo previsto. Confira a ficha, a disponibilidade de máquinas e materiais.</p>}

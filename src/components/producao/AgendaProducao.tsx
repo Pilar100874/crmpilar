@@ -20,8 +20,8 @@ export function AgendaProducao({ dados, hoje, irAba }: { dados: DadosProducao; h
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const agenda = useMemo(() => { const e = montarEntrada(dados, hoje); return agendaProducao(planejar(e), e); }, [dados, hoje]);
   const [pessoa, setPessoa] = useState("todos"), [mostrar, setMostrar] = useState(DIAS_INICIAIS), [abertos, setAbertos] = useState<Record<string, boolean>>({});
-  const pessoas = useMemo(() => [...new Set(agenda.dias.flatMap(d => d.colaboradores.flatMap(c => c.itens.flatMap(i => i.equipe))))].sort((a, b) => nomes.pessoa(a).localeCompare(nomes.pessoa(b), "pt-BR")), [agenda, nomes]);
-  const dias = useMemo(() => agenda.dias.map(d => ({ ...d, colaboradores: d.colaboradores.map(c => ({ ...c, itens: c.itens.filter(i => pessoa === "todos" || i.equipe.includes(pessoa)) })).filter(c => c.itens.length) })).filter(d => d.colaboradores.length), [agenda, pessoa]);
+  const pessoas = useMemo(() => [...new Set(agenda.dias.flatMap(d => d.colaboradores.flatMap(c => c.itens.flatMap(i => [...i.equipe, ...(i.apoios ?? []).map(a => a.id)]))))].sort((a, b) => nomes.pessoa(a).localeCompare(nomes.pessoa(b), "pt-BR")), [agenda, nomes]);
+  const dias = useMemo(() => agenda.dias.map(d => ({ ...d, colaboradores: d.colaboradores.map(c => ({ ...c, itens: c.itens.filter(i => pessoa === "todos" || (i.equipe.includes(pessoa) || i.apoios?.some(a => a.id === pessoa))) })).filter(c => c.itens.length) })).filter(d => d.colaboradores.length), [agenda, pessoa]);
   const ordem = (id: string) => dados.ordens.find(o => o.id === id)!;
   const unidade = (id: string) => dados.produzidos.find(p => p.id === id)?.unidade ?? "un";
 
@@ -92,9 +92,10 @@ export function AgendaProducao({ dados, hoje, irAba }: { dados: DadosProducao; h
       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Clock className="h-3.5 w-3.5" />Horário</span><span className="block font-medium" data-testid="agenda-horario">{i.inicio} – {i.fim} ({duracao(i.minutos)})</span></p>
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Cog className="h-3.5 w-3.5" />Máquina · {i.etapa}</span><span className="block break-words font-medium">{nomes.maquina(i.maquinaId)}</span></p>
-        <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Users className="h-3.5 w-3.5" />Equipe ({i.equipe.length + i.faltamPessoas})</span><span className="block break-words font-medium">{i.equipe.length ? i.equipe.map(nomes.pessoa).join(", ") : "A definir"}</span></p>
+        <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Users className="h-3.5 w-3.5" />Equipe ({i.equipe.length + (i.apoios?.length ?? 0) + i.faltamPessoas})</span><span className="block break-words font-medium">{i.equipe.length ? i.equipe.map(nomes.pessoa).join(", ") : "A definir"}</span></p>
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Prazo</span><span className="block font-medium">{dataBr(i.dataNecessaria)}</span></p>
       </div>
+      {!!i.apoios?.length && <p className="break-words text-xs"><b>Ajudantes: </b>{i.apoios.map(a => `${nomes.pessoa(a.id)} — ${a.servico}`).join(", ")}</p>}
       <div className="flex flex-wrap gap-1">
         {i.faltamPessoas > 0 && <Chip tom="aviso">Faltam {i.faltamPessoas} pessoa(s) na equipe</Chip>}
         {i.atrasoDias > 0 && <Chip tom="aviso">Termina {i.atrasoDias} dia(s) depois do prazo</Chip>}

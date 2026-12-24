@@ -143,10 +143,10 @@ export default function AgendaProducaoDia() {
         <TabsContent value="pessoas" className="space-y-3">
           <div className="grid gap-2 lg:grid-cols-2">{ciclo.pessoas.map(p => <section key={p.id} className="min-w-0 space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pessoa">
             <div className="flex flex-wrap items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><UserRound className="h-4 w-4" /></span><h2 className="min-w-0 flex-1 basis-32 break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2><Chip>{p.itens.length} serviço(s) · {duracao(p.minutos)}</Chip></div>
-            <ul className="space-y-1.5">{p.itens.map(({ item: i, responsavel }) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
+            <ul className="space-y-1.5">{p.itens.map(({ item: i, responsavel, servico }) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
               <span className="shrink-0 font-semibold tabular-nums">{i.inicio} – {i.fim}</span>
               <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(i.maquinaId)}</b> · {nomes.produto(i.produtoId)} (OP nº {i.numero})</span>
-              <Chip tom={responsavel ? "bom" : "neutro"}>{responsavel ? "Responsável" : "Apoio"}</Chip>
+              <Chip tom={responsavel ? "bom" : "neutro"}>{servico ? `Ajudante · ${servico}` : responsavel ? "Responsável" : "Operador"}</Chip>
             </li>)}</ul>
           </section>)}</div>
           {!ciclo.pessoas.length && <EstadoVazio icone={Users} titulo="Nenhuma pessoa escalada neste dia">Vincule os operadores habilitados no cadastro de cada máquina para o sistema montar as equipes.</EstadoVazio>}
@@ -201,9 +201,10 @@ export default function AgendaProducaoDia() {
         </div>
       </div>
       <div className="grid grid-cols-1 gap-x-3 gap-y-1 text-xs sm:grid-cols-2">
-        <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Users className="h-3.5 w-3.5" />Equipe ({i.equipe.length + i.faltamPessoas})</span><span className="block break-words font-medium">{i.equipe.length ? i.equipe.map((id, n) => `${nomes!.pessoa(id)}${n ? "" : " (responsável)"}`).join(", ") : "A definir"}</span></p>
+        <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Users className="h-3.5 w-3.5" />Equipe ({i.equipe.length + (i.apoios?.length ?? 0) + i.faltamPessoas})</span><span className="block break-words font-medium">{i.equipe.length ? i.equipe.map((id, n) => `${nomes!.pessoa(id)}${n ? "" : " (responsável)"}`).join(", ") : "A definir"}</span></p>
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Prazo da ordem</span><span className="block font-medium">{dataBr(i.dataNecessaria)}</span></p>
       </div>
+      {!!i.apoios?.length && <p className="break-words text-xs"><b>Ajudantes: </b>{i.apoios.map(a => `${nomes!.pessoa(a.id)} — ${a.servico}`).join(', ')}</p>}
       {(i.faltamPessoas > 0 || i.atrasoDias > 0 || semMat) && <div className="flex flex-wrap gap-1">
         {i.faltamPessoas > 0 && <Chip tom="aviso">Faltam {i.faltamPessoas} pessoa(s) na equipe</Chip>}
         {i.atrasoDias > 0 && <Chip tom="aviso">Termina {i.atrasoDias} dia(s) depois do prazo</Chip>}

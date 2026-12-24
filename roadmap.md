@@ -231,3 +231,8 @@
 ## Ficha: máquinas por matéria-prima e equipe
 - [x] Regras de exceção e rendimento por material individual, preservando fichas antigas no cálculo, simulação e planejamento; validações atualizadas no banco.
 - [x] Etapa Equipe separada para operadores e auxiliares; 142 testes passaram e computador/tablet/celular conferidos com dados simulados, sem gravar produtos reais.
+
+## Equipe automática na Agenda de Produção
+- [x] Escolher automaticamente operadores habilitados e ajudantes do setor produtivo, respeitando unidade, faltas e conflitos de horário.
+- [x] Mostrar máquina e equipe automática por item, incluindo serviços e avisos de pessoas faltantes.
+- [x] Conferir testes, telas e atualização do serviço de planejamento.

@@ -6,7 +6,7 @@ import { calcularProducao, materiasDaEsteira, converterQuantidade, unidadeCadast
  */
 export interface CalendarioProducao { horaInicio: string; horaFim: string; intervaloMinutos: number; /** 0 = domingo … 6 = sábado */ diasSemana: number[] }
 export type LimpezaQuando = 'fim_ordem' | 'troca_produto' | 'fim_dia';
-export interface MaquinaPlano { id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[] }
+export interface MaquinaPlano { unidadeId?: string | null; id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[] }
 /** `retorno` is the first day the machine works again; null = no forecast. */
 export interface ParadaPlano { maquinaId: string; inicio: string; retorno: string | null }
 export interface FaltaPlano { funcionarioId: string; data: string }
@@ -16,6 +16,7 @@ export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the u
 /** Queue level: what the user chose, else customer orders (1) ahead of everything else (0). */
 export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido'>) => o.nivel ?? (o.prioridadePedido ? 1 : 0);
 export interface EntradaPlano {
+  ajudantes?: { id: string; nome: string; unidade_id: string | null }[];
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
   /** In queue order: the first one is produced first. */
   ordens: OrdemPlano[];

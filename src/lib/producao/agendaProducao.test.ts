@@ -90,3 +90,30 @@ describe('agenda de produção', () => {
     expect([c.materiais[0].situacao, c.materiais[0].sobra, c.paradas]).toEqual(['sem_saldo', -20, ['M9']]);
   });
 });
+
+
+describe('ajudantes automáticos da produção', () => {
+  const comApoio: FichaProducao = { ...ficha, unidade_id: 'u', funcionarios_extras: [{ id: 'apoio', quantidade: 1, servico: 'Embalar' }] };
+  it('escolhe ajudante da unidade, sem exigir habilitação de máquina, e mostra o serviço', () => {
+    const e = entrada({ fichas: { A: comApoio }, ajudantes: [{ id: 'ajuda', nome: 'Ajudante', unidade_id: 'u' }, { id: 'outra', nome: 'Outra unidade', unidade_id: 'v' }] });
+    const a = agendaProducao(planejar(e), e), item = a.dias[0].colaboradores[0].itens[0];
+    expect(item.apoios).toEqual([{ id: 'ajuda', servico: 'Embalar' }]);
+    expect(item.faltamAjudantes).toBe(0);
+    expect(cicloDoDia(a, e, e.hoje).pessoas.find(p => p.id === 'ajuda')?.itens[0].servico).toBe('Embalar');
+  });
+  it('não usa ajudante ausente ou de outra unidade e informa falta', () => {
+    const e = entrada({ fichas: { A: comApoio }, ajudantes: [{ id: 'ajuda', nome: 'Ajudante', unidade_id: 'u' }, { id: 'outra', nome: 'Outra unidade', unidade_id: 'v' }], faltas: [{ funcionarioId: 'ajuda', data: '2026-01-05' }] });
+    const item = agendaProducao(planejar(e), e).dias[0].colaboradores[0].itens[0];
+    expect(item.apoios).toEqual([]); expect(item.faltamAjudantes).toBe(1); expect(item.faltamPessoas).toBe(1);
+  });
+  it('não escala o mesmo ajudante em máquinas simultâneas', () => {
+    const f = (m: string): FichaProducao => ({ ...comApoio, etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: m, maquina_id: m, capacidade_minuto: 1 }] }] });
+    const e = entrada({ ordens: [ordem('o1', 120, '2026-01-05'), { ...ordem('o2', 120, '2026-01-05'), produtoId: 'B' }], fichas: { A: f('M1'), B: f('M2') }, maquinas: ['M1', 'M2'].map(id => ({ id, nome: id, limpezaMinutos: 0, limpezaQuando: 'fim_ordem', operadores: [id] })), ajudantes: [{ id: 'ajuda', nome: 'Ajudante', unidade_id: 'u' }] });
+    const itens = agendaProducao(planejar(e), e).dias[0].colaboradores.flatMap(c => c.itens);
+    expect(itens.map(i => i.apoios?.length)).toEqual([1, 0]); expect(itens[1].faltamAjudantes).toBe(1);
+  });
+  it('avisa que falta operador quando a máquina não tem nenhum habilitado', () => {
+    const item = agenda({ maquinas: [{ id: 'M1', nome: 'M1', limpezaMinutos: 0, limpezaQuando: 'fim_ordem', operadores: [] }] }).dias[0].colaboradores[0].itens[0];
+    expect(item.equipe).toEqual([]); expect(item.faltamPessoas).toBe(2);
+  });
+});

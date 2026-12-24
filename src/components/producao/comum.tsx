@@ -17,7 +17,7 @@ export const mensagemErro = (erro: any, padrao: string) => (typeof erro?.message
 /** Names of everything a production row points to. */
 export function nomesDe(d: DadosProducao) {
   const mapa = (l: { id: string; nome: string }[]) => new Map(l.map(x => [x.id, x.nome]));
-  const produtos = mapa([...d.produzidos, ...d.materias]), maquinas = mapa(d.maquinas), unidades = mapa(d.unidades), pessoas = mapa(d.operadores), pedidos = new Map(d.pedidos.map(p => [p.id, p]));
+  const produtos = mapa([...d.produzidos, ...d.materias]), maquinas = mapa(d.maquinas), unidades = mapa(d.unidades), pessoas = mapa([...d.operadores, ...(d.ajudantes ?? [])]), pedidos = new Map(d.pedidos.map(p => [p.id, p]));
   return {
     produto: (id?: string | null) => produtos.get(id ?? "") ?? "Produto", maquina: (id?: string | null) => maquinas.get(id ?? "") ?? "Máquina",
     unidade: (id?: string | null) => unidades.get(id ?? "") ?? "",

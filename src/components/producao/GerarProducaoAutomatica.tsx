@@ -24,6 +24,7 @@ const Linha = ({ marcado, fixo, nome, detalhe, aoAlternar, sim, nao, testId }: {
 
 /** "Generate everything": two questions (who came to work, which machines are under maintenance) and the system builds the whole queue. */
 export function GerarProducaoAutomatica({ dados, hoje, usuarioId, estabelecimentoId, recarregar, aoFechar }: { dados: DadosProducao; hoje: string; usuarioId: string | null; estabelecimentoId: string; recarregar: () => void; aoFechar: () => void }) {
+  const equipe = [...new Map([...dados.operadores, ...(dados.ajudantes ?? [])].map(p => [p.id, p])).values()];
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const faltasJa = useMemo(() => new Set(dados.faltas.filter(f => f.data === hoje).map(f => f.funcionario_id)), [dados, hoje]);
   const paradasJa = useMemo(() => new Set([...dados.paradas.map(p => p.maquina_id), ...dados.maquinas.filter(m => m.em_manutencao).map(m => m.id)]), [dados]);
@@ -66,11 +67,11 @@ export function GerarProducaoAutomatica({ dados, hoje, usuarioId, estabeleciment
     <Passos etapas={ETAPAS} atual={passo} aoIr={setPasso} />
 
     {passo === 0 && <section className="space-y-2" aria-label="Quem veio trabalhar">
-      <div className="flex flex-wrap items-center gap-2"><UserCheck className="h-4 w-4 shrink-0 text-primary" /><h3 className="min-w-0 flex-1 text-sm font-semibold">Quem veio trabalhar hoje?</h3><Chip tom={ausentes.length + faltasJa.size ? "aviso" : "bom"}>{dados.operadores.length - ausentes.length - faltasJa.size} de {dados.operadores.length} presentes</Chip></div>
+      <div className="flex flex-wrap items-center gap-2"><UserCheck className="h-4 w-4 shrink-0 text-primary" /><h3 className="min-w-0 flex-1 text-sm font-semibold">Quem veio trabalhar hoje?</h3><Chip tom={ausentes.length + faltasJa.size ? "aviso" : "bom"}>{equipe.filter(p => !ausentes.includes(p.id) && !faltasJa.has(p.id)).length} de {equipe.length} presentes</Chip></div>
       <p className="text-xs text-muted-foreground">Todos começam como presentes. Toque em quem <strong>não veio</strong>: a máquina que ficar sem operador habilitado não entra no plano de hoje.</p>
-      {!dados.operadores.length ? <Vazio>Nenhum usuário está marcado como operador de máquina. O plano será feito sem considerar a equipe.</Vazio>
-        : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{dados.operadores.map(o => { const maquinas = dados.habilitados.filter(h => h.usuario_id === o.id).map(h => nomes.maquina(h.maquina_id));
-          return <Linha key={o.id} testId="presenca" nome={o.nome} detalhe={maquinas.length ? `Opera: ${maquinas.join(", ")}` : "Sem máquina vinculada"} marcado={faltasJa.has(o.id) || ausentes.includes(o.id)} fixo={faltasJa.has(o.id) ? "Falta já registrada hoje" : undefined} aoAlternar={() => setAusentes(alternar(ausentes, o.id))} sim="Veio" nao="Faltou" />; })}</div>}
+      {!equipe.length ? <Vazio>Nenhum usuário está marcado como operador de máquina. Cadastre operadores habilitados e ajudantes do setor produtivo; a agenda avisará da equipe faltante.</Vazio>
+        : <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{equipe.map(o => { const maquinas = dados.habilitados.filter(h => h.usuario_id === o.id).map(h => nomes.maquina(h.maquina_id));
+          return <Linha key={o.id} testId="presenca" nome={o.nome} detalhe={maquinas.length ? `Opera: ${maquinas.join(", ")}` : (dados.ajudantes?.some(a => a.id === o.id) ? "Ajudante do setor produtivo" : "Sem máquina vinculada")} marcado={faltasJa.has(o.id) || ausentes.includes(o.id)} fixo={faltasJa.has(o.id) ? "Falta já registrada hoje" : undefined} aoAlternar={() => setAusentes(alternar(ausentes, o.id))} sim="Veio" nao="Faltou" />; })}</div>}
     </section>}
 
     {passo === 1 && <section className="space-y-2" aria-label="Máquinas em manutenção">

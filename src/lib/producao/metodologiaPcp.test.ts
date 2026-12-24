@@ -84,3 +84,20 @@ describe('gerar tudo automaticamente', () => {
     expect(r.novasOrdens[0]).toMatchObject({ motivo: 'reposicao_estoque', quantidade: 40, reposicao_unidade_id: 'U', data_necessaria: '2026-01-12' });
   });
 });
+
+
+describe('máquina automática sem perder a produção iniciada', () => {
+  it('ordem aberta deixa o sistema escolher mesmo que antes tivesse máquina fixa', () => {
+    const d = dados([ordem('p1', 'A', 1, { maquina_id: 'M2' })]);
+    const e = montarEntrada(d, HOJE);
+    expect(e.ordens[0].maquinaId).toBeNull();
+    expect(itensDoPlano(e, planejar(e))[0].maquina_id).toBeTruthy();
+  });
+  it('ordem em produção permanece na máquina atual na leitura e na simulação de fila', () => {
+    const d = dados([ordem('p1', 'A', 1, { maquina_id: 'M2', status: 'em_producao' })]);
+    for (const e of [montarEntrada(d, HOJE), montarEntrada(d, HOJE, [{ id: 'p1', maquinaId: null }])]) {
+      expect(e.ordens[0].maquinaId).toBe('M2');
+      expect(itensDoPlano(e, planejar(e))[0].maquina_id).toBe('M2');
+    }
+  });
+});

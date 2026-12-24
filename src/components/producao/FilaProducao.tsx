@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { entregaProgramada, fichasDe, itensDoPlano, montarEntrada, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { compararPlanos, gruposPossiveis, idsTravados, moverNaFila, nivelDaOrdem, planejar, sugerirAgrupamentos, ultrapassagens, type GrupoPossivel, type OrdemPlanejada, type Plano } from "@/lib/producao/planejamento";
@@ -28,12 +27,12 @@ const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "S
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
 export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
-  const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: o.maquinaId ?? null, nivel: o.nivel ?? null })), [dados, hoje]);
+  const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })), [dados, hoje]);
   const [painel, setPainel] = useState<"" | "automatico" | "juntar">("");
   const [rascunho, setRascunho] = useState<Fila | null>(null), [gravando, setGravando] = useState(false), [liberadas, setLiberadas] = useState<string[]>([]);
   const { data: podeLiberar } = useQuery({ queryKey: ["producao", "pode-liberar-fila"], queryFn: async () => { const { data, error } = await sb.rpc("producao_pode_liberar_fila"); if (error) throw error; return data === true; } });
-  const fila = rascunho ? montarEntrada(dados, hoje, rascunho).ordens.map(o => ({ id: o.id, maquinaId: o.maquinaId ?? null, nivel: o.nivel ?? null })) : salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
-  const entradaAtual = useMemo(() => montarEntrada(dados, hoje), [dados, hoje]), atual = useMemo(() => planejar(entradaAtual), [entradaAtual]);
+  const fila = rascunho ? montarEntrada(dados, hoje, rascunho).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })) : salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
+  const entradaAtual = useMemo(() => montarEntrada(dados, hoje, salva), [dados, hoje, salva]), atual = useMemo(() => planejar(entradaAtual), [entradaAtual]);
   const entrada = useMemo(() => (simulando ? montarEntrada(dados, hoje, fila) : entradaAtual), [simulando, dados, hoje, fila, entradaAtual]);
   const plano = useMemo(() => (simulando ? planejar(entrada) : atual), [simulando, entrada, atual]);
   const impacto = useMemo(() => compararPlanos(atual, plano), [atual, plano]);
@@ -168,10 +167,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={f.maquinaId ?? "auto"} onValueChange={v => setRascunho(fila.map(x => (x.id === f.id ? { ...x, maquinaId: v === "auto" ? null : v } : x)))}>
-              <SelectTrigger className="h-8 w-full sm:w-56" aria-label={`Máquina da OP nº ${o.numero}`}><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="auto">Máquina automática{r?.etapas[0] && !f.maquinaId ? ` (${nomes.maquina(r.etapas[0].maquinaId)})` : ""}</SelectItem>{maquinas.map(id => <SelectItem key={id} value={id}>{nomes.maquina(id)}</SelectItem>)}</SelectContent>
-            </Select>
+            <Chip>Máquina automática: {r?.etapas[0] ? nomes.maquina(r.etapas[0].maquinaId) : 'nenhuma disponível'}</Chip>
             {r && chips(r)}
           </div>
         </CardContent></Card></div>;
