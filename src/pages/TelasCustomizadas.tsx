@@ -103,7 +103,6 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   // PCP
   { label: "Ordens de Produção", value: "/producao/ordens", grupo: "PCP" },
   { label: "Mesa do Encarregado", value: "/producao/encarregado", grupo: "PCP" },
-  { label: "Agenda de Produção", value: "/producao/agenda", grupo: "PCP" },
   { label: "Apontamento da Produção", value: "/producao/apontamento", grupo: "PCP" },
   { label: "Metas de Produção", value: "/producao/metas", grupo: "PCP" },
   { label: "Análise da Produção", value: "/producao/analise", grupo: "PCP" },

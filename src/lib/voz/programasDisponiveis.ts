@@ -82,7 +82,6 @@ export const PROGRAMAS_DISPONIVEIS: ProgramaDisponivel[] = [
   // PCP
   { path: "/producao/ordens", label: "Ordens de Produção", categoria: "PCP" },
   { path: "/producao/encarregado", label: "Mesa do Encarregado", categoria: "PCP" },
-  { path: "/producao/agenda", label: "Agenda de Produção", categoria: "PCP" },
   { path: "/producao/apontamento", label: "Apontamento da Produção", categoria: "PCP" },
   { path: "/producao/metas", label: "Metas de Produção", categoria: "PCP" },
   { path: "/producao/analise", label: "Análise da Produção", categoria: "PCP" },

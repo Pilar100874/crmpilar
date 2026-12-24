@@ -236,3 +236,8 @@
 - [x] Escolher automaticamente operadores habilitados e ajudantes do setor produtivo, respeitando unidade, faltas e conflitos de horário.
 - [x] Mostrar máquina e equipe automática por item, incluindo serviços e avisos de pessoas faltantes.
 - [x] Conferir testes, telas e atualização do serviço de planejamento.
+
+## Mesa e Agenda unificadas
+- [x] Integrar a Agenda na Mesa e manter os endereços antigos compatíveis.
+- [x] Retirar atalhos de TV/Metas da Mesa e a Agenda duplicada dos menus.
+- [x] Conferir navegação e visual em computador, tablet e celular; 11 testes passaram.

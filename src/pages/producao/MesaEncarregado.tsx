@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Bot, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, Settings, TriangleAlert, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -19,16 +19,18 @@ import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { resumoDosSetores } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 
+import AgendaProducaoDia from "./AgendaProducaoDia";
+
 const ABAS = [
+  ["agenda", "Agenda de produção", CalendarClock],
   ["acompanhar", "Hoje e próximos dias", CalendarDays],
   ["previsoes", "Falta de material", TriangleAlert],
   ["horas", "Horas extras", Clock],
   ["ocorrencias", "Paradas e faltas", Wrench],
 ] as const;
 const REDIRECT_ABAS: Record<string, string> = {
-  agenda: "/producao/agenda",
-  materia: "/producao/agenda?ver=conferencia",
-  ficha: "/producao/agenda?ver=ficha",
+  materia: "/producao/encarregado?aba=agenda&ver=conferencia",
+  ficha: "/producao/encarregado?aba=agenda&ver=ficha",
   fila: "/producao/ordens?aba=fila",
   reposicao: "/producao/ordens?aba=reposicao",
   config: "/producao/ordens?aba=config",
@@ -39,7 +41,7 @@ export default function MesaEncarregado() {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams();
   const abaParam = params.get("aba") ?? "";
-  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "acompanhar";
+  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "agenda";
   const hoje = hojeIso();
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
   const faltasMaterial = useMemo(() => (data && plano ? faltasDeMaterial(plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, plano, hoje]);
@@ -78,7 +80,7 @@ export default function MesaEncarregado() {
   const setoresResumo = resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens });
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <CabecalhoPcp tela="mesa" icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Acompanhe o dia, antecipe faltas de material, simule horas extras e registre paradas."
+    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Acompanhe o dia, antecipe faltas de material, simule horas extras e registre paradas."
       acoes={<div className="flex w-full items-center gap-2 sm:w-auto">
         <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/10" : "bg-card")}>
           <Bot className="h-4 w-4 shrink-0 text-primary" />
@@ -112,7 +114,7 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-4">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-5">
         {ABAS.map(([id, rotulo, Icone]) => (
           <TabsTrigger key={id} value={id} className="min-w-0 gap-1.5 rounded-lg py-2 text-xs font-medium data-[state=active]:shadow-sm sm:text-sm">
             <Icone className="h-4 w-4 shrink-0" />
@@ -121,6 +123,7 @@ export default function MesaEncarregado() {
           </TabsTrigger>
         ))}
       </TabsList>
+      <TabsContent value="agenda" className="mt-0"><AgendaProducaoDia embedded /></TabsContent>
       <TabsContent value="acompanhar" className="mt-0 space-y-5">
         <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />
         {!!setoresResumo.length && (
@@ -136,10 +139,6 @@ export default function MesaEncarregado() {
                   </div>
                   {g.setor && <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{g.setor.encarregado_nome ?? "Sem encarregado"}</span></p>}
                   <div className="flex flex-wrap gap-1"><Chip>{g.ordens} ordem(ns)</Chip>{!!g.paradas && <Chip tom="ruim">{g.paradas} parada(s)</Chip>}{!!g.aConferir && <Chip tom="aviso">{g.aConferir} a conferir</Chip>}</div>
-                  <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
-                    {g.setor && <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" asChild><Link to={`/producao/tv?setor=${g.setor.id}`}>Modo TV</Link></Button>}
-                    <Button size="sm" variant="ghost" className="h-7 px-2.5 text-xs" asChild><Link to={`/producao/setor?maquina=${g.maquinas[0].id}`}>Rotina</Link></Button>
-                  </div>
                 </div>
               ))}
             </div>

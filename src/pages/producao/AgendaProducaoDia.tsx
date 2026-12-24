@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, Tv, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, nomesDe, SeloMotivo, Titulo } from "@/components/producao/comum";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
-import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, EstadoVazio, Indicador, PrimeirosPassos } from "@/components/producao/visual";
+import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
@@ -57,7 +57,7 @@ function BarraCiclo({ partes, legenda }: { partes: { tipo: TipoFase; minutos: nu
 }
 
 /** Production agenda as a screen of its own: one day at a time, with the whole cycle of machines, cleaning, people and raw materials. */
-export default function AgendaProducaoDia() {
+export default function AgendaProducaoDia({ embedded = false }: { embedded?: boolean }) {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
@@ -72,6 +72,11 @@ export default function AgendaProducaoDia() {
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
 
+  if (!embedded) {
+    const destino = new URLSearchParams(params);
+    destino.set("aba", "agenda");
+    return <Navigate to={`/producao/encarregado?${destino}`} replace />;
+  }
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !data || !base || !nomes) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
   const { agenda } = base, posicao = dias.indexOf(dia), inicioBarra = Math.max(0, Math.min(posicao - 3, dias.length - DIAS_NA_BARRA));
@@ -83,16 +88,7 @@ export default function AgendaProducaoDia() {
   const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
   const usaDia = !VISOES_SEM_DIA.has(visao);
 
-  return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="agenda-producao-tela">
-    <CabecalhoPcp tela="agenda" icone={CalendarClock} titulo="Agenda de Produção" descricao="O ciclo completo de cada dia: a sequência de serviços em cada máquina, preparação e limpeza, as pessoas envolvidas e a matéria-prima que entra e sobra."
-      acoes={<><Button size="sm" variant="outline" className="flex-1 sm:flex-none" asChild><Link to="/producao/encarregado"><ClipboardList className="mr-1 h-4 w-4" />Mesa do Encarregado</Link></Button><Button size="sm" variant="outline" className="flex-1 sm:flex-none" asChild><Link to="/producao/tv"><Tv className="mr-1 h-4 w-4" />Modo TV</Link></Button></>} />
-    <ComoUsar id="agenda" passos={[
-      { titulo: "Veja pedidos e reposições", texto: "Uma linha por ordem na fila completa. Reposições aparecem em verde, com a unidade de destino; necessidades ainda sem ordem ficam aguardando aprovação." },
-      { titulo: "Siga a sequência da máquina", texto: "Cada máquina mostra os serviços na ordem, com horário, preparação, trocas de bobina, produção e limpeza." },
-      { titulo: "Veja quem está envolvido", texto: "Em Pessoas envolvidas aparece cada colaborador, onde trabalha, em que horário, quem faltou e quem está livre." },
-      { titulo: "Confira a matéria-prima", texto: "Em Matérias-primas veja o saldo ao começar o dia, o consumo, a sobra para o dia seguinte e se já foi solicitada e conferida." },
-    ]} />
-    <PrimeirosPassos dados={data} />
+  return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}</TabsTrigger>)}</TabsList>
     <TabsContent value="pedidos"><PedidosAgendaProducao dados={data} recarregar={recarregar} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} /></TabsContent>

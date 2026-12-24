@@ -10,7 +10,6 @@ export const MENU_CUSTOMIZATION_EVENT = "menu-customization-changed";
 const PROGRAMAS_PCP = new Set<string>([
   "Ordens de Produção",
   "Mesa do Encarregado",
-  "Agenda de Produção",
   "Apontamento da Produção",
   "Metas de Produção",
   "Análise da Produção",
@@ -465,7 +464,11 @@ export function getEffectiveMainCustomization(
   base: MenuItem[],
   custom: MenuCustomization | null = loadCustomization()
 ): MenuCustomization {
-  const source = custom ?? initialFromBase(base);
+  const limparIntegrados = (nodes: CustomNode[]): CustomNode[] => nodes
+    .filter(n => n.kind !== "program" || n.programId !== "Agenda de Produção")
+    .map(n => n.kind === "container" ? { ...n, children: limparIntegrados(n.children) } : n);
+  const original = custom ?? initialFromBase(base);
+  const source = { ...original, roots: limparIntegrados(original.roots) };
   const migrated = organizarMenusOperacionais(base, migrateStructure(source, base));
   const programs = extractPrograms(base);
   const placed = new Set<string>();
@@ -491,7 +494,7 @@ export function getEffectiveMainCustomization(
 
   const missing: CustomNode[] = [];
   for (const [id, program] of programs) {
-    if (program.system || program.footerAdmin || placed.has(id)) continue;
+    if (id === "Agenda de Produção" || program.system || program.footerAdmin || placed.has(id)) continue;
     if (program.originContainerId) {
       roots = insertInOrigin(roots, program.originContainerId, program.originContainerTitle, { kind: "program", programId: id });
       if (placed.has(id)) continue;

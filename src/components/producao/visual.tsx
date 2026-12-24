@@ -13,7 +13,6 @@ const FUNDO_TOM: Record<Tom, string> = { neutro: "bg-muted text-muted-foreground
 export const TELAS_PCP = [
   { id: "ordens", rotulo: "Ordens", para: "/producao/ordens", icone: Factory, dica: "Criar o que será produzido" },
   { id: "mesa", rotulo: "Mesa do Encarregado", para: "/producao/encarregado", icone: ClipboardList, dica: "Acompanhar o plano, antecipar faltas e simular horas extras" },
-  { id: "agenda", rotulo: "Agenda", para: "/producao/agenda", icone: CalendarClock, dica: "O ciclo de cada dia: máquinas, pessoas e matéria-prima" },
   { id: "setor", rotulo: "Rotina do Setor", para: "/producao/setor", icone: QrCode, dica: "O dia de cada máquina" },
   { id: "apontamento", rotulo: "Apontamento", para: "/producao/apontamento", icone: ClipboardPen, dica: "Registrar o que foi produzido" },
   { id: "metas", rotulo: "Metas", para: "/producao/metas", icone: Target, dica: "Meta do dia x produzido" },
