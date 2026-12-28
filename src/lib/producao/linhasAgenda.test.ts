@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linhasDaAgenda, materiaDaLinha, planoComNecessidades } from './linhasAgenda';
+import { linhasDaAgenda, materiaDaLinha, planoComNecessidades, prazoDaLinha } from './linhasAgenda';
 import { CONFIG_PADRAO, montarEntrada, type DadosProducao, type OrdemProducao } from './dadosProducao';
 import { planejar } from './planejamento';
 const ordem = (id: string, motivo: string, quantidade = 10): OrdemProducao => ({ id, numero: 1, produto_id: 'p', quantidade, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: '2026-12-30', data_necessaria: '2026-12-30', status: 'aberta', orcamento_id: motivo === 'pedido_cliente' ? 'pedido' : null, motivo, motivo_detalhe: null, unidade_id: 'u', reposicao_unidade_id: motivo === 'reposicao_estoque' ? 'u' : null, sequencia: 1, maquina_id: null, observacoes: null });
@@ -85,5 +85,23 @@ describe('itens de pedidos em aberto ainda sem ordem de produção', () => {
     expect(l[0]).toMatchObject({ id: 'a', faltaFinalizar: true, cliente: 'Cliente Pilar', reposicao: false, posicao: null });
     // Finalizada (concluída ou cancelada), a ordem deixa de ser carregada e some da lista.
     expect(linhasDaAgenda({ ...d, ordens: [] }, planejar(montarEntrada({ ...d, ordens: [] }, '2026-12-24')))).toHaveLength(0);
+  });
+});
+
+describe('alerta de prazo dos cartões', () => {
+  const o = (id: string, dataNecessaria: string, fim: string | null, atrasoDias: number, maquinaId = 'm', bloqueio: any = null) => ({ id, numero: 1, produtoId: 'p', dataNecessaria, inicio: fim, fim, atrasoDias, bloqueio, etapas: [{ maquinaId }], materiais: [], remanejada: false }) as any;
+  it('atrasado quando o prazo já venceu, contando os dias', () => {
+    expect(prazoDaLinha({ plano: o('a', '2026-12-25', '2026-12-30', 5) }, '2026-12-28')).toEqual({ situacao: 'atrasado', dias: 3 });
+    expect(prazoDaLinha({ pedidoId: 'x', necessidade: 'n', prazo: '2026-12-25' }, '2026-12-28')).toEqual({ situacao: 'atrasado', dias: 3 });
+  });
+  it('pode atrasar pela fila quando há ordem à frente na mesma máquina e pelo tempo de produção quando não há', () => {
+    const a = o('a', '2026-12-31', '2026-12-30', 0), b = o('b', '2026-12-30', '2027-01-02', 3), plano = { ordens: [a, b] } as any;
+    expect(prazoDaLinha({ plano: b }, '2026-12-28', plano)).toEqual({ situacao: 'risco', dias: 3, motivo: 'fila' });
+    expect(prazoDaLinha({ plano: b }, '2026-12-28', { ordens: [o('a', '2026-12-31', '2026-12-30', 0, 'outra'), b] } as any)).toEqual({ situacao: 'risco', dias: 3, motivo: 'tempo' });
+    expect(prazoDaLinha({ plano: a }, '2026-12-28', plano).situacao).toBe('no_prazo');
+  });
+  it('pode atrasar quando está bloqueado e a reposição sem ordem não tem prazo', () => {
+    expect(prazoDaLinha({ plano: o('a', '2026-12-31', null, 0, 'm', 'sem_materia') }, '2026-12-28')).toEqual({ situacao: 'risco', dias: 0, motivo: 'bloqueio' });
+    expect(prazoDaLinha({ necessidade: 'n', simulado: o('n', '2026-12-20', '2026-12-30', 10) }, '2026-12-28').situacao).toBe('sem_prazo');
   });
 });

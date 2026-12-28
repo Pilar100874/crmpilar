@@ -1,7 +1,7 @@
 import { montarEntrada, restante, type DadosProducao } from './dadosProducao';
 import { idNovaReposicao, reposicoesSugeridas, simularGeracao } from './geracaoAutomatica';
 import { comPedidosSemOrdem, idNovaDoPedido, necessidadesDePedidos } from './necessidadesPedidos';
-import { planejar, type Plano, type OrdemPlanejada, type MaterialPlanejado } from './planejamento';
+import { diasEntre, planejar, type Plano, type OrdemPlanejada, type MaterialPlanejado } from './planejamento';
 
 export interface LinhaAgenda {
   id: string; produtoId: string; cliente: string; reposicao: boolean;
@@ -11,6 +11,8 @@ export interface LinhaAgenda {
   plano?: OrdemPlanejada; necessidade?: string;
   /** Set on a customer item that still has no production order. */
   pedidoId?: string; prazo?: string;
+  /** For an item without an order: how it would run if the order were created now, after the queue. Never saved. */
+  simulado?: OrdemPlanejada;
   /** The whole quantity was already noted, but the order was not concluded yet: it stays listed until it is. */
   faltaFinalizar?: boolean;
   /** Raw materials of the item with the running balance left by everything ahead of it. */
@@ -49,9 +51,9 @@ export function linhasDaAgenda(d: DadosProducao, p: Plano, comNecessidades?: Pla
   }
   const dosPedidos: LinhaAgenda[] = necessidadesDePedidos(d).map(n => {
     const virtual = comNecessidades?.ordens.find(o => o.id === idNovaDoPedido(n));
-    return { id: `necessidade-pedido:${n.pedidoId}:${n.produtoId}`, produtoId: n.produtoId, cliente: n.cliente, reposicao: false, quantidade: n.quantidade, numero: null, posicao: null, pedido: n.pedidoId.slice(0, 8).toUpperCase(), pedidoId: n.pedidoId, prazo: virtual?.dataNecessaria, necessidade: n.detalhe, materiais: virtual?.materiais ?? [] };
+    return { id: `necessidade-pedido:${n.pedidoId}:${n.produtoId}`, produtoId: n.produtoId, cliente: n.cliente, reposicao: false, quantidade: n.quantidade, numero: null, posicao: null, pedido: n.pedidoId.slice(0, 8).toUpperCase(), pedidoId: n.pedidoId, prazo: virtual?.dataNecessaria, simulado: virtual, necessidade: n.detalhe, materiais: virtual?.materiais ?? [] };
   });
-  return [...linhas.filter(l => !l.reposicao), ...dosPedidos, ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
+  return [...linhas.filter(l => !l.reposicao), ...dosPedidos, ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, simulado: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s)), materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
 }
 
 export type SituacaoMateriaLinha = 'cobre' | 'aguarda_compra' | 'falta' | 'sem_dados';
@@ -60,4 +62,25 @@ export function materiaDaLinha(l: Pick<LinhaAgenda, 'materiais'>): { situacao: S
   if (!l.materiais.length) return { situacao: 'sem_dados', faltas: [] };
   const faltas = l.materiais.filter(m => (m.saldoDepois ?? 0) < -1e-9).map(m => ({ produtoId: m.produtoId, falta: Math.min(m.quantidade, -(m.saldoDepois ?? 0)), unidade: m.unidade, chegaEm: m.disponivelEm ?? null }));
   return { situacao: !faltas.length ? 'cobre' : faltas.every(f => f.chegaEm) ? 'aguarda_compra' : 'falta', faltas };
+}
+
+export type SituacaoPrazoLinha = 'atrasado' | 'risco' | 'no_prazo' | 'sem_prazo';
+/** Why an item still inside its deadline is forecast to miss it. */
+export type MotivoRisco = 'fila' | 'tempo' | 'bloqueio';
+/**
+ * Deadline alert of a line: late when the deadline already passed; at risk when the forecast ends after it —
+ * because of what runs ahead on the same machines, the time the item itself takes, or something blocking it.
+ */
+export function prazoDaLinha(l: Pick<LinhaAgenda, 'plano' | 'simulado' | 'prazo' | 'faltaFinalizar' | 'pedidoId' | 'necessidade'>, hoje: string, plano?: Plano): { situacao: SituacaoPrazoLinha; dias: number; motivo?: MotivoRisco } {
+  // A minimum-stock need has no promised date until it is approved.
+  if (l.necessidade != null && !l.pedidoId) return { situacao: 'sem_prazo', dias: 0 };
+  const p = l.plano ?? l.simulado, prazo = p?.dataNecessaria ?? l.prazo;
+  if (!prazo) return { situacao: 'sem_prazo', dias: 0 };
+  if (prazo < hoje) return { situacao: 'atrasado', dias: diasEntre(prazo, hoje) };
+  if (l.faltaFinalizar || !p) return { situacao: 'no_prazo', dias: 0 };
+  if (p.bloqueio || !p.fim) return { situacao: 'risco', dias: 0, motivo: 'bloqueio' };
+  if (p.atrasoDias <= 0) return { situacao: 'no_prazo', dias: 0 };
+  const maquinas = new Set(p.etapas.map(e => e.maquinaId)), posicao = plano?.ordens.findIndex(o => o.id === p.id) ?? -1;
+  const filaNaFrente = posicao > 0 && plano!.ordens.slice(0, posicao).some(o => o.etapas.some(e => maquinas.has(e.maquinaId)));
+  return { situacao: 'risco', dias: p.atrasoDias, motivo: filaNaFrente ? 'fila' : 'tempo' };
 }
