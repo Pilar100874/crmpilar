@@ -24,7 +24,7 @@ export interface DadosProducao {
   produzidos: { id: string; nome: string; codigo: string | null; unidade: string | null; ficha_producao: unknown }[];
   materias: { id: string; nome: string; codigo: string | null; unidade: string | null; estoque_saldo: number | null }[];
   ordens: OrdemProducao[];
-  pedidos: { created_at?: string; id: string; data_entrega_cliente: string | null; cliente: string; empresaId?: string | null; recebimentoPalete?: string | null }[];
+  pedidos: { /** Unit the customer order is sold from; it may differ from the unit that produces the item. */ unidadeId?: string | null; created_at?: string; id: string; data_entrega_cliente: string | null; cliente: string; empresaId?: string | null; recebimentoPalete?: string | null }[];
   /** Per-product shipping rules of the customers that have open orders. */
   regrasEnvio?: RegraEnvio[];
   compras: { produtoId: string; quantidade: number; data: string; numero?: number }[];

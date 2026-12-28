@@ -11,10 +11,16 @@ export const idNovaReposicao = (s: Pick<SugestaoReposicao, 'produtoId' | 'unidad
 export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
   const fichas = fichasDe(d);
   const unidadeUnica = (produtoId: string) => { const u = d.saldosUnidade.filter(s => s.produto_id === produtoId && Number(s.estoque_minimo) > 0); return u.length === 1 ? u[0].unidade_id : null; };
+  // An order made for a customer order covers the unit that order is sold from (where its quantity is committed),
+  // not the unit that produces it; an order without unit counts for the product's only unit with a minimum.
+  const unidadeDoPedido = (o: OrdemProducao) => {
+    const pedido = o.orcamento_id ? d.pedidos.find(p => p.id === o.orcamento_id) ?? d.pedidosAbertos?.find(p => p.id === o.orcamento_id) : undefined;
+    return pedido && 'unidadeId' in pedido && pedido.unidadeId !== undefined ? pedido.unidadeId ?? unidadeUnica(o.produto_id) : o.unidade_id;
+  };
   return sugerirReposicao(
     d.saldosUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo), minimo: Number(s.estoque_minimo) })),
     // Everything being produced into the unit's stock: replenishment and what customer orders are waiting for.
-    [...d.ordens.filter(o => o.motivo === 'reposicao_estoque' || pedidoPrioritario(o)).map(o => ({ produtoId: o.produto_id, reposicaoUnidadeId: o.reposicao_unidade_id ?? o.unidade_id, restante: restante(o) })),
+    [...d.ordens.filter(o => o.motivo === 'reposicao_estoque' || pedidoPrioritario(o)).map(o => ({ produtoId: o.produto_id, reposicaoUnidadeId: o.reposicao_unidade_id ?? unidadeDoPedido(o), restante: restante(o) })),
       // Customer items still without an order are listed on their own, so they are not asked again as replenishment.
       ...necessidadesDePedidos(d).map(n => ({ produtoId: n.produtoId, reposicaoUnidadeId: n.unidadeId ?? unidadeUnica(n.produtoId), restante: n.quantidade }))],
     Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),

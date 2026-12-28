@@ -44,4 +44,12 @@ describe('ordens criadas sozinhas pelo planejamento', () => {
     const doPedido = dados({ pedidosAbertos: [pedido()], saldosAcabados: [], ordens: [ordem({ quantidade: 30, quantidade_produzida: 12, orcamento_id: 'ped', motivo: 'pedido_cliente', reposicao_unidade_id: null })] });
     expect(ordensAGerar(doPedido, HOJE)).toEqual([]);
   });
+  it('pedido vendido por uma unidade e produzido em outra não gera reposição a mais na unidade que vende', () => {
+    // Filial "v" vende 30 (mínimo 10, saldo 10); a matriz "u" produz. A ordem do pedido cobre o que está prometido na filial.
+    const base = dados({ unidades: [{ id: 'u', nome: 'Matriz' }, { id: 'v', nome: 'Filial' }], saldosUnidade: [{ produto_id: 'p', unidade_id: 'v', saldo: 10, estoque_minimo: 10 }],
+      comprometidos: [{ produtoId: 'p', unidadeId: 'v', quantidade: 30, pedidos: 1 }], pedidos: [{ id: 'ped', cliente: 'Cliente', data_entrega_cliente: null, unidadeId: 'v' }],
+      pedidosAbertos: [{ ...pedido(), unidadeId: 'v' }], saldosAcabados: [{ produtoId: 'p', unidadeId: 'v', saldo: 10 }] });
+    const comOrdem = { ...base, ordens: [ordem({ quantidade: 30, orcamento_id: 'ped', motivo: 'pedido_cliente', reposicao_unidade_id: null, unidade_id: 'u' })] };
+    expect(ordensAGerar(comOrdem, HOJE).filter(o => o.reposicao_unidade_id)).toEqual([]);
+  });
 });
