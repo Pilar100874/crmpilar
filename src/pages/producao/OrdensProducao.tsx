@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Ban, Bot, Boxes, CalendarX, Hourglass, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Boxes, CalendarX, Hourglass, Info, CalendarDays, PackageCheck, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,12 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Chip, Titulo } from "@/components/producao/comum";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
 import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
 import { GerarProducaoAutomatica } from "@/components/producao/GerarProducaoAutomatica";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
-import { Carregando, ComoUsar, Dica, ErroCarga, EstadoVazio, Indicador, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
+import { Carregando, Dica, ErroCarga, EstadoVazio, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { cn } from "@/lib/utils";
 import { SeletorProduto, type ProdutoOpcao } from "@/components/pedidos/SeletorProduto";
@@ -140,16 +141,25 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
   const filtros = FILTROS.filter(f => (unified ? !["concluida", "cancelada"].includes(f.id) : f.id !== "pendentes"));
   return (
     <div className="min-w-0 space-y-3" data-testid="ordens-producao">
-      {!novo && !unified && aba === "ordens" && <div className="flex flex-wrap justify-end gap-2"><Button onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Nova ordem</Button></div>}
+      {!unified && <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3">
+        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">Ordens de produção</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Dialog><DialogTrigger asChild><Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs"><Info className="h-3.5 w-3.5" />Ajuda e legenda</Button></DialogTrigger>
+            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Ordens de produção: ajuda e legenda</DialogTitle><DialogDescription>Entenda os sinais e o caminho de cada ordem.</DialogDescription></DialogHeader>
+              <div className="space-y-4 text-sm">
+                <section className="space-y-2"><h3 className="font-semibold">Situações</h3>{Object.entries(STATUS_VISUAL).map(([id, st]) => <div key={id} className="flex items-start gap-2"><Chip tom={st.tom}>{st.rotulo}</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">{id === "aberta" ? "Ordem criada, ainda não iniciada." : id === "em_producao" ? "Produção em andamento." : id === "concluida" ? "Ordem finalizada." : "Ordem cancelada."}</p></div>)}<div className="flex items-start gap-2"><Chip tom="ruim">Previsão vencida</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">Ordem aberta ou em produção com previsão anterior a hoje.</p></div></section>
+                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova ordem e siga as etapas: produto, motivo e prazo.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
+                <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">A barra indica a quantidade produzida em relação à planejada. Perda mostra a quantidade registrada como perda; 100% produzido não substitui a conclusão da ordem.</p>
+              </div>
+            </DialogContent>
+          </Dialog>
+          {!novo && aba === "ordens" && <Button size="sm" className="h-8 gap-1 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova ordem</Button>}
+        </div>
+      </div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
-        {!unified && <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}</TabsTrigger>)}</TabsList>}
+        {!unified && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0 md:grid-cols-4">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : id === "automatico" ? "Geração automática" : id === "reposicao" ? "Reposição de estoque" : "Configuração"}</span></TabsTrigger>)}</TabsList>}
         <TabsContent value="ordens" className="mt-0 space-y-3">
-      {!unified && <ComoUsar id="ordens" passos={[
-        { titulo: "Crie a ordem", texto: "Toque em Nova ordem e siga as três etapas: produto, motivo e prazo." },
-        { titulo: "A fila organiza sozinha", texto: "A ordem entra em O que produzir, onde o sistema calcula a previsão e você muda a sequência." },
-        { titulo: "Aponte a produção", texto: "Ao fim do dia, registre o que foi produzido em Apontamento ou na Rotina do Setor." },
-        { titulo: "Conclua", texto: "Com tudo produzido, conclua a ordem no Apontamento: o produto entra no estoque." },
-      ]} />}
+
 
       {novo && (
         <Card className="border-primary/40" data-testid="nova-ordem"><CardContent className="space-y-3 p-3 sm:p-4">
@@ -196,16 +206,10 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
       )}
 
       {(unified || !!lista.length) && <>
-        {!unified && <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="ordens-resumo">
-          <Indicador icone={ListChecks} rotulo="Em andamento" valor={doFiltro("andamento").length} tom="primario" aoClicar={() => definir("situacao", "andamento")} />
-          <Indicador icone={PlayCircle} rotulo="Em produção agora" valor={doFiltro("em_producao").length} tom="bom" aoClicar={() => definir("situacao", "em_producao")} />
-          <Indicador icone={CalendarX} rotulo="Previsão vencida" valor={doFiltro("atrasadas").length} tom={doFiltro("atrasadas").length ? "ruim" : "bom"} aoClicar={() => definir("situacao", "atrasadas")} />
-          <Indicador icone={CircleCheck} rotulo="Concluídas" valor={doFiltro("concluida").length} aoClicar={() => definir("situacao", "concluida")} />
-        </div>}
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens" data-testid="ordens-filtros">{filtros.map(f => { const ativo = situacao === f.id, Icone = ICONE_FILTRO[f.id] ?? LayoutList, total = doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0) + (unified && ["todas", "andamento", "pendentes"].includes(f.id) && dadosPcp ? necessidadesDePedidos(dadosPcp).length : 0);
             return <Button key={f.id} type="button" role="tab" aria-selected={ativo} variant="ghost" title={f.rotulo} onClick={() => definir("situacao", f.id)} aria-label={f.rotulo} className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium transition-colors sm:flex-none", ativo ? "bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary" : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground")}>
-              <Icone className="h-4 w-4 shrink-0" /><span className="hidden min-w-0 truncate md:inline">{ROTULO_CURTO[f.id] ?? f.rotulo}</span>
+              <Icone className="h-4 w-4 shrink-0" /><span className="hidden min-w-0 truncate md:inline">{(unified ? ROTULO_CURTO[f.id] : ({ atrasadas: "Vencidas", andamento: "Em andamento" } as Record<string, string>)[f.id]) ?? f.rotulo}</span>
               <span className={cn("flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold", ativo ? "bg-primary text-primary-foreground" : "bg-background text-foreground/70")}>{total > 99 ? "99+" : total}</span>
             </Button>; })}</div>
           <div className="relative w-full sm:w-52"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 rounded-full pl-8 text-xs" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
@@ -228,33 +232,40 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
         </>; }}
         renderizarReposicao={l => l.pedidoId ? <CriarOrdemPedido key={l.id} dados={dadosPcp} linha={l} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} /> : <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} compact produtoId={l.produtoId} unidadeId={l.id.split(":")[2]} recarregar={() => { recarregarPcp(); carregar(); }} />}
       />)}
-      <div className={unified ? "grid gap-2" : "grid gap-3 lg:grid-cols-2"}>
-        {visiveis.filter(() => !unified).map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (
-          <Card key={o.id} data-testid="ordem-producao" className={cn("transition-shadow hover:shadow-md", o.motivo === "reposicao_estoque" && "border-success/30 bg-success/5", atrasada(o) && "border-destructive/50")}><CardContent className="space-y-2.5 p-3">
-            <div className="flex flex-wrap items-start gap-2">
-              <div className="min-w-0 flex-1 basis-40"><p className="text-xs text-muted-foreground">OP nº {o.numero}</p><p className="break-words font-medium leading-snug">{o.produtos?.nome}</p></div>
-              <Chip tom={st.tom}>{st.rotulo}</Chip>
-              {atrasada(o) && <Chip tom="ruim">Previsão vencida</Chip>}
-              {o.status !== "concluida" && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Excluir ordem de produção" onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>}
-            </div>
-            <p className="text-sm font-medium text-primary" data-testid="motivo-producao">{rotuloMotivo({ motivo: o.motivo, pedido: curto(o.orcamento_id), unidade: unidades.find((u) => u.id === o.reposicao_unidade_id)?.nome })}{o.motivo_detalhe && <span className="font-normal text-muted-foreground"> · {o.motivo_detalhe}</span>}</p>
-            <div className="space-y-1"><Progress value={feito} className="h-2" aria-label="Quanto já foi produzido" />
-              <p className="text-sm text-muted-foreground">Produzido <strong className="text-foreground">{qtd(o.quantidade_produzida)}</strong> de {qtd(o.quantidade)} ({Math.round(feito)}%) · perda {qtd(o.quantidade_perda)} · criada em {dataBr(o.created_at)}
-                {o.orcamento_id && <> · <Link className="underline" to={`/monitor-pedidos?aba=pedido&pedido=${o.orcamento_id}`}>pedido {curto(o.orcamento_id)}</Link></>}</p></div>
-            {o.observacoes && <p className="rounded-md bg-muted/50 px-2 py-1 text-xs text-muted-foreground">{o.observacoes}</p>}
-            <div className="flex flex-wrap items-end gap-2 border-t pt-2">
-              <label className="space-y-1 text-xs text-muted-foreground">Previsão
-                <Input type="date" className="h-8 w-36" defaultValue={o.data_prevista} disabled={["concluida", "cancelada"].includes(o.status)}
-                  onBlur={(e) => e.target.value && e.target.value !== o.data_prevista && atualizar(o.id, { data_prevista: e.target.value })} />
-              </label>
-              <label className="space-y-1 text-xs text-muted-foreground">Situação
-                <Select value={o.status} disabled={o.status === "concluida"} onValueChange={(v) => atualizar(o.id, { status: v })}>
-                  <SelectTrigger className="h-8 w-36" aria-label="Situação da ordem de produção"><SelectValue /></SelectTrigger>
-                  <SelectContent>{STATUS.filter(([v]) => v !== "concluida" || o.status === "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent>
-                </Select></label>
-              {emAndamento(o) && <Button size="sm" variant="outline" className="h-8" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>}
-            </div>
-          </CardContent></Card>
+      {!unified && !!visiveis.length && <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="font-medium">{visiveis.length} {visiveis.length === 1 ? "ordem" : "ordens"}{situacao !== "todas" || busca ? " neste filtro" : " cadastradas"}</span><span className="hidden sm:inline">Acompanhe o progresso e ajuste a previsão.</span></div>}
+      <div className="grid min-w-0 gap-2">
+        {visiveis.filter(() => !unified).map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0;
+          const Icone = o.orcamento_id ? ShoppingBag : MOTIVO_VISUAL[o.motivo]?.icone ?? Factory;
+          return (
+          <Card key={o.id} data-testid="ordem-producao" className={cn("min-w-0 overflow-hidden rounded-xl shadow-none transition-colors hover:border-primary/40", atrasada(o) && "border-destructive/40")}>
+            <CardContent className="p-0">
+              <div className="flex min-w-0 items-start gap-2.5 p-3">
+                <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", o.motivo === "reposicao_estoque" ? "bg-success/10 text-success" : "bg-primary/10 text-primary")}><Icone className="h-4 w-4" /></span>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="text-[11px] font-semibold text-muted-foreground">OP nº {o.numero}</span><Chip tom={st.tom}>{st.rotulo}</Chip>{atrasada(o) && <Chip tom="ruim">Previsão vencida</Chip>}</div><h3 className="mt-1 break-words text-sm font-semibold leading-snug">{o.produtos?.nome}</h3>
+                  <p className="mt-1 break-words text-xs text-muted-foreground" data-testid="motivo-producao">{rotuloMotivo({ motivo: o.motivo, pedido: curto(o.orcamento_id), unidade: unidades.find((u) => u.id === o.reposicao_unidade_id)?.nome })}{o.motivo_detalhe && <> · {o.motivo_detalhe}</>}{o.orcamento_id && <> · <Link className="text-primary underline underline-offset-2" to={`/monitor-pedidos?aba=pedido&pedido=${o.orcamento_id}`}>Ver pedido</Link></>}</p>
+                </div>
+                {o.status !== "concluida" && <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive" aria-label="Excluir ordem de produção" onClick={() => setExcluir(o)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+              </div>
+              <div className="grid min-w-0 grid-cols-2 gap-3 px-3 pb-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="col-span-2 min-w-0 sm:col-span-1"><div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-1 text-xs"><span className="inline-flex items-center gap-1 text-muted-foreground"><PackageCheck className="h-3.5 w-3.5" />Produzido <strong className="font-semibold tabular-nums text-foreground">{qtd(o.quantidade_produzida)} / {qtd(o.quantidade)}</strong></span><span className="font-semibold tabular-nums">{Math.round(feito)}%</span></div><Progress value={feito} className="h-1.5" aria-label="Quanto já foi produzido" /></div>
+                <div className="min-w-0 border-l pl-3"><p className="text-[10px] text-muted-foreground">Perda registrada</p><p className="mt-0.5 text-xs font-medium tabular-nums">{qtd(o.quantidade_perda)}</p></div>
+                <div className="min-w-0 border-l pl-3"><p className="flex items-center gap-1 text-[10px] text-muted-foreground"><CalendarDays className="h-3 w-3" />Criada em</p><p className="mt-0.5 text-xs font-medium">{dataBr(o.created_at)}</p></div>
+              </div>
+              {o.observacoes && <p className="mx-3 mb-3 break-words rounded-md bg-muted/50 px-2 py-1.5 text-xs text-muted-foreground">{o.observacoes}</p>}
+              <div className="flex min-w-0 flex-wrap items-end gap-2 border-t bg-muted/30 px-3 py-2">
+                <label className="min-w-0 flex-1 basis-32 space-y-1 text-[10px] text-muted-foreground">Previsão
+                  <Input type="date" className="h-8 w-full bg-background text-xs" aria-label={`Previsão da OP nº ${o.numero}`} defaultValue={o.data_prevista} disabled={["concluida", "cancelada"].includes(o.status)} onBlur={(e) => e.target.value && e.target.value !== o.data_prevista && atualizar(o.id, { data_prevista: e.target.value })} />
+                </label>
+                <label className="min-w-0 flex-1 basis-32 space-y-1 text-[10px] text-muted-foreground">Situação
+                  <Select value={o.status} disabled={o.status === "concluida"} onValueChange={(v) => atualizar(o.id, { status: v })}>
+                    <SelectTrigger className="h-8 w-full bg-background text-xs" aria-label="Situação da ordem de produção"><SelectValue /></SelectTrigger>
+                    <SelectContent>{STATUS.filter(([v]) => v !== "concluida" || o.status === "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent>
+                  </Select>
+                </label>
+                {emAndamento(o) && <Button size="sm" variant="outline" className="h-8 gap-1.5 bg-background text-xs" asChild><Link to="/producao/apontamento"><PlayCircle className="h-3.5 w-3.5" />Apontar e concluir</Link></Button>}
+              </div>
+            </CardContent>
+          </Card>
         ); })}
       </div>
 
