@@ -21,8 +21,8 @@ export function CriarOrdemPedido({ dados, linha, hoje, usuarioId, estabeleciment
     if (error) return toast.error(mensagemErro(error, "Não foi possível criar a ordem de produção do pedido"));
     toast.success("Ordem de produção criada e colocada na fila"); recarregar();
   };
-  return <div className="mt-2 flex flex-wrap items-end gap-2 rounded-md border p-2" data-testid="criar-ordem-pedido">
-    <label className="space-y-1 text-xs text-muted-foreground">Quantidade a produzir<Input className="h-8 w-28" inputMode="decimal" value={quantidade} onChange={e => setQuantidade(e.target.value)} /></label>
-    <Button size="sm" disabled={gravando} onClick={criar}><Plus className="mr-1 h-3.5 w-3.5" />Criar ordem de produção</Button>
+  return <div className="flex flex-wrap items-center gap-1.5" data-testid="criar-ordem-pedido">
+    <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Qtd.<Input aria-label="Quantidade a produzir" className="h-7 w-20 text-xs" inputMode="decimal" value={quantidade} onChange={e => setQuantidade(e.target.value)} /></label>
+    <Button size="sm" className="h-7 px-2.5 text-xs" disabled={gravando} onClick={criar}><Plus className="mr-1 h-3.5 w-3.5" />Criar ordem</Button>
   </div>;
 }

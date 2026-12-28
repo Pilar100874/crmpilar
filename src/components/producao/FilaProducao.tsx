@@ -15,6 +15,9 @@ import { EstadoVazio, OpcaoCartao } from "./visual";
 
 type Fila = { id: string; maquinaId: string | null; nivel: number | null }[];
 export interface ControlesFilaAgenda {
+  /** The grouping tool, shown by the list in its own title row. */
+  juntar?: { ativo: boolean; alternar: () => void };
+  podeLiberar?: boolean;
   plano: Plano; simulando: boolean; gravando: boolean;
   /** Queue being shown (saved or simulated), so the caller can cascade balances past it. */
   fila: Fila;
@@ -82,7 +85,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
   if (!fila.length && painel === "automatico") return <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />;
   if (!fila.length && !renderizarLinhas) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem de produção aberta" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Criar ordem de produção</Link></Button><Button size="sm" variant="outline" onClick={() => setPainel("automatico")}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button></div>}>A fila se forma com as ordens abertas. Crie uma ordem ou aprove uma sugestão na aba Reposição de estoque.</EstadoVazio>;
   return <div className="space-y-3" data-testid="fila-producao">
-    {renderizarLinhas && <div className="flex flex-wrap gap-2" aria-label="Ferramentas da produção">{!semGeracao && <Button size="sm" variant="outline" onClick={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button>}<Button type="button" variant="ghost" aria-pressed={painel === "juntar"} onClick={() => setPainel(painel === "juntar" ? "" : "juntar")} className={cn("h-8 gap-1 rounded-md border px-2.5 text-xs font-semibold transition-colors", painel === "juntar" ? "border-primary/50 bg-primary/10 text-primary" : "border-border/60 bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground")}><Layers className="h-3.5 w-3.5" />Juntar itens</Button></div>}
+    {renderizarLinhas && !semGeracao && <div className="flex flex-wrap gap-2" aria-label="Ferramentas da produção">{!semGeracao && <Button size="sm" variant="outline" onClick={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button>}</div>}
     {!renderizarLinhas && <section className="grid gap-2 lg:grid-cols-3" aria-label="Como montar a produção" data-testid="metodo-producao">
       <OpcaoCartao testId="metodo-automatico" icone={Bot} titulo="Gerar tudo automaticamente" texto="O sistema monta a fila sozinho. Você só informa quem veio trabalhar e se há máquina em manutenção." marcado={painel === "automatico"} aoEscolher={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }} />
       <OpcaoCartao testId="metodo-prioridade" icone={Star} titulo="Definir o que é prioridade" texto="Toque na estrela de um pedido ou de uma reposição de estoque para produzir antes de todo o resto." marcado={false} aoEscolher={() => { setPainel(""); document.querySelector('[data-testid="ordem-fila"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); }} lado={<span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{fila.filter(x => x.nivel === 2).length} marcada(s)</span>} />
@@ -107,7 +110,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
         <Button size="sm" variant="outline" disabled={g.travado} onClick={() => juntar([g])}>Juntar e simular</Button>
       </div>)}
     </CardContent></Card>}
-    <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Como funcionam as prioridades e as travas?</summary><p className="pt-2">A fila segue três níveis: o que você marcou como prioridade, depois os pedidos de clientes e, por fim, a reposição de estoque. Dentro de cada nível vale a data de entrega, e você pode subir ou descer as ordens. Toda mudança é uma simulação até você aprovar. Pedido com entrega programada pelo vendedor fica com a posição travada: nenhuma outra ordem passa à frente dele{podeLiberar ? "; você tem permissão para liberar a posição" : ""}.</p></details>
+    <details className={cn("text-xs text-muted-foreground", renderizarLinhas && semGeracao && "hidden")}><summary className="cursor-pointer">Como funcionam as prioridades e as travas?</summary><p className="pt-2">A fila segue três níveis: o que você marcou como prioridade, depois os pedidos de clientes e, por fim, a reposição de estoque. Dentro de cada nível vale a data de entrega, e você pode subir ou descer as ordens. Toda mudança é uma simulação até você aprovar. Pedido com entrega programada pelo vendedor fica com a posição travada: nenhuma outra ordem passa à frente dele{podeLiberar ? "; você tem permissão para liberar a posição" : ""}.</p></details>
     {simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
       <Titulo>Simulação — nada foi alterado na produção ainda</Titulo>
       {!impacto.alteradas.length && <p className="text-sm text-muted-foreground">Esta mudança não altera a previsão de nenhuma ordem.</p>}
@@ -136,7 +139,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>)}
     </CardContent></Card>}
 
-    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, fila, acoes: id => {
+    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, fila, podeLiberar, juntar: { ativo: painel === "juntar", alternar: () => setPainel(painel === "juntar" ? "" : "juntar") }, acoes: id => {
       const i = fila.findIndex(x => x.id === id), f = fila[i];
       const podeSubir = !gravando && i > 0 && podeMover(id, i - 1), podeDescer = !gravando && i >= 0 && i < fila.length - 1 && podeMover(id, i + 1);
       return { podeSubir, podeDescer, travada: travadas.has(id), prioridade: f?.nivel === 2, podeLiberar: !gravando && !!podeLiberar && travadas.has(id),

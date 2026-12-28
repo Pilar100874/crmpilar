@@ -33,6 +33,15 @@ export function ReposicaoProducao({ dados, hoje, usuarioId, estabelecimentoId, r
     toast.success("Ordens de reposição criadas e colocadas na fila"); recarregar();
   };
 
+  if (compact) return <div className="flex flex-wrap items-center gap-1.5" data-testid="reposicao-producao">{sugestoes.map(s => {
+    const v = valores(s), mudar = (campo: "quantidade" | "prazo", valor: string) => setEdicao({ ...edicao, [chave(s)]: { ...edicao[chave(s)], [campo]: valor } });
+    return <div key={chave(s)} className="flex flex-wrap items-center gap-1.5" data-testid="sugestao-reposicao">
+      <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Qtd.<Input aria-label="Quantidade" className="h-7 w-20 text-xs" inputMode="decimal" value={v.quantidade} onChange={e => mudar("quantidade", e.target.value)} /></label>
+      <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Prazo<Input aria-label="Prazo" className="h-7 w-32 text-xs" type="date" min={hoje} value={v.prazo} onChange={e => mudar("prazo", e.target.value)} /></label>
+      <Button size="sm" className="h-7 px-2.5 text-xs" disabled={gravando} onClick={() => aprovar([s])}>Aprovar e criar ordem</Button>
+    </div>;
+  })}</div>;
+
   return <Card data-testid="reposicao-producao"><CardContent className="space-y-3 p-3">
     {!compact && <Titulo lado={sugestoes.length > 1 && <Button size="sm" disabled={gravando} onClick={() => aprovar(sugestoes)}>Aprovar todas</Button>}><Boxes className="mr-1 inline h-4 w-4" />Reposição de estoque sugerida</Titulo>}
     {!compact && <p className="text-xs text-muted-foreground">Produtos produzidos na empresa cujo saldo da unidade, descontado o que já está prometido em pedidos aprovados e ainda não faturados e somado ao que está em produção para ela, fica abaixo do estoque mínimo da unidade.</p>}
