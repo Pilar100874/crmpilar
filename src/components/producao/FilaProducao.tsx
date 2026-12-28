@@ -30,7 +30,7 @@ const NIVEIS: Record<number, string> = { 2: "Prioridade definida por você", 1: 
 const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "Sem matéria-prima nem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
 
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
-export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas, semGeracao }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode; /** Order creation lives elsewhere: keep only the sequencing tools. */ semGeracao?: boolean }) {
+export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas, semGeracao, somenteAjustes }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode; /** Order creation lives elsewhere: keep only the sequencing tools. */ semGeracao?: boolean; somenteAjustes?: boolean }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
   const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })), [dados, hoje]);
   const [painel, setPainel] = useState<"" | "automatico" | "juntar">("");
@@ -92,7 +92,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       <OpcaoCartao testId="metodo-juntar" icone={Layers} titulo="Juntar itens" texto="Produza em sequência itens iguais ou de mesma matéria-prima e máquina, se você quiser." marcado={painel === "juntar"} aoEscolher={() => setPainel(painel === "juntar" ? "" : "juntar")} />
     </section>}
     {painel === "automatico" && <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />}
-    {painel === "juntar" && <Card data-testid="juntar-itens"><CardContent className="space-y-2 p-3">
+    {!somenteAjustes && painel === "juntar" && <Card data-testid="juntar-itens"><CardContent className="space-y-2 p-3">
       <Titulo lado={grupos.some(g => !g.travado && !g.piora && g.economiaMinutos > 0) && <Button size="sm" variant="outline" onClick={() => juntar(grupos.filter(g => !g.travado && !g.piora && g.economiaMinutos > 0))}>Juntar o melhor sem atraso</Button>}><Layers className="mr-1 inline h-4 w-4 text-primary" />Itens que podem ser produzidos juntos</Titulo>
       <p className="text-xs text-muted-foreground">Cada ordem continua separada, com o seu pedido e motivo, mas roda uma atrás da outra, sem preparar a máquina de novo. Quando um pedido de cliente e uma reposição têm o mesmo item, a reposição sobe para rodar junto com o pedido. Escolha um grupo para simular; nada muda até você aprovar.</p>
       {!grupos.length ? <Vazio>Não há itens iguais nem de mesma matéria-prima e máquina separados na fila.</Vazio> : grupos.map(g => <div key={g.tipo + g.chave} data-testid="grupo-possivel" className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-2", g.travado && "bg-muted/40")}>
@@ -111,7 +111,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>)}
     </CardContent></Card>}
     <details className={cn("text-xs text-muted-foreground", renderizarLinhas && semGeracao && "hidden")}><summary className="cursor-pointer">Como funcionam as prioridades e as travas?</summary><p className="pt-2">A fila segue três níveis: o que você marcou como prioridade, depois os pedidos de clientes e, por fim, a reposição de estoque. Dentro de cada nível vale a data de entrega, e você pode subir ou descer as ordens. Toda mudança é uma simulação até você aprovar. Pedido com entrega programada pelo vendedor fica com a posição travada: nenhuma outra ordem passa à frente dele{podeLiberar ? "; você tem permissão para liberar a posição" : ""}.</p></details>
-    {simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
+    {!somenteAjustes && simulando && <Card className="border-primary/50 bg-primary/5" data-testid="impacto-simulacao"><CardContent className="space-y-2 p-3">
       <Titulo>Simulação — nada foi alterado na produção ainda</Titulo>
       {!impacto.alteradas.length && <p className="text-sm text-muted-foreground">Esta mudança não altera a previsão de nenhuma ordem.</p>}
       {!!impacto.novasAtrasadas.length && <div className="space-y-1"><p className="text-sm font-medium text-destructive">{impacto.novasAtrasadas.length} ordem(ns) passam a atrasar:</p>
@@ -139,7 +139,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>)}
     </CardContent></Card>}
 
-    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, fila, podeLiberar, juntar: { ativo: painel === "juntar", alternar: () => setPainel(painel === "juntar" ? "" : "juntar") }, acoes: id => {
+    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, fila, podeLiberar, juntar: somenteAjustes ? undefined : { ativo: painel === "juntar", alternar: () => setPainel(painel === "juntar" ? "" : "juntar") }, acoes: id => {
       const i = fila.findIndex(x => x.id === id), f = fila[i];
       const podeSubir = !gravando && i > 0 && podeMover(id, i - 1), podeDescer = !gravando && i >= 0 && i < fila.length - 1 && podeMover(id, i + 1);
       return { podeSubir, podeDescer, travada: travadas.has(id), prioridade: f?.nivel === 2, podeLiberar: !gravando && !!podeLiberar && travadas.has(id),

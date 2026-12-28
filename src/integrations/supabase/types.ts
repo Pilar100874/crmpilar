@@ -26627,6 +26627,49 @@ export type Database = {
         }
         Relationships: []
       }
+      producao_ajustes_itens: {
+        Row: {
+          atualizado_por: string | null
+          data_producao: string
+          estabelecimento_id: string
+          item_id: string
+          quantidade: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          atualizado_por?: string | null
+          data_producao: string
+          estabelecimento_id: string
+          item_id: string
+          quantidade?: number | null
+          updated_at?: string
+        }
+        Update: {
+          atualizado_por?: string | null
+          data_producao?: string
+          estabelecimento_id?: string
+          item_id?: string
+          quantidade?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_ajustes_itens_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_ajustes_itens_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_apontamentos: {
         Row: {
           created_at: string
@@ -27480,6 +27523,7 @@ export type Database = {
           created_at: string
           data_necessaria: string | null
           data_prevista: string
+          data_producao_ajustada: string | null
           estabelecimento_id: string
           estoque_lancado_em: string | null
           id: string
@@ -27508,6 +27552,7 @@ export type Database = {
           created_at?: string
           data_necessaria?: string | null
           data_prevista: string
+          data_producao_ajustada?: string | null
           estabelecimento_id: string
           estoque_lancado_em?: string | null
           id?: string
@@ -27535,6 +27580,7 @@ export type Database = {
           created_at?: string
           data_necessaria?: string | null
           data_prevista?: string
+          data_producao_ajustada?: string | null
           estabelecimento_id?: string
           estoque_lancado_em?: string | null
           id?: string
@@ -38701,6 +38747,7 @@ export type Database = {
       }
       port_is_gestor: { Args: { _user_id: string }; Returns: boolean }
       port_is_staff: { Args: { _user_id: string }; Returns: boolean }
+      producao_ajustar_itens: { Args: { p_itens: Json }; Returns: undefined }
       producao_analise_periodo: {
         Args: { p_fim: string; p_inicio: string }
         Returns: Json

@@ -1,0 +1,2 @@
+ALTER POLICY "Internos leem ajustes de producao" ON public.producao_ajustes_itens USING ((SELECT public.is_usuario_interno((SELECT auth.uid()))) AND estabelecimento_id = (SELECT public.get_auth_user_estabelecimento_id()));
+DO $$ DECLARE definicao text; BEGIN SELECT pg_get_functiondef('public.producao_ajustar_itens(jsonb)'::regprocedure) INTO definicao; definicao := replace(definicao, 'WHERE auth_id = auth.uid()', 'WHERE auth_user_id = auth.uid()'); EXECUTE definicao; END $$;

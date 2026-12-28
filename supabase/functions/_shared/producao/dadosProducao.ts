@@ -9,9 +9,11 @@ export interface OrdemProducao {
   status: string; orcamento_id: string | null; motivo: string | null; motivo_detalhe: string | null; unidade_id: string | null; reposicao_unidade_id: string | null; sequencia: number; maquina_id: string | null; observacoes: string | null;
   /** Queue level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */
   prioridade_nivel?: number | null;
+  data_producao_ajustada?: string | null;
 }
 export interface DadosProducao {
   config: ConfigProducao;
+  ajustesItens?: { item_id: string; data_producao: string; quantidade: number | null }[];
   /** Production sectors with their supervisor; every machine points to one through setor_id. */
   setores?: SetorProducao[];
   maquinas: { id: string; nome: string; em_manutencao: boolean; unidade_id: string | null; setor_id?: string | null; limpeza_minutos: number; limpeza_quando: 'fim_ordem' | 'troca_produto' | 'fim_dia' }[];
@@ -62,6 +64,10 @@ export function prazoPadrao(c: ConfigProducao, criadoEm: string): string {
   return data;
 }
 export function prazoDaOrdem(d: DadosProducao, o: OrdemProducao, hoje: string): string {
+  const chave = o.id.replace(/^novopedido:/, "necessidade-pedido:").replace(/^nova:/, "necessidade:");
+  const ajuste = d.ajustesItens?.find(a => a.item_id === chave);
+  if (ajuste) return ajuste.data_producao;
+  if (o.data_producao_ajustada) return o.data_producao_ajustada;
   const pedido = d.pedidos.find(p => p.id === o.orcamento_id);
   return pedido?.data_entrega_cliente || o.data_necessaria || prazoPadrao(d.config, pedido?.created_at || o.created_at || hoje);
 }

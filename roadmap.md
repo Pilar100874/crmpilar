@@ -256,3 +256,7 @@
 - [x] Sequência do dia com troca de funcionário entre máquinas e pessoas extras, valendo mais que a sugestão.
 - [x] Aprovação do dia liberando a TV e conferência dos apontamentos; dias futuros visíveis e ajustáveis.
 - [x] Conferido em computador, tablet e celular com gravações simuladas, sem alterar dados reais.
+
+## Ajustes em O que produzir
+- [x] Retirar criação/aprovação e ações concorrentes; ajustar datas de todos e quantidade só de estoque mínimo, sem criar ordem.
+- [x] Guardar ajustes e recalcular necessidades; 213 testes passaram, tela conferida em 1280/1076/411 com gravações simuladas, ajuste temporário gravado/relido/removido e lote inválido recusado integralmente. Consumo do ajuste ao criar ordem conferido por revisão, sem criar ordem real.

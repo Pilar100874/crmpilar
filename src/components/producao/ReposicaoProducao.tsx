@@ -17,7 +17,7 @@ export function ReposicaoProducao({ dados, hoje, usuarioId, estabelecimentoId, r
   const sugestoes = useMemo(() => reposicoesSugeridas(dados).filter(s => (!produtoId || s.produtoId === produtoId) && (!unidadeId || s.unidadeId === unidadeId)), [dados, produtoId, unidadeId]);
   const [edicao, setEdicao] = useState<Record<string, { quantidade?: string; prazo?: string }>>({}), [gravando, setGravando] = useState(false);
   const chave = (s: SugestaoReposicao) => `${s.produtoId}|${s.unidadeId}`;
-  const valores = (s: SugestaoReposicao) => ({ quantidade: edicao[chave(s)]?.quantidade ?? String(s.sugerido).replace(".", ","), prazo: edicao[chave(s)]?.prazo ?? somarDias(hoje, 7) });
+  const valores = (s: SugestaoReposicao) => ({ quantidade: edicao[chave(s)]?.quantidade ?? String(s.sugerido).replace(".", ","), prazo: edicao[chave(s)]?.prazo ?? dados.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`)?.data_producao ?? somarDias(hoje, 7) });
 
   const aprovar = async (lista: SugestaoReposicao[]) => {
     const linhas = lista.map(s => ({ s, ...valores(s) }));

@@ -61,3 +61,14 @@ describe('sequência na própria agenda', () => {
     expect(screen.getByRole('button', { name: 'Priorizar OP nº 1' })).toBeDisabled();
   });
 });
+
+
+describe('O que produzir somente com ajustes', () => {
+  it('retira aprovação, criação e sequência, e mantém data para cada item', () => {
+    abrir(dados(), { semGeracao: true });
+    expect(screen.getAllByLabelText('Data de produção')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Data de todos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Aprovar|Criar ordem|Subir OP|Descer OP|Priorizar OP|Juntar itens/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Quantidade de estoque mínimo')).not.toBeInTheDocument();
+  });
+});

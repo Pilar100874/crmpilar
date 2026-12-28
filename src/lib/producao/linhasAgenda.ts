@@ -53,7 +53,7 @@ export function linhasDaAgenda(d: DadosProducao, p: Plano, comNecessidades?: Pla
     const virtual = comNecessidades?.ordens.find(o => o.id === idNovaDoPedido(n));
     return { id: `necessidade-pedido:${n.pedidoId}:${n.produtoId}`, produtoId: n.produtoId, cliente: n.cliente, reposicao: false, quantidade: n.quantidade, numero: null, posicao: null, pedido: n.pedidoId.slice(0, 8).toUpperCase(), pedidoId: n.pedidoId, prazo: virtual?.dataNecessaria, simulado: virtual, necessidade: n.detalhe, materiais: virtual?.materiais ?? [] };
   });
-  return [...linhas.filter(l => !l.reposicao), ...dosPedidos, ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, simulado: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s)), materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
+  return [...linhas.filter(l => !l.reposicao), ...dosPedidos, ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, prazo: d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`)?.data_producao, simulado: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s)), materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
 }
 
 export type SituacaoMateriaLinha = 'cobre' | 'aguarda_compra' | 'falta' | 'sem_dados';
@@ -72,8 +72,8 @@ export type MotivoRisco = 'fila' | 'tempo' | 'bloqueio';
  * because of what runs ahead on the same machines, the time the item itself takes, or something blocking it.
  */
 export function prazoDaLinha(l: Pick<LinhaAgenda, 'plano' | 'simulado' | 'prazo' | 'faltaFinalizar' | 'pedidoId' | 'necessidade'>, hoje: string, plano?: Plano): { situacao: SituacaoPrazoLinha; dias: number; motivo?: MotivoRisco } {
-  // A minimum-stock need has no promised date until it is approved.
-  if (l.necessidade != null && !l.pedidoId) return { situacao: 'sem_prazo', dias: 0 };
+  // An unsaved minimum-stock need has no deadline until the supervisor sets its production date.
+  if (l.necessidade != null && !l.pedidoId && !l.prazo) return { situacao: 'sem_prazo', dias: 0 };
   const p = l.plano ?? l.simulado, prazo = p?.dataNecessaria ?? l.prazo;
   if (!prazo) return { situacao: 'sem_prazo', dias: 0 };
   if (prazo < hoje) return { situacao: 'atrasado', dias: diasEntre(prazo, hoje) };

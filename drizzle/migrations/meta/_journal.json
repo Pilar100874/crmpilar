@@ -1205,6 +1205,34 @@
       "when": 1798494758311,
       "tag": "0171_separacao_aguarda_producao",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798498734942,
+      "tag": "0172_producao_ajustes_o_que_produzir",
+      "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798498764139,
+      "tag": "0173_producao_ajustes_identificacao_interna",
+      "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798498994497,
+      "tag": "0174_producao_ajustes_consumo_na_ordem",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798499064786,
+      "tag": "0175_producao_preservar_data_ajustada",
+      "breakpoints": true
     }
   ]
 }

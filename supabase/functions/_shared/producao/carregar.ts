@@ -18,7 +18,7 @@ const paginado = async <T,>(buscar: (de: number, ate: number) => PromiseLike<{ d
  */
 export async function carregarDadosProducao(sb: any, estabelecimentoId: string, hoje: string): Promise<DadosProducao> {
   const e = (t: string) => sb.from(t).select('*').eq('estabelecimento_id', estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados] = await Promise.all([
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados, ajustesItens] = await Promise.all([
     sb.from('producao_config').select('*').eq('estabelecimento_id', estabelecimentoId).maybeSingle(),
     sb.from('producao_maquinas').select('id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('operador_maquina', true).order('id').range(de, ate)),
@@ -34,6 +34,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome, unidade_id').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('setor_produtivo', true).order('id').range(de, ate)),
     e('producao_escala_dia').gte('data', hoje).order('data').limit(1000),
     sb.from('producao_dias_aprovados').select('id, data, aprovado_em, aprovado_por, itens, aprovador:usuarios!producao_dias_aprovados_aprovado_por_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(100),
+    paginado<any>((de, ate) => e('producao_ajustes_itens').order('item_id').range(de, ate)),
   ]);
   if (config.error) throw config.error;
   const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
@@ -47,6 +48,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
   ]);
   const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from('empresa_regras_envio').select('*').in('empresa_id', l).limit(1000));
   return {
+    ajustesItens,
     config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas,
     setores: ok<any[]>(setores).map(x => ({ id: x.id, nome: x.nome, unidade_id: x.unidade_id, encarregado_id: x.encarregado_id, encarregado_nome: x.encarregado?.nome ?? null, ativo: x.ativo })),
     habilitados: habilitados.filter(h => operadores.some(o => o.id === h.usuario_id)), operadores, ajudantes, unidades: ok(unidades), produzidos, materias, ordens: listaOrdens,

@@ -27,7 +27,6 @@ import { MOTIVOS_PRODUCAO, rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
 import { CONFIG_PADRAO, hojeIso, prazoPadrao } from "@/lib/producao/dadosProducao";
 import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
 import { necessidadesDePedidos } from "@/lib/producao/necessidadesPedidos";
-import { CriarOrdemPedido } from "@/components/producao/CriarOrdemPedido";
 import { lerFicha } from "@/lib/producao/fichaProducao";
 
 const sb = supabase as any;
@@ -224,13 +223,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
           const corresponde = !termo || `${l.numero ?? ""} ${l.cliente} ${dadosPcp.produzidos.find(p => p.id === l.produtoId)?.nome ?? ""}`.toLowerCase().includes(termo);
           return corresponde && (l.pedidoId ? ["todas", "andamento", "pendentes"].includes(situacao) : l.necessidade != null ? ["todas", "andamento", "reposicoes", "pendentes"].includes(situacao) : !!o && (situacao === "todas" || (situacao === "reposicoes" ? o.motivo === "reposicao_estoque" : situacao === "andamento" ? emAndamento(o) : situacao === "atrasadas" ? atrasada(o) : o.status === situacao)));
         }}
-        renderizarAcoes={id => { const o = dadosPcp.ordens.find(o => o.id === id); return o && <>
-          <Select value={o.status} onValueChange={v => atualizar(id, { status: v })}><SelectTrigger className="h-8 w-36" aria-label={`Situação da OP nº ${o.numero}`}><SelectValue /></SelectTrigger><SelectContent>{STATUS.filter(([v]) => v !== "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent></Select>
-          <label className="text-xs text-muted-foreground">Previsão<Input type="date" className="h-8 w-36" aria-label={`Previsão da OP nº ${o.numero}`} defaultValue={o.data_prevista} onBlur={e => e.target.value && e.target.value !== o.data_prevista && atualizar(id, { data_prevista: e.target.value })} /></label>
-          <Button size="sm" variant="outline" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>
-          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Excluir OP nº ${o.numero}`} onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>
-        </>; }}
-        renderizarReposicao={l => l.pedidoId ? <CriarOrdemPedido key={l.id} dados={dadosPcp} linha={l} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} /> : <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} compact produtoId={l.produtoId} unidadeId={l.id.split(":")[2]} recarregar={() => { recarregarPcp(); carregar(); }} />}
+
       />)}
       {!unified && !!visiveis.length && <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span className="font-medium">{visiveis.length} {visiveis.length === 1 ? "ordem" : "ordens"}{situacao !== "todas" || busca ? " neste filtro" : " cadastradas"}</span><span className="hidden sm:inline">Acompanhe o progresso e ajuste a previsão.</span></div>}
       <div className="grid min-w-0 gap-2">

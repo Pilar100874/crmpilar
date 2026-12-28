@@ -19,7 +19,7 @@ export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
       ...necessidadesDePedidos(d).map(n => ({ produtoId: n.produtoId, reposicaoUnidadeId: n.unidadeId ?? unidadeUnica(n.produtoId), restante: n.quantidade }))],
     Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),
     d.comprometidos ?? [],
-  );
+  ).map(s => { const ajuste = d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`); return ajuste?.quantidade != null ? { ...s, sugerido: Number(ajuste.quantidade) } : s; });
 }
 
 export interface RespostasGeracao { /** People who did not come to work today. */ ausentes: string[]; /** Machines under maintenance today. */ emManutencao: string[]; /** Minimum-stock replenishments to turn into orders. */ reposicoes: SugestaoReposicao[] }
@@ -33,7 +33,7 @@ export function simularGeracao(d: DadosProducao, hoje: string, r: RespostasGerac
   const novasFaltas = [...new Set(r.ausentes)].filter(id => !jaFaltou.has(id)), novasParadas = [...new Set(r.emManutencao)].filter(id => !jaParada.has(id));
   const fichas = fichasDe(d), prazo = somarDias(hoje, PRAZO_REPOSICAO_DIAS);
   const novasOrdens: OrdemProducao[] = r.reposicoes.map(s => ({
-    id: idNovaReposicao(s), numero: 0, produto_id: s.produtoId, quantidade: s.sugerido, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: prazo, data_necessaria: prazo,
+    id: idNovaReposicao(s), numero: 0, produto_id: s.produtoId, quantidade: s.sugerido, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`)?.data_producao ?? prazo, data_necessaria: d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`)?.data_producao ?? prazo,
     status: 'aberta', orcamento_id: null, motivo: 'reposicao_estoque', motivo_detalhe: s.detalhe, unidade_id: fichas[s.produtoId]?.unidade_id ?? null, reposicao_unidade_id: s.unidadeId,
     sequencia: Number.MAX_SAFE_INTEGER, sequencia_aprovada: false, maquina_id: null, observacoes: null, created_at: `${hoje}T00:00:00`,
   }));

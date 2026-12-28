@@ -105,3 +105,37 @@ describe('alerta de prazo dos cartões', () => {
     expect(prazoDaLinha({ necessidade: 'n', simulado: o('n', '2026-12-20', '2026-12-30', 10) }, '2026-12-28').situacao).toBe('sem_prazo');
   });
 });
+
+
+describe('ajustes salvos de produção', () => {
+  it('recalcula o prazo de uma ordem sem alterar entrega nem remover a trava', () => {
+    const d = dados([ordem('a', 'pedido_cliente', 10)]);
+    d.pedidos[0].data_entrega_cliente = '2026-12-31';
+    d.ajustesItens = [{ item_id: 'a', data_producao: '2027-01-10', quantidade: null }];
+    const entrada = montarEntrada(d, '2026-12-24');
+    expect(entrada.ordens[0].dataNecessaria).toBe('2027-01-10');
+    expect(entrada.ordens[0].travada).toBe(true);
+    expect(d.pedidos[0].data_entrega_cliente).toBe('2026-12-31');
+    d.ordens[0].data_producao_ajustada = '2027-01-10';
+    d.ajustesItens = [];
+    expect(montarEntrada(d, '2026-12-24').ordens[0].dataNecessaria).toBe('2027-01-10');
+  });
+  it('ajusta quantidade, matéria-prima e prazo de estoque mínimo sem criar ordem', () => {
+    const d = dados([]);
+    d.ajustesItens = [{ item_id: 'necessidade:p:u', data_producao: '2027-01-10', quantidade: 13 }];
+    const resultado = planoComNecessidades(d, '2026-12-24');
+    const linhas = linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24')), resultado.plano);
+    expect(linhas.find(l => l.id === 'necessidade:p:u')).toMatchObject({ quantidade: 13, prazo: '2027-01-10', numero: null });
+    expect(resultado.dados.ordens.find(o => o.id === 'nova:p:u')).toMatchObject({ quantidade: 13, data_necessaria: '2027-01-10' });
+    expect(d.ordens).toHaveLength(0);
+    expect(prazoDaLinha(linhas.find(l => l.id === 'necessidade:p:u')!, '2027-01-11').situacao).toBe('atrasado');
+  });
+  it('usa data ajustada para pedido ainda sem ordem mantendo a quantidade original', () => {
+    const d = dados([]); d.saldosUnidade = [];
+    d.pedidosAbertos = [{ id: 'pedido', criado: '2026-12-20T10:00:00', unidadeId: null, dataEntregaCliente: null, cliente: 'Cliente', itens: [{ produtoId: 'p', quantidade: 3 }] }];
+    d.ajustesItens = [{ item_id: 'necessidade-pedido:pedido:p', data_producao: '2027-01-10', quantidade: null }];
+    const linhas = linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24')), planoComNecessidades(d, '2026-12-24').plano);
+    expect(linhas[0]).toMatchObject({ prazo: '2027-01-10', quantidade: 3 });
+    expect(d.ordens).toHaveLength(0);
+  });
+});
