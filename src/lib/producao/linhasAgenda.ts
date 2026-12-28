@@ -11,6 +11,8 @@ export interface LinhaAgenda {
   plano?: OrdemPlanejada; necessidade?: string;
   /** Set on a customer item that still has no production order. */
   pedidoId?: string; prazo?: string;
+  /** The whole quantity was already noted, but the order was not concluded yet: it stays listed until it is. */
+  faltaFinalizar?: boolean;
   /** Raw materials of the item with the running balance left by everything ahead of it. */
   materiais: MaterialPlanejado[];
 }
@@ -39,6 +41,12 @@ export function linhasDaAgenda(d: DadosProducao, p: Plano, comNecessidades?: Pla
     const reposicao = o.motivo === 'reposicao_estoque';
     return [{ id: o.id, produtoId: o.produto_id, cliente: reposicao ? clienteReposicao(o.reposicao_unidade_id ?? o.unidade_id) : d.pedidos.find(p => p.id === o.orcamento_id)?.cliente || (o.motivo === 'amostra' ? 'Amostra' : o.motivo === 'uso_interno' ? 'Uso interno' : 'Cliente não informado'), reposicao, quantidade: restante(o), numero: o.numero, posicao: n + 1, pedido: o.orcamento_id ? o.orcamento_id.slice(0, 8).toUpperCase() : null, plano, materiais: plano.materiais }];
   });
+  // An open order leaves the list only when it is concluded, never just because its quantity was reached.
+  const noPlano = new Set(p.ordens.map(o => o.id));
+  for (const o of d.ordens) if (!noPlano.has(o.id) && restante(o) <= 0) {
+    const reposicao = o.motivo === 'reposicao_estoque';
+    linhas.push({ id: o.id, produtoId: o.produto_id, cliente: reposicao ? clienteReposicao(o.reposicao_unidade_id ?? o.unidade_id) : d.pedidos.find(p => p.id === o.orcamento_id)?.cliente || (o.motivo === 'amostra' ? 'Amostra' : o.motivo === 'uso_interno' ? 'Uso interno' : 'Cliente não informado'), reposicao, quantidade: 0, numero: o.numero, posicao: null, pedido: o.orcamento_id ? o.orcamento_id.slice(0, 8).toUpperCase() : null, faltaFinalizar: true, materiais: [] });
+  }
   const dosPedidos: LinhaAgenda[] = necessidadesDePedidos(d).map(n => {
     const virtual = comNecessidades?.ordens.find(o => o.id === idNovaDoPedido(n));
     return { id: `necessidade-pedido:${n.pedidoId}:${n.produtoId}`, produtoId: n.produtoId, cliente: n.cliente, reposicao: false, quantidade: n.quantidade, numero: null, posicao: null, pedido: n.pedidoId.slice(0, 8).toUpperCase(), pedidoId: n.pedidoId, prazo: virtual?.dataNecessaria, necessidade: n.detalhe, materiais: virtual?.materiais ?? [] };

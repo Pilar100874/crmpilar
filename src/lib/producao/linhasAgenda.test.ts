@@ -77,4 +77,13 @@ describe('itens de pedidos em aberto ainda sem ordem de produção', () => {
     expect(l.map(x => [x.materiais[0]?.saldoAntes, x.materiais[0]?.saldoDepois])).toEqual([[12, 2], [2, -1], [-1, -8]]);
     expect(materiaDaLinha(l[1]).situacao).toBe('falta');
   });
+  it('mantém na lista a ordem com tudo apontado até ela ser finalizada', () => {
+    const d = dados([{ ...ordem('a', 'pedido_cliente', 10), quantidade_produzida: 10, status: 'em_producao' }]);
+    d.saldosUnidade = [];
+    const l = linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24')));
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ id: 'a', faltaFinalizar: true, cliente: 'Cliente Pilar', reposicao: false, posicao: null });
+    // Finalizada (concluída ou cancelada), a ordem deixa de ser carregada e some da lista.
+    expect(linhasDaAgenda({ ...d, ordens: [] }, planejar(montarEntrada({ ...d, ordens: [] }, '2026-12-24')))).toHaveLength(0);
+  });
 });
