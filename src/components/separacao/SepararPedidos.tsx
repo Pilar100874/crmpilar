@@ -31,7 +31,7 @@ import { prepararPaginaOffline } from '@/lib/estoque/offlineApp';
 import { useSeparacaoOffline } from '@/hooks/useSeparacaoOffline';
 import { ColetaOffline } from './ColetaOffline';
 import { AvisoProducao } from './AvisoProducao';
-import { analisarSituacaoSeparacao, chaveSituacaoSeparacao } from '@/lib/estoque/situacaoSeparacao';
+import { aguardaProducao, analisarSituacaoSeparacao, AVISO_AGUARDA_PRODUCAO, chaveSituacaoSeparacao } from '@/lib/estoque/situacaoSeparacao';
 import { CLASSE_SITUACAO, SituacaoSeparacao } from './SituacaoSeparacao';
 
 interface Props { estabelecimentoId: string; usuarioId: string; setores: SetorEstoque[]; onInicio: () => void }
@@ -175,6 +175,9 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
   const faltaDe = (pedidoId: string, produtoId: string) => pendentes.find(f => f.pedidoId === pedidoId && f.produtoId === produtoId)?.quantidade ?? 0;
   const pedidaDe = (pedidoId: string, produtoId: string) => dados?.pedidos.find(p => p.id === pedidoId)?.itens.filter(i => i.produtoId === produtoId).reduce((s, i) => s + i.quantidade, 0) ?? 0;
   const itemExterno = (pedidoId: string, produtoId: string) => externos.some(f => f.pedidoId === pedidoId && f.produtoId === produtoId);
+  /** In-house item not yet available to pick: the order waits for it and nothing closes it with less. */
+  const emProducao = (pedidoId: string, produtoId: string) => aguardaProducao(situacaoDe(pedidoId, produtoId), produto(pedidoId, produtoId)?.produzido);
+  const podeFechar = (pedidoId: string, produtoId: string) => !itemExterno(pedidoId, produtoId) && !emProducao(pedidoId, produtoId);
   const noEndereco = (localizacaoId: string, produtoId: string) => dados?.estoque.filter(e => e.localizacaoId === localizacaoId && e.produtoId === produtoId).reduce((s, e) => s + e.quantidade, 0) ?? 0;
   const chaveLinha = (paradaId: string, l: LinhaColeta) => `${paradaId}|${chaveItem(l.pedidoId, l.produtoId)}`;
   const com = (valor: number, unidade?: string | null) => `${numero(valor)}${unidade ? ` ${unidade}` : ""}`;
@@ -182,7 +185,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
     const k = chaveLinha(alvo.localizacaoId, l), texto = digitadas[k];
     const digitada = texto === undefined ? l.quantidade : ler(texto);
     const pedida = pedidaDe(l.pedidoId, l.produtoId), falta = faltaDe(l.pedidoId, l.produtoId), ha = noEndereco(alvo.localizacaoId, l.produtoId);
-    return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] && !itemExterno(l.pedidoId, l.produtoId) }) };
+    return { k, digitada, pedida, falta, ha, ...avaliarColeta({ pedida, falta, noEndereco: ha, digitada, unidade: produto(l.pedidoId, l.produtoId)?.unidade, fechar: !!fechados[k] && podeFechar(l.pedidoId, l.produtoId) }) };
   }
   async function confirmar(alvo: ParadaPicking, item: LinhaColeta) {
     if (offline.preparacao?.pendentes.length) { setVerOffline(true); return; }
@@ -197,7 +200,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
       if (offline.preparacao) await offline.salvar({ ...offline.preparacao, itens: [] });
       for (const { l, a } of linhas) {
         if (a.situacao !== "nada") {
-          const { data, error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: alvo.localizacaoId, p_quantidade: a.digitada, p_vaga: plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)] ?? undefined, p_fechar: a.situacao === "menos" && !!fechados[a.k] && !itemExterno(l.pedidoId, l.produtoId) } as any);
+          const { data, error } = await supabase.rpc("estoque_confirmar_coleta", { p_orcamento: l.pedidoId, p_produto: l.produtoId, p_origem: alvo.localizacaoId, p_quantidade: a.digitada, p_vaga: plano.vagas[chaveVaga(l.pedidoId, alvo.setorId)] ?? undefined, p_fechar: a.situacao === "menos" && !!fechados[a.k] && podeFechar(l.pedidoId, l.produtoId) } as any);
           if (error) throw error;
           feitas++;
           const r = data as { vaga_id?: string; ajustado?: boolean; de?: number; para?: number } | null;
@@ -411,7 +414,7 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         {semVaga.length > 0 && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{dados.vagas.length ? "Falta vaga de separação livre em um dos depósitos. O material fica no depósito de onde sai: peça para liberar ou marcar uma vaga nesse depósito." : "Nenhuma vaga de separação foi marcada no galpão. Avise o responsável pelo estoque."}</p>}
         {plano.faltas.length > 0 && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive"><p className="font-semibold">Falta material nos endereços</p>
           {plano.faltas.map(f => { const p = produto(f.pedidoId, f.produtoId); return <div key={`${f.pedidoId}${f.produtoId}`}><p className="break-words">Pedido {letra(f.pedidoId)} · {p?.nome}: faltam {com(f.quantidade, p?.unidade)}</p>{p?.produzido && <AvisoProducao falta={f} ordens={dados?.producao ?? []} />}</div>; })}
-          <p className="mt-1 text-foreground">Você pode separar o que houver e, no fim, fechar o item com a quantidade separada.</p></div>}
+          <p className="mt-1 text-foreground">{plano.faltas.some(f => emProducao(f.pedidoId, f.produtoId)) ? "Separe agora os itens disponíveis. O item em produção fica pendente e a separação só é finalizada quando ele estiver disponível para separar." : "Você pode separar o que houver e, no fim, fechar o item com a quantidade separada."}</p></div>}
         <p className="flex items-center gap-2 rounded-lg bg-primary/10 p-3 text-sm font-semibold text-primary"><MapPin className="h-4 w-4 shrink-0" />{paradas.length} {paradas.length === 1 ? "parada" : "paradas"} · cerca de {Math.round(plano.distancia).toLocaleString("pt-BR")} metros de caminhada</p>
       </>}
       <div className="sticky bottom-0 z-10 flex gap-2 bg-background/95 py-3 backdrop-blur">
@@ -533,8 +536,8 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
                     <legend className="sr-only">O que fazer com o que faltou de {rotulo}</legend>
                     <label className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${!fechados[a.k] ? "border-primary bg-primary/10" : "border-border"}`}><input type="radio" className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!fechados[a.k]} onChange={() => setFechados(f => ({ ...f, [a.k]: false }))} />
                       <span className="min-w-0"><span className="block text-sm font-semibold">Pegar o resto em outro lugar</span><span className="block text-sm text-muted-foreground">Ficam faltando {com(a.falta - a.digitada, unidade)}.</span></span></label>
-                    <label className={`flex gap-2 rounded-lg border p-3 ${itemExterno(l.pedidoId, l.produtoId) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${fechados[a.k] ? "border-warning bg-warning/10" : "border-border"}`}><input type="radio" disabled={itemExterno(l.pedidoId, l.produtoId)} className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!!fechados[a.k]} onChange={() => setFechados(f => ({ ...f, [a.k]: true }))} />
-                      <span className="min-w-0"><span className="block text-sm font-semibold">É só isso: fechar este item</span><span className="block text-sm text-muted-foreground">O pedido passa de {com(a.pedida, unidade)} para {com(depois, unidade)}.</span></span></label>
+                    <label className={`flex gap-2 rounded-lg border p-3 ${!podeFechar(l.pedidoId, l.produtoId) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} ${fechados[a.k] && podeFechar(l.pedidoId, l.produtoId) ? "border-warning bg-warning/10" : "border-border"}`}><input type="radio" disabled={!podeFechar(l.pedidoId, l.produtoId)} className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]" name={`resto-${a.k}`} checked={!!fechados[a.k] && podeFechar(l.pedidoId, l.produtoId)} onChange={() => setFechados(f => ({ ...f, [a.k]: true }))} />
+                      <span className="min-w-0"><span className="block text-sm font-semibold">É só isso: fechar este item</span><span className="block text-sm text-muted-foreground">{emProducao(l.pedidoId, l.produtoId) ? AVISO_AGUARDA_PRODUCAO : `O pedido passa de ${com(a.pedida, unidade)} para ${com(depois, unidade)}.`}</span></span></label>
                   </fieldset>}
                   {!erroLinha && a.situacao === "igual" && l.quantidade < a.falta - 1e-6 && <p className="mt-2 text-sm text-muted-foreground">O resto deste item está em outro endereço.</p>}
                   <p className="mt-2 text-sm font-semibold text-success">Depois coloque na vaga {curto(v.codigo)}</p>
@@ -597,22 +600,25 @@ export function SepararPedidos({ estabelecimentoId, usuarioId, setores, onInicio
         <ul className="space-y-2">{escolhidos.map(id => { const pronto = concluidos.has(id), s = separacoes.find(x => x.orcamento_id === id), vaga = s?.vaga_id ? codigosVaga.current.get(s.vaga_id) : undefined;
           const faltas = plano?.faltas.filter(f => f.pedidoId === id) ?? [], outros = comOutros.filter(c => c.pedidoId === id);
           const saldoId = parciais[id], divisao = pronto || saldoId ? null : divisaoDe(id);
+          const aguardando = pronto || saldoId ? [] : (dados?.pedidos.find(p => p.id === id)?.itens ?? []).filter((i, n, todos) => todos.findIndex(x => x.produtoId === i.produtoId) === n && faltaDe(id, i.produtoId) > 1e-6 && emProducao(id, i.produtoId));
           return <li key={id} className={cn("p-3", CARTAO, pronto && "border-success/50 bg-success/10")}>
             <p className="break-words text-sm font-semibold">{letra(id)} · {cliente(id)} · pedido {numeroPedido(id)}</p>
-            <p className={`text-sm ${pronto ? "font-bold text-success" : "text-muted-foreground"}`}>{saldoId ? `Liberado para faturar com o que foi separado${vaga ? ` (vaga ${vaga})` : ""}. O que faltou virou o pedido de saldo ${numeroPedido(saldoId)}.` : pronto ? `Pedido completo${vaga ? ` na vaga ${vaga}` : ""}` : outros.length ? `Itens restantes estão com ${[...new Set(outros.map(o => o.quem))].join(", ")}` : faltas.length ? "Falta material nos endereços para completar" : vaga ? `Parte do pedido está na vaga ${vaga}` : "Nada foi separado"}</p>
+            <p className={`text-sm ${pronto ? "font-bold text-success" : "text-muted-foreground"}`}>{saldoId ? `Liberado para faturar com o que foi separado${vaga ? ` (vaga ${vaga})` : ""}. O que faltou virou o pedido de saldo ${numeroPedido(saldoId)}.` : pronto ? `Pedido completo${vaga ? ` na vaga ${vaga}` : ""}` : outros.length ? `Itens restantes estão com ${[...new Set(outros.map(o => o.quem))].join(", ")}` : aguardando.length ? "Aguardando a produção para finalizar a separação" : faltas.length ? "Falta material nos endereços para completar" : vaga ? `Parte do pedido está na vaga ${vaga}` : "Nada foi separado"}</p>
             {!pronto && faltas.map(f => { const p = produto(f.pedidoId, f.produtoId), separado = pedidaDe(f.pedidoId, f.produtoId) - faltaDe(f.pedidoId, f.produtoId);
               return <div key={f.produtoId} className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3" data-testid="item-em-falta">
                 <p className="break-words text-sm font-semibold">{p?.nome}</p>
                 <p className="text-sm text-destructive">Pedido: {com(pedidaDe(f.pedidoId, f.produtoId), p?.unidade)} · separado: {com(separado, p?.unidade)} · faltam {com(f.quantidade, p?.unidade)}</p>
                 {p?.produzido && <AvisoProducao falta={f} ordens={dados?.producao ?? []} />}
-                {separado > 1e-6 ? <Button type="button" variant="outline" className="mt-2 h-9 w-full whitespace-normal text-sm" disabled={salvando} onClick={() => void fecharItem(f.pedidoId, f.produtoId)}>{salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PencilLine className="mr-2 h-4 w-4 shrink-0" />}Fechar este item com {com(separado, p?.unidade)}</Button>
+                {emProducao(f.pedidoId, f.produtoId) ? <p className="mt-1 text-sm font-medium text-foreground" data-testid="aguarda-producao">{separado > 1e-6 ? "O que você já separou fica guardado na vaga. " : ""}{AVISO_AGUARDA_PRODUCAO}</p>
+                  : separado > 1e-6 ? <Button type="button" variant="outline" className="mt-2 h-9 w-full whitespace-normal text-sm" disabled={salvando} onClick={() => void fecharItem(f.pedidoId, f.produtoId)}>{salvando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PencilLine className="mr-2 h-4 w-4 shrink-0" />}Fechar este item com {com(separado, p?.unidade)}</Button>
                   : <p className="mt-1 text-sm text-muted-foreground">Nada deste item foi separado; ele continua pendente no pedido.</p>}
               </div>; })}
             {s && (pronto || !!saldoId) && <Button type="button" size="sm" className="mt-2" onClick={() => setParametros({ tela: "embalar", pedido: id })} data-testid="ir-para-embalagem"><PackageOpen className="mr-1.5 h-4 w-4" />Embalar e etiquetar<ArrowRight className="ml-1.5 h-4 w-4" /></Button>}
             {s && (pronto || !!saldoId) && <SituacaoPreparacaoCarga pedidoId={id} revisao={s} onPaletizar={() => setParametros({ tela: 'palete', pedido: id })} />}
+            {aguardando.length > 0 && <p className="mt-2 rounded-lg bg-primary/5 p-2 text-sm text-foreground" data-testid="pedido-aguarda-producao">Em produção: <strong>{aguardando.map(i => i.nome).join(", ")}</strong>. Os outros itens já podem ser separados; o pedido só é finalizado quando {aguardando.length === 1 ? "este item estiver disponível" : "estes itens estiverem disponíveis"} para separar.</p>}
             {divisao && divisao.total > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-2" data-testid="progresso-pedido">
               <p className="text-sm text-muted-foreground">{descreverProgresso(divisao)}</p>
-              {divisao.pode && !outros.length && !externos.some(f => f.pedidoId === id) && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}
+              {divisao.pode && !outros.length && !aguardando.length && !externos.some(f => f.pedidoId === id) && <Button type="button" variant="outline" size="sm" className="whitespace-normal" disabled={salvando} onClick={() => setParcial(id)}>Faturar só o que foi separado</Button>}
             </div>}
           </li>; })}</ul>
         <FaturarParcialDialog pedidoId={parcial} cliente={parcial ? cliente(parcial) : undefined} onFechar={() => setParcial(null)}

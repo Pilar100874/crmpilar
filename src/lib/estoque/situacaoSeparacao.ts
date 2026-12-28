@@ -14,6 +14,15 @@ export interface EntradaSituacaoSeparacao {
   depositos?: string[];
 }
 
+/** What the operator reads when an order cannot be finalized because of an item still being produced. */
+export const AVISO_AGUARDA_PRODUCAO = 'Item em produção: a separação só pode ser finalizada quando ele estiver disponível para separar.';
+/**
+ * An in-house item whose pending quantity is not all in stock yet. The rest of the order may be picked,
+ * but this item is never closed with less and its order is not finalized without it
+ * (the database repeats the rule in estoque_item_aguarda_producao).
+ */
+export const aguardaProducao = (item: Pick<ItemAnalisado, 'situacao'> | undefined, produzido?: boolean) => !!produzido && !!item && item.situacao !== 'em_estoque';
+
 export const chaveSituacaoSeparacao = (pedidoId: string, produtoId: string) => `${pedidoId}:${produtoId}`;
 
 /**

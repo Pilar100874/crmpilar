@@ -1198,6 +1198,13 @@
       "when": 1798119389306,
       "tag": "0170_producao_rotina_dia_escala_aprovacao",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798494758311,
+      "tag": "0171_separacao_aguarda_producao",
+      "breakpoints": true
     }
   ]
 }

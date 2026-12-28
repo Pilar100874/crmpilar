@@ -37889,6 +37889,10 @@ export type Database = {
         Args: { p_orcamento: string; p_produto: string }
         Returns: Json
       }
+      estoque_item_aguarda_producao: {
+        Args: { p_orcamento: string; p_produto: string }
+        Returns: boolean
+      }
       estoque_locais_cancelamento: {
         Args: Record<PropertyKey, never>
         Returns: {
