@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { FilaProducao, type ControlesFilaAgenda } from './FilaProducao';
-import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarClock, CalendarX, CheckCheck, Cog, type LucideIcon, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarClock, CalendarX, CheckCheck, Cog, Info, type LucideIcon, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
 import { hojeIso, montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { linhasDaAgenda, materiaDaLinha, planoComNecessidades, prazoDaLinha, type LinhaAgenda } from '@/lib/producao/linhasAgenda';
@@ -38,23 +39,29 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="h-4 w-4 text-primary" />O que produzir <span className="font-normal text-muted-foreground">· {linhas.length} item(ns)</span></h2>
         {!!semMateria && <Chip tom="ruim">{semMateria} sem matéria-prima</Chip>}
-        <ul className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground [&>li]:whitespace-nowrap" data-testid="agenda-legenda" aria-label="Legenda dos cartões">
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-border border-l-primary bg-card" />Pedido com ordem ({contagem.pedidoCom})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-primary bg-card" />Pedido sem ordem ({contagem.pedidoSem})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-success/30 border-l-success bg-success/5" />Reposição com ordem ({contagem.reposicaoCom})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-success bg-card" />Reposição sem ordem ({contagem.reposicaoSem})</li>
-          <li aria-hidden="true" className="h-3 w-px bg-border" />
-          <li className="flex items-center gap-1" title="Data prevista para terminar → data solicitada"><CalendarClock className="h-3.5 w-3.5" />Previsto → solicitado</li>
-          <li className="flex items-center gap-1" data-testid="legenda-atrasado" title="O prazo de entrega ou de produção já venceu"><CalendarX className="h-3.5 w-3.5 text-destructive" /><span className={contaPrazo('atrasado') ? 'font-semibold text-destructive' : ''}>Atrasado ({contaPrazo('atrasado')})</span></li>
-          <li className="flex items-center gap-1" data-testid="legenda-risco" title="Ainda no prazo, mas a previsão termina depois dele: por ordens em andamento à frente, pelo tempo para produzir ou por falta de material ou máquina"><AlarmClock className="h-3.5 w-3.5 text-warning" /><span className={contaPrazo('risco') ? 'font-semibold text-warning' : ''}>Pode atrasar ({contaPrazo('risco')})</span></li>
-          <li className="flex items-center gap-1"><Cog className="h-3.5 w-3.5" />Máquina</li>
-          <li className="flex items-center gap-1"><PackageCheck className="h-3.5 w-3.5 text-success" />Matéria-prima disponível</li>
-          <li className="flex items-center gap-1"><PackageX className="h-3.5 w-3.5 text-destructive" />Falta matéria-prima</li>
-          <li className="flex items-center gap-1"><Truck className="h-3.5 w-3.5 text-warning" />Compra a caminho</li>
-          <li className="flex items-center gap-1"><Star className="h-3.5 w-3.5" />Prioridade</li>
-          <li className="flex items-center gap-1"><Lock className="h-3.5 w-3.5" />Posição travada</li>
-        </ul>
-        <span className="flex-1 lg:hidden" />
+        <span className="flex-1" />
+        <Dialog>
+          <DialogTrigger asChild><Button type="button" variant="ghost" className="h-7 gap-1 rounded-md border border-border/60 bg-card px-2 text-[11px] font-semibold text-muted-foreground hover:bg-muted/60 hover:text-foreground" data-testid="abrir-legenda"><Info className="h-3.5 w-3.5" />Legenda</Button></DialogTrigger>
+          <DialogContent className="max-h-[90vh] w-[calc(100vw-1rem)] max-w-md overflow-y-auto">
+            <DialogHeader className="text-left"><DialogTitle className="text-base">Legenda dos cartões</DialogTitle><DialogDescription>O que significa cada cor e cada sinal dos cartões de O que produzir.</DialogDescription></DialogHeader>
+        <ul className="space-y-2 text-sm [&>li]:flex [&>li]:items-start [&>li]:gap-2 [&_svg]:mt-0.5 [&_svg]:shrink-0" data-testid="agenda-legenda" aria-label="Legenda dos cartões">
+              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-border border-l-primary bg-card" /><span>Pedido com ordem de produção ({contagem.pedidoCom})</span></li>
+              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-primary bg-card" /><span>Pedido sem ordem de produção: borda tracejada ({contagem.pedidoSem})</span></li>
+              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-success/30 border-l-success bg-success/5" /><span>Reposição de estoque com ordem ({contagem.reposicaoCom})</span></li>
+              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-success bg-card" /><span>Reposição de estoque sem ordem: borda tracejada ({contagem.reposicaoSem})</span></li>
+              <li aria-hidden="true" className="!block h-px bg-border" />
+              <li title="Data prevista para terminar → data solicitada"><CalendarClock className="h-3.5 w-3.5" /><span>Data prevista para terminar → data solicitada</span></li>
+              <li  data-testid="legenda-atrasado" title="O prazo de entrega ou de produção já venceu"><CalendarX className="h-3.5 w-3.5 text-destructive" /><span className={contaPrazo('atrasado') ? 'font-semibold text-destructive' : ''}>Atrasado: o prazo já venceu ({contaPrazo('atrasado')})</span></li>
+              <li  data-testid="legenda-risco" title="Ainda no prazo, mas a previsão termina depois dele: por ordens em andamento à frente, pelo tempo para produzir ou por falta de material ou máquina"><AlarmClock className="h-3.5 w-3.5 text-warning" /><span className={contaPrazo('risco') ? 'font-semibold text-warning' : ''}>Pode atrasar: ordens em andamento à frente (fila), tempo para produzir (tempo) ou falta de material, ficha ou máquina (bloqueio) ({contaPrazo('risco')})</span></li>
+              <li><Cog className="h-3.5 w-3.5" /><span>Máquina que vai produzir</span></li>
+              <li><PackageCheck className="h-3.5 w-3.5 text-success" /><span>Matéria-prima disponível</span></li>
+              <li><PackageX className="h-3.5 w-3.5 text-destructive" /><span>Falta matéria-prima, sem compra a caminho (quantidade e material)</span></li>
+              <li><Truck className="h-3.5 w-3.5 text-warning" /><span>Falta matéria-prima, com compra a caminho (data de chegada)</span></li>
+              <li><Star className="h-3.5 w-3.5" /><span>Marcar ou tirar a prioridade da ordem</span></li>
+              <li><Lock className="h-3.5 w-3.5" /><span>Entrega programada: posição travada na fila</span></li>
+            </ul>
+          </DialogContent>
+        </Dialog>
         {controles.juntar && <Button type="button" variant="ghost" aria-pressed={controles.juntar.ativo} onClick={controles.juntar.alternar} className={cn('h-7 gap-1 rounded-md border px-2 text-[11px] font-semibold', controles.juntar.ativo ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground')}><Layers className="h-3.5 w-3.5" />Juntar itens</Button>}
       </div>
     </div>
