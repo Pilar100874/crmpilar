@@ -25,6 +25,8 @@ import { dataBr, qtd, useContextoInterno } from "@/lib/estoque/contexto";
 import { MOTIVOS_PRODUCAO, rotuloMotivo } from "@/lib/producao/chaoDeFabrica";
 import { CONFIG_PADRAO, hojeIso, prazoPadrao } from "@/lib/producao/dadosProducao";
 import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
+import { necessidadesDePedidos } from "@/lib/producao/necessidadesPedidos";
+import { CriarOrdemPedido } from "@/components/producao/CriarOrdemPedido";
 import { lerFicha } from "@/lib/producao/fichaProducao";
 
 const sb = supabase as any;
@@ -199,7 +201,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
           <Indicador icone={CircleCheck} rotulo="Concluídas" valor={doFiltro("concluida").length} aoClicar={() => definir("situacao", "concluida")} />
         </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{filtros.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0)})</Button>)}</div>
+          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{filtros.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0) + (unified && ["todas", "andamento", "pendentes"].includes(f.id) && dadosPcp ? necessidadesDePedidos(dadosPcp).length : 0)})</Button>)}</div>
           <div className="relative w-full sm:w-64"><Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 pl-8" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
         </div>
       </>}
@@ -210,7 +212,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
         filtrarLinha={l => {
           const o = dadosPcp.ordens.find(o => o.id === l.id);
           const corresponde = !termo || `${l.numero ?? ""} ${l.cliente} ${dadosPcp.produzidos.find(p => p.id === l.produtoId)?.nome ?? ""}`.toLowerCase().includes(termo);
-          return corresponde && (l.necessidade != null ? ["todas", "andamento", "reposicoes", "pendentes"].includes(situacao) : !!o && (situacao === "todas" || (situacao === "reposicoes" ? o.motivo === "reposicao_estoque" : situacao === "andamento" ? emAndamento(o) : situacao === "atrasadas" ? atrasada(o) : o.status === situacao)));
+          return corresponde && (l.pedidoId ? ["todas", "andamento", "pendentes"].includes(situacao) : l.necessidade != null ? ["todas", "andamento", "reposicoes", "pendentes"].includes(situacao) : !!o && (situacao === "todas" || (situacao === "reposicoes" ? o.motivo === "reposicao_estoque" : situacao === "andamento" ? emAndamento(o) : situacao === "atrasadas" ? atrasada(o) : o.status === situacao)));
         }}
         renderizarAcoes={id => { const o = dadosPcp.ordens.find(o => o.id === id); return o && <>
           <Select value={o.status} onValueChange={v => atualizar(id, { status: v })}><SelectTrigger className="h-8 w-36" aria-label={`Situação da OP nº ${o.numero}`}><SelectValue /></SelectTrigger><SelectContent>{STATUS.filter(([v]) => v !== "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent></Select>
@@ -218,7 +220,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
           <Button size="sm" variant="outline" asChild><Link to="/producao/apontamento">Apontar e concluir</Link></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Excluir OP nº ${o.numero}`} onClick={() => setExcluir(o)}><Trash2 className="h-4 w-4" /></Button>
         </>; }}
-        renderizarReposicao={l => <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} compact produtoId={l.produtoId} unidadeId={l.id.split(":")[2]} recarregar={() => { recarregarPcp(); carregar(); }} />}
+        renderizarReposicao={l => l.pedidoId ? <CriarOrdemPedido key={l.id} dados={dadosPcp} linha={l} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} /> : <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} compact produtoId={l.produtoId} unidadeId={l.id.split(":")[2]} recarregar={() => { recarregarPcp(); carregar(); }} />}
       />)}
       <div className={unified ? "grid gap-2" : "grid gap-3 lg:grid-cols-2"}>
         {visiveis.filter(() => !unified).map((o) => { const st = STATUS_VISUAL[o.status] ?? STATUS_VISUAL.aberta, feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0; return (

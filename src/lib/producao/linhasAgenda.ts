@@ -1,5 +1,6 @@
 import { montarEntrada, restante, type DadosProducao } from './dadosProducao';
 import { idNovaReposicao, reposicoesSugeridas, simularGeracao } from './geracaoAutomatica';
+import { comPedidosSemOrdem, idNovaDoPedido, necessidadesDePedidos } from './necessidadesPedidos';
 import { planejar, type Plano, type OrdemPlanejada, type MaterialPlanejado } from './planejamento';
 
 export interface LinhaAgenda {
@@ -8,19 +9,25 @@ export interface LinhaAgenda {
   /** Short code of the customer order the item belongs to. */
   pedido?: string | null;
   plano?: OrdemPlanejada; necessidade?: string;
+  /** Set on a customer item that still has no production order. */
+  pedidoId?: string; prazo?: string;
   /** Raw materials of the item with the running balance left by everything ahead of it. */
   materiais: MaterialPlanejado[];
 }
 type Fila = { id: string; maquinaId: string | null; nivel?: number | null }[];
 
 /**
- * The queue followed by every minimum-stock need still without an order, so the raw-material balance cascades
- * through both. Read-only: the needs are never saved and never move a real order.
+ * The queue, then the customer items still without an order (right after the last customer order), then every
+ * minimum-stock need without an order, so the raw-material balance cascades through all of them. Read-only:
+ * the needs are never saved and never move a real order.
  */
 export function planoComNecessidades(d: DadosProducao, hoje: string, fila?: Fila): { dados: DadosProducao; plano: Plano } {
-  const { dados, novasOrdens } = simularGeracao(d, hoje, { ausentes: [], emManutencao: [], reposicoes: reposicoesSugeridas(d) });
+  const p = comPedidosSemOrdem(d, hoje);
+  const { dados, novasOrdens } = simularGeracao(p.dados, hoje, { ausentes: [], emManutencao: [], reposicoes: reposicoesSugeridas(d) });
   const base: Fila = fila ?? montarEntrada(d, hoje).ordens.map(o => ({ id: o.id, maquinaId: null, nivel: o.nivel ?? null }));
-  return { dados, plano: planejar(montarEntrada(dados, hoje, [...base, ...novasOrdens.map(o => ({ id: o.id, maquinaId: null, nivel: null }))])) };
+  const novas = (l: { id: string }[]) => l.map(o => ({ id: o.id, maquinaId: null, nivel: null }));
+  const corte = base.reduce((ultimo, f, n) => (d.ordens.find(o => o.id === f.id)?.motivo === 'reposicao_estoque' ? ultimo : n + 1), 0);
+  return { dados, plano: planejar(montarEntrada(dados, hoje, [...base.slice(0, corte), ...novas(p.novasOrdens), ...base.slice(corte), ...novas(novasOrdens)])) };
 }
 
 /** Read-only union of the actual queue and uncovered stock needs; customer items first, minimum-stock items always after. */
@@ -32,7 +39,11 @@ export function linhasDaAgenda(d: DadosProducao, p: Plano, comNecessidades?: Pla
     const reposicao = o.motivo === 'reposicao_estoque';
     return [{ id: o.id, produtoId: o.produto_id, cliente: reposicao ? clienteReposicao(o.reposicao_unidade_id ?? o.unidade_id) : d.pedidos.find(p => p.id === o.orcamento_id)?.cliente || (o.motivo === 'amostra' ? 'Amostra' : o.motivo === 'uso_interno' ? 'Uso interno' : 'Cliente não informado'), reposicao, quantidade: restante(o), numero: o.numero, posicao: n + 1, pedido: o.orcamento_id ? o.orcamento_id.slice(0, 8).toUpperCase() : null, plano, materiais: plano.materiais }];
   });
-  return [...linhas.filter(l => !l.reposicao), ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
+  const dosPedidos: LinhaAgenda[] = necessidadesDePedidos(d).map(n => {
+    const virtual = comNecessidades?.ordens.find(o => o.id === idNovaDoPedido(n));
+    return { id: `necessidade-pedido:${n.pedidoId}:${n.produtoId}`, produtoId: n.produtoId, cliente: n.cliente, reposicao: false, quantidade: n.quantidade, numero: null, posicao: null, pedido: n.pedidoId.slice(0, 8).toUpperCase(), pedidoId: n.pedidoId, prazo: virtual?.dataNecessaria, necessidade: n.detalhe, materiais: virtual?.materiais ?? [] };
+  });
+  return [...linhas.filter(l => !l.reposicao), ...dosPedidos, ...linhas.filter(l => l.reposicao), ...reposicoesSugeridas(d).map(s => ({ id: `necessidade:${s.produtoId}:${s.unidadeId}`, produtoId: s.produtoId, cliente: clienteReposicao(s.unidadeId), reposicao: true, quantidade: s.sugerido, numero: null, posicao: null, necessidade: s.detalhe, materiais: comNecessidades?.ordens.find(o => o.id === idNovaReposicao(s))?.materiais ?? [] }))];
 }
 
 export type SituacaoMateriaLinha = 'cobre' | 'aguarda_compra' | 'falta' | 'sem_dados';

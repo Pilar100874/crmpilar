@@ -6,10 +6,41 @@ import { carregarDadosProducao } from "../../supabase/functions/_shared/producao
 
 const sb = supabase as any;
 
+/** Produced items of released customer orders and the balances that serve them, read page by page. */
+async function carregarPedidosAbertos(estabelecimentoId: string): Promise<Pick<DadosProducao, "pedidosAbertos" | "saldosAcabados">> {
+  const itens: any[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from("orcamento_itens")
+      .select("id, orcamento_id, produto_id, quantidade, produtos!inner(produzido, estoque_saldo), orcamentos!inner(id, etapa, created_at, unidade_id, data_entrega_cliente, estabelecimento_id, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia))")
+      .eq("orcamentos.estabelecimento_id", estabelecimentoId).eq("orcamentos.etapa", "pedido").eq("produtos.produzido", true).order("id").range(de, de + 999);
+    if (error) throw error;
+    itens.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  const pedidos = new Map<string, NonNullable<DadosProducao["pedidosAbertos"]>[number]>(), geral = new Map<string, number>();
+  for (const i of itens) {
+    const o = i.orcamentos;
+    if (!pedidos.has(o.id)) pedidos.set(o.id, { id: o.id, criado: o.created_at, unidadeId: o.unidade_id ?? null, dataEntregaCliente: o.data_entrega_cliente ?? null, cliente: o.empresas?.nome_fantasia || o.empresas?.nome || "Cliente não informado", itens: [] });
+    pedidos.get(o.id)!.itens.push({ produtoId: i.produto_id, quantidade: Number(i.quantidade) || 0 });
+    geral.set(i.produto_id, Number(i.produtos?.estoque_saldo) || 0);
+  }
+  const ids = [...geral.keys()], porUnidade: any[] = [];
+  for (let n = 0; n < ids.length; n += 100) {
+    const lote = ids.slice(n, n + 100);
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from("estoque_saldos_unidade").select("produto_id, unidade_id, saldo").eq("estabelecimento_id", estabelecimentoId).in("produto_id", lote).order("produto_id").order("unidade_id").range(de, de + 999);
+      if (error) throw error;
+      porUnidade.push(...(data ?? []));
+      if ((data ?? []).length < 1000) break;
+    }
+  }
+  return { pedidosAbertos: [...pedidos.values()], saldosAcabados: [...[...geral].map(([produtoId, saldo]) => ({ produtoId, saldo })), ...porUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo) || 0 }))] };
+}
+
 async function carregar(estabelecimentoId: string): Promise<DadosProducao> {
-  const [dados, comprometidos] = await Promise.all([carregarDadosProducao(sb, estabelecimentoId, hojeIso()), sb.rpc("producao_pedidos_comprometidos")]);
+  const [dados, comprometidos, abertos] = await Promise.all([carregarDadosProducao(sb, estabelecimentoId, hojeIso()), sb.rpc("producao_pedidos_comprometidos"), carregarPedidosAbertos(estabelecimentoId)]);
   if (comprometidos.error) throw comprometidos.error;
-  return { ...dados, comprometidos: (comprometidos.data ?? []).map((c: any) => ({ produtoId: c.produto_id, unidadeId: c.unidade_id, quantidade: Number(c.quantidade) || 0, pedidos: Number(c.pedidos) || 0 })) };
+  return { ...dados, ...abertos, comprometidos: (comprometidos.data ?? []).map((c: any) => ({ produtoId: c.produto_id, unidadeId: c.unidade_id, quantidade: Number(c.quantidade) || 0, pedidos: Number(c.pedidos) || 0 })) };
 }
 
 let pilotoEmAndamento: Promise<{ ajustadas: number; erro?: string }> | null = null;

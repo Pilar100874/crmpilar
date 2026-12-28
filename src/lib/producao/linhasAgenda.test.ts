@@ -41,3 +41,40 @@ describe('pedidos e reposições na agenda', () => {
     expect(JSON.stringify(d)).toBe(antes);
   });
 });
+
+describe('itens de pedidos em aberto ainda sem ordem de produção', () => {
+  const comPedido = (saldo: number, ordens: OrdemProducao[] = []) => {
+    const d = dados(ordens);
+    d.saldosUnidade = [];
+    d.pedidosAbertos = [{ id: 'aberto-0001', criado: '2026-12-11T10:00:00', unidadeId: null, dataEntregaCliente: null, cliente: 'Pilar Papeis', itens: [{ produtoId: 'p', quantidade: 3 }, { produtoId: 'saco', quantidade: 11 }] }];
+    d.saldosAcabados = [{ produtoId: 'p', saldo }];
+    return d;
+  };
+  it('puxa o item produzido sem estoque nem ordem, com o cliente e o pedido, e ignora o que não é produzido', () => {
+    const d = comPedido(0), antes = JSON.stringify(d), l = linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24')), planoComNecessidades(d, '2026-12-24').plano);
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ cliente: 'Pilar Papeis', pedido: 'ABERTO-0', pedidoId: 'aberto-0001', produtoId: 'p', quantidade: 3, reposicao: false, numero: null, posicao: null, prazo: '2026-12-21' });
+    expect(JSON.stringify(d)).toBe(antes);
+  });
+  it('desconta o estoque e não mostra o item que o estoque cobre', () => {
+    expect(linhasDaAgenda(comPedido(1), planejar(montarEntrada(comPedido(1), '2026-12-24')))[0].quantidade).toBe(2);
+    expect(linhasDaAgenda(comPedido(3), planejar(montarEntrada(comPedido(3), '2026-12-24')))).toHaveLength(0);
+  });
+  it('some quando já existe ordem de produção para o pedido', () => {
+    const o = { ...ordem('a', 'pedido_cliente', 3), orcamento_id: 'aberto-0001' }, d = comPedido(0, [o]);
+    expect(linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24'))).map(l => l.id)).toEqual(['a']);
+  });
+  it('fica depois dos pedidos com ordem e antes da reposição, com a matéria-prima em cascata', () => {
+    // O mínimo pede 20: 10 vêm da ordem aberta e os 3 do pedido já aparecem na linha própria, então a reposição sugerida é de 7.
+    const d = comPedido(0, [ordem('a', 'pedido_cliente')]);
+    d.saldosUnidade = [{ produto_id: 'p', unidade_id: 'u', saldo: 0, estoque_minimo: 20 }];
+    d.maquinas = [{ id: 'm', nome: 'M', em_manutencao: false, unidade_id: null, limpeza_minutos: 0, limpeza_quando: 'fim_ordem' }];
+    d.materias = [{ id: 'bob', nome: 'Bobina', codigo: null, unidade: 'un', estoque_saldo: 12 }];
+    d.produzidos[0].ficha_producao = { quantidade_base: 1, unidade_produto: 'un', materiais: [{ id: 'g', nome: 'Bobina', opcoes: [{ id: 'b', produto_id: 'bob', quantidade: 1, unidade: 'un' }] }], etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: 'o', maquina_id: 'm', capacidade_minuto: 1 }] }] };
+    const l = linhasDaAgenda(d, planejar(montarEntrada(d, '2026-12-24')), planoComNecessidades(d, '2026-12-24').plano);
+    expect(l.map(x => x.id.split(':')[0])).toEqual(['a', 'necessidade-pedido', 'necessidade']);
+    expect(l[2].quantidade).toBe(7);
+    expect(l.map(x => [x.materiais[0]?.saldoAntes, x.materiais[0]?.saldoDepois])).toEqual([[12, 2], [2, -1], [-1, -8]]);
+    expect(materiaDaLinha(l[1]).situacao).toBe('falta');
+  });
+});

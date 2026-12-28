@@ -17,6 +17,7 @@ import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosPr
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
 import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
 import { planoComNecessidades } from "@/lib/producao/linhasAgenda";
+import { necessidadesDePedidos } from "@/lib/producao/necessidadesPedidos";
 import { cn } from "@/lib/utils";
 
 import AgendaProducaoDia from "./AgendaProducaoDia";
@@ -92,7 +93,7 @@ export default function MesaEncarregado() {
     n.set("aba", d.aba); if (d.ver) n.set("ver", d.ver); if (d.ordensVer) n.set("ordensVer", d.ordensVer);
     return n;
   }, { replace: true });
-  const avisos: Record<string, number> = { producao: atrasadas, materias: faltasMaterial.length, ordens: reposicoesPendentes, rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1 };
+  const avisos: Record<string, number> = { producao: atrasadas + necessidadesDePedidos(data).length, materias: faltasMaterial.length, ordens: reposicoesPendentes, rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1 };
   const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", ordens: "reposição(ões) a aprovar", rotina: "dia a aprovar" };
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">

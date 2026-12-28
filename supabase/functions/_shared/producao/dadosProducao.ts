@@ -39,6 +39,10 @@ export interface DadosProducao {
   saldosUnidade: { produto_id: string; unidade_id: string; saldo: number; estoque_minimo: number }[];
   /** Finished products promised to released customer orders not invoiced yet, per unit (null = order without unit). */
   comprometidos?: { produtoId: string; unidadeId: string | null; quantidade: number; pedidos: number }[];
+  /** Released customer orders still open, with their produced items. Loaded only by the screens. */
+  pedidosAbertos?: { id: string; criado: string; unidadeId: string | null; dataEntregaCliente: string | null; cliente: string; itens: { produtoId: string; quantidade: number }[] }[];
+  /** Finished-product balances the open customer orders are served from (general and per unit). */
+  saldosAcabados?: { produtoId: string; unidadeId?: string | null; saldo: number }[];
 }
 
 export const hojeIso = () => new Date().toLocaleDateString('en-CA');
