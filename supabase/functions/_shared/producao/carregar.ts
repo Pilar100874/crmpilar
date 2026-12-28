@@ -33,7 +33,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     sb.from('producao_setores').select('id, nome, unidade_id, encarregado_id, ativo, encarregado:usuarios!producao_setores_encarregado_id_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome, unidade_id').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('setor_produtivo', true).order('id').range(de, ate)),
     e('producao_escala_dia').gte('data', hoje).order('data').limit(1000),
-    sb.from('producao_dias_aprovados').select('id, data, aprovado_em, aprovado_por, itens, aprovador:usuarios!producao_dias_aprovados_aprovado_por_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(100),
+    sb.from('producao_dias_aprovados').select('id, data, aprovado_em, aprovado_por, itens, automatico, assinatura, aprovador:usuarios!producao_dias_aprovados_aprovado_por_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(100),
     paginado<any>((de, ate) => e('producao_ajustes_itens').order('item_id').range(de, ate)),
   ]);
   if (config.error) throw config.error;
@@ -56,7 +56,29 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     compras: ok<any[]>(compras).map(c => ({ produtoId: c.produto_id, quantidade: Number(c.quantidade) - Number(c.quantidade_recebida), data: c.data_prevista, numero: c.compras_pedidos?.numero })).filter(c => c.quantidade > 0),
     // A stop whose start is still ahead is planned maintenance: it is not a machine stopped now.
     paradas: ok<any[]>(paradas).filter(p => new Date(p.inicio).getTime() <= Date.now()), paradasProgramadas: ok<any[]>(paradas).filter(p => new Date(p.inicio).getTime() > Date.now()),
-    escala: ok<any[]>(escala), diasAprovados: ok<any[]>(diasAprovados).map(a => ({ id: a.id, data: a.data, aprovado_em: a.aprovado_em, aprovado_por: a.aprovado_por, aprovador: a.aprovador?.nome ?? null, itens: a.itens })),
+    escala: ok<any[]>(escala), diasAprovados: ok<any[]>(diasAprovados).map(a => ({ id: a.id, data: a.data, aprovado_em: a.aprovado_em, aprovado_por: a.aprovado_por, aprovador: a.aprovador?.nome ?? null, itens: a.itens, automatico: !!a.automatico, assinatura: a.assinatura ?? null })),
     faltas: ok(faltas), horasExtras: ok(horasExtras), requisicoes: ok<any[]>(requisicoes).filter(q => listaOrdens.some(o => o.id === q.ordem_id)), saldosUnidade,
   };
 }
+
+/** Produced items of released customer orders and the balances that serve them, read page by page. */
+export async function carregarPedidosAbertos(sb: any, estabelecimentoId: string): Promise<Pick<DadosProducao, 'pedidosAbertos' | 'saldosAcabados'>> {
+  const itens = await paginado<any>((de, ate) => sb.from('orcamento_itens')
+    .select('id, orcamento_id, produto_id, quantidade, produtos!inner(produzido, estoque_saldo), orcamentos!inner(id, etapa, created_at, unidade_id, data_entrega_cliente, estabelecimento_id, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia))')
+    .eq('orcamentos.estabelecimento_id', estabelecimentoId).eq('orcamentos.etapa', 'pedido').eq('produtos.produzido', true).order('id').range(de, ate));
+  const pedidos = new Map<string, NonNullable<DadosProducao['pedidosAbertos']>[number]>(), geral = new Map<string, number>();
+  for (const i of itens) {
+    const o = i.orcamentos;
+    if (!pedidos.has(o.id)) pedidos.set(o.id, { id: o.id, criado: o.created_at, unidadeId: o.unidade_id ?? null, dataEntregaCliente: o.data_entrega_cliente ?? null, cliente: o.empresas?.nome_fantasia || o.empresas?.nome || 'Cliente não informado', itens: [] });
+    pedidos.get(o.id)!.itens.push({ produtoId: i.produto_id, quantidade: Number(i.quantidade) || 0 });
+    geral.set(i.produto_id, Number(i.produtos?.estoque_saldo) || 0);
+  }
+  const ids = [...geral.keys()], porUnidade: any[] = [];
+  for (let n = 0; n < ids.length; n += 100) {
+    const lote = ids.slice(n, n + 100);
+    porUnidade.push(...await paginado<any>((de, ate) => sb.from('estoque_saldos_unidade').select('produto_id, unidade_id, saldo').eq('estabelecimento_id', estabelecimentoId).in('produto_id', lote).order('produto_id').order('unidade_id').range(de, ate)));
+  }
+  return { pedidosAbertos: [...pedidos.values()], saldosAcabados: [...[...geral].map(([produtoId, saldo]) => ({ produtoId, saldo })), ...porUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo) || 0 }))] };
+}
+export const lerComprometidos = (linhas: any[] | null): NonNullable<DadosProducao['comprometidos']> =>
+  (linhas ?? []).map(c => ({ produtoId: c.produto_id, unidadeId: c.unidade_id, quantidade: Number(c.quantidade) || 0, pedidos: Number(c.pedidos) || 0 }));

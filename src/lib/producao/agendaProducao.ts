@@ -88,7 +88,9 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
     });
   }));
 
-  // People: the machine keeps the same team during the day; whoever has fewer hours that day is called first.
+  // People: the machine keeps the same team during the day and from the day before; then whoever has fewer hours that day is called first.
+  // From one day to the next the machine keeps who ran it last, so people change machines as little as possible.
+  const timeAnterior = new Map<string, string[]>();
   const porDia = new Map<string, typeof itens>();
   for (const i of itens) porDia.set(i.dia, [...(porDia.get(i.dia) ?? []), i]);
   const dias: DiaAgenda[] = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, doDia]) => {
@@ -102,7 +104,8 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       const livre = (id: string) => !(ocupado.get(id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate);
       const aptos = (maquinas.get(i.maquinaId)?.operadores ?? []).filter(id => !faltas.has(`${id}|${dia}`) && livre(id) && !lugar.has(id));
       const time = [...fixos, ...(times.get(i.maquinaId) ?? []).filter(id => livre(id) && !lugar.has(id))];
-      for (const id of [...aptos].sort((a, b) => (carga.get(a) ?? 0) - (carga.get(b) ?? 0) || a.localeCompare(b))) { if (time.length >= i.pessoas) break; if (!time.includes(id)) time.push(id); }
+      const antes = timeAnterior.get(i.maquinaId) ?? [];
+      for (const id of [...aptos].sort((a, b) => Number(antes.includes(b)) - Number(antes.includes(a)) || (carga.get(a) ?? 0) - (carga.get(b) ?? 0) || a.localeCompare(b))) { if (time.length >= i.pessoas) break; if (!time.includes(id)) time.push(id); }
       times.set(i.maquinaId, time);
       i.equipe = time.slice(0, Math.max(i.pessoas, fixos.length, 1)); i.manuais = fixos;
       i.faltamPessoas = Math.max(0, i.pessoas - i.equipe.length);
@@ -125,6 +128,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       i.faltamPessoas += i.faltamAjudantes;
       for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; }
     }
+    for (const [maquinaId, time] of times) if (time.length) timeAnterior.set(maquinaId, time);
     const grupos = new Map<string | null, ItemAgenda[]>();
     for (const { pessoas: _p, ...i } of doDia) { const id = i.equipe[0] ?? null; grupos.set(id, [...(grupos.get(id) ?? []), i]); }
     return {

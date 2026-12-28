@@ -26956,6 +26956,8 @@ export type Database = {
           custo_hora_operador: number
           dias_semana: number[]
           estabelecimento_id: string
+          gerar_ordens_pedidos: boolean
+          gerar_ordens_reposicao: boolean
           hora_fim: string
           hora_inicio: string
           intervalo_minutos: number
@@ -26974,6 +26976,8 @@ export type Database = {
           custo_hora_operador?: number
           dias_semana?: number[]
           estabelecimento_id?: string
+          gerar_ordens_pedidos?: boolean
+          gerar_ordens_reposicao?: boolean
           hora_fim?: string
           hora_inicio?: string
           intervalo_minutos?: number
@@ -26991,6 +26995,8 @@ export type Database = {
           custo_hora_operador?: number
           dias_semana?: number[]
           estabelecimento_id?: string
+          gerar_ordens_pedidos?: boolean
+          gerar_ordens_reposicao?: boolean
           hora_fim?: string
           hora_inicio?: string
           intervalo_minutos?: number
@@ -27064,6 +27070,8 @@ export type Database = {
         Row: {
           aprovado_em: string
           aprovado_por: string | null
+          assinatura: string | null
+          automatico: boolean
           data: string
           estabelecimento_id: string
           id: string
@@ -27073,6 +27081,8 @@ export type Database = {
         Insert: {
           aprovado_em?: string
           aprovado_por?: string | null
+          assinatura?: string | null
+          automatico?: boolean
           data: string
           estabelecimento_id?: string
           id?: string
@@ -27081,6 +27091,8 @@ export type Database = {
         Update: {
           aprovado_em?: string
           aprovado_por?: string | null
+          assinatura?: string | null
+          automatico?: boolean
           data?: string
           estabelecimento_id?: string
           id?: string
@@ -38783,8 +38795,21 @@ export type Database = {
         Args: { p_baixas?: Json; p_ordem: string }
         Returns: undefined
       }
+      producao_gerar_ordens_servico: {
+        Args: { p_estabelecimento: string; p_itens: Json }
+        Returns: number
+      }
       producao_pedidos_comprometidos: {
         Args: Record<PropertyKey, never>
+        Returns: {
+          pedidos: number
+          produto_id: string
+          quantidade: number
+          unidade_id: string
+        }[]
+      }
+      producao_pedidos_comprometidos_servico: {
+        Args: { p_estabelecimento: string }
         Returns: {
           pedidos: number
           produto_id: string

@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, nomesDe, sb } from "@/components/producao/comum";
 import { Carregando, ErroCarga, EstadoVazio, FluxoPcp } from "@/components/producao/visual";
+import { usePlanejamentoAutomatico } from "@/hooks/usePlanejamentoAutomatico";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { diasDoQuadro, MOTIVOS_PARADA, quadroProducao, resumoPorMaquina, type SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
@@ -29,12 +30,13 @@ const nomeDoDia = (dia: string, hoje: string, i: number) => (dia === hoje ? "Hoj
 
 /** Shop-floor board: read-only, refreshed by itself, one block per machine with today and the next working days. */
 export default function ProducaoTv() {
-  const { data: dados, isLoading, isError, estabelecimentoId } = useDadosProducao();
+  const { data: dados, isLoading, isError, estabelecimentoId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), unidade = params.get("unidade") ?? "todas", setor = params.get("setor") ?? "todas", maquina = params.get("maquina") ?? "todas";
   const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); if (valor === "todas") n.delete(chave); else n.set(chave, valor); if (chave === "unidade") n.delete("setor"); if (chave !== "maquina") n.delete("maquina"); return n; }, { replace: true });
   const [agora, setAgora] = useState(() => new Date()), [cheia, setCheia] = useState(false), quadroRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); const f = () => setCheia(document.fullscreenElement === quadroRef.current); document.addEventListener("fullscreenchange", f); return () => { clearInterval(t); document.removeEventListener("fullscreenchange", f); }; }, []);
   const hoje = hojeIso();
+  usePlanejamentoAutomatico(dados, hoje, estabelecimentoId, recarregar);
   const { data: apontamentos = [] } = useQuery({ queryKey: ["producao", "apontamentos", estabelecimentoId, hoje, "tv"], enabled: !!estabelecimentoId, refetchInterval: 60000, queryFn: async () => {
     const { data, error } = await sb.from("producao_apontamentos").select("ordem_id, maquina_id, quantidade_boa, quantidade_perda, motivo_perda, meta_quantidade, operadores").eq("estabelecimento_id", estabelecimentoId).eq("data", hoje).limit(1000);
     if (error) throw error; return data as any[];
@@ -89,8 +91,8 @@ export default function ProducaoTv() {
     </header>
 
     <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm sm:text-base", aprovacao ? "border-success/40 bg-success/5" : "border-warning/50 bg-warning/10")} data-testid="tv-aprovacao">
-      {aprovacao ? <><CheckCircle2 className="h-5 w-5 shrink-0 text-success" /><p className="min-w-0 flex-1 basis-56"><strong>Sequência de hoje aprovada</strong>{aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""} às {new Date(aprovacao.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Ao terminar cada serviço, aponte a produção e a perda.</p></>
-        : <><CircleAlert className="h-5 w-5 shrink-0 text-warning" /><p className="min-w-0 flex-1 basis-56"><strong>Aguardando o encarregado aprovar a sequência de hoje.</strong> Os serviços de hoje aparecem aqui depois da aprovação na rotina do dia.</p>{!cheia && <Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=rotina&passo=3">Abrir a rotina do dia</Link></Button>}</>}
+      {aprovacao ? <><CheckCircle2 className="h-5 w-5 shrink-0 text-success" /><p className="min-w-0 flex-1 basis-56"><strong>{aprovacao.automatico ? "Sequência de hoje liberada automaticamente" : "Sequência de hoje aprovada"}</strong>{!aprovacao.automatico && aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""} às {new Date(aprovacao.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Ao terminar cada serviço, aponte a produção e a perda.</p></>
+        : <><CircleAlert className="h-5 w-5 shrink-0 text-warning" /><p className="min-w-0 flex-1 basis-56"><strong>O sistema está preparando a sequência de hoje.</strong> Ela é liberada sozinha assim que houver serviço planejado; o que aparece abaixo já é o planejamento atual.</p>{!cheia && <Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=rotina">Abrir a rotina do dia</Link></Button>}</>}
     </div>
 
     <section className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">
@@ -139,9 +141,9 @@ export default function ProducaoTv() {
           </> : <span className="text-sm text-muted-foreground sm:text-base">ainda sem apontamento hoje</span>}
         </div>
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {dias.map((dia, i) => { const aguardaAprovacao = dia === hoje && !aprovacao, itens = aguardaAprovacao ? [] : quadro[m.id]?.[dia] ?? []; return <div key={dia} className={cn("min-w-0 space-y-2 rounded-md border p-2", dia === hoje && "border-primary/60 bg-primary/5")} data-testid="tv-dia">
+          {dias.map((dia, i) => { const itens = quadro[m.id]?.[dia] ?? []; return <div key={dia} className={cn("min-w-0 space-y-2 rounded-md border p-2", dia === hoje && "border-primary/60 bg-primary/5")} data-testid="tv-dia">
             <p className="text-sm font-semibold sm:text-base">{nomeDoDia(dia, hoje, i)} <span className="font-normal text-muted-foreground">{dataBr(dia)}</span></p>
-            {aguardaAprovacao ? <p className="text-sm text-warning" data-testid="tv-aguardando-aprovacao">Aguardando a aprovação do encarregado.</p> : !itens.length && <p className="text-sm text-muted-foreground">Nada planejado.</p>}
+            {!itens.length && <p className="text-sm text-muted-foreground">Nada planejado.</p>}
             {itens.map(it => { const o = ordem(it.ordemId), aprovado = dia === hoje ? aprovados.find(a => a.ordemId === it.ordemId && a.maquinaId === m.id) : undefined, apontado = dia === hoje ? fechamento.find(l => l.ordemId === it.ordemId && l.maquinaId === m.id) : undefined; return <div key={it.ordemId + it.etapa} className="space-y-1 rounded-md bg-background p-2 shadow-sm" data-testid="tv-ordem">
               <p className="text-sm font-semibold sm:text-lg">OP nº {it.numero} · {nomes.produto(it.produtoId)}</p>
               {o && <p className="text-xs text-muted-foreground sm:text-sm">{nomes.motivo(o)} · falta produzir {qtd(Math.max(0, Number(o.quantidade) - Number(o.quantidade_produzida)))} · {it.etapa} · {it.inicio === it.fim ? "começa e termina neste dia" : `de ${dataBr(it.inicio)} a ${dataBr(it.fim)}`}</p>}

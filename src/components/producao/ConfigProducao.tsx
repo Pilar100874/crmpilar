@@ -21,10 +21,10 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     if (c.hora_fim <= c.hora_inicio) return toast.error("O fim do turno deve ser depois do início");
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
     setSalvando(true);
-    const { piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
+    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
     const custos = { custo_hora_operador: Number(c.custo_hora_operador) || 0, adicional_hora_extra_pct: Number(c.adicional_hora_extra_pct) || 0, adicional_folga_pct: Number(c.adicional_folga_pct) || 0 };
     if (Object.values(custos).some(v => v < 0)) { setSalvando(false); return toast.error("Os valores do custo da hora extra não podem ser negativos"); }
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -42,6 +42,12 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
         <div className="space-y-1"><Label htmlFor="cfg-contagem">Contagem do prazo</Label><Select value={c.prazo_dias_trabalho ? "trabalho" : "corridos"} onValueChange={v => setC({ ...c, prazo_dias_trabalho: v === "trabalho" })}><SelectTrigger id="cfg-contagem" className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="corridos">Dias corridos</SelectItem><SelectItem value="trabalho">Dias de trabalho da produção</SelectItem></SelectContent></Select></div>
       </div>
       <p className="text-xs text-muted-foreground">Sem entrega informada no pedido nem prazo específico na ordem, conta da criação do pedido (ou da ordem sem pedido). Datas já informadas são preservadas.</p>
+      <Titulo>Ordens criadas pelo sistema</Titulo>
+      <p className="text-xs text-muted-foreground">Com o piloto automático ligado, o sistema cria as ordens de produção sozinho e já as coloca no planejamento dia a dia.</p>
+      <div className="flex flex-col gap-2">
+        <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_pedidos !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_pedidos: v === true })} data-testid="cfg-gerar-pedidos" /><span>Criar ordens dos itens de pedidos que o estoque não cobre</span></label>
+        <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_reposicao !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_reposicao: v === true })} data-testid="cfg-gerar-reposicao" /><span>Criar ordens de reposição quando o estoque fica abaixo do mínimo</span></label>
+      </div>
       <Titulo>Turno de trabalho</Titulo>
       <div className="grid gap-2 sm:grid-cols-3">
         <div className="space-y-1"><Label htmlFor="cfg-inicio">Início</Label><Input id="cfg-inicio" type="time" className="h-8" value={c.hora_inicio.slice(0, 5)} onChange={e => setC({ ...c, hora_inicio: e.target.value })} /></div>

@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Chip, nomesDe, sb, Vazio } from "@/components/producao/comum";
+import { DocumentoMetas } from "@/components/producao/DocumentoMetas";
 import { CabecalhoPcp, Carregando, ComoUsar, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { qtd } from "@/lib/estoque/contexto";
@@ -30,11 +31,12 @@ export default function MetasProducao() {
 
   return <div className="min-w-0 space-y-3 p-3 sm:p-6" data-testid="metas-producao">
     <CabecalhoPcp tela="metas" icone={Target} titulo="Metas x Produzido" descricao="A meta de cada máquina no dia, o que foi produzido, as perdas e quem trabalhou."
-      acoes={<div className="flex w-full items-center gap-1 sm:w-auto">
+      acoes={<div className="flex w-full flex-wrap items-center gap-1 sm:w-auto">
         <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Dia anterior" onClick={() => irPara(somarDias(dia, -1))}><ChevronLeft className="h-4 w-4" /></Button>
         <Input type="date" className="h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="Dia" value={dia} onChange={e => e.target.value && irPara(e.target.value)} />
         <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Próximo dia" onClick={() => irPara(somarDias(dia, 1))}><ChevronRight className="h-4 w-4" /></Button>
         {dia !== hojeIso() && <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => irPara(hojeIso())}>Hoje</Button>}
+        {dados && estabelecimentoId && <DocumentoMetas dados={dados} dia={dia} estabelecimentoId={estabelecimentoId} className="h-9 shrink-0" />}
       </div>} />
     <ComoUsar id="metas" passos={[
       { titulo: "De onde vem a meta", texto: "Da capacidade da máquina na ficha do produto, multiplicada pelas horas trabalhadas no apontamento." },

@@ -260,3 +260,10 @@
 ## Ajustes em O que produzir
 - [x] Retirar criação/aprovação e ações concorrentes; ajustar datas de todos e quantidade só de estoque mínimo, sem criar ordem.
 - [x] Guardar ajustes e recalcular necessidades; 213 testes passaram, tela conferida em 1280/1076/411 com gravações simuladas, ajuste temporário gravado/relido/removido e lote inválido recusado integralmente. Consumo do ajuste ao criar ordem conferido por revisão, sem criar ordem real.
+
+## Planejamento automático completo do PCP
+- [x] Criar sozinho as ordens de itens de pedido e de reposição de estoque mínimo (confirmado pelo usuário), sem duplicar; conferido de verdade: OP nº 15, 16 e 17 criadas.
+- [x] Manter a mesma equipe na máquina de um dia para o outro (menos troca de funcionário).
+- [x] Liberar a sequência do dia na TV automaticamente e liberar de novo ao mudar falta, máquina parada, escala ou hora extra.
+- [x] Documento de acompanhamento de metas em PDF para o supervisor (Rotina do dia e Metas x Produzido).
+- [x] 223 testes do PCP; Rotina e TV conferidas em 1280 e 411 com dados reais.

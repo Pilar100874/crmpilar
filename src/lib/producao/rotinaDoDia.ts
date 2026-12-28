@@ -49,3 +49,45 @@ export function diasDoPeriodo(de: string, ate: string, limite = 62): string[] {
   for (let t = Date.parse(de + 'T00:00:00Z'); t <= Date.parse((ate >= de ? ate : de) + 'T00:00:00Z') && dias.length < limite; t += 86400000) dias.push(new Date(t).toISOString().slice(0, 10));
   return dias;
 }
+
+/**
+ * What the day was planned with: absences, stopped machines, manual placements, overtime and the orders that run.
+ * When it changes, the released sequence no longer matches the plan and is released again.
+ */
+export function assinaturaDoDia(d: Pick<DadosProducao, 'faltas' | 'paradas' | 'maquinas' | 'escala' | 'horasExtras'>, dia: string, ciclo: Pick<CicloDia, 'itens'>): string {
+  const lista = (v: string[]) => [...new Set(v)].sort().join(',');
+  return [
+    lista(d.faltas.filter(f => f.data === dia).map(f => f.funcionario_id)),
+    lista([...d.paradas.map(p => p.maquina_id), ...d.maquinas.filter(m => m.em_manutencao).map(m => m.id)]),
+    lista((d.escala ?? []).filter(x => x.data === dia).map(x => `${x.funcionario_id}>${x.maquina_id}>${x.papel}`)),
+    lista(d.horasExtras.filter(h => h.data === dia).map(h => `${h.maquina_id ?? ''}:${h.minutos}`)),
+    lista(ciclo.itens.map(i => `${i.ordemId}@${i.maquinaId}`)),
+  ].join('|');
+}
+/**
+ * The day's sequence as the system releases it. On a replan in the middle of the day the plan only holds what is
+ * still to produce, so what was already noted is added back: the day's goal never shrinks because work was done.
+ */
+export function itensDaLiberacao(ciclo: CicloDia, anteriores: ItemAprovado[], apontamentos: { ordem_id: string; maquina_id: string; quantidade_boa: number | string }[]): ItemAprovado[] {
+  const novos = itensDaAprovacao(ciclo), boa = new Map<string, number>(), chave = (o: string, m: string) => `${o}|${m}`;
+  for (const a of apontamentos) boa.set(chave(a.ordem_id, a.maquina_id), (boa.get(chave(a.ordem_id, a.maquina_id)) ?? 0) + (Number(a.quantidade_boa) || 0));
+  const somados = new Set<string>();
+  for (const i of novos) { const k = chave(i.ordemId, i.maquinaId), feito = boa.get(k) ?? 0; if (feito > 0 && !somados.has(k)) { i.quantidade += feito; somados.add(k); } }
+  // Work noted for an order that left today's plan (finished, or moved away) stays in the day's record.
+  for (const a of anteriores) { const k = chave(a.ordemId, a.maquinaId), feito = boa.get(k) ?? 0; if (feito > 0 && !somados.has(k)) { novos.push({ ...a, quantidade: feito }); somados.add(k); } }
+  return novos;
+}
+
+export interface MetaMaquina { maquinaId: string; planejado: number; boa: number; perda: number; /** % of the goal reached; null when nothing was planned. */ atingido: number | null; linhas: LinhaFechamento[] }
+/** Goals follow-up for the supervisor: the released day against the notes, machine by machine, and the day's total. */
+export function metasDoDia(fechamento: LinhaFechamento[]): { maquinas: MetaMaquina[]; total: Omit<MetaMaquina, 'maquinaId' | 'linhas'> } {
+  const pct = (boa: number, planejado: number) => (planejado > 0 ? Math.round((boa / planejado) * 1000) / 10 : null);
+  const porMaquina = new Map<string, MetaMaquina>();
+  for (const l of fechamento) {
+    const m = porMaquina.get(l.maquinaId) ?? { maquinaId: l.maquinaId, planejado: 0, boa: 0, perda: 0, atingido: null, linhas: [] };
+    m.planejado += l.planejado; m.boa += l.boa; m.perda += l.perda; m.linhas.push(l); porMaquina.set(l.maquinaId, m);
+  }
+  const maquinas = [...porMaquina.values()].map(m => ({ ...m, atingido: pct(m.boa, m.planejado) }));
+  const t = maquinas.reduce((s, m) => ({ planejado: s.planejado + m.planejado, boa: s.boa + m.boa, perda: s.perda + m.perda }), { planejado: 0, boa: 0, perda: 0 });
+  return { maquinas, total: { ...t, atingido: pct(t.boa, t.planejado) } };
+}

@@ -11,6 +11,7 @@ import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
+import { usePlanejamentoAutomatico } from "@/hooks/usePlanejamentoAutomatico";
 import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
 import { faltasDeMaterial } from "@/lib/producao/acompanhamento";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
@@ -47,6 +48,7 @@ export default function MesaEncarregado() {
   const abaParam = params.get("aba") ?? "";
   const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "producao";
   const hoje = hojeIso();
+  usePlanejamentoAutomatico(data, hoje, estabelecimentoId, recarregar);
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
   // Same cascade the shortage screen shows: the queue first, then the minimum-stock needs still without an order.
   const faltasMaterial = useMemo(() => (data ? faltasDeMaterial(planoComNecessidades(data, hoje).plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, hoje]);

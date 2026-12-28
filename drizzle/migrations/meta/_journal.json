@@ -1233,6 +1233,13 @@
       "when": 1798499064786,
       "tag": "0175_producao_preservar_data_ajustada",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798499896604,
+      "tag": "0176_producao_planejamento_automatico_completo",
+      "breakpoints": true
     }
   ]
 }

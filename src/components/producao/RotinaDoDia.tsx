@@ -14,18 +14,19 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia } from "@/lib/producao/agendaProducao";
 import { diasDoQuadro, MOTIVOS_PARADA } from "@/lib/producao/chaoDeFabrica";
 import { custoHoraConfigurado, custoHoraExtra, pessoasDaHoraExtra, reais } from "@/lib/producao/custoHorasExtras";
-import { fichasDe, itensDoPlano, montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { fichasDe, montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
-import { diasDoPeriodo, fechamentoDoDia, itensDaAprovacao, lerItensAprovados, pessoasDaProducao, type SituacaoApontamento } from "@/lib/producao/rotinaDoDia";
+import { diasDoPeriodo, fechamentoDoDia, lerItensAprovados, pessoasDaProducao, type SituacaoApontamento } from "@/lib/producao/rotinaDoDia";
 import { rotuloSetor } from "@/lib/producao/setoresProducao";
 import { cn } from "@/lib/utils";
 import { Chip, duracao, mensagemErro, nomesDe, sb, Titulo, Vazio } from "./comum";
+import { DocumentoMetas } from "./DocumentoMetas";
 
 const PASSOS = [
   { titulo: "Faltas e horas extras", texto: "Quem não veio, faltas futuras e horas extras", icone: UserX },
   { titulo: "Máquinas e manutenção", texto: "Máquina parada hoje ou manutenção programada", icone: Wrench },
   { titulo: "Sequência e equipe", texto: "O que roda em cada máquina e quem trabalha", icone: Users },
-  { titulo: "Aprovar e apontar", texto: "Liberar na TV e conferir os apontamentos", icone: CircleCheck },
+  { titulo: "Acompanhar e apontar", texto: "Liberação automática na TV, metas e apontamentos", icone: CircleCheck },
 ] as const;
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const APONTAMENTO: Record<SituacaoApontamento, { rotulo: string; tom: "bom" | "aviso" | "neutro" }> = { aguardando: { rotulo: "Aguardando apontamento", tom: "aviso" }, parcial: { rotulo: "Apontado em parte", tom: "neutro" }, apontado: { rotulo: "Apontado", tom: "bom" } };
@@ -33,8 +34,8 @@ type Exclusao = { tabela: "producao_faltas" | "producao_horas_extras" | "produca
 
 /**
  * The supervisor's day, in the order it happens: who is absent (and future absences and overtime), machines stopped or
- * with maintenance scheduled, the day's sequence with its team (which the supervisor may change), and the approval that
- * releases the day on the shop-floor TV and then waits for the production notes.
+ * with maintenance scheduled, the day's sequence with its team (which the supervisor may change), and the follow-up of the
+ * day the system released by itself on the shop-floor TV, which waits for the production notes.
  */
 export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarregar, irAba }: { dados: DadosProducao; hoje: string; estabelecimentoId: string; usuarioId?: string | null; recarregar: () => void; irAba: (aba: string) => void }) {
   const [params, setParams] = useSearchParams();
@@ -48,7 +49,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
   const fichas = useMemo(() => fichasDe(dados), [dados]), comCusto = custoHoraConfigurado(dados.config);
   const rotuloDia = ehHoje ? "hoje" : `em ${dataBr(dia)}`;
 
-  const [gravando, setGravando] = useState(false), [excluir, setExcluir] = useState<Exclusao | null>(null);
+  const [excluir, setExcluir] = useState<Exclusao | null>(null);
   const [futura, setFutura] = useState({ funcionario: "", de: "", ate: "", motivo: "" });
   const [extra, setExtra] = useState({ maquina: "todas", data: "", horas: "", pessoas: "" });
   const [parada, setParada] = useState({ maquina: "", motivo: "manutencao", descricao: "", de: "", retorno: "" });
@@ -112,16 +113,6 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     const { error } = await sb.from("producao_escala_dia").upsert({ estabelecimento_id: estabelecimentoId, data: dia, maquina_id: maquinaId, funcionario_id: t.pessoa, papel: t.papel }, { onConflict: "funcionario_id,data" });
     if (fim(error, `${nomes.pessoa(t.pessoa)} ${t.papel === "extra" ? "incluído(a) como pessoa extra" : "colocado(a) para operar"} na ${nomes.maquina(maquinaId)}`)) setTroca(a => ({ ...a, [maquinaId]: { pessoa: "", papel: t.papel } }));
   };
-  const aprovar = async () => {
-    setGravando(true);
-    const itens = itensDoPlano(entrada, plano), salvas = new Map(dados.ordens.map(o => [o.id, o]));
-    const mudou = itens.some(i => { const o = salvas.get(i.id); return !o || o.sequencia !== i.sequencia || o.maquina_id !== i.maquina_id || (o.data_prevista ?? null) !== i.data_prevista; });
-    const plan = mudou ? await sb.rpc("producao_aplicar_plano", { p_itens: itens, p_tipo: "prioridade", p_resumo: `Sequência de ${dataBr(dia)} aprovada pelo encarregado`, p_automatico: false }) : { error: null };
-    const { error } = plan.error ? plan : await sb.from("producao_dias_aprovados").upsert({ estabelecimento_id: estabelecimentoId, data: dia, itens: itensDaAprovacao(ciclo), aprovado_em: new Date().toISOString(), aprovado_por: usuarioId ?? null }, { onConflict: "estabelecimento_id,data" });
-    setGravando(false);
-    fim(error, "Sequência do dia aprovada: já aparece na TV da produção");
-  };
-
   const ir = (n: number) => definir("passo", String(n));
   return <div className="min-w-0 space-y-4" data-testid="rotina-do-dia">
     <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5">
@@ -132,7 +123,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
         </button>)}
       </div>
       <Input type="date" aria-label="Outro dia" className="h-8 w-full sm:w-40" min={hoje} value={dia} onChange={e => definir("dia", e.target.value || hoje)} />
-      <p className="w-full text-xs text-muted-foreground">{ehHoje ? "Siga os quatro passos ao chegar. O sistema já planejou o dia; você só informa o que mudou e aprova." : "Dia futuro: veja o que está planejado e já deixe faltas, manutenção, horas extras e equipe ajustadas. A aprovação é feita no próprio dia."}</p>
+      <p className="w-full text-xs text-muted-foreground">{ehHoje ? "O sistema já planejou o dia e libera a sequência sozinho. Você só informa quem faltou e se alguma máquina parou: o plano é refeito na hora." : "Dia futuro: veja o que está planejado e já deixe faltas, férias, manutenção, horas extras e equipe ajustadas. A sequência é liberada sozinha no próprio dia."}</p>
     </div>
 
     <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Passos da rotina do dia">
@@ -265,28 +256,25 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
     {passo === 3 && <div className="space-y-3">
       <Card><CardContent className="space-y-3 p-3">
-        <Titulo lado={aprovacao ? <Chip tom="bom">Aprovada</Chip> : <Chip tom="aviso">Aguardando aprovação</Chip>}><CircleCheck className="mr-1 inline h-4 w-4" />Sequência de {ehHoje ? "hoje" : dataBr(dia)}</Titulo>
+        <Titulo lado={aprovacao ? <Chip tom="bom">{aprovacao.automatico ? "Liberada automaticamente" : "Aprovada"}</Chip> : <Chip tom="neutro">{ehHoje ? "Sem serviço liberado" : "Dia futuro"}</Chip>}><CircleCheck className="mr-1 inline h-4 w-4" />Sequência de {ehHoje ? "hoje" : dataBr(dia)}</Titulo>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[["Itens no dia", ciclo.itens.length], ["Máquinas rodando", ciclo.maquinas.length], ["Pessoas no serviço", ciclo.pessoas.length], ["Faltas e paradas", ciclo.ausentes.length + ciclo.paradas.length]].map(([r, v]) => <div key={r} className="rounded-lg border bg-muted/30 p-2"><p className="text-xs text-muted-foreground">{r}</p><p className="text-lg font-semibold">{v}</p></div>)}
         </div>
-        {!!pendencias.length && <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-xs sm:text-sm" data-testid="rotina-aviso-aprovar"><TriangleAlert className="mr-1 inline h-4 w-4 text-warning" />{pendencias.length} ponto(s) de atenção no passo 3. Você pode aprovar assim mesmo ou voltar e ajustar.</p>}
+        {!!pendencias.length && <p className="rounded-md border border-warning/40 bg-warning/5 p-2 text-xs sm:text-sm" data-testid="rotina-aviso-aprovar"><TriangleAlert className="mr-1 inline h-4 w-4 text-warning" />{pendencias.length} ponto(s) de atenção no passo 3: o sistema já replanejou o que foi possível; volte lá para ver o que ficou sem equipe ou sem material.</p>}
         {aprovacao ? <div className="flex flex-wrap items-center gap-2 rounded-lg border border-success/40 bg-success/5 p-2.5 text-sm" data-testid="rotina-aprovada">
-          <p className="min-w-0 flex-1 basis-56">Aprovada{aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""} em {new Date(aprovacao.aprovado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. {ehHoje ? "A sequência já aparece na TV da produção e aguarda os apontamentos." : "Ela aparece na TV quando esse dia chegar."}</p>
+          <p className="min-w-0 flex-1 basis-56">{aprovacao.automatico ? "Liberada automaticamente" : `Aprovada${aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""}`} em {new Date(aprovacao.aprovado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}. {ehHoje ? "A sequência já aparece na TV da produção e aguarda os apontamentos. Se você lançar uma falta ou máquina parada, ela é refeita e liberada de novo sozinha." : "Ela aparece na TV quando esse dia chegar."}</p>
           <Button size="sm" variant="outline" asChild><Link to="/producao/tv"><Tv className="mr-1 h-4 w-4" />Abrir o Modo TV</Link></Button>
-          <Button size="sm" variant="ghost" disabled={gravando || !ciclo.itens.length} onClick={aprovar}>Aprovar de novo com a sequência atual</Button>
-        </div> : !ehHoje ? <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-futuro">Este dia ainda não chegou: a aprovação é feita no próprio dia. O que você ajustou nos passos anteriores já vale para o planejamento.</p>
-          : <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">{ciclo.itens.length ? "Ao aprovar, a sequência de hoje aparece na TV da produção e fica aguardando os apontamentos de produção e perda." : "Não há nada planejado para hoje: confira as ordens, as máquinas e a equipe nos passos anteriores."}</p>
-            <Button disabled={gravando || !ciclo.itens.length} onClick={aprovar} data-testid="rotina-aprovar">{gravando ? "Aprovando..." : "Aprovar a sequência de hoje"}</Button>
-          </div>}
+          <DocumentoMetas dados={dados} dia={dia} estabelecimentoId={estabelecimentoId} />
+        </div> : !ehHoje ? <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-futuro">Este dia ainda não chegou: a sequência é liberada sozinha no próprio dia. O que você ajustou nos passos anteriores já vale para o planejamento.</p>
+          : <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-sem-liberacao">{ciclo.itens.length ? "O sistema está liberando a sequência de hoje para a TV; isso leva alguns segundos." : "Não há nada planejado para hoje. Assim que houver pedido ou reposição a produzir, o sistema cria as ordens e libera a sequência sozinho."}</p>}
       </CardContent></Card>
 
       {aprovacao && <Card><CardContent className="space-y-3 p-3" data-testid="rotina-fechamento">
         <Titulo lado={<Button size="sm" asChild><Link to={`/producao/apontamento?data=${dia}`}><ClipboardPen className="mr-1 h-4 w-4" />Apontar produção e perda</Link></Button>}>Apontamentos do dia</Titulo>
-        <p className="text-xs text-muted-foreground">No fim de cada serviço, aponte o que foi produzido, a perda e quem trabalhou. Aqui você vê o que foi aprovado contra o que já foi apontado.</p>
+        <p className="text-xs text-muted-foreground">No fim de cada serviço, aponte o que foi produzido, a perda e quem trabalhou. Aqui você vê a meta liberada contra o que já foi apontado; o documento de metas em PDF leva o mesmo acompanhamento para o supervisor.</p>
         {!fechamento.length ? <Vazio>A sequência aprovada não tinha itens.</Vazio> : fechamento.map(l => <div key={l.ordemId + l.maquinaId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-2" data-testid="rotina-fechamento-linha">
           <p className="min-w-0 flex-1 basis-52 text-sm"><strong>OP nº {l.numero}</strong> · {nomes.produto(l.produtoId)}<span className="block text-xs text-muted-foreground">{nomes.maquina(l.maquinaId)}</span></p>
-          <p className="text-sm">Aprovado <strong>{qtd(l.planejado)}</strong> · produzido <strong>{qtd(l.boa)}</strong>{l.perda > 0 && <span className="text-destructive"> · perda {qtd(l.perda)}</span>}</p>
+          <p className="text-sm">Meta <strong>{qtd(l.planejado)}</strong> · produzido <strong>{qtd(l.boa)}</strong>{l.perda > 0 && <span className="text-destructive"> · perda {qtd(l.perda)}</span>}</p>
           <Chip tom={APONTAMENTO[l.situacao].tom}>{APONTAMENTO[l.situacao].rotulo}</Chip>
         </div>)}
       </CardContent></Card>}

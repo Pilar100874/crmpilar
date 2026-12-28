@@ -1,12 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { authenticateCronRequest } from '../_shared/cron-auth.ts'
-import { carregarDadosProducao } from '../_shared/producao/carregar.ts'
+import { carregarDadosProducao, carregarPedidosAbertos, lerComprometidos } from '../_shared/producao/carregar.ts'
+import { ordensAGerar } from '../_shared/producao/geracaoOrdens.ts'
 import { ajusteAutomatico } from '../_shared/producao/dadosProducao.ts'
 
 /**
- * Production autopilot without anyone at the screen. Runs the same planning engine the screens use and writes
- * through producao_aplicar_plano_servico, which never lets an order pass ahead of a scheduled delivery.
+ * Production autopilot without anyone at the screen. First it turns uncovered customer items and minimum-stock
+ * needs into real orders (producao_gerar_ordens_servico skips what another run already created), then it runs the
+ * same planning engine the screens use and writes through producao_aplicar_plano_servico, which never lets an
+ * order pass ahead of a scheduled delivery.
  * Callers: the scheduled job (all companies with the autopilot on) or a signed-in internal user (own company).
  */
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
@@ -34,10 +37,24 @@ Deno.serve(async (req) => {
     empresas = cfg?.piloto_automatico ? [empresa.data as string] : []
   }
 
-  const hoje = hojeEmSaoPaulo(), resultados: { ajustado: boolean; resumo?: string; erro?: string }[] = []
+  const hoje = hojeEmSaoPaulo(), resultados: { ajustado: boolean; criadas: number; resumo?: string; erro?: string }[] = []
+  const carregar = async (id: string) => {
+    const [dados, abertos, comprometidos] = await Promise.all([carregarDadosProducao(admin, id, hoje), carregarPedidosAbertos(admin, id), admin.rpc('producao_pedidos_comprometidos_servico', { p_estabelecimento: id })])
+    if (comprometidos.error) throw comprometidos.error
+    return { ...dados, ...abertos, comprometidos: lerComprometidos(comprometidos.data) }
+  }
   for (const id of empresas) {
+    let criadas = 0
     try {
-      const ajuste = ajusteAutomatico(await carregarDadosProducao(admin, id, hoje), hoje)
+      let dados = await carregar(id)
+      const novas = ordensAGerar(dados, hoje)
+      if (novas.length) {
+        const { data, error } = await admin.rpc('producao_gerar_ordens_servico', { p_estabelecimento: id, p_itens: novas })
+        if (error) throw error
+        criadas = Number(data) || 0
+        if (criadas) dados = await carregar(id)
+      }
+      const ajuste = ajusteAutomatico(dados, hoje)
       if (ajuste.mudou) {
         const { error } = await admin.rpc('producao_aplicar_plano_servico', {
           p_estabelecimento: id, p_itens: ajuste.itens, p_resumo: `Piloto automático: ${ajuste.resumo}`,
@@ -46,12 +63,12 @@ Deno.serve(async (req) => {
         if (error) throw error
       }
       await admin.from('producao_config').update({ piloto_ultima_execucao: new Date().toISOString() }).eq('estabelecimento_id', id)
-      resultados.push({ ajustado: ajuste.mudou, resumo: ajuste.resumo || undefined })
+      resultados.push({ ajustado: ajuste.mudou, criadas, resumo: [criadas && `${criadas} ordem(ns) criada(s)`, ajuste.resumo].filter(Boolean).join(', ') || undefined })
     } catch (e) {
       console.error('producao-piloto', id, e)
       const msg = (e as { message?: string })?.message
-      resultados.push({ ajustado: false, erro: typeof msg === 'string' && /^A OP nº/.test(msg) ? msg : 'Não foi possível ajustar o plano' })
+      resultados.push({ ajustado: false, criadas, erro: typeof msg === 'string' && /^A OP nº/.test(msg) ? msg : 'Não foi possível ajustar o plano' })
     }
   }
-  return json({ empresas: empresas.length, ajustadas: resultados.filter((r) => r.ajustado).length, resultados })
+  return json({ empresas: empresas.length, ajustadas: resultados.filter((r) => r.ajustado).length, criadas: resultados.reduce((t, r) => t + r.criadas, 0), resultados })
 })

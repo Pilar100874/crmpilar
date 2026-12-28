@@ -117,3 +117,12 @@ describe('ajudantes automáticos da produção', () => {
     expect(item.equipe).toEqual([]); expect(item.faltamPessoas).toBe(2);
   });
 });
+
+describe('menos troca de funcionário', () => {
+  it('a máquina fica no dia seguinte com quem a operou na véspera, mesmo que outra pessoa esteja mais folgada', () => {
+    const umaPessoa: FichaProducao = { ...ficha, etapas: [{ id: 'e', nome: 'Rebobinar', opcoes: [{ id: 'o', maquina_id: 'M1', capacidade_minuto: 1, operadores_necessarios: 1 }] }] };
+    // Ana falta na segunda: Bia opera. Na terça Ana volta (e vem antes na ordem alfabética), mas Bia continua na máquina.
+    const a = agenda({ fichas: { A: umaPessoa }, ordens: [ordem('o1', 600, '2026-01-09')], faltas: [{ funcionarioId: 'ana', data: '2026-01-05' }] });
+    expect(a.dias.map(d => [d.dia, d.colaboradores[0].id])).toEqual([['2026-01-05', 'bia'], ['2026-01-06', 'bia']]);
+  });
+});
