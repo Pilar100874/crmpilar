@@ -113,4 +113,28 @@ describe("análise de atendimento do pedido", () => {
       [{ produtoId: "p", saldo: 10 }, { produtoId: "p", unidadeId: "u1", saldo: 1 }], [], []);
     expect(r.get("a")!.itens[0]).toMatchObject({ doEstoque: 1, situacao: "sem_cobertura" });
   });
+  it("pedido sem unidade não promete o saldo geral quando todas as filiais estão zeradas", () => {
+    const r = analisarAtendimento([pedido("a", "2026-01-01", [{ produtoId: "interfolha", quantidade: 3 }])],
+      [{ produtoId: "interfolha", saldo: 100 }, { produtoId: "interfolha", unidadeId: "sp", saldo: 0 }, { produtoId: "interfolha", unidadeId: "es", saldo: 0 }], [], []);
+    expect(r.get("a")!.itens[0]).toMatchObject({ doEstoque: 0, falta: 3, situacao: "sem_cobertura" });
+  });
+  it("pedido sem unidade usa o consolidado das filiais e mantém a reserva entre pedidos", () => {
+    const r = analisarAtendimento([
+      pedido("filial", "2026-01-01", [{ produtoId: "p", quantidade: 2 }], { unidadeId: "sp" }),
+      pedido("geral", "2026-01-02", [{ produtoId: "p", quantidade: 4 }]),
+    ], [{ produtoId: "p", saldo: 100 }, { produtoId: "p", unidadeId: "sp", saldo: 3 }, { produtoId: "p", unidadeId: "es", saldo: 2 }], [], []);
+    expect(r.get("geral")!.itens[0]).toMatchObject({ doEstoque: 3, falta: 1 });
+  });
+  it("unidade sem saldo cadastrado não usa o saldo geral do produto", () => {
+    const r = analisarAtendimento([pedido("a", "2026-01-01", [{ produtoId: "p", quantidade: 3 }], { unidadeId: "sp" })],
+      [{ produtoId: "p", saldo: 100 }], [], []);
+    expect(r.get("a")!.itens[0]).toMatchObject({ doEstoque: 0, falta: 3 });
+  });
+  it("a reserva do pedido sem unidade também reduz o saldo disponível para pedidos da filial", () => {
+    const r = analisarAtendimento([
+      pedido("geral", "2026-01-01", [{ produtoId: "p", quantidade: 3 }]),
+      pedido("filial", "2026-01-02", [{ produtoId: "p", quantidade: 3 }], { unidadeId: "sp" }),
+    ], [{ produtoId: "p", saldo: 100 }, { produtoId: "p", unidadeId: "sp", saldo: 5 }], [], []);
+    expect(r.get("filial")!.itens[0]).toMatchObject({ doEstoque: 2, falta: 1 });
+  });
 });

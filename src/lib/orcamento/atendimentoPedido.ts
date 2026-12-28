@@ -33,6 +33,12 @@ export function analisarAtendimento(
   const estoque = new Map<string, number>();
   for (const s of saldos) estoque.set(chave(s.produtoId, s.unidadeId), (estoque.get(chave(s.produtoId, s.unidadeId)) ?? 0) + Math.max(0, Number(s.saldo) || 0));
   const comSaldoPorUnidade = new Set(saldos.filter((s) => s.unidadeId).map((s) => s.produtoId));
+  // Pedidos antigos sem unidade usam o consolidado das unidades quando há
+  // controle por filial, nunca um saldo geral divergente desse controle.
+  for (const produtoId of comSaldoPorUnidade) {
+    estoque.set(chave(produtoId), saldos.filter((s) => s.produtoId === produtoId && s.unidadeId)
+      .reduce((total, s) => total + Math.max(0, Number(s.saldo) || 0), 0));
+  }
   const restoOrdem = new Map(ordens.map((o) => [o.id, Math.max(0, Number(o.quantidade) || 0)]));
   const restoCompra = new Map(compras.map((c) => [c.id, Math.max(0, Number(c.quantidade) || 0)]));
   const porData = <T extends { dataPrevista: string }>(a: T, b: T) => a.dataPrevista.localeCompare(b.dataPrevista);
@@ -42,8 +48,8 @@ export function analisarAtendimento(
   for (const pedido of fila) {
     const itens: ItemAnalisado[] = pedido.itens.map((item) => {
       const qtd = Math.max(0, Number(item.quantidade) || 0);
-      // Saldo da unidade do pedido quando o produto tem saldo por unidade; senão, o saldo geral do produto.
-      const porUnidade = !!pedido.unidadeId && comSaldoPorUnidade.has(item.produtoId);
+      // Uma unidade sem lançamento tem saldo zero, não o saldo de outra filial.
+      const porUnidade = !!pedido.unidadeId;
       const kGeral = chave(item.produtoId, null);
       const k = porUnidade ? chave(item.produtoId, pedido.unidadeId) : kGeral;
       const disponivel = estoque.get(k) ?? 0;
@@ -51,6 +57,17 @@ export function analisarAtendimento(
       estoque.set(k, disponivel - doEstoque);
       // O que sai de uma unidade também sai do saldo geral, para não ser prometido duas vezes
       if (porUnidade && estoque.has(kGeral)) estoque.set(kGeral, Math.max(0, (estoque.get(kGeral) ?? 0) - doEstoque));
+      if (!porUnidade && comSaldoPorUnidade.has(item.produtoId)) {
+        let reservar = doEstoque;
+        for (const unidadeId of [...new Set(saldos.filter((s) => s.produtoId === item.produtoId && s.unidadeId).map((s) => s.unidadeId))].sort()) {
+          const kUnidade = chave(item.produtoId, unidadeId);
+          const saldoUnidade = estoque.get(kUnidade) ?? 0;
+          const usa = Math.min(reservar, saldoUnidade);
+          estoque.set(kUnidade, saldoUnidade - usa);
+          reservar -= usa;
+          if (reservar <= 0) break;
+        }
+      }
       let falta = qtd - doEstoque;
       const origens: ItemAnalisado["origens"] = [];
 
