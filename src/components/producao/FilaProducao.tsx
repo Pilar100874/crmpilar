@@ -16,6 +16,8 @@ import { EstadoVazio, OpcaoCartao } from "./visual";
 type Fila = { id: string; maquinaId: string | null; nivel: number | null }[];
 export interface ControlesFilaAgenda {
   plano: Plano; simulando: boolean; gravando: boolean;
+  /** Queue being shown (saved or simulated), so the caller can cascade balances past it. */
+  fila: Fila;
   acoes: (id: string) => {
     podeSubir: boolean; podeDescer: boolean; travada: boolean; prioridade: boolean; podeLiberar: boolean;
     subir: () => void; descer: () => void; priorizar: () => void; liberar: () => void;
@@ -25,7 +27,7 @@ const NIVEIS: Record<number, string> = { 2: "Prioridade definida por você", 1: 
 const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "Sem matéria-prima nem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
 
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
-export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode }) {
+export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas, semGeracao }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode; /** Order creation lives elsewhere: keep only the sequencing tools. */ semGeracao?: boolean }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
   const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })), [dados, hoje]);
   const [painel, setPainel] = useState<"" | "automatico" | "juntar">("");
@@ -80,7 +82,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
   if (!fila.length && painel === "automatico") return <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />;
   if (!fila.length && !renderizarLinhas) return <EstadoVazio icone={ListOrdered} titulo="Nenhuma ordem de produção aberta" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Criar ordem de produção</Link></Button><Button size="sm" variant="outline" onClick={() => setPainel("automatico")}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button></div>}>A fila se forma com as ordens abertas. Crie uma ordem ou aprove uma sugestão na aba Reposição de estoque.</EstadoVazio>;
   return <div className="space-y-3" data-testid="fila-producao">
-    {renderizarLinhas && <div className="flex flex-wrap gap-2" aria-label="Ferramentas da produção"><Button size="sm" variant="outline" onClick={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button><Button size="sm" variant="outline" onClick={() => setPainel(painel === "juntar" ? "" : "juntar")}><Layers className="mr-1 h-4 w-4" />Juntar itens</Button></div>}
+    {renderizarLinhas && <div className="flex flex-wrap gap-2" aria-label="Ferramentas da produção">{!semGeracao && <Button size="sm" variant="outline" onClick={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }}><Bot className="mr-1 h-4 w-4" />Gerar tudo automaticamente</Button>}<Button size="sm" variant="outline" onClick={() => setPainel(painel === "juntar" ? "" : "juntar")}><Layers className="mr-1 h-4 w-4" />Juntar itens</Button></div>}
     {!renderizarLinhas && <section className="grid gap-2 lg:grid-cols-3" aria-label="Como montar a produção" data-testid="metodo-producao">
       <OpcaoCartao testId="metodo-automatico" icone={Bot} titulo="Gerar tudo automaticamente" texto="O sistema monta a fila sozinho. Você só informa quem veio trabalhar e se há máquina em manutenção." marcado={painel === "automatico"} aoEscolher={() => { descartar(); setPainel(painel === "automatico" ? "" : "automatico"); }} />
       <OpcaoCartao testId="metodo-prioridade" icone={Star} titulo="Definir o que é prioridade" texto="Toque na estrela de um pedido ou de uma reposição de estoque para produzir antes de todo o resto." marcado={false} aoEscolher={() => { setPainel(""); document.querySelector('[data-testid="ordem-fila"]')?.scrollIntoView({ behavior: "smooth", block: "start" }); }} lado={<span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{fila.filter(x => x.nivel === 2).length} marcada(s)</span>} />
@@ -134,7 +136,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
       </div>)}
     </CardContent></Card>}
 
-    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, acoes: id => {
+    {renderizarLinhas ? renderizarLinhas({ plano, simulando, gravando, fila, acoes: id => {
       const i = fila.findIndex(x => x.id === id), f = fila[i];
       const podeSubir = !gravando && i > 0 && podeMover(id, i - 1), podeDescer = !gravando && i >= 0 && i < fila.length - 1 && podeMover(id, i + 1);
       return { podeSubir, podeDescer, travada: travadas.has(id), prioridade: f?.nivel === 2, podeLiberar: !gravando && !!podeLiberar && travadas.has(id),

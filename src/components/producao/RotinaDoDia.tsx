@@ -222,7 +222,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     {passo === 2 && <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 text-sm">
         <p className="min-w-0 flex-1 basis-56">Esta é a sequência que o sistema montou para <strong>{ehHoje ? "hoje" : dataBr(dia)}</strong>, já considerando faltas, máquinas paradas e horas extras. Troque uma pessoa de máquina ou inclua alguém a mais se precisar: a sua escolha vale mais que a sugestão.</p>
-        <Button size="sm" variant="outline" onClick={() => irAba("agenda")}>Mudar a ordem dos pedidos</Button>
+        <Button size="sm" variant="outline" onClick={() => irAba("producao")}>Mudar a ordem dos pedidos</Button>
       </div>
       {!!pendencias.length && <div className="space-y-1 rounded-xl border border-warning/50 bg-warning/5 p-2.5 text-sm" data-testid="rotina-pendencias">
         <p className="flex items-center gap-1.5 font-medium"><TriangleAlert className="h-4 w-4 shrink-0 text-warning" />Pontos de atenção {rotuloDia}</p>

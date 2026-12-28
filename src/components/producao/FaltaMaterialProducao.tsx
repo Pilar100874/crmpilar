@@ -1,9 +1,10 @@
 import { useMemo } from "react";
-import { PackageCheck, PackageX, ShoppingCart, Truck } from "lucide-react";
+import { Boxes, PackageCheck, PackageX, ShoppingBag, ShoppingCart, Truck, Wrench } from "lucide-react";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { faltasDeMaterial, type SituacaoFalta } from "@/lib/producao/acompanhamento";
-import { montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
-import { diasEntre, planejar } from "@/lib/producao/planejamento";
+import type { DadosProducao } from "@/lib/producao/dadosProducao";
+import { planoComNecessidades } from "@/lib/producao/linhasAgenda";
+import { diasEntre } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
 import { Chip, nomesDe, Titulo } from "./comum";
 import { Indicador } from "./visual";
@@ -18,12 +19,21 @@ const Numero = ({ rotulo, valor, forte }: { rotulo: string; valor: string; forte
 /** Raw material that will run out along the queue, shown before it stops production: what to buy and by when. */
 export function FaltaMaterialProducao({ dados, hoje }: { dados: DadosProducao; hoje: string }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
-  const faltas = useMemo(() => faltasDeMaterial(planejar(montarEntrada(dados, hoje)), dados.compras, hoje), [dados, hoje]);
+  // The balance cascades through the queue and then through the minimum-stock needs that have no order yet.
+  const base = useMemo(() => planoComNecessidades(dados, hoje), [dados, hoje]);
+  const faltas = useMemo(() => faltasDeMaterial(base.plano, dados.compras, hoje), [base, dados, hoje]);
+  const motivo = (id: string) => {
+    const o = base.dados.ordens.find(x => x.id === id), semOrdem = id.startsWith("nova:");
+    if (!o) return { texto: "Ordem de produção", reposicao: false, semOrdem, icone: Wrench };
+    const reposicao = o.motivo === "reposicao_estoque";
+    return { reposicao, semOrdem, icone: reposicao ? Boxes : o.motivo === "pedido_cliente" ? ShoppingBag : Wrench, texto: reposicao ? `Reposição de estoque mínimo · Unidade ${nomes.unidade(o.reposicao_unidade_id ?? o.unidade_id) || "não informada"}` : nomes.motivo(o), produto: nomes.produto(o.produto_id) };
+  };
   const conta = (s: SituacaoFalta) => faltas.filter(f => f.situacao === s).length;
   const prazo = (d: string) => { const n = diasEntre(hoje, d); return n <= 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`; };
 
   return <section className="space-y-3" data-testid="falta-material" aria-label="Falta de material prevista">
     <Titulo>Matéria-prima que não cobre a fila</Titulo>
+    <p className="text-xs text-muted-foreground">O saldo é descontado em cascata: primeiro os pedidos, na sequência da fila, e depois a reposição de estoque mínimo. Cada falta mostra para qual pedido ou reposição o material faria falta.</p>
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <Indicador icone={ShoppingCart} rotulo="Precisa comprar" valor={conta("sem_compra")} detalhe="sem saldo nem compra que cubra" tom={conta("sem_compra") ? "ruim" : "bom"} />
       <Indicador icone={Truck} rotulo="Compra chega tarde" valor={conta("compra_atrasa")} detalhe="chega depois do prazo de uma ordem" tom={conta("compra_atrasa") ? "aviso" : "bom"} />
@@ -38,8 +48,12 @@ export function FaltaMaterialProducao({ dados, hoje }: { dados: DadosProducao; h
             <Numero rotulo="Saldo hoje" valor={`${qtd(f.saldo)} ${f.unidade}`} /><Numero rotulo="A fila precisa de" valor={`${qtd(f.necessario)} ${f.unidade}`} />
             <Numero rotulo="Compra a caminho" valor={`${qtd(f.aCaminho)} ${f.unidade}`} /><Numero rotulo="Falta comprar" valor={`${qtd(f.falta)} ${f.unidade}`} forte={f.falta > 0} />
           </div>
-          <div className="space-y-0.5"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ordens que ficam sem material</p>
-            {f.ordens.map(o => <p key={o.id} className="break-words text-xs">OP nº {o.numero} · faltam {qtd(o.falta)} {f.unidade} · {o.espera ? `espera a compra de ${dataBr(o.espera)}` : "sem previsão de produzir"}{o.atrasoDias > 0 && <span className="text-destructive"> · termina {o.atrasoDias} dia(s) depois do prazo</span>}</p>)}
+          <div className="space-y-1.5"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Motivo: para o que este material faz falta</p>
+            {f.ordens.map(o => { const m = motivo(o.id), Icone = m.icone;
+              return <div key={o.id} data-testid="motivo-falta" data-reposicao={m.reposicao} className={cn("min-w-0 rounded-lg border border-l-4 px-2.5 py-1.5 text-xs", m.reposicao ? "border-success/30 border-l-success bg-success/5" : "border-l-primary bg-background")}>
+                <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium"><Icone className={cn("h-3.5 w-3.5 shrink-0", m.reposicao ? "text-success" : "text-primary")} /><span className={cn("min-w-0 break-words", m.reposicao && "text-success")}>{m.texto}</span>{m.reposicao && <Chip tom="bom">Reposição de estoque</Chip>}{m.semOrdem && <Chip tom="aviso">Ainda sem ordem aprovada</Chip>}</p>
+                <p className="break-words text-muted-foreground">{m.semOrdem ? "Necessidade de estoque mínimo" : `OP nº ${o.numero}`}{m.produto ? ` · ${m.produto}` : ""} · faltam <b className="text-foreground">{qtd(o.falta)} {f.unidade}</b> · {o.espera ? `espera a compra de ${dataBr(o.espera)}` : "sem previsão de produzir"}{o.atrasoDias > 0 && <span className="text-destructive"> · termina {o.atrasoDias} dia(s) depois do prazo</span>}</p>
+              </div>; })}
           </div>
         </div>; })}</div>}
   </section>;

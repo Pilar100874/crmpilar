@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linhasDaAgenda } from './linhasAgenda';
+import { linhasDaAgenda, materiaDaLinha, planoComNecessidades } from './linhasAgenda';
 import { CONFIG_PADRAO, montarEntrada, type DadosProducao, type OrdemProducao } from './dadosProducao';
 import { planejar } from './planejamento';
 const ordem = (id: string, motivo: string, quantidade = 10): OrdemProducao => ({ id, numero: 1, produto_id: 'p', quantidade, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: '2026-12-30', data_necessaria: '2026-12-30', status: 'aberta', orcamento_id: motivo === 'pedido_cliente' ? 'pedido' : null, motivo, motivo_detalhe: null, unidade_id: 'u', reposicao_unidade_id: motivo === 'reposicao_estoque' ? 'u' : null, sequencia: 1, maquina_id: null, observacoes: null });
@@ -22,5 +22,22 @@ describe('pedidos e reposições na agenda', () => {
   it('mostra só a necessidade ainda não coberta pelas ordens abertas', () => {
     expect(ler(dados([ordem('r', 'reposicao_estoque', 10)])).find(l => l.necessidade != null)?.quantidade).toBe(20);
     expect(ler(dados([ordem('r', 'reposicao_estoque', 30)]))).toHaveLength(1);
+  });
+  it('coloca o estoque mínimo sempre depois dos itens de pedidos', () => {
+    const l = ler(dados([ordem('r', 'reposicao_estoque', 10), ordem('a', 'pedido_cliente')]));
+    expect(l.map(l => [l.id.split(':')[0], l.reposicao])).toEqual([['a', false], ['r', true], ['necessidade', true]]);
+    expect(l[0].pedido).toBe('PEDIDO');
+  });
+  it('calcula a matéria-prima em cascata, do pedido até a necessidade de estoque mínimo', () => {
+    // Cada unidade consome 1 bobina; saldo de 25: o pedido usa 10, a reposição 10 e a necessidade ainda sem ordem (10) fica sem 5.
+    const d = dados([ordem('a', 'pedido_cliente'), ordem('r', 'reposicao_estoque', 10)]);
+    d.maquinas = [{ id: 'm', nome: 'M', em_manutencao: false, unidade_id: null, limpeza_minutos: 0, limpeza_quando: 'fim_ordem' }];
+    d.materias = [{ id: 'bob', nome: 'Bobina', codigo: null, unidade: 'un', estoque_saldo: 25 }];
+    d.produzidos[0].ficha_producao = { quantidade_base: 1, unidade_produto: 'un', materiais: [{ id: 'g', nome: 'Bobina', opcoes: [{ id: 'b', produto_id: 'bob', quantidade: 1, unidade: 'un' }] }], etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: 'o', maquina_id: 'm', capacidade_minuto: 1 }] }] };
+    const antes = JSON.stringify(d), plano = planejar(montarEntrada(d, '2026-12-24')), l = linhasDaAgenda(d, plano, planoComNecessidades(d, '2026-12-24').plano);
+    expect(l.map(x => [x.materiais[0]?.saldoAntes, x.materiais[0]?.saldoDepois])).toEqual([[25, 15], [15, 5], [5, -5]]);
+    expect(l.map(x => materiaDaLinha(x).situacao)).toEqual(['cobre', 'cobre', 'falta']);
+    expect(materiaDaLinha(l[2]).faltas).toEqual([{ produtoId: 'bob', falta: 5, unidade: 'un', chegaEm: null }]);
+    expect(JSON.stringify(d)).toBe(antes);
   });
 });

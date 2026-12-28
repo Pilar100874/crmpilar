@@ -1,54 +1,55 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Bot, ListChecks, CalendarClock, CalendarDays, CalendarX, ClipboardList, Clock, Layers, PackageX, TriangleAlert, UserRound, Wrench } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { Bot, ClipboardList, Clock, Factory, ListChecks, ListOrdered, PackageX, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Chip, mensagemErro, sb, Titulo } from "@/components/producao/comum";
-import { AcompanhamentoProducao } from "@/components/producao/AcompanhamentoProducao";
+import { mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
-import { OcorrenciasProducao } from "@/components/producao/OcorrenciasProducao";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
-import { CabecalhoPcp, Carregando, ErroCarga, Indicador, PrimeirosPassos } from "@/components/producao/visual";
+import { CabecalhoPcp, Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
 import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
-import { agendaDosDias, faltasDeMaterial } from "@/lib/producao/acompanhamento";
+import { faltasDeMaterial } from "@/lib/producao/acompanhamento";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
 import { ordemAtrasada, planejar } from "@/lib/producao/planejamento";
-import { resumoDosSetores } from "@/lib/producao/setoresProducao";
+import { reposicoesSugeridas } from "@/lib/producao/geracaoAutomatica";
+import { planoComNecessidades } from "@/lib/producao/linhasAgenda";
 import { cn } from "@/lib/utils";
 
 import AgendaProducaoDia from "./AgendaProducaoDia";
+import OrdensProducao from "./OrdensProducao";
 
 
 const ABAS = [
-  ["rotina", "Rotina do dia", ListChecks],
-  ["agenda", "Pedidos, ordens e reposições", CalendarClock],
-  ["acompanhar", "Hoje e próximos dias", CalendarDays],
-  ["previsoes", "Falta de material", TriangleAlert],
-  ["horas", "Horas extras", Clock],
-  ["ocorrencias", "Paradas e faltas", Wrench],
+  ["producao", "O que produzir", "Itens dos pedidos e, depois, o estoque mínimo: matéria-prima em cascata e sequência", ListOrdered],
+  ["materias", "Matéria-prima faltante", "O que falta, para qual pedido ou reposição, e quanto comprar", PackageX],
+  ["horas", "Horas extras", "Simular o efeito nos prazos e lançar horas extras", Clock],
+  ["ordens", "Ordens de produção", "Criar ordens, gerar tudo automaticamente e aprovar reposições", Factory],
+  ["rotina", "Rotina do dia", "Faltas, máquinas, equipe, aprovação e dados do dia", ListChecks],
 ] as const;
-const REDIRECT_ABAS: Record<string, string> = {
-  materia: "/producao/encarregado?aba=agenda&ver=conferencia",
-  ficha: "/producao/encarregado?aba=agenda&ver=ficha",
-  fila: "/producao/encarregado?aba=ordens&ordensVer=fila",
-  reposicao: "/producao/encarregado?aba=ordens&ordensVer=reposicao",
-  config: "/producao/encarregado?aba=ordens&ordensVer=config",
+const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"];
+/** Old tab names (links, bookmarks, buttons inside the panels) and where each one lives now. */
+const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string }> = {
+  acompanhar: { aba: "rotina" }, ocorrencias: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },
+  materia: { aba: "rotina", ver: "conferencia" }, ficha: { aba: "rotina", ver: "ficha" },
+  reposicao: { aba: "ordens", ordensVer: "reposicao" }, config: { aba: "ordens", ordensVer: "config" },
 };
+const destinoDe = (aba: string, ver: string | null) => (aba === "agenda" ? { aba: ver && VISOES_DO_DIA.includes(ver) ? "rotina" : "producao" } : ABAS_ANTIGAS[aba]);
 
 /** Supervisor desk: simulate before approving, or let the system manage the plan on its own. */
 export default function MesaEncarregado() {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams();
   const abaParam = params.get("aba") ?? "";
-  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "rotina";
+  const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "producao";
   const hoje = hojeIso();
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
-  const faltasMaterial = useMemo(() => (data && plano ? faltasDeMaterial(plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, plano, hoje]);
-  const paraHoje = useMemo(() => (data && plano ? agendaDosDias(plano, data.requisicoes, [hoje])[0].ordens : 0), [data, plano, hoje]);
+  // Same cascade the shortage screen shows: the queue first, then the minimum-stock needs still without an order.
+  const faltasMaterial = useMemo(() => (data ? faltasDeMaterial(planoComNecessidades(data, hoje).plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, hoje]);
+  const reposicoesPendentes = useMemo(() => (data ? reposicoesSugeridas(data).length : 0), [data]);
   const ajuste = useMemo(() => (data ? ajusteAutomatico(data, hoje) : null), [data, hoje]);
 
   const aplicarAjuste = async (automatico: boolean) => {
@@ -74,20 +75,28 @@ export default function MesaEncarregado() {
   };
 
 
-  if (abaParam === "ordens") {
-    const destino = new URLSearchParams(params); destino.set("aba", "agenda"); destino.set("ver", "pedidos");
+  const antigo = destinoDe(abaParam, params.get("ver"));
+  if (antigo) {
+    const destino = new URLSearchParams(params); destino.set("aba", antigo.aba);
+    if (antigo.ver) destino.set("ver", antigo.ver); else if (antigo.aba !== "rotina") destino.delete("ver");
+    if (antigo.ordensVer) destino.set("ordensVer", antigo.ordensVer); else destino.delete("ordensVer");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
-  if (REDIRECT_ABAS[abaParam]) return <Navigate to={REDIRECT_ABAS[abaParam]} replace />;
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !data || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
-  const atrasadas = plano.ordens.filter(ordemAtrasada).length, faltasHoje = data.faltas.filter(f => f.data === hoje).length;
-  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); n.set("aba", v); return n; }, { replace: true });
-  const avisos: Record<string, number> = { rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1, ocorrencias: data.paradas.length + faltasHoje, previsoes: faltasMaterial.length || plano.alertas.length };
-  const setoresResumo = resumoDosSetores(data.maquinas, data.setores ?? [], usuarioId, { paradas: data.paradas, requisicoes: data.requisicoes, ordens: plano.ordens });
+  const atrasadas = plano.ordens.filter(ordemAtrasada).length;
+  /** Opens one of the five areas; filters and sub-views of the area being left do not follow. */
+  const irAba = (v: string) => setParams(p => {
+    const d = destinoDe(v, null) ?? { aba: v }, n = new URLSearchParams();
+    for (const k of ["maquina", "setor"]) if (p.get(k)) n.set(k, p.get(k)!);
+    n.set("aba", d.aba); if (d.ver) n.set("ver", d.ver); if (d.ordensVer) n.set("ordensVer", d.ordensVer);
+    return n;
+  }, { replace: true });
+  const avisos: Record<string, number> = { producao: atrasadas, materias: faltasMaterial.length, ordens: reposicoesPendentes, rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1 };
+  const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", ordens: "reposição(ões) a aprovar", rotina: "dia a aprovar" };
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Comece pela rotina do dia: faltas, máquinas, equipe e aprovação da sequência. Depois acompanhe e antecipe problemas."
+    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Cinco áreas: o que produzir, matéria-prima faltante, horas extras, ordens de produção e a rotina do dia."
       acoes={<div className="flex w-full items-center gap-2 sm:w-auto">
         <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/10" : "bg-card")}>
           <Bot className="h-4 w-4 shrink-0 text-primary" />
@@ -103,12 +112,6 @@ export default function MesaEncarregado() {
         </label>
       </div>} />
     <PrimeirosPassos dados={data} />
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" data-testid="mesa-resumo">
-      <Indicador icone={CalendarDays} rotulo="Previsto para hoje" valor={paraHoje} detalhe={`${plano.ordens.length} ordem(ns) na fila`} tom="primario" aoClicar={() => irAba("acompanhar")} />
-      <Indicador icone={CalendarX} rotulo="Prazos em risco" valor={atrasadas} detalhe={atrasadas ? "simular horas extras" : "todas no prazo"} tom={atrasadas ? "ruim" : "bom"} aoClicar={() => irAba("horas")} testId="mesa-prazos" />
-      <Indicador icone={PackageX} rotulo="Material em falta" valor={faltasMaterial.length} detalhe={faltasMaterial.length ? "ver o que comprar" : "estoque cobre a fila"} tom={faltasMaterial.length ? "ruim" : "bom"} aoClicar={() => irAba("previsoes")} testId="mesa-falta-material" />
-      <Indicador icone={Wrench} rotulo="Paradas e faltas hoje" valor={data.paradas.length + faltasHoje} detalhe={`${data.paradas.length} máquina(s) · ${faltasHoje} falta(s)`} tom={data.paradas.length ? "ruim" : faltasHoje ? "aviso" : "bom"} aoClicar={() => irAba("ocorrencias")} />
-    </div>
     {!data.config.piloto_automatico && !!ajuste?.remanejadas && (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/50 bg-warning/5 px-3.5 py-2.5 text-sm">
         <TriangleAlert className="h-4 w-4 shrink-0 text-warning" />
@@ -118,44 +121,32 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 sm:grid-cols-3 xl:grid-cols-6">
-        {ABAS.map(([id, rotulo, Icone]) => (
-          <TabsTrigger key={id} value={id} className="min-w-0 gap-1.5 rounded-lg py-2 text-xs font-medium data-[state=active]:shadow-sm sm:text-sm">
-            <Icone className="h-4 w-4 shrink-0" />
-            <span className="truncate">{rotulo}</span>
-            {!!avisos[id] && <span className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-destructive">{avisos[id]}</span>}
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 md:grid-cols-3 xl:grid-cols-5" data-testid="mesa-areas">
+        {ABAS.map(([id, rotulo, texto, Icone], n) => (
+          <TabsTrigger key={id} value={id} data-testid={`mesa-area-${id}`} className={cn("group h-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-xl border bg-card p-3 text-left shadow-sm transition-colors hover:border-primary/40 data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:shadow-md", n === ABAS.length - 1 && "col-span-2 md:col-span-1")}>
+            <span className="flex w-full min-w-0 items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground"><Icone className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-tight text-foreground">{rotulo}</span>
+            </span>
+            <span className="hidden text-xs font-normal leading-snug text-muted-foreground sm:block">{texto}</span>
+            {!!avisos[id] && <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold leading-tight text-destructive">{avisos[id]} {AVISO[id]}</span>}
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="rotina" className="mt-0"><RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} /></TabsContent>
-      <TabsContent value="agenda" className="mt-0"><AgendaProducaoDia embedded /></TabsContent>
-      <TabsContent value="acompanhar" className="mt-0 space-y-5">
-        <AcompanhamentoProducao dados={data} hoje={hoje} irAba={irAba} />
-        {!!setoresResumo.length && (
-          <section className="space-y-2.5" aria-label="Setores" data-testid="mesa-setores">
-            <Titulo>Setores</Titulo>
-            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-              {setoresResumo.map(g => (
-                <div key={g.setor?.id ?? "sem"} data-testid="mesa-setor" className={cn("flex h-full min-w-0 flex-col gap-2 rounded-xl border p-3 transition-colors", g.meu ? "border-primary/40 bg-primary/5" : !g.setor ? "border-warning/40 bg-warning/5" : "bg-card")}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Layers className="h-4 w-4 shrink-0 text-primary" />
-                    <p className="min-w-0 flex-1 truncate text-sm font-semibold">{g.setor?.nome ?? "Sem setor"}</p>
-                    {g.meu && <Chip tom="bom">Meu</Chip>}
-                  </div>
-                  {g.setor && <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><UserRound className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{g.setor.encarregado_nome ?? "Sem encarregado"}</span></p>}
-                  <div className="flex flex-wrap gap-1"><Chip>{g.ordens} ordem(ns)</Chip>{!!g.paradas && <Chip tom="ruim">{g.paradas} parada(s)</Chip>}{!!g.aConferir && <Chip tom="aviso">{g.aConferir} a conferir</Chip>}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </TabsContent>
-      <TabsContent value="previsoes" className="mt-0 space-y-5">
+      <TabsContent value="producao" className="mt-0">{aba === "producao" && <OrdensProducao embedded unified />}</TabsContent>
+      <TabsContent value="materias" className="mt-0 space-y-5">
         <FaltaMaterialProducao dados={data} hoje={hoje} />
-        <div className="space-y-2"><Titulo>Outras quebras previstas</Titulo><PrevisoesProducao dados={data} hoje={hoje} /></div>
+        <details className="rounded-xl border bg-card p-3" data-testid="mesa-outras-quebras"><summary className="cursor-pointer text-sm font-semibold">Outras quebras previstas (equipe, máquina parada, prazo e ficha)</summary><div className="pt-3"><PrevisoesProducao dados={data} hoje={hoje} /></div></details>
       </TabsContent>
       <TabsContent value="horas" className="mt-0"><HorasExtrasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
-      <TabsContent value="ocorrencias" className="mt-0"><OcorrenciasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
+      <TabsContent value="ordens" className="mt-0">{aba === "ordens" && <OrdensProducao embedded />}</TabsContent>
+      <TabsContent value="rotina" className="mt-0 space-y-5">
+        <RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />
+        <section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia">
+          <Titulo>Dados do dia: máquinas, pessoas e matérias-primas</Titulo>
+          <AgendaProducaoDia embedded />
+        </section>
+      </TabsContent>
     </Tabs>
   </div>;
 }
