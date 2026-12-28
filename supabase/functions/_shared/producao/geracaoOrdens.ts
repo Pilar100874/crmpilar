@@ -20,11 +20,14 @@ export function ordensAGerar(d: DadosProducao, hoje: string): OrdemAGerar[] {
   const visto = (produtoId: string) => d.ordens.reduce((t, o) => t + (o.produto_id === produtoId ? restante(o) : 0), 0);
   // Without a recipe the order could never be planned: it stays listed as a need until the recipe exists.
   const comFicha = (produtoId: string) => !!fichas[produtoId]?.etapas.length;
+  // What was noted but not concluded is not in stock yet: an open order still covers its whole quantity,
+  // otherwise every partial note would ask for the produced part again.
+  const cobertura: DadosProducao = { ...d, ordens: d.ordens.map(o => ({ ...o, quantidade_produzida: 0 })) };
   const lista: OrdemAGerar[] = [];
   if (d.config.gerar_ordens_pedidos !== false) {
     const pedidos = new Map([...d.pedidos.map(p => [p.id, { created_at: p.created_at, data_entrega_cliente: p.data_entrega_cliente }] as const),
       ...(d.pedidosAbertos ?? []).map(p => [p.id, { created_at: p.criado, data_entrega_cliente: p.dataEntregaCliente }] as const)]);
-    for (const n of necessidadesDePedidos(d)) {
+    for (const n of necessidadesDePedidos(cobertura)) {
       if (!comFicha(n.produtoId)) continue;
       const p = pedidos.get(n.pedidoId);
       const virtual = { id: `novopedido:${n.pedidoId}:${n.produtoId}`, orcamento_id: n.pedidoId, data_necessaria: null, created_at: p?.created_at } as OrdemProducao;
@@ -33,7 +36,7 @@ export function ordensAGerar(d: DadosProducao, hoje: string): OrdemAGerar[] {
     }
   }
   if (d.config.gerar_ordens_reposicao !== false) {
-    for (const s of reposicoesSugeridas(d)) {
+    for (const s of reposicoesSugeridas(cobertura)) {
       if (!comFicha(s.produtoId) || !(s.sugerido > 0)) continue;
       lista.push({ produto_id: s.produtoId, quantidade: s.sugerido, data: ajuste(`necessidade:${s.produtoId}:${s.unidadeId}`)?.data_producao ?? somarDias(hoje, PRAZO_REPOSICAO_DIAS), orcamento_id: null, reposicao_unidade_id: s.unidadeId, unidade_id: fichas[s.produtoId]?.unidade_id ?? null, detalhe: s.detalhe, visto: visto(s.produtoId) });
     }

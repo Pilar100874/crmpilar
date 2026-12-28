@@ -38,4 +38,10 @@ describe('ordens criadas sozinhas pelo planejamento', () => {
     expect(ordensAGerar({ ...base, config: { ...CONFIG_PADRAO, gerar_ordens_pedidos: false } }, HOJE).every(o => !o.orcamento_id)).toBe(true);
     expect(ordensAGerar({ ...base, produzidos: [{ ...base.produzidos[0], ficha_producao: { quantidade_base: 1, materiais: [], etapas: [] } }] }, HOJE)).toEqual([]);
   });
+  it('apontar parte da produção sem concluir a ordem não faz o sistema pedir de novo o que já foi produzido', () => {
+    const repo = dados({ saldosUnidade: [{ produto_id: 'p', unidade_id: 'u', saldo: 5, estoque_minimo: 30 }], ordens: [ordem({ quantidade: 25, quantidade_produzida: 10 })] });
+    expect(ordensAGerar(repo, HOJE)).toEqual([]);
+    const doPedido = dados({ pedidosAbertos: [pedido()], saldosAcabados: [], ordens: [ordem({ quantidade: 30, quantidade_produzida: 12, orcamento_id: 'ped', motivo: 'pedido_cliente', reposicao_unidade_id: null })] });
+    expect(ordensAGerar(doPedido, HOJE)).toEqual([]);
+  });
 });
