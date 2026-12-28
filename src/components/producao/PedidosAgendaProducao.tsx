@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { FilaProducao, type ControlesFilaAgenda } from './FilaProducao';
-import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarX, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarClock, CalendarX, CheckCheck, Cog, type LucideIcon, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
 import { hojeIso, montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
@@ -9,6 +9,12 @@ import { agendaProducao } from '@/lib/producao/agendaProducao';
 import type { Plano } from '@/lib/producao/planejamento';
 import { cn } from '@/lib/utils';
 import { Chip, duracao, nomesDe, Titulo, Vazio } from './comum';
+
+const TOM_SINAL = { bom: 'text-success', aviso: 'text-warning', ruim: 'font-semibold text-destructive' };
+/** One short card signal: an icon explained in the legend plus a few words; the full sentence stays in the tooltip. */
+function Sinal({ icone: Icone, tom, title, children }: { icone: LucideIcon; tom?: keyof typeof TOM_SINAL; title: string; children: ReactNode }) {
+  return <span title={title} className={cn('inline-flex min-w-0 max-w-full items-center gap-1', tom ? TOM_SINAL[tom] : 'text-muted-foreground')}><Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="sr-only">{title}: </span><span className="min-w-0 break-words">{children}</span></span>;
+}
 
 type ExtrasLista = { /** Hide order creation tools: this list only shows and sequences. */ semGeracao?: boolean; filtrarLinha?: (linha: LinhaAgenda) => boolean; renderizarAcoes?: (id: string) => ReactNode; renderizarReposicao?: (linha: LinhaAgenda) => ReactNode };
 export function PedidosAgendaProducao({ dados, recarregar, usuarioId, estabelecimentoId, semGeracao, ...extras }: { dados: DadosProducao; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string } & ExtrasLista) {
@@ -32,53 +38,66 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold"><ClipboardList className="h-4 w-4 text-primary" />O que produzir <span className="font-normal text-muted-foreground">· {linhas.length} item(ns)</span></h2>
         {!!semMateria && <Chip tom="ruim">{semMateria} sem matéria-prima</Chip>}
-        <ul className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground lg:order-none lg:flex-1 lg:basis-0 [&>li]:whitespace-nowrap" data-testid="agenda-legenda" aria-label="Legenda dos cartões">
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3.5 w-5 shrink-0 rounded-sm border border-l-4 border-border border-l-primary bg-card" />Pedido com ordem ({contagem.pedidoCom})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3.5 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-primary bg-card" />Pedido sem ordem ({contagem.pedidoSem})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3.5 w-5 shrink-0 rounded-sm border border-l-4 border-success/30 border-l-success bg-success/5" />Reposição com ordem ({contagem.reposicaoCom})</li>
-          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3.5 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-success bg-card" />Reposição sem ordem ({contagem.reposicaoSem})</li>
-          <li className="flex items-center gap-1" data-testid="legenda-atrasado" title="O prazo de entrega ou de produção já venceu"><CalendarX className="h-3.5 w-3.5 text-destructive" /><span className={contaPrazo('atrasado') ? 'font-semibold text-destructive' : ''}>Atrasado: prazo já venceu ({contaPrazo('atrasado')})</span></li>
-          <li className="flex items-center gap-1" data-testid="legenda-risco" title="Ainda no prazo, mas a previsão termina depois dele: por ordens em andamento à frente, pelo tempo para produzir ou por falta de material ou máquina"><AlarmClock className="h-3.5 w-3.5 text-warning" /><span className={contaPrazo('risco') ? 'font-semibold text-warning' : ''}>Pode atrasar: fila em andamento ou tempo de produção ({contaPrazo('risco')})</span></li>
+        <ul className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground [&>li]:whitespace-nowrap" data-testid="agenda-legenda" aria-label="Legenda dos cartões">
+          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-border border-l-primary bg-card" />Pedido com ordem ({contagem.pedidoCom})</li>
+          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-primary bg-card" />Pedido sem ordem ({contagem.pedidoSem})</li>
+          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-success/30 border-l-success bg-success/5" />Reposição com ordem ({contagem.reposicaoCom})</li>
+          <li className="flex items-center gap-1"><span aria-hidden="true" className="h-3 w-4 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-success bg-card" />Reposição sem ordem ({contagem.reposicaoSem})</li>
+          <li aria-hidden="true" className="h-3 w-px bg-border" />
+          <li className="flex items-center gap-1" title="Data prevista para terminar → data solicitada"><CalendarClock className="h-3.5 w-3.5" />Previsto → solicitado</li>
+          <li className="flex items-center gap-1" data-testid="legenda-atrasado" title="O prazo de entrega ou de produção já venceu"><CalendarX className="h-3.5 w-3.5 text-destructive" /><span className={contaPrazo('atrasado') ? 'font-semibold text-destructive' : ''}>Atrasado ({contaPrazo('atrasado')})</span></li>
+          <li className="flex items-center gap-1" data-testid="legenda-risco" title="Ainda no prazo, mas a previsão termina depois dele: por ordens em andamento à frente, pelo tempo para produzir ou por falta de material ou máquina"><AlarmClock className="h-3.5 w-3.5 text-warning" /><span className={contaPrazo('risco') ? 'font-semibold text-warning' : ''}>Pode atrasar ({contaPrazo('risco')})</span></li>
+          <li className="flex items-center gap-1"><Cog className="h-3.5 w-3.5" />Máquina</li>
+          <li className="flex items-center gap-1"><PackageCheck className="h-3.5 w-3.5 text-success" />Matéria-prima disponível</li>
+          <li className="flex items-center gap-1"><PackageX className="h-3.5 w-3.5 text-destructive" />Falta matéria-prima</li>
+          <li className="flex items-center gap-1"><Truck className="h-3.5 w-3.5 text-warning" />Compra a caminho</li>
+          <li className="flex items-center gap-1"><Star className="h-3.5 w-3.5" />Prioridade</li>
+          <li className="flex items-center gap-1"><Lock className="h-3.5 w-3.5" />Posição travada</li>
         </ul>
         <span className="flex-1 lg:hidden" />
         {controles.juntar && <Button type="button" variant="ghost" aria-pressed={controles.juntar.ativo} onClick={controles.juntar.alternar} className={cn('h-7 gap-1 rounded-md border px-2 text-[11px] font-semibold', controles.juntar.ativo ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border/60 bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground')}><Layers className="h-3.5 w-3.5" />Juntar itens</Button>}
       </div>
     </div>
-    <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)] gap-3 px-3 text-xs font-medium text-muted-foreground lg:grid" aria-hidden="true"><span>Ordem / produto</span><span>Cliente / destino</span><span>A produzir</span><span>Previsto / solicitado</span><span>Máquinas / situação</span></div>
     {!linhas.length && <Vazio>Nenhuma ordem aberta, item de pedido a produzir ou necessidade de reposição de estoque mínimo encontrada.</Vazio>}
     <ol className="space-y-1.5">{linhas.map((l, n) => {
       const prazo = prazoDaLinha(l, hoje, planoPrazo), mat = materiaDaLinha(l), inicioGrupo = n === 0 || linhas[n - 1].reposicao !== l.reposicao;
       const a = controles.acoes(l.id), aberto = ampliados.includes(l.id);
       const p = l.plano, produto = dados.produzidos.find(x => x.id === l.produtoId), pendente = l.necessidade != null;
+      const previsto = p?.fim ? dataBr(p.fim) : l.simulado?.fim ? dataBr(l.simulado.fim) : null, solicitado = p ? dataBr(p.dataNecessaria) : l.prazo ? dataBr(l.prazo) : null;
       return <Fragment key={l.id}>
       {inicioGrupo && <li aria-hidden="true" data-testid="agenda-grupo" className="flex items-center gap-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{l.reposicao ? <Boxes className="h-3.5 w-3.5 text-success" /> : <ShoppingBag className="h-3.5 w-3.5 text-primary" />}{l.reposicao ? 'Reposição de estoque mínimo' : 'Itens dos pedidos'}<span className="h-px flex-1 bg-border" /></li>}
-      <li data-testid="agenda-linha-pedido" data-reposicao={l.reposicao} data-ordem={pendente ? 'sem' : 'com'} className={cn('min-w-0 rounded-lg border border-l-4 px-3 py-2 shadow-sm', pendente ? cn('border-dashed border-warning/80 bg-card', l.reposicao ? 'border-l-success' : 'border-l-primary') : l.reposicao ? 'border-success/30 border-l-success bg-success/5' : 'border-border border-l-primary bg-card', prazo.situacao === 'atrasado' && 'ring-1 ring-destructive/50', prazo.situacao === 'risco' && 'ring-1 ring-warning/60')} data-prazo={prazo.situacao}>
-        <div className="grid min-w-0 gap-x-3 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.5fr)]">
-          <div className="min-w-0"><p className="text-xs text-muted-foreground">{l.pedidoId ? 'Item de pedido · sem ordem de produção' : pendente ? 'Necessidade de reposição' : l.faltaFinalizar ? `OP nº ${l.numero} · aguardando finalizar` : `${l.posicao}º da fila · OP nº ${l.numero}`}</p><p className="break-words text-sm font-semibold">{nomes.produto(l.produtoId)}</p><div className="mt-0.5 flex flex-wrap gap-1" data-testid="agenda-linha-ordem"><Chip tom={pendente ? 'aviso' : 'bom'}>{pendente ? 'Sem ordem de produção' : 'Com ordem de produção'}</Chip>{l.faltaFinalizar && <Chip tom="aviso">Produção apontada · falta finalizar a ordem</Chip>}</div>{pendente && <p className="mt-0.5 break-words text-[11px] text-muted-foreground">{l.necessidade}</p>}</div>
-          <div className="min-w-0"><span className="text-xs text-muted-foreground lg:hidden">Cliente / destino</span><p className={cn('break-words text-sm font-medium', l.reposicao && 'text-success')} data-testid="agenda-linha-cliente">{l.cliente}</p>{l.pedido && <p className="text-xs text-muted-foreground">Pedido {l.pedido}</p>}{l.reposicao && <Chip tom="bom">Reposição de estoque</Chip>}</div>
-          <div className="min-w-0"><span className="block text-xs text-muted-foreground lg:hidden">A produzir</span><p className="break-words text-sm font-semibold tabular-nums">{l.faltaFinalizar ? 'Tudo apontado' : `${qtd(l.quantidade)} ${produto?.unidade || 'un'}`}</p></div>
-          <div className="min-w-0 space-y-0.5 text-xs"><p><span className="text-muted-foreground">Previsto: </span>{p?.fim ? dataBr(p.fim) : l.simulado?.fim ? `${dataBr(l.simulado.fim)} se a ordem for criada hoje` : 'Sem previsão'}</p><p><span className="text-muted-foreground">Solicitado: </span>{p ? dataBr(p.dataNecessaria) : l.prazo ? dataBr(l.prazo) : 'A definir na aprovação'}</p>
-            {prazo.situacao === 'atrasado' && <Chip tom="ruim"><CalendarX className="mr-1 h-3 w-3" />Atrasado há {prazo.dias} dia(s)</Chip>}
-            {prazo.situacao === 'risco' && <Chip tom="aviso"><AlarmClock className="mr-1 h-3 w-3" />{prazo.dias ? `Pode atrasar ${prazo.dias} dia(s)` : 'Pode atrasar'} · {prazo.motivo === 'fila' ? 'ordens em andamento à frente' : prazo.motivo === 'tempo' ? 'tempo para produzir' : 'sem material, ficha ou máquina'}</Chip>}</div>
-          <div className="min-w-0 space-y-1"><p className="break-words text-xs">{p?.etapas.length ? [...new Set(p.etapas.map(e => nomes.maquina(e.maquinaId)))].join(', ') : l.faltaFinalizar ? 'Produção encerrada na máquina' : 'Máquina a definir'}</p>{!pendente && <Chip tom={pendente ? 'aviso' : p?.bloqueio ? 'ruim' : 'neutro'}>{l.faltaFinalizar ? 'Falta finalizar a ordem' : l.pedidoId ? 'Sem ordem de produção' : pendente ? 'Aguardando aprovação' : p?.bloqueio === 'sem_materia' ? 'Falta matéria-prima' : p?.bloqueio === 'sem_ficha' ? 'Sem ficha de produção' : p?.bloqueio ? 'Sem máquina disponível' : 'Na fila de produção'}</Chip>}</div>
+      <li data-testid="agenda-linha-pedido" data-reposicao={l.reposicao} data-ordem={pendente ? 'sem' : 'com'} className={cn('min-w-0 rounded-lg border border-l-4 px-2.5 py-1.5 shadow-sm', pendente ? cn('border-dashed border-warning/80 bg-card', l.reposicao ? 'border-l-success' : 'border-l-primary') : l.reposicao ? 'border-success/30 border-l-success bg-success/5' : 'border-border border-l-primary bg-card', prazo.situacao === 'atrasado' && 'ring-1 ring-destructive/50', prazo.situacao === 'risco' && 'ring-1 ring-warning/60')} data-prazo={prazo.situacao}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="shrink-0 text-[11px] text-muted-foreground" data-testid="agenda-linha-ordem">{pendente ? <span className="rounded border border-dashed border-warning px-1 font-semibold text-warning">Sem ordem</span> : l.faltaFinalizar ? `OP nº ${l.numero}` : `${l.posicao}º da fila · OP nº ${l.numero}`}</span>
+          <p className="min-w-0 break-words text-sm font-semibold">{nomes.produto(l.produtoId)}</p>
+          <p className={cn('min-w-0 flex-1 break-words text-xs text-muted-foreground', l.reposicao && 'text-success')} data-testid="agenda-linha-cliente">{l.cliente}{l.pedido ? ` · Pedido ${l.pedido}` : ''}</p>
+          <p className="shrink-0 text-sm font-semibold tabular-nums" title="Quantidade a produzir">{l.faltaFinalizar ? 'Tudo apontado' : `${qtd(l.quantidade)} ${produto?.unidade || 'un'}`}</p>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t pt-1.5">
-        <div className="contents text-xs" data-testid="agenda-linha-materia" data-situacao={mat.situacao}>
-          {mat.situacao === 'cobre' && <Chip tom="bom"><PackageCheck className="mr-1 h-3 w-3" />Matéria-prima disponível</Chip>}
-          {mat.situacao === 'sem_dados' && !l.faltaFinalizar && <Chip>{p?.bloqueio === 'sem_ficha' || !dados.produzidos.find(x => x.id === l.produtoId)?.ficha_producao ? 'Sem ficha de produção para conferir a matéria-prima' : 'Sem matéria-prima a conferir'}</Chip>}
-          {mat.faltas.map(f => <Chip key={f.produtoId} tom={f.chegaEm ? 'aviso' : 'ruim'}>{f.chegaEm ? <Truck className="mr-1 h-3 w-3" /> : <PackageX className="mr-1 h-3 w-3" />}Falta {qtd(f.falta)} {f.unidade} de {nomes.produto(f.produtoId)}{f.chegaEm ? ` · compra chega em ${dataBr(f.chegaEm)}` : ' · sem compra'}</Chip>)}
-        </div>
-          {pendente && renderizarReposicao?.(l)}
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          <Sinal icone={CalendarClock} title={`Previsto: ${previsto ?? 'sem previsão'}${!p && l.simulado?.fim ? ' (se a ordem for criada hoje)' : ''} · Solicitado: ${solicitado ?? 'a definir na aprovação'}`}>{previsto?.slice(0, 5) ?? '—'} → {solicitado?.slice(0, 5) ?? '—'}</Sinal>
+          {prazo.situacao === 'atrasado' && <Sinal icone={CalendarX} tom="ruim" title={`Atrasado há ${prazo.dias} dia(s)`}>Atrasado {prazo.dias} d</Sinal>}
+          {prazo.situacao === 'risco' && <Sinal icone={AlarmClock} tom="aviso" title={`Pode atrasar${prazo.dias ? ` ${prazo.dias} dia(s)` : ''}: ${prazo.motivo === 'fila' ? 'ordens em andamento à frente' : prazo.motivo === 'tempo' ? 'tempo para produzir' : 'sem material, ficha ou máquina'}`}>{prazo.dias ? `+${prazo.dias} d` : 'Risco'} · {prazo.motivo === 'fila' ? 'fila' : prazo.motivo === 'tempo' ? 'tempo' : 'bloqueio'}</Sinal>}
+          <Sinal icone={Cog} tom={p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'ruim' : undefined} title="Máquina">{p?.etapas.length ? [...new Set(p.etapas.map(e => nomes.maquina(e.maquinaId)))].join(', ') : l.faltaFinalizar ? 'Encerrada' : p?.bloqueio === 'sem_ficha' ? 'Sem ficha' : p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'Sem máquina' : 'A definir'}</Sinal>
+          <div className="contents" data-testid="agenda-linha-materia" data-situacao={mat.situacao}>
+            {mat.situacao === 'cobre' && <Sinal icone={PackageCheck} tom="bom" title="Matéria-prima disponível">Disponível</Sinal>}
+            {mat.situacao === 'sem_dados' && !l.faltaFinalizar && <Sinal icone={PackageCheck} title={p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha de produção para conferir a matéria-prima' : 'Sem matéria-prima a conferir'}>{p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha' : 'Nada a conferir'}</Sinal>}
+            {mat.faltas.map(f => <Sinal key={f.produtoId} icone={f.chegaEm ? Truck : PackageX} tom={f.chegaEm ? 'aviso' : 'ruim'} title={`Falta ${qtd(f.falta)} ${f.unidade} de ${nomes.produto(f.produtoId)}${f.chegaEm ? ` · compra chega em ${dataBr(f.chegaEm)}` : ' · sem compra'}`}>−{qtd(f.falta)} {f.unidade} {nomes.produto(f.produtoId)}{f.chegaEm ? ` · ${dataBr(f.chegaEm).slice(0, 5)}` : ''}</Sinal>)}
+          </div>
+          {l.faltaFinalizar && <Sinal icone={CheckCheck} tom="aviso" title="Produção apontada · falta finalizar a ordem">Falta finalizar</Sinal>}
+          {pendente && <span className="min-w-0 max-w-full truncate text-muted-foreground" title={l.necessidade ?? undefined}>{l.necessidade}</span>}
           <span className="hidden flex-1 sm:block" />
-            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => ampliar(l.id)} aria-expanded={aberto} aria-controls={`detalhes-${l.id}`} aria-label={`${aberto ? 'Recolher' : 'Ampliar'} item ${l.numero != null ? `OP nº ${l.numero}` : l.cliente}`}>{aberto ? <Minimize2 className="mr-1 h-3.5 w-3.5" /> : <Maximize2 className="mr-1 h-3.5 w-3.5" />}{aberto ? 'Recolher' : 'Ampliar'}</Button>
-          {!pendente && !l.faltaFinalizar && <>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label={`Subir OP nº ${l.numero}`} disabled={!a.podeSubir} onClick={a.subir}><ArrowUp className="mr-1 h-3.5 w-3.5" />Subir</Button>
-            <Button size="sm" variant="outline" className="h-7 px-2 text-xs" aria-label={`Descer OP nº ${l.numero}`} disabled={!a.podeDescer} onClick={a.descer}><ArrowDown className="mr-1 h-3.5 w-3.5" />Descer</Button>
-            <Button size="sm" variant={a.prioridade ? 'default' : 'outline'} className="h-7 px-2 text-xs" aria-pressed={a.prioridade} aria-label={`${a.prioridade ? 'Tirar prioridade da' : 'Priorizar'} OP nº ${l.numero}`} disabled={a.travada || controles.gravando} onClick={a.priorizar}><Star className="mr-1 h-3.5 w-3.5" />{a.prioridade ? 'Prioridade marcada' : 'Priorizar'}</Button>
-            {a.travada && <Chip><Lock className="mr-1 h-3 w-3" />Entrega programada · posição travada</Chip>}
-            {a.podeLiberar && <Button size="sm" variant="outline" className="h-8" onClick={a.liberar}>Liberar posição</Button>}
-          </>}
-          {!pendente && renderizarAcoes?.(l.id)}
+          <div className="flex flex-wrap items-center gap-1">
+            {pendente && renderizarReposicao?.(l)}
+            {!pendente && !l.faltaFinalizar && <>
+              {a.travada && <span title="Entrega programada · posição travada" className="inline-flex h-6 w-6 items-center justify-center text-muted-foreground"><Lock className="h-3.5 w-3.5" /><span className="sr-only">Entrega programada · posição travada</span></span>}
+              {a.podeLiberar && <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={a.liberar}>Liberar posição</Button>}
+              <Button size="icon" variant="outline" className="h-6 w-6" title="Subir na fila" aria-label={`Subir OP nº ${l.numero}`} disabled={!a.podeSubir} onClick={a.subir}><ArrowUp className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant="outline" className="h-6 w-6" title="Descer na fila" aria-label={`Descer OP nº ${l.numero}`} disabled={!a.podeDescer} onClick={a.descer}><ArrowDown className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant={a.prioridade ? 'default' : 'outline'} className="h-6 w-6" title={a.prioridade ? 'Prioridade marcada' : 'Priorizar'} aria-pressed={a.prioridade} aria-label={`${a.prioridade ? 'Tirar prioridade da' : 'Priorizar'} OP nº ${l.numero}`} disabled={a.travada || controles.gravando} onClick={a.priorizar}><Star className="h-3.5 w-3.5" /></Button>
+            </>}
+            {!pendente && renderizarAcoes?.(l.id)}
+            <Button size="icon" variant="ghost" className="h-6 w-6" title={aberto ? 'Recolher detalhes' : 'Ver detalhes, ciclo e matérias-primas'} onClick={() => ampliar(l.id)} aria-expanded={aberto} aria-controls={`detalhes-${l.id}`} aria-label={`${aberto ? 'Recolher' : 'Ampliar'} item ${l.numero != null ? `OP nº ${l.numero}` : l.cliente}`}>{aberto ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}</Button>
+          </div>
         </div>
         {aberto && <div id={`detalhes-${l.id}`} data-testid="agenda-item-ampliado" className="mt-3 space-y-3 rounded-lg border bg-background p-3">
           <Titulo>{nomes.produto(l.produtoId)} · {l.cliente}</Titulo>
@@ -96,8 +115,8 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
             {l.faltaFinalizar && <p className="text-sm text-muted-foreground">Toda a quantidade já foi apontada. Finalize a ordem em Apontar e concluir para ela sair desta lista e o estoque receber o produto.</p>}
             {!p?.etapas.length && !l.faltaFinalizar && <p className="text-sm text-muted-foreground">Sem ciclo previsto. Confira a ficha, a disponibilidade de máquinas e materiais.</p>}
           </>}
+          {p && (p.etapas.length > 0 || p.materiais.length > 0) && <div className="space-y-1 border-t pt-2 text-xs" data-testid="agenda-ciclo"><p className="font-medium">Ciclo e matérias-primas</p>{p.etapas.map((e, n) => <p key={n} className="break-words"><b>{e.nome} · {nomes.maquina(e.maquinaId)}</b> · preparação {duracao(e.setup ?? 0)} · troca {duracao(e.trocaMaterial ?? 0)} · produção {duracao(e.producao ?? 0)} · reposições de bobina {duracao(e.minutosReposicao ?? 0)} · limpeza {duracao(Math.max(0, e.minutos - (e.setup ?? 0) - (e.trocaMaterial ?? 0) - (e.producao ?? 0) - (e.minutosReposicao ?? 0)))} · total {duracao(e.minutos)}</p>)}{p.materiais.map(m => <p key={m.produtoId} className="break-words">{nomes.produto(m.produtoId)} · necessário {qtd(m.quantidade)} {m.unidade} · saldo ao chegar {qtd(Math.max(0, m.saldoAntes ?? 0))} · <span className={(m.saldoDepois ?? 0) < -1e-9 ? 'font-semibold text-destructive' : 'text-success'}>{(m.saldoDepois ?? 0) < -1e-9 ? `falta ${qtd(-(m.saldoDepois ?? 0))}` : `sobra ${qtd(m.saldoDepois ?? 0)} para o próximo`}</span></p>)}</div>}
         </div>}
-        {p && <details open={aberto} onToggle={e => { if (e.currentTarget.open !== aberto) ampliar(l.id); }} className="mt-1.5 text-xs"><summary className="cursor-pointer font-medium">Ver ciclo e matérias-primas</summary><div className="mt-2 space-y-2">{p.etapas.map((e, n) => <p key={n} className="break-words"><b>{e.nome} · {nomes.maquina(e.maquinaId)}</b> · preparação {duracao(e.setup ?? 0)} · troca {duracao(e.trocaMaterial ?? 0)} · produção {duracao(e.producao ?? 0)} · reposições de bobina {duracao(e.minutosReposicao ?? 0)} · limpeza {duracao(Math.max(0, e.minutos - (e.setup ?? 0) - (e.trocaMaterial ?? 0) - (e.producao ?? 0) - (e.minutosReposicao ?? 0)))} · total {duracao(e.minutos)}</p>)}{p.materiais.map(m => <p key={m.produtoId} className="break-words">{nomes.produto(m.produtoId)} · necessário {qtd(m.quantidade)} {m.unidade} · saldo ao chegar {qtd(Math.max(0, m.saldoAntes ?? 0))} · <span className={(m.saldoDepois ?? 0) < -1e-9 ? 'font-semibold text-destructive' : 'text-success'}>{(m.saldoDepois ?? 0) < -1e-9 ? `falta ${qtd(-(m.saldoDepois ?? 0))}` : `sobra ${qtd(m.saldoDepois ?? 0)} para o próximo`}</span></p>)}</div></details>}
       </li></Fragment>;
     })}</ol>
   </section>;
