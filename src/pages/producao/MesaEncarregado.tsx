@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Bot, ClipboardList, Clock, Factory, ListChecks, ListOrdered, PackageX, TriangleAlert } from "lucide-react";
+import { Bot, Clock, Factory, ListChecks, ListOrdered, PackageX, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -10,7 +10,7 @@ import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProduc
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
-import { CabecalhoPcp, Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
+import { Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
 import { rodarPilotoAutomatico, useDadosProducao } from "@/hooks/useProducao";
 import { faltasDeMaterial } from "@/lib/producao/acompanhamento";
 import { ajusteAutomatico, hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
@@ -94,12 +94,18 @@ export default function MesaEncarregado() {
     return n;
   }, { replace: true });
   const avisos: Record<string, number> = { producao: atrasadas + necessidadesDePedidos(data).length, materias: faltasMaterial.length, ordens: reposicoesPendentes, rotina: (data.diasAprovados ?? []).some(a => a.data === hoje) ? 0 : 1 };
-  const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", ordens: "reposição(ões) a aprovar", rotina: "dia a aprovar" };
+  const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", ordens: "a aprovar", rotina: "dia a aprovar" };
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">
-    <CabecalhoPcp icone={ClipboardList} titulo="Mesa do Encarregado" descricao="Cinco áreas: o que produzir, matéria-prima faltante, horas extras, ordens de produção e a rotina do dia."
-      acoes={<div className="flex w-full items-center gap-2 sm:w-auto">
-        <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/10" : "bg-card")}>
+    <header className="-mx-3 -mt-3 border-b border-border/50 px-3 py-3 sm:-mx-6 sm:-mt-6 sm:px-6" data-testid="mesa-cabecalho">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <h1 className="font-cardTitle text-xl font-bold text-foreground sm:text-2xl">Mesa do Encarregado</h1>
+          <div className="hidden h-7 w-px bg-border sm:block" />
+          <p className="hidden text-sm font-medium text-foreground first-letter:uppercase sm:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</p>
+        </div>
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-full border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/5" : "border-border/60 bg-card")}>
           <Bot className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">
             <span className="block font-medium leading-tight">Piloto automático</span>
@@ -111,7 +117,9 @@ export default function MesaEncarregado() {
           </span>
           <Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" />
         </label>
-      </div>} />
+      </div>
+      </div>
+    </header>
     <PrimeirosPassos dados={data} />
     {!data.config.piloto_automatico && !!ajuste?.remanejadas && (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/50 bg-warning/5 px-3.5 py-2.5 text-sm">
@@ -122,15 +130,17 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 md:grid-cols-3 xl:grid-cols-5" data-testid="mesa-areas">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-5" data-testid="mesa-areas">
         {ABAS.map(([id, rotulo, texto, Icone], n) => (
-          <TabsTrigger key={id} value={id} data-testid={`mesa-area-${id}`} className={cn("group h-full min-w-0 flex-col items-start justify-start gap-1 whitespace-normal rounded-xl border bg-card p-3 text-left shadow-sm transition-colors hover:border-primary/40 data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:shadow-md", n === ABAS.length - 1 && "col-span-2 md:col-span-1")}>
-            <span className="flex w-full min-w-0 items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground"><Icone className="h-4 w-4" /></span>
-              <span className="min-w-0 flex-1 break-words text-sm font-semibold leading-tight text-foreground">{rotulo}</span>
+          <TabsTrigger key={id} value={id} title={texto} data-testid={`mesa-area-${id}`} className={cn("group flex h-auto min-h-[58px] min-w-0 items-center justify-between gap-2 whitespace-normal rounded-none bg-card px-3 py-2 text-left shadow-none transition-colors hover:bg-muted/50 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none sm:min-h-[82px] sm:px-4", n === ABAS.length - 1 && "col-span-2 sm:col-span-1")}>
+            <span className="min-w-0">
+              <span className="block break-words text-[11px] font-semibold leading-tight text-foreground group-data-[state=active]:text-primary sm:text-xs">{rotulo}</span>
+              <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 sm:mt-1">
+                <span className={cn("font-cardTitle text-base font-bold sm:text-2xl", avisos[id] ? "text-destructive" : "text-foreground")}>{avisos[id] ?? 0}</span>
+                <span className="min-w-0 break-words text-[10px] font-normal text-muted-foreground sm:text-[11px]">{avisos[id] ? AVISO[id] : "sem pendência"}</span>
+              </span>
             </span>
-            <span className="hidden text-xs font-normal leading-snug text-muted-foreground sm:block">{texto}</span>
-            {!!avisos[id] && <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-semibold leading-tight text-destructive">{avisos[id]} {AVISO[id]}</span>}
+            <Icone className="hidden h-5 w-5 shrink-0 text-muted-foreground group-data-[state=active]:text-primary sm:block" />
           </TabsTrigger>
         ))}
       </TabsList>

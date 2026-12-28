@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, CalendarX, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Boxes, CalendarX, Hourglass, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +34,7 @@ const STATUS: [string, string][] = [["aberta", "Aberta"], ["em_producao", "Em pr
 const numero = (texto: string) => Number(String(texto).replace(/\./g, "").replace(",", "."));
 const curto = (id?: string | null) => (id ? id.slice(0, 8).toUpperCase() : "");
 const FILTROS = [{ id: "todas", rotulo: "Todas" }, { id: "reposicoes", rotulo: "Reposições" }, { id: "pendentes", rotulo: "Aguardando aprovação" }, { id: "andamento", rotulo: "Em andamento" }, { id: "em_producao", rotulo: "Em produção" }, { id: "atrasadas", rotulo: "Previsão vencida" }, { id: "concluida", rotulo: "Concluídas" }, { id: "cancelada", rotulo: "Canceladas" }];
+const ICONE_FILTRO: Record<string, LucideIcon> = { todas: LayoutList, reposicoes: Boxes, pendentes: Hourglass, andamento: ListChecks, em_producao: PlayCircle, atrasadas: CalendarX, concluida: CircleCheck, cancelada: Ban };
 const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "aviso" | "ruim" }> = { aberta: { rotulo: "Aberta", tom: "aviso" }, em_producao: { rotulo: "Em produção", tom: "bom" }, concluida: { rotulo: "Concluída", tom: "neutro" }, cancelada: { rotulo: "Cancelada", tom: "ruim" } };
 const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
   reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
@@ -201,8 +202,12 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
           <Indicador icone={CircleCheck} rotulo="Concluídas" valor={doFiltro("concluida").length} aoClicar={() => definir("situacao", "concluida")} />
         </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 basis-64 flex-wrap gap-1" role="tablist" aria-label="Situação das ordens">{filtros.map(f => <Button key={f.id} role="tab" aria-selected={situacao === f.id} size="sm" variant={situacao === f.id ? "default" : "outline"} className="h-8 px-2.5 text-xs" onClick={() => definir("situacao", f.id)}>{f.rotulo} ({doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0) + (unified && ["todas", "andamento", "pendentes"].includes(f.id) && dadosPcp ? necessidadesDePedidos(dadosPcp).length : 0)})</Button>)}</div>
-          <div className="relative w-full sm:w-64"><Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 pl-8" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
+          <div className="grid min-w-0 flex-1 basis-full grid-cols-2 gap-1 sm:grid-cols-3 xl:basis-0 xl:grid-cols-6" role="tablist" aria-label="Situação das ordens" data-testid="ordens-filtros">{filtros.map(f => { const ativo = situacao === f.id, Icone = ICONE_FILTRO[f.id] ?? LayoutList, total = doFiltro(f.id).length + (unified && ["todas", "andamento", "reposicoes", "pendentes"].includes(f.id) && dadosPcp ? reposicoesSugeridas(dadosPcp).length : 0) + (unified && ["todas", "andamento", "pendentes"].includes(f.id) && dadosPcp ? necessidadesDePedidos(dadosPcp).length : 0);
+            return <Button key={f.id} type="button" role="tab" aria-selected={ativo} variant="ghost" title={f.rotulo} onClick={() => definir("situacao", f.id)} className={cn("flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors", ativo ? "bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary" : "bg-muted text-muted-foreground hover:bg-muted/70 hover:text-foreground")}>
+              <Icone className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">{f.rotulo}</span>
+              <span className={cn("flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold", ativo ? "bg-primary text-primary-foreground" : "bg-background text-foreground/70")}>{total > 99 ? "99+" : total}</span>
+            </Button>; })}</div>
+          <div className="relative w-full xl:w-64"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-9 rounded-full pl-9" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
         </div>
       </>}
 
