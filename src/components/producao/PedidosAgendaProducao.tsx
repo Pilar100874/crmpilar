@@ -1,6 +1,6 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { FilaProducao, type ControlesFilaAgenda } from './FilaProducao';
-import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarClock, CalendarX, CheckCheck, Cog, Info, type LucideIcon, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, AlarmClock, CalendarClock, CalendarX, CheckCheck, CheckCircle2, Cog, Info, type LucideIcon, ClipboardList, Layers, Lock, Maximize2, Minimize2, PackageCheck, PackageX, ShoppingBag, Star, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { dataBr, qtd } from '@/lib/estoque/contexto';
@@ -11,15 +11,20 @@ import type { Plano } from '@/lib/producao/planejamento';
 import { cn } from '@/lib/utils';
 import { Chip, duracao, nomesDe, Titulo, Vazio } from './comum';
 
-const TOM_SINAL = { bom: 'text-success', aviso: 'text-warning', ruim: 'font-semibold text-destructive' };
-/** One short card signal: an icon explained in the legend plus a few words; the full sentence stays in the tooltip. */
-function Sinal({ icone: Icone, tom, title, children }: { icone: LucideIcon; tom?: keyof typeof TOM_SINAL; title: string; children: ReactNode }) {
-  return <span title={title} className={cn('inline-flex min-w-0 max-w-full items-center gap-1', tom ? TOM_SINAL[tom] : 'text-muted-foreground')}><Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="sr-only">{title}: </span><span className="min-w-0 break-words">{children}</span></span>;
+const TOM_SELO = { bom: 'bg-success/10 text-success', aviso: 'bg-warning/15 text-warning', ruim: 'bg-destructive/10 text-destructive', neutro: 'bg-muted text-muted-foreground' };
+/** Short status pill of a card; the full sentence stays in the tooltip and in the legend. */
+function Selo({ icone: Icone, tom = 'neutro', title, children }: { icone: LucideIcon; tom?: keyof typeof TOM_SELO; title: string; children: ReactNode }) {
+  return <span title={title} className={cn('inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-4', TOM_SELO[tom])}><Icone className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="sr-only">{title}: </span><span className="min-w-0 break-words">{children}</span></span>;
 }
+/** One labelled value of a card: the small label says what the value is, so no icon has to be decoded. */
+function Campo({ rotulo, className, children, ...resto }: { rotulo: string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('min-w-0', className)} {...resto}><dt className="text-[10px] font-normal leading-3 text-muted-foreground">{rotulo}</dt><dd className="mt-0.5 min-w-0 break-words text-xs font-medium leading-4">{children}</dd></div>;
+}
+/** Square icon that opens a card: orange for customer orders, green for stock replenishment, dashed while there is no production order. */
+const marcador = (reposicao: boolean, semOrdem: boolean) => cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', reposicao ? 'text-success' : 'text-primary', semOrdem ? 'border border-dashed border-current' : reposicao ? 'bg-success/10' : 'bg-primary/10');
 
 /** On wide screens every card uses the same columns, so the same information sits at the same place down the list. */
-const COLUNAS_TITULO = 'lg:grid lg:grid-cols-[8.5rem_15.5rem_minmax(0,1fr)_auto] lg:gap-x-3';
-const COLUNAS_SINAIS = 'lg:grid lg:grid-cols-[8.5rem_7rem_7.75rem_minmax(0,1fr)_auto] lg:gap-x-3';
+const COLUNAS = 'lg:grid lg:grid-cols-[minmax(0,1fr)_7.5rem_23rem_7.75rem]';
 
 type ExtrasLista = { /** Hide order creation tools: this list only shows and sequences. */ semGeracao?: boolean; filtrarLinha?: (linha: LinhaAgenda) => boolean; renderizarAcoes?: (id: string) => ReactNode; renderizarReposicao?: (linha: LinhaAgenda) => ReactNode };
 export function PedidosAgendaProducao({ dados, recarregar, usuarioId, estabelecimentoId, semGeracao, ...extras }: { dados: DadosProducao; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string } & ExtrasLista) {
@@ -49,12 +54,13 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
           <DialogContent className="max-h-[90vh] w-[calc(100vw-1rem)] max-w-md overflow-y-auto">
             <DialogHeader className="text-left"><DialogTitle className="text-base">Legenda dos cartões</DialogTitle><DialogDescription>O que significa cada cor e cada sinal dos cartões de O que produzir.</DialogDescription></DialogHeader>
         <ul className="space-y-2 text-sm [&>li]:flex [&>li]:items-start [&>li]:gap-2 [&_svg]:mt-0.5 [&_svg]:shrink-0" data-testid="agenda-legenda" aria-label="Legenda dos cartões">
-              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-border border-l-primary bg-card" /><span>Pedido com ordem de produção ({contagem.pedidoCom})</span></li>
-              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-primary bg-card" /><span>Pedido sem ordem de produção: borda tracejada ({contagem.pedidoSem})</span></li>
-              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-success/30 border-l-success bg-success/5" /><span>Reposição de estoque com ordem ({contagem.reposicaoCom})</span></li>
-              <li><span aria-hidden="true" className="mt-0.5 h-4 w-5 shrink-0 rounded-sm border border-l-4 border-dashed border-warning border-l-success bg-card" /><span>Reposição de estoque sem ordem: borda tracejada ({contagem.reposicaoSem})</span></li>
+              <li><span aria-hidden="true" className={cn(marcador(false, false), '!h-5 !w-5')}><ShoppingBag className="!mt-0 h-3 w-3" /></span><span>Pedido com ordem de produção ({contagem.pedidoCom})</span></li>
+              <li><span aria-hidden="true" className={cn(marcador(false, true), '!h-5 !w-5')}><ShoppingBag className="!mt-0 h-3 w-3" /></span><span>Pedido sem ordem de produção: ícone tracejado e selo Sem ordem ({contagem.pedidoSem})</span></li>
+              <li><span aria-hidden="true" className={cn(marcador(true, false), '!h-5 !w-5')}><Boxes className="!mt-0 h-3 w-3" /></span><span>Reposição de estoque com ordem ({contagem.reposicaoCom})</span></li>
+              <li><span aria-hidden="true" className={cn(marcador(true, true), '!h-5 !w-5')}><Boxes className="!mt-0 h-3 w-3" /></span><span>Reposição de estoque sem ordem: ícone tracejado e selo Sem ordem ({contagem.reposicaoSem})</span></li>
               <li aria-hidden="true" className="!block h-px bg-border" />
-              <li title="Data prevista para terminar → data solicitada"><CalendarClock className="h-3.5 w-3.5" /><span>Data prevista para terminar → data solicitada</span></li>
+              <li><CalendarClock className="h-3.5 w-3.5" /><span>Previsto: dia em que a produção deve terminar. Solicitado: dia pedido pelo cliente ou pela reposição</span></li>
+              <li><CheckCircle2 className="h-3.5 w-3.5 text-success" /><span>No prazo: a previsão termina dentro do prazo</span></li>
               <li  data-testid="legenda-atrasado" title="O prazo de entrega ou de produção já venceu"><CalendarX className="h-3.5 w-3.5 text-destructive" /><span className={contaPrazo('atrasado') ? 'font-semibold text-destructive' : ''}>Atrasado: o prazo já venceu ({contaPrazo('atrasado')})</span></li>
               <li  data-testid="legenda-risco" title="Ainda no prazo, mas a previsão termina depois dele: por ordens em andamento à frente, pelo tempo para produzir ou por falta de material ou máquina"><AlarmClock className="h-3.5 w-3.5 text-warning" /><span className={contaPrazo('risco') ? 'font-semibold text-warning' : ''}>Pode atrasar: ordens em andamento à frente (fila), tempo para produzir (tempo) ou falta de material, ficha ou máquina (bloqueio) ({contaPrazo('risco')})</span></li>
               <li><Cog className="h-3.5 w-3.5" /><span>Máquina que vai produzir</span></li>
@@ -62,7 +68,8 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
               <li><PackageX className="h-3.5 w-3.5 text-destructive" /><span>Falta matéria-prima, sem compra a caminho (quantidade e material)</span></li>
               <li><Truck className="h-3.5 w-3.5 text-warning" /><span>Falta matéria-prima, com compra a caminho (data de chegada)</span></li>
               <li><Star className="h-3.5 w-3.5" /><span>Marcar ou tirar a prioridade da ordem</span></li>
-              <li><Lock className="h-3.5 w-3.5" /><span>Entrega programada: posição travada na fila</span></li>
+              <li><Lock className="h-3.5 w-3.5" /><span>Travada: entrega programada, posição fixa na fila</span></li>
+              <li><CheckCheck className="h-3.5 w-3.5 text-warning" /><span>Falta finalizar: produção apontada, a ordem ainda precisa ser finalizada</span></li>
             </ul>
           </DialogContent>
         </Dialog>
@@ -73,50 +80,64 @@ function LinhasPedidos({ dados, plano, controles, filtrarLinha, renderizarAcoes,
     <ol className="space-y-1.5">{linhas.map((l, n) => {
       const prazo = prazoDaLinha(l, hoje, planoPrazo), mat = materiaDaLinha(l), inicioGrupo = n === 0 || linhas[n - 1].reposicao !== l.reposicao;
       const a = controles.acoes(l.id), aberto = ampliados.includes(l.id);
+      const extras = l.necessidade == null && renderizarAcoes?.(l.id), liberar = l.necessidade == null && !l.faltaFinalizar && a.podeLiberar, temRodape = l.necessidade != null || !!extras || !!liberar;
       const p = l.plano, produto = dados.produzidos.find(x => x.id === l.produtoId), pendente = l.necessidade != null;
       const previsto = p?.fim ? dataBr(p.fim) : l.simulado?.fim ? dataBr(l.simulado.fim) : null, solicitado = p ? dataBr(p.dataNecessaria) : l.prazo ? dataBr(l.prazo) : null;
       return <Fragment key={l.id}>
       {inicioGrupo && <li aria-hidden="true" data-testid="agenda-grupo" className="flex items-center gap-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{l.reposicao ? <Boxes className="h-3.5 w-3.5 text-success" /> : <ShoppingBag className="h-3.5 w-3.5 text-primary" />}{l.reposicao ? 'Reposição de estoque mínimo' : 'Itens dos pedidos'}<span className="h-px flex-1 bg-border" /></li>}
-      <li data-testid="agenda-linha-pedido" data-reposicao={l.reposicao} data-ordem={pendente ? 'sem' : 'com'} className={cn('min-w-0 rounded-lg border border-l-4 px-2.5 py-1.5 shadow-sm', pendente ? cn('border-dashed border-warning/80 bg-card', l.reposicao ? 'border-l-success' : 'border-l-primary') : l.reposicao ? 'border-success/30 border-l-success bg-success/5' : 'border-border border-l-primary bg-card', prazo.situacao === 'atrasado' && 'ring-1 ring-destructive/50', prazo.situacao === 'risco' && 'ring-1 ring-warning/60')} data-prazo={prazo.situacao}>
-        <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5", COLUNAS_TITULO)}>
-          <span className="shrink-0 text-[11px] text-muted-foreground" data-testid="agenda-linha-ordem">{pendente ? <span className="rounded border border-dashed border-warning px-1 font-semibold text-warning">Sem ordem</span> : l.faltaFinalizar ? `OP nº ${l.numero}` : `${l.posicao}º da fila · OP nº ${l.numero}`}</span>
-          <p className="min-w-0 break-words text-sm font-semibold">{nomes.produto(l.produtoId)}</p>
-          <p className={cn('min-w-0 flex-1 break-words text-xs text-muted-foreground', l.reposicao && 'text-success')} data-testid="agenda-linha-cliente">{l.cliente}{l.pedido ? ` · Pedido ${l.pedido}` : ''}</p>
-          <p className="shrink-0 text-sm font-semibold tabular-nums lg:text-right" title="Quantidade a produzir">{l.faltaFinalizar ? 'Tudo apontado' : `${qtd(l.quantidade)} ${produto?.unidade || 'un'}`}</p>
-        </div>
-        <div className={cn("mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px]", COLUNAS_SINAIS)}>
-          <Sinal icone={CalendarClock} title={`Previsto: ${previsto ?? 'sem previsão'}${!p && l.simulado?.fim ? ' (se a ordem for criada hoje)' : ''} · Solicitado: ${solicitado ?? 'a definir na aprovação'}`}>{previsto?.slice(0, 5) ?? '—'} → {solicitado?.slice(0, 5) ?? '—'}</Sinal>
-          <span className={cn('min-w-0', prazo.situacao !== 'atrasado' && prazo.situacao !== 'risco' && 'max-lg:hidden')} data-testid="agenda-linha-prazo">
-            {prazo.situacao === 'atrasado' && <Sinal icone={CalendarX} tom="ruim" title={`Atrasado há ${prazo.dias} dia(s)`}>Atrasado {prazo.dias} d</Sinal>}
-            {prazo.situacao === 'risco' && <Sinal icone={AlarmClock} tom="aviso" title={`Pode atrasar${prazo.dias ? ` ${prazo.dias} dia(s)` : ''}: ${prazo.motivo === 'fila' ? 'ordens em andamento à frente' : prazo.motivo === 'tempo' ? 'tempo para produzir' : 'sem material, ficha ou máquina'}`}>{prazo.dias ? `+${prazo.dias} d` : 'Risco'} · {prazo.motivo === 'fila' ? 'fila' : prazo.motivo === 'tempo' ? 'tempo' : 'bloqueio'}</Sinal>}
-            {prazo.situacao === 'no_prazo' && <span className="text-muted-foreground">No prazo</span>}
-            {prazo.situacao === 'sem_prazo' && <span className="text-muted-foreground" title="Sem prazo definido">—</span>}
-          </span>
-          <Sinal icone={Cog} tom={p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'ruim' : undefined} title="Máquina">{p?.etapas.length ? [...new Set(p.etapas.map(e => nomes.maquina(e.maquinaId)))].join(', ') : l.faltaFinalizar ? 'Encerrada' : p?.bloqueio === 'sem_ficha' ? 'Sem ficha' : p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'Sem máquina' : 'A definir'}</Sinal>
-          <div className="contents lg:flex lg:min-w-0 lg:flex-wrap lg:items-center lg:gap-x-3 lg:gap-y-1">
-          <div className="contents" data-testid="agenda-linha-materia" data-situacao={mat.situacao}>
-            {mat.situacao === 'cobre' && <Sinal icone={PackageCheck} tom="bom" title="Matéria-prima disponível">Disponível</Sinal>}
-            {mat.situacao === 'sem_dados' && !l.faltaFinalizar && <Sinal icone={PackageCheck} title={p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha de produção para conferir a matéria-prima' : 'Sem matéria-prima a conferir'}>{p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha' : 'Nada a conferir'}</Sinal>}
-            {mat.faltas.map(f => <Sinal key={f.produtoId} icone={f.chegaEm ? Truck : PackageX} tom={f.chegaEm ? 'aviso' : 'ruim'} title={`Falta ${qtd(f.falta)} ${f.unidade} de ${nomes.produto(f.produtoId)}${f.chegaEm ? ` · compra chega em ${dataBr(f.chegaEm)}` : ' · sem compra'}`}>−{qtd(f.falta)} {f.unidade} {nomes.produto(f.produtoId)}{f.chegaEm ? ` · ${dataBr(f.chegaEm).slice(0, 5)}` : ''}</Sinal>)}
+      <li data-testid="agenda-linha-pedido" data-reposicao={l.reposicao} data-ordem={pendente ? 'sem' : 'com'} data-prazo={prazo.situacao} className={cn('min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md', prazo.situacao === 'atrasado' ? 'border-destructive/50' : prazo.situacao === 'risco' ? 'border-warning/60' : 'border-border')}>
+        <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 p-2.5', COLUNAS)}>
+          <div className="flex min-w-0 items-center gap-2.5 max-lg:flex-1 max-lg:basis-44">
+            <span aria-hidden="true" className={marcador(l.reposicao, pendente)}>{l.reposicao ? <Boxes className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold leading-5">{nomes.produto(l.produtoId)}</p>
+                <span className="shrink-0 rounded-full bg-muted px-2 text-xs font-semibold tabular-nums leading-5" title="Quantidade a produzir">{l.faltaFinalizar ? 'Tudo apontado' : `${qtd(l.quantidade)} ${produto?.unidade || 'un'}`}</span>
+              </div>
+              <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+                {pendente
+                  ? <span data-testid="agenda-linha-ordem" className="shrink-0 rounded-full border border-dashed border-warning px-1.5 font-semibold text-warning">Sem ordem</span>
+                  : <span data-testid="agenda-linha-ordem" className="shrink-0 font-semibold text-foreground">{l.faltaFinalizar ? `OP nº ${l.numero}` : `${l.posicao}º da fila · OP nº ${l.numero}`}</span>}
+                <span className={cn('min-w-0 break-words', l.reposicao && 'text-success')} data-testid="agenda-linha-cliente">{l.cliente}{l.pedido ? ` · Pedido ${l.pedido}` : ''}</span>
+              </p>
+            </div>
           </div>
-          {l.faltaFinalizar && <Sinal icone={CheckCheck} tom="aviso" title="Produção apontada · falta finalizar a ordem">Falta finalizar</Sinal>}
-          {pendente && <span className="min-w-0 max-w-full truncate text-muted-foreground" title={l.necessidade ?? undefined}>{l.necessidade}</span>}
+          <div className={cn('flex min-w-0 flex-wrap items-center gap-1 max-lg:order-4 max-lg:w-full lg:flex-col lg:items-start', prazo.situacao === 'sem_prazo' && !l.faltaFinalizar && !(!pendente && a.travada) && 'max-lg:hidden')} data-testid="agenda-linha-prazo">
+            {prazo.situacao === 'atrasado' && <Selo icone={CalendarX} tom="ruim" title={`Atrasado há ${prazo.dias} dia(s)`}>Atrasado {prazo.dias} d</Selo>}
+            {prazo.situacao === 'risco' && <Selo icone={AlarmClock} tom="aviso" title={`Pode atrasar${prazo.dias ? ` ${prazo.dias} dia(s)` : ''}: ${prazo.motivo === 'fila' ? 'ordens em andamento à frente' : prazo.motivo === 'tempo' ? 'tempo para produzir' : 'sem material, ficha ou máquina'}`}>{prazo.dias ? `+${prazo.dias} d` : 'Risco'} · {prazo.motivo === 'fila' ? 'fila' : prazo.motivo === 'tempo' ? 'tempo' : 'bloqueio'}</Selo>}
+            {prazo.situacao === 'no_prazo' && <Selo icone={CheckCircle2} tom="bom" title="A previsão termina dentro do prazo">No prazo</Selo>}
+            {prazo.situacao === 'sem_prazo' && !l.faltaFinalizar && <span className="text-[11px] text-muted-foreground max-lg:hidden" title="Sem prazo definido">Sem prazo</span>}
+            {l.faltaFinalizar && <Selo icone={CheckCheck} tom="aviso" title="Produção apontada · falta finalizar a ordem">Falta finalizar</Selo>}
+            {!pendente && !l.faltaFinalizar && a.travada && <Selo icone={Lock} title="Entrega programada · posição travada">Travada</Selo>}
           </div>
-          <span className="hidden flex-1 sm:block lg:hidden" />
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            {pendente && renderizarReposicao?.(l)}
+          <dl className="grid min-w-0 grid-cols-[3.25rem_3.5rem_minmax(0,1fr)_minmax(0,1.2fr)] gap-x-3 max-lg:order-3 max-lg:w-full max-lg:rounded-lg max-lg:bg-muted/40 max-lg:px-2 max-lg:py-1.5">
+            <Campo rotulo="Previsto" title={`Previsto para terminar: ${previsto ?? 'sem previsão'}${!p && l.simulado?.fim ? ' (se a ordem for criada hoje)' : ''}`}>{previsto?.slice(0, 5) ?? '—'}</Campo>
+            <Campo rotulo="Solicitado" title={`Solicitado: ${solicitado ?? 'a definir na aprovação'}`}>{solicitado?.slice(0, 5) ?? '—'}</Campo>
+            <Campo rotulo="Máquina" className={p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'text-destructive' : undefined}>{p?.etapas.length ? [...new Set(p.etapas.map(e => nomes.maquina(e.maquinaId)))].join(', ') : l.faltaFinalizar ? 'Encerrada' : p?.bloqueio === 'sem_ficha' ? 'Sem ficha' : p?.bloqueio && p.bloqueio !== 'sem_materia' ? 'Sem máquina' : 'A definir'}</Campo>
+            <Campo rotulo="Matéria-prima" data-testid="agenda-linha-materia" data-situacao={mat.situacao}>
+              {mat.situacao === 'cobre' && <span className="text-success" title="Matéria-prima disponível">Disponível</span>}
+              {mat.situacao === 'sem_dados' && <span className="font-normal text-muted-foreground" title={l.faltaFinalizar ? undefined : p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha de produção para conferir a matéria-prima' : 'Sem matéria-prima a conferir'}>{l.faltaFinalizar ? '—' : p?.bloqueio === 'sem_ficha' || !produto?.ficha_producao ? 'Sem ficha' : 'Nada a conferir'}</span>}
+              {mat.faltas.map(f => { const Icone = f.chegaEm ? Truck : PackageX; return <span key={f.produtoId} className={cn('flex min-w-0 items-start gap-1', f.chegaEm ? 'text-warning' : 'text-destructive')} title={`Falta ${qtd(f.falta)} ${f.unidade} de ${nomes.produto(f.produtoId)}${f.chegaEm ? ` · compra chega em ${dataBr(f.chegaEm)}` : ' · sem compra'}`}><Icone className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">−{qtd(f.falta)} {f.unidade} {nomes.produto(f.produtoId)}{f.chegaEm ? ` · ${dataBr(f.chegaEm).slice(0, 5)}` : ''}</span></span>; })}
+            </Campo>
+          </dl>
+          <div className="flex items-center justify-end gap-1 max-lg:order-2 max-lg:self-start">
             {!pendente && !l.faltaFinalizar && <>
-              {a.travada && <span title="Entrega programada · posição travada" className="inline-flex h-6 w-6 items-center justify-center text-muted-foreground"><Lock className="h-3.5 w-3.5" /><span className="sr-only">Entrega programada · posição travada</span></span>}
-              {a.podeLiberar && <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={a.liberar}>Liberar posição</Button>}
-              <Button size="icon" variant="outline" className="h-6 w-6" title="Subir na fila" aria-label={`Subir OP nº ${l.numero}`} disabled={!a.podeSubir} onClick={a.subir}><ArrowUp className="h-3.5 w-3.5" /></Button>
-              <Button size="icon" variant="outline" className="h-6 w-6" title="Descer na fila" aria-label={`Descer OP nº ${l.numero}`} disabled={!a.podeDescer} onClick={a.descer}><ArrowDown className="h-3.5 w-3.5" /></Button>
-              <Button size="icon" variant={a.prioridade ? 'default' : 'outline'} className="h-6 w-6" title={a.prioridade ? 'Prioridade marcada' : 'Priorizar'} aria-pressed={a.prioridade} aria-label={`${a.prioridade ? 'Tirar prioridade da' : 'Priorizar'} OP nº ${l.numero}`} disabled={a.travada || controles.gravando} onClick={a.priorizar}><Star className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant="outline" className="h-7 w-7" title="Subir na fila" aria-label={`Subir OP nº ${l.numero}`} disabled={!a.podeSubir} onClick={a.subir}><ArrowUp className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant="outline" className="h-7 w-7" title="Descer na fila" aria-label={`Descer OP nº ${l.numero}`} disabled={!a.podeDescer} onClick={a.descer}><ArrowDown className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant={a.prioridade ? 'default' : 'outline'} className="h-7 w-7" title={a.prioridade ? 'Prioridade marcada' : 'Priorizar'} aria-pressed={a.prioridade} aria-label={`${a.prioridade ? 'Tirar prioridade da' : 'Priorizar'} OP nº ${l.numero}`} disabled={a.travada || controles.gravando} onClick={a.priorizar}><Star className="h-3.5 w-3.5" /></Button>
             </>}
-            {!pendente && renderizarAcoes?.(l.id)}
-            <Button size="icon" variant="ghost" className="h-6 w-6" title={aberto ? 'Recolher detalhes' : 'Ver detalhes, ciclo e matérias-primas'} onClick={() => ampliar(l.id)} aria-expanded={aberto} aria-controls={`detalhes-${l.id}`} aria-label={`${aberto ? 'Recolher' : 'Ampliar'} item ${l.numero != null ? `OP nº ${l.numero}` : l.cliente}`}>{aberto ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}</Button>
+            <Button size="icon" variant="ghost" className="h-7 w-7" title={aberto ? 'Recolher detalhes' : 'Ver detalhes, ciclo e matérias-primas'} onClick={() => ampliar(l.id)} aria-expanded={aberto} aria-controls={`detalhes-${l.id}`} aria-label={`${aberto ? 'Recolher' : 'Ampliar'} item ${l.numero != null ? `OP nº ${l.numero}` : l.cliente}`}>{aberto ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}</Button>
           </div>
         </div>
-        {aberto && <div id={`detalhes-${l.id}`} data-testid="agenda-item-ampliado" className="mt-3 space-y-3 rounded-lg border bg-background p-3">
+        {temRodape && <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t bg-muted/30 px-2.5 py-1.5" data-testid="agenda-linha-rodape">
+          {pendente && <p className="min-w-0 flex-1 basis-40 break-words text-[11px] text-muted-foreground">{l.necessidade}</p>}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            {pendente && renderizarReposicao?.(l)}
+            {liberar && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={a.liberar}>Liberar posição</Button>}
+            {extras}
+          </div>
+        </div>}
+        {aberto && <div id={`detalhes-${l.id}`} data-testid="agenda-item-ampliado" className={cn('mx-2.5 mb-2.5 space-y-3 rounded-lg border bg-background p-3', temRodape && 'mt-2.5')}>
           <Titulo>{nomes.produto(l.produtoId)} · {l.cliente}</Titulo>
           {pendente ? <><p className="text-sm text-muted-foreground">{l.necessidade} · {l.pedidoId ? 'Crie a ordem de produção para o item receber posição, máquina e previsão.' : 'A reposição precisa ser aprovada para receber posição, máquina e previsão.'}</p>
             {!!l.materiais.length && <div className="space-y-1 text-xs" data-testid="agenda-necessidade-materiais"><p className="font-medium">{l.pedidoId ? 'Matéria-prima, se for produzido logo depois dos pedidos que já têm ordem' : 'Matéria-prima, se for produzida depois de toda a fila'}</p>{l.materiais.map(m => <p key={m.produtoId} className="break-words">{nomes.produto(m.produtoId)} · necessário {qtd(m.quantidade)} {m.unidade} · saldo ao chegar {qtd(Math.max(0, m.saldoAntes ?? 0))} · <span className={(m.saldoDepois ?? 0) < -1e-9 ? 'font-semibold text-destructive' : 'text-success'}>{(m.saldoDepois ?? 0) < -1e-9 ? `falta ${qtd(-(m.saldoDepois ?? 0))}` : `sobra ${qtd(m.saldoDepois ?? 0)}`}</span></p>)}</div>}</> : <>
