@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Bot, Clock, Factory, ListChecks, ListOrdered, PackageX, TriangleAlert } from "lucide-react";
+import { Bot, Clock, Factory, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
+import { ConfigProducao } from "@/components/producao/ConfigProducao";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
@@ -29,6 +30,7 @@ const ABAS = [
   ["producao", "O que produzir", "Itens dos pedidos e, depois, o estoque mínimo: matéria-prima em cascata e sequência", ListOrdered],
   ["materias", "Matéria-prima faltante", "O que falta, para qual pedido ou reposição, e quanto comprar", PackageX],
   ["horas", "Horas extras", "Simular o efeito nos prazos e lançar horas extras", Clock],
+  ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
   ["ordens", "Ordens de produção", "Criar ordens, gerar tudo automaticamente e aprovar reposições", Factory],
   ["rotina", "Rotina do dia", "Faltas, máquinas, equipe, aprovação e dados do dia", ListChecks],
 ] as const;
@@ -37,7 +39,7 @@ const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"
 const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string }> = {
   acompanhar: { aba: "rotina" }, ocorrencias: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },
   materia: { aba: "rotina", ver: "conferencia" }, ficha: { aba: "rotina", ver: "ficha" },
-  reposicao: { aba: "ordens", ordensVer: "reposicao" }, config: { aba: "ordens", ordensVer: "config" },
+  reposicao: { aba: "ordens", ordensVer: "reposicao" },
 };
 const destinoDe = (aba: string, ver: string | null) => (aba === "agenda" ? { aba: ver && VISOES_DO_DIA.includes(ver) ? "rotina" : "producao" } : ABAS_ANTIGAS[aba]);
 
@@ -78,7 +80,7 @@ export default function MesaEncarregado() {
   };
 
 
-  const antigo = destinoDe(abaParam, params.get("ver"));
+  const antigo = abaParam === "ordens" && params.get("ordensVer") === "config" ? { aba: "config" } : destinoDe(abaParam, params.get("ver"));
   if (antigo) {
     const destino = new URLSearchParams(params); destino.set("aba", antigo.aba);
     if (antigo.ver) destino.set("ver", antigo.ver); else if (antigo.aba !== "rotina") destino.delete("ver");
@@ -88,7 +90,7 @@ export default function MesaEncarregado() {
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !data || !plano) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
   const atrasadas = plano.ordens.filter(ordemAtrasada).length;
-  /** Opens one of the five areas; filters and sub-views of the area being left do not follow. */
+  /** Opens one of the desk areas; filters and sub-views of the area being left do not follow. */
   const irAba = (v: string) => setParams(p => {
     const d = destinoDe(v, null) ?? { aba: v }, n = new URLSearchParams();
     for (const k of ["maquina", "setor"]) if (p.get(k)) n.set(k, p.get(k)!);
@@ -132,14 +134,14 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-5" data-testid="mesa-areas">
-        {ABAS.map(([id, rotulo, texto, Icone], n) => (
-          <TabsTrigger key={id} value={id} title={texto} data-testid={`mesa-area-${id}`} className={cn("group flex h-auto min-h-[58px] min-w-0 items-center justify-between gap-2 whitespace-normal rounded-none bg-card px-3 py-2 text-left shadow-none transition-colors hover:bg-muted/50 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none sm:min-h-[82px] sm:px-4", n === ABAS.length - 1 && "col-span-2 sm:col-span-1")}>
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-6" data-testid="mesa-areas">
+        {ABAS.map(([id, rotulo, texto, Icone]) => (
+          <TabsTrigger key={id} value={id} title={texto} data-testid={`mesa-area-${id}`} className={cn("group flex h-auto min-h-[58px] min-w-0 items-center justify-between gap-2 whitespace-normal rounded-none bg-card px-3 py-2 text-left shadow-none transition-colors hover:bg-muted/50 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none sm:min-h-[82px] sm:px-4")}>
             <span className="min-w-0">
               <span className="block break-words text-[11px] font-semibold leading-tight text-foreground group-data-[state=active]:text-primary sm:text-xs">{rotulo}</span>
               <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 sm:mt-1">
-                <span className={cn("font-cardTitle text-base font-bold sm:text-2xl", avisos[id] ? "text-destructive" : "text-foreground")}>{avisos[id] ?? 0}</span>
-                <span className="min-w-0 break-words text-[10px] font-normal text-muted-foreground sm:text-[11px]">{avisos[id] ? AVISO[id] : "sem pendência"}</span>
+                <span className={cn("font-cardTitle text-base font-bold sm:text-2xl", avisos[id] ? "text-destructive" : "text-foreground")}>{id === "config" ? "—" : avisos[id] ?? 0}</span>
+                <span className="min-w-0 break-words text-[10px] font-normal text-muted-foreground sm:text-[11px]">{id === "config" ? "ajustes da produção" : avisos[id] ? AVISO[id] : "sem pendência"}</span>
               </span>
             </span>
             <Icone className="hidden h-5 w-5 shrink-0 text-muted-foreground group-data-[state=active]:text-primary sm:block" />
@@ -152,6 +154,7 @@ export default function MesaEncarregado() {
         <details className="rounded-xl border bg-card p-3" data-testid="mesa-outras-quebras"><summary className="cursor-pointer text-sm font-semibold">Outras quebras previstas (equipe, máquina parada, prazo e ficha)</summary><div className="pt-3"><PrevisoesProducao dados={data} hoje={hoje} /></div></details>
       </TabsContent>
       <TabsContent value="horas" className="mt-0"><HorasExtrasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
+      <TabsContent value="config" className="mt-0"><ConfigProducao dados={data} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="ordens" className="mt-0">{aba === "ordens" && <OrdensProducao embedded />}</TabsContent>
       <TabsContent value="rotina" className="mt-0 space-y-5">
         <RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />

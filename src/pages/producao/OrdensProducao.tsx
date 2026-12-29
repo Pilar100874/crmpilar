@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Ban, Bot, Boxes, CalendarX, Hourglass, Info, CalendarDays, PackageCheck, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, Settings, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Boxes, CalendarX, Hourglass, Info, CalendarDays, PackageCheck, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +14,6 @@ import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Chip, Titulo } from "@/components/producao/comum";
-import { ConfigProducao } from "@/components/producao/ConfigProducao";
 import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
 import { GerarProducaoAutomatica } from "@/components/producao/GerarProducaoAutomatica";
 import { ReposicaoProducao } from "@/components/producao/ReposicaoProducao";
@@ -40,7 +39,7 @@ const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "a
 const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
   reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
 };
-const ABAS_ORDENS = [["ordens", "Criar e acompanhar ordens", Factory], ["automatico", "Gerar automaticamente", Bot], ["reposicao", "Aprovar reposição de estoque", Boxes], ["config", "Configuração", Settings]] as const;
+const ABAS_ORDENS = [["ordens", "Criar e acompanhar ordens", Factory], ["automatico", "Gerar automaticamente", Bot], ["reposicao", "Aprovar reposição de estoque", Boxes]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
 export default function OrdensProducao({ embedded = false, unified = false }: { embedded?: boolean; unified?: boolean }) {
@@ -134,7 +133,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
     const destino = new URLSearchParams(params);
     const antiga = destino.get("aba");
     if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
-    destino.set("aba", "ordens"); destino.delete("ver");
+    destino.set("aba", antiga === "config" || destino.get("ordensVer") === "config" ? "config" : "ordens"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
   const filtros = FILTROS.filter(f => (unified ? !["concluida", "cancelada"].includes(f.id) : f.id !== "pendentes"));
@@ -156,7 +155,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
         </div>
       </div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
-        {!unified && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0 md:grid-cols-4">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : id === "automatico" ? "Geração automática" : id === "reposicao" ? "Reposição de estoque" : "Configuração"}</span></TabsTrigger>)}</TabsList>}
+        {!unified && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0 md:grid-cols-3">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : id === "automatico" ? "Geração automática" : id === "reposicao" ? "Reposição de estoque" : "Configuração"}</span></TabsTrigger>)}</TabsList>}
         <TabsContent value="ordens" className="mt-0 space-y-3">
 
 
@@ -275,9 +274,6 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
         </TabsContent>
         <TabsContent value="reposicao" className="mt-0">
           {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <ReposicaoProducao dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} />}
-        </TabsContent>
-        <TabsContent value="config" className="mt-0">
-          {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <ConfigProducao dados={dadosPcp} estabelecimentoId={estabelecimentoId} recarregar={recarregarPcp} />}
         </TabsContent>
       </Tabs>
     </div>
