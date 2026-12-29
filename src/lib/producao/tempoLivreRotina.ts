@@ -1,0 +1,110 @@
+import { diaDaSemana, minutosDoTurno } from './planejamento';
+import { calendarioDe, fichasDe, pedidoPrioritario, restante, type AtividadeRotinaProducao, type ConfigProducao, type DadosProducao, type OrdemProducao } from './dadosProducao';
+import type { CicloDia, PessoaDoDia } from './agendaProducao';
+import { necessidadesDePedidos } from './necessidadesPedidos';
+import { sugerirReposicao, type SugestaoReposicao } from '../../../supabase/functions/_shared/producao/reposicao';
+
+export interface OcupacaoPessoaDia {
+  id: string;
+  itensProducao: PessoaDoDia['itens'];
+  minutosProducao: number;
+  atividades: AtividadeRotinaProducao[];
+  minutosAvulsos: number;
+  capacidade: number;
+  minutosLivres: number;
+}
+
+export interface ResumoTempoLivreDia {
+  capacidade: number;
+  pessoas: OcupacaoPessoaDia[];
+  comTempoLivre: number;
+  totalMinutosLivres: number;
+}
+
+/** Regular shift capacity in minutes on `dia` (0 on days off). */
+export function capacidadeTurnoDia(config: ConfigProducao, dia: string): number {
+  const cal = calendarioDe(config);
+  return cal.diasSemana.includes(diaDaSemana(dia)) ? minutosDoTurno(cal) : 0;
+}
+
+/**
+ * Daily occupation for every available employee (scheduled on production or completely free, never absent):
+ * compares production minutes + assigned ad-hoc activities against the shift capacity.
+ */
+export function ocupacaoPessoasNoDia(
+  ciclo: Pick<CicloDia, 'pessoas' | 'livres' | 'ausentes'>,
+  config: ConfigProducao,
+  dia: string,
+  atividades: AtividadeRotinaProducao[] = [],
+): ResumoTempoLivreDia {
+  const capacidade = capacidadeTurnoDia(config, dia);
+  const ausentes = new Set(ciclo.ausentes);
+  const porPessoa = new Map(ciclo.pessoas.map(p => [p.id, p]));
+  const atividadesDia = atividades.filter(a => a.data === dia && !ausentes.has(a.funcionario_id));
+  const ids = new Set<string>([...ciclo.pessoas.map(p => p.id), ...ciclo.livres, ...atividadesDia.map(a => a.funcionario_id)]);
+  const pessoas: OcupacaoPessoaDia[] = [...ids]
+    .filter(id => !ausentes.has(id))
+    .map(id => {
+      const prod = porPessoa.get(id);
+      const lista = atividadesDia.filter(a => a.funcionario_id === id);
+      const minutosProducao = prod?.minutos ?? 0;
+      const minutosAvulsos = lista.reduce((s, a) => s + Math.max(0, Number(a.minutos) || 0), 0);
+      const minutosLivres = Math.max(0, Math.round(capacidade - minutosProducao - minutosAvulsos));
+      return { id, itensProducao: prod?.itens ?? [], minutosProducao, atividades: lista, minutosAvulsos, capacidade, minutosLivres };
+    })
+    .sort((a, b) => Number(b.minutosLivres > 0) - Number(a.minutosLivres > 0) || b.minutosLivres - a.minutosLivres || b.minutosProducao - a.minutosProducao || a.id.localeCompare(b.id));
+  return {
+    capacidade,
+    pessoas,
+    comTempoLivre: pessoas.filter(p => p.minutosLivres > 0).length,
+    totalMinutosLivres: pessoas.reduce((s, p) => s + p.minutosLivres, 0),
+  };
+}
+
+export interface EstoqueMinimoAdiantavel extends SugestaoReposicao {
+  percentualAtual: number;
+  limitePercentual: number;
+  motivoNaoLancado: string;
+}
+
+/**
+ * Minimum-stock items currently below their unit minimum that do not yet have an order covering the gap
+ * because of the automatic replenishment rule (still above `reposicao_limite_percentual` or auto-generation disabled).
+ */
+export function estoquesMinimosAdiantaveis(d: DadosProducao): EstoqueMinimoAdiantavel[] {
+  const fichas = fichasDe(d);
+  const unidadeUnica = (produtoId: string) => {
+    const u = d.saldosUnidade.filter(s => s.produto_id === produtoId && Number(s.estoque_minimo) > 0);
+    return u.length === 1 ? u[0].unidade_id : null;
+  };
+  const unidadeDoPedido = (o: OrdemProducao) => {
+    const pedido = o.orcamento_id ? d.pedidos.find(p => p.id === o.orcamento_id) ?? d.pedidosAbertos?.find(p => p.id === o.orcamento_id) : undefined;
+    return pedido && 'unidadeId' in pedido && pedido.unidadeId !== undefined ? pedido.unidadeId ?? unidadeUnica(o.produto_id) : o.unidade_id;
+  };
+  const abertas = [
+    ...d.ordens.filter(o => o.motivo === 'reposicao_estoque' || pedidoPrioritario(o)).map(o => ({ produtoId: o.produto_id, reposicaoUnidadeId: o.reposicao_unidade_id ?? unidadeDoPedido(o), restante: restante(o) })),
+    ...necessidadesDePedidos(d).map(n => ({ produtoId: n.produtoId, reposicaoUnidadeId: n.unidadeId ?? unidadeUnica(n.produtoId), restante: n.quantidade })),
+  ];
+  const saldos = d.saldosUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo), minimo: Number(s.estoque_minimo) }));
+  const lotes = Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base]));
+  const limite = d.config.reposicao_limite_percentual ?? 50;
+  const autoLigado = d.config.gerar_ordens_reposicao !== false;
+
+  // Everything below 100% of minimum without an open order covering it.
+  const abaixoDoMinimo = sugerirReposicao(saldos, abertas, lotes, d.comprometidos ?? [], 100);
+  const regraAutomatica = new Set(
+    (autoLigado ? sugerirReposicao(saldos, abertas, lotes, d.comprometidos ?? [], limite) : []).map(s => `${s.produtoId}:${s.unidadeId}`),
+  );
+
+  return abaixoDoMinimo
+    .filter(s => !regraAutomatica.has(`${s.produtoId}:${s.unidadeId}`))
+    .map(s => {
+      const considerado = s.saldo - s.comprometido + s.emProducao;
+      const percentualAtual = Math.max(0, Math.round((considerado / s.minimo) * 100));
+      const motivoNaoLancado = !autoLigado
+        ? 'Geração automática de reposição está desligada'
+        : `Saldo em ${percentualAtual}% do mínimo (regra automática cria ao atingir ${limite}%)`;
+      return { ...s, percentualAtual, limitePercentual: limite, motivoNaoLancado };
+    })
+    .sort((a, b) => a.percentualAtual - b.percentualAtual || a.produtoId.localeCompare(b.produtoId));
+}

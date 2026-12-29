@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Settings } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ClipboardList, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,12 +40,15 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     toast.success("Configuração da produção salva"); recarregar();
   };
   return <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2" data-testid="config-producao">
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-card p-3 lg:col-span-2">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Settings className="h-4 w-4" /></span>
-      <div className="min-w-0">
-        <h2 className="font-cardTitle text-base font-semibold">Configurações da produção</h2>
-        <p className="text-xs text-muted-foreground">Ajustes de turno, prazos, reposição e limpeza que orientam o planejamento.</p>
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card p-3 lg:col-span-2">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Settings className="h-4 w-4" /></span>
+        <div className="min-w-0">
+          <h2 className="font-cardTitle text-base font-semibold">Configurações da produção</h2>
+          <p className="text-xs text-muted-foreground">Ajustes de turno, prazos, reposição e limpeza que orientam o planejamento.</p>
+        </div>
       </div>
+      <Button size="sm" variant="outline" asChild><Link to="/producao/servicos"><ClipboardList className="mr-1.5 h-4 w-4" />Serviços avulsos</Link></Button>
     </div>
     <Card className={CARTAO_CONFIG}><CardContent className="space-y-3 p-3">
       <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground" data-testid="piloto-ultima">Planejamento automático sempre ativo{dados.config.piloto_ultima_execucao ? ` · última atualização às ${new Date(dados.config.piloto_ultima_execucao).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}. O sistema cria as ordens conforme as opções abaixo, replaneja ao registrar faltas ou paradas e sempre recalcula após cada apontamento ou conclusão, preservando entregas travadas.</p>

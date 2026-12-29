@@ -27854,6 +27854,137 @@ export type Database = {
           },
         ]
       }
+      producao_rotina_atividades: {
+        Row: {
+          created_at: string
+          criado_por: string | null
+          data: string
+          estabelecimento_id: string
+          funcionario_id: string
+          id: string
+          minutos: number
+          observacao: string | null
+          servico_id: string | null
+          setor_id: string | null
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string | null
+          data: string
+          estabelecimento_id: string
+          funcionario_id: string
+          id?: string
+          minutos: number
+          observacao?: string | null
+          servico_id?: string | null
+          setor_id?: string | null
+          titulo: string
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string | null
+          data?: string
+          estabelecimento_id?: string
+          funcionario_id?: string
+          id?: string
+          minutos?: number
+          observacao?: string | null
+          servico_id?: string | null
+          setor_id?: string | null
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_rotina_atividades_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_rotina_atividades_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_rotina_atividades_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_rotina_atividades_servico_id_fkey"
+            columns: ["servico_id"]
+            isOneToOne: false
+            referencedRelation: "producao_servicos_avulsos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_rotina_atividades_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "producao_setores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      producao_servicos_avulsos: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          descricao: string | null
+          duracao_padrao_minutos: number
+          estabelecimento_id: string
+          id: string
+          nome: string
+          setor_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          descricao?: string | null
+          duracao_padrao_minutos?: number
+          estabelecimento_id: string
+          id?: string
+          nome: string
+          setor_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          descricao?: string | null
+          duracao_padrao_minutos?: number
+          estabelecimento_id?: string
+          id?: string
+          nome?: string
+          setor_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_servicos_avulsos_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_servicos_avulsos_setor_id_fkey"
+            columns: ["setor_id"]
+            isOneToOne: false
+            referencedRelation: "producao_setores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_setores: {
         Row: {
           ativo: boolean

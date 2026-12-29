@@ -74,6 +74,7 @@ describe("novos programas no menu personalizado", () => {
       "Análise da Produção",
       "Produção Modo TV",
       "Produção Rotina do Setor",
+      "Serviços Avulsos da Produção",
     ];
     const baseComPcp: MenuItem[] = [
       { id: "Vendas", title: "Vendas", icon: BarChart3, subItems: [
@@ -112,6 +113,7 @@ describe("novos programas no menu personalizado", () => {
       "Análise da Produção",
       "Produção Modo TV",
       "Produção Rotina do Setor",
+      "Serviços Avulsos da Produção",
     ];
     const baseComPcp: MenuItem[] = [
       { id: "Vendas", title: "Vendas", icon: BarChart3, subItems: [

@@ -41,6 +41,7 @@ export const MENU_CONFIG: MenuConfigItem[] = [
   { id: "Análise da Produção", label: "Análise da Produção", category: "PCP" },
   { id: "Produção Modo TV", label: "Produção — Modo TV", category: "PCP" },
   { id: "Produção Rotina do Setor", label: "Produção — Rotina do Setor", category: "PCP" },
+  { id: "Serviços Avulsos da Produção", label: "Serviços avulsos", category: "PCP" },
   
   // Assistente
   { id: "Assistente", label: "Assistente (Categoria)", category: "Assistente" },

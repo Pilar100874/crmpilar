@@ -107,6 +107,7 @@ export const ROTAS_SUGERIDAS: { label: string; value: string; grupo: string }[] 
   { label: "Análise da Produção", value: "/producao/analise", grupo: "PCP" },
   { label: "Produção — Modo TV", value: "/producao/tv", grupo: "PCP" },
   { label: "Produção — Rotina do Setor", value: "/producao/setor", grupo: "PCP" },
+  { label: "Serviços avulsos", value: "/producao/servicos", grupo: "PCP" },
 
   // Assistente
   { label: "Contagem Inteligente", value: "/contagem", grupo: "Assistente" },

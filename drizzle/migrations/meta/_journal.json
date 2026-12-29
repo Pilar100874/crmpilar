@@ -1254,6 +1254,20 @@
       "when": 1798566306879,
       "tag": "0178_producao_margem_entrega_dias",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798571118586,
+      "tag": "0179_producao_servicos_avulsos_rotina",
+      "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1798571141999,
+      "tag": "0180_producao_servicos_avulsos_indices",
+      "breakpoints": true
     }
   ]
 }

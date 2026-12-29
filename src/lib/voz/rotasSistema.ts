@@ -90,6 +90,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   { path: "/producao/analise", titulo: "Análise da Produção", aliases: ["análise da produção", "metas por período", "planejado x realizado", "desempenho da produção", "análise por setor"] },
   { path: "/producao/tv", titulo: "Produção Modo TV", aliases: ["modo tv da produção", "quadro da produção", "tv da produção", "quadro do setor"] },
   { path: "/producao/setor", titulo: "Produção Rotina do Setor", aliases: ["rotina do setor", "qr code da máquina", "apontar produção do setor", "rotina da máquina"] },
+  { path: "/producao/servicos", titulo: "Serviços Avulsos da Produção", aliases: ["serviços avulsos", "serviços avulsos da produção", "cadastro de serviços avulsos", "limpeza do setor", "tempo livre da produção"] },
   { path: "/pedidos-recebidos", titulo: "Pedidos Recebidos", aliases: ["pedidos"] },
   { path: "/roteirizador-visitas", titulo: "Roteirizador de Visitas", aliases: ["roteirizador", "roteirizacao de visitas"] },
   { path: "/vendas/programacao-visitas", titulo: "Programação de Visitas", aliases: ["programar visitas", "programacao das visitas"] },

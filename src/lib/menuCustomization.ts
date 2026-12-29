@@ -14,6 +14,7 @@ const PROGRAMAS_PCP = new Set<string>([
   "Análise da Produção",
   "Produção Modo TV",
   "Produção Rotina do Setor",
+  "Serviços Avulsos da Produção",
 ]);
 
 export type CustomNode =

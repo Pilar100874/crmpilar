@@ -11,6 +11,12 @@ export interface OrdemProducao {
   prioridade_nivel?: number | null;
   data_producao_ajustada?: string | null;
 }
+export interface ServicoAvulsoProducao {
+  id: string; nome: string; setor_id: string | null; duracao_padrao_minutos: number; descricao: string | null; ativo: boolean;
+}
+export interface AtividadeRotinaProducao {
+  id: string; data: string; funcionario_id: string; servico_id: string | null; titulo: string; setor_id: string | null; minutos: number; observacao: string | null;
+}
 export interface DadosProducao {
   config: ConfigProducao;
   ajustesItens?: { item_id: string; data_producao: string; quantidade: number | null }[];
@@ -45,6 +51,10 @@ export interface DadosProducao {
   pedidosAbertos?: { id: string; criado: string; unidadeId: string | null; dataEntregaCliente: string | null; cliente: string; itens: { produtoId: string; quantidade: number }[] }[];
   /** Finished-product balances the open customer orders are served from (general and per unit). */
   saldosAcabados?: { produtoId: string; unidadeId?: string | null; saldo: number }[];
+  /** Catalog of non-production / ad-hoc tasks the supervisor can assign to free time (e.g. sector cleaning). */
+  servicosAvulsos?: ServicoAvulsoProducao[];
+  /** Ad-hoc tasks assigned to specific employees on specific days in the day routine. */
+  atividadesRotina?: AtividadeRotinaProducao[];
 }
 
 export const hojeIso = () => new Date().toLocaleDateString('en-CA');

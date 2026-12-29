@@ -202,6 +202,7 @@ export const menuItems: MenuItem[] = [
       { id: "Análise da Produção", title: "Análise da Produção", url: "/producao/analise", icon: LucideIcons.ChartColumn },
       { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },
       { id: "Produção Rotina do Setor", title: "Produção — Rotina do Setor", url: "/producao/setor", icon: LucideIcons.QrCode },
+      { id: "Serviços Avulsos da Produção", title: "Serviços avulsos", url: "/producao/servicos", icon: LucideIcons.ListTodo },
     ]
   },
   ...MENUS_OPERACIONAIS,

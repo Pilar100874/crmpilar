@@ -1,11 +1,14 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, Factory, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Chip, duracao, nomesDe, SeloMotivo, Titulo } from "@/components/producao/comum";
+import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/components/producao/comum";
+import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
@@ -14,8 +17,9 @@ import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
 import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
-import { hojeIso, montarEntrada } from "@/lib/producao/dadosProducao";
+import { hojeIso, montarEntrada, type AtividadeRotinaProducao } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
+import { ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
 import { cn } from "@/lib/utils";
 
 const SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
@@ -60,6 +64,8 @@ function BarraCiclo({ partes, legenda }: { partes: { tipo: TipoFase; minutos: nu
 export default function AgendaProducaoDia({ embedded = false }: { embedded?: boolean }) {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
+  const [definindo, setDefinindo] = useState<{ funcionarioId: string; minutosLivres: number } | null>(null);
+  const [excluirAtividade, setExcluirAtividade] = useState<AtividadeRotinaProducao | null>(null);
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
@@ -69,8 +75,17 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : dias[0];
   const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
+  const ocupacao = useMemo(() => (ciclo && data && dia ? ocupacaoPessoasNoDia(ciclo, data.config, dia, data.atividadesRotina ?? []) : null), [ciclo, data, dia]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
+  const removerAtividade = async () => {
+    if (!excluirAtividade) return;
+    const { error } = await sb.from("producao_rotina_atividades").delete().eq("id", excluirAtividade.id);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível remover a atividade"));
+    toast.success("Atividade removida da rotina");
+    setExcluirAtividade(null);
+    recarregar();
+  };
 
   if (!embedded) {
     const destino = new URLSearchParams(params);
@@ -117,7 +132,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="agenda-resumo">
         <Indicador icone={ClipboardList} rotulo="Serviços no dia" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} de máquina`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
         <Indicador icone={Cog} rotulo="Máquinas rodando" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", "maquinas")} />
-        <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
+        <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-tempos">
@@ -151,18 +166,61 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         </TabsContent>
 
         <TabsContent value="pessoas" className="space-y-3">
-          <div className="grid gap-2 lg:grid-cols-2">{ciclo.pessoas.map(p => <section key={p.id} className="min-w-0 space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pessoa">
-            <div className="flex flex-wrap items-center gap-2"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><UserRound className="h-4 w-4" /></span><h2 className="min-w-0 flex-1 basis-32 break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2><Chip>{p.itens.length} serviço(s) · {duracao(p.minutos)}</Chip></div>
-            <ul className="space-y-1.5">{p.itens.map(({ item: i, responsavel, servico }) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
-              <span className="shrink-0 font-semibold tabular-nums">{i.inicio} – {i.fim}</span>
-              <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(i.maquinaId)}</b> · {nomes.produto(i.produtoId)} (OP nº {i.numero})</span>
-              <Chip tom={responsavel ? "bom" : "neutro"}>{servico ? `Ajudante · ${servico}` : responsavel ? "Responsável" : "Operador"}</Chip>
-            </li>)}</ul>
-          </section>)}</div>
-          {!ciclo.pessoas.length && <EstadoVazio icone={Users} titulo="Nenhuma pessoa escalada neste dia">Vincule os operadores habilitados no cadastro de cada máquina para o sistema montar as equipes.</EstadoVazio>}
+          {ocupacao && ocupacao.comTempoLivre > 0 && (
+            <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3" data-testid="agenda-tempo-livre-aviso">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="text-sm font-semibold text-foreground">{ocupacao.comTempoLivre} funcionário(s) com tempo livre neste dia ({duracao(ocupacao.totalMinutosLivres)})</p>
+                <p className="text-xs text-muted-foreground">Defina em cada cartão o que fazer no tempo restante: serviço avulso, adiantar estoque mínimo ou lançar Nova Ordem.</p>
+              </div>
+              <Button size="sm" variant="outline" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
+            </section>
+          )}
+          <div className="grid gap-2 lg:grid-cols-2">{(ocupacao?.pessoas ?? []).map(p => {
+            const ocupado = p.minutosProducao + p.minutosAvulsos;
+            const uso = p.capacidade ? Math.min(100, (ocupado / p.capacidade) * 100) : 100;
+            return <section key={p.id} className="min-w-0 space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pessoa">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><UserRound className="h-4 w-4" /></span>
+                <h2 className="min-w-0 flex-1 basis-32 break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2>
+                <Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre` : "Turno completo"}</Chip>
+                {p.minutosLivres > 0 && (
+                  <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" data-testid="definir-tempo-livre" onClick={() => setDefinindo({ funcionarioId: p.id, minutosLivres: p.minutosLivres })}>
+                    <Plus className="mr-1 h-3.5 w-3.5" />Definir atividade
+                  </Button>
+                )}
+              </div>
+              {p.capacidade > 0 && (
+                <div className="space-y-1 text-[11px] text-muted-foreground">
+                  <Progress value={uso} className="h-1.5" />
+                  <p className="flex flex-wrap gap-x-2">
+                    <span>Produção: <b className="font-medium text-foreground">{p.minutosProducao ? duracao(p.minutosProducao) : "—"}</b></span>
+                    {p.minutosAvulsos > 0 && <span>Avulsos: <b className="font-medium text-foreground">{duracao(p.minutosAvulsos)}</b></span>}
+                    <span>Turno: {duracao(p.capacidade)}</span>
+                  </p>
+                </div>
+              )}
+              <ul className="space-y-1.5">
+                {p.itensProducao.map(({ item: i, responsavel, servico }) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
+                  <span className="shrink-0 font-semibold tabular-nums">{i.inicio} – {i.fim}</span>
+                  <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(i.maquinaId)}</b> · {nomes.produto(i.produtoId)} (OP nº {i.numero})</span>
+                  <Chip tom={responsavel ? "bom" : "neutro"}>{servico ? `Ajudante · ${servico}` : responsavel ? "Responsável" : "Operador"}</Chip>
+                </li>)}
+                {p.atividades.map(a => {
+                  const setorNome = data.setores?.find(s => s.id === a.setor_id)?.nome;
+                  return <li key={a.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-xs" data-testid="agenda-atividade-avulsa">
+                    <span className="shrink-0 font-semibold tabular-nums text-primary">{duracao(a.minutos)}</span>
+                    <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{a.titulo}</b>{setorNome ? ` · ${setorNome}` : ""}{a.observacao ? ` — ${a.observacao}` : ""}</span>
+                    <Chip tom="neutro">Serviço avulso</Chip>
+                    <button type="button" onClick={() => setExcluirAtividade(a)} aria-label={`Remover ${a.titulo}`} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </li>;
+                })}
+              </ul>
+              {!p.itensProducao.length && !p.atividades.length && <p className="text-xs text-muted-foreground">Sem produção agendada neste dia.</p>}
+            </section>;
+          })}</div>
+          {!(ocupacao?.pessoas.length) && <EstadoVazio icone={Users} titulo="Nenhuma pessoa escalada neste dia">Vincule os operadores habilitados no cadastro de cada máquina para o sistema montar as equipes.</EstadoVazio>}
           {!!equipeIncompleta && <p className="rounded-lg border border-warning/40 bg-warning/5 p-2.5 text-sm"><TriangleAlert className="mr-1 inline h-4 w-4 text-warning" />{equipeIncompleta} serviço(s) estão com menos gente do que a máquina pede. Veja em Sequência por máquina quais são.</p>}
           {!!ciclo.ausentes.length && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="agenda-ausentes"><Titulo><UserX className="mr-1 inline h-4 w-4 text-warning" />Faltas informadas neste dia ({ciclo.ausentes.length})</Titulo><p className="break-words text-sm">{ciclo.ausentes.map(nomes.pessoa).join(", ")}</p></section>}
-          {!!ciclo.livres.length && <section className="space-y-1 rounded-xl border bg-card p-3" data-testid="agenda-livres"><Titulo><Users className="mr-1 inline h-4 w-4 text-muted-foreground" />Habilitados sem serviço neste dia ({ciclo.livres.length})</Titulo><p className="break-words text-sm text-muted-foreground">{ciclo.livres.map(nomes.pessoa).sort((a, b) => a.localeCompare(b, "pt-BR")).join(", ")}</p></section>}
         </TabsContent>
 
         <TabsContent value="materias" className="space-y-3">
@@ -187,6 +245,27 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       {agenda.semAgenda.map(o => <p key={o.id} className="break-words text-sm">OP nº {o.numero} · {nomes.produto(o.produtoId)} · prazo {dataBr(o.dataNecessaria)} — <span className="text-destructive">{BLOQUEIO[o.bloqueio!]}</span></p>)}
     </section>}
     </Tabs>
+    {dia && (
+      <DefinirTempoLivreDialog
+        aberto={!!definindo}
+        aoFechar={() => setDefinindo(null)}
+        dados={data}
+        dia={dia}
+        hoje={hoje}
+        estabelecimentoId={estabelecimentoId}
+        usuarioId={usuarioId ?? null}
+        funcionarioId={definindo?.funcionarioId ?? null}
+        minutosLivres={definindo?.minutosLivres ?? 0}
+        recarregar={recarregar}
+      />
+    )}
+    <DeleteConfirmDialog
+      open={!!excluirAtividade}
+      onOpenChange={open => !open && setExcluirAtividade(null)}
+      title="Remover atividade da rotina?"
+      description={excluirAtividade ? `A atividade "${excluirAtividade.titulo}" será removida do dia ${dataBr(excluirAtividade.data)}.` : ""}
+      onConfirm={removerAtividade}
+    />
   </div>;
 
   function Servico({ i }: { i: ItemAgenda }) {
