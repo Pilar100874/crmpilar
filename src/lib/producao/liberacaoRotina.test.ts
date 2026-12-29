@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { pendenciasDaLiberacao } from './liberacaoRotina';
+import { aberturaPendente, liberacaoConferida, liberacaoDeHoje, pendenciasDaLiberacao } from './liberacaoRotina';
 
 // 2026-01-05 é segunda-feira; turno 07:00-17:00 menos 60 min = 540 min.
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
@@ -50,5 +50,21 @@ describe('liberação da Rotina do Dia', () => {
   it('ignora quem faltou: ausente não trava a liberação', () => {
     const p = pendenciasDaLiberacao({ itens: [item(0)], pessoas: [{ id: 'ana', minutos: 540, itens: [] }], livres: [], ausentes: ['bruno'] }, config, '2026-01-05');
     expect(p.liberavel).toBe(true);
+  });
+});
+
+describe('abertura do dia', () => {
+  const dia = (extra: object) => ({ id: 'd', data: '2026-01-05', aprovado_em: '', aprovado_por: null, aprovador: null, itens: [], ...extra }) as any;
+  it('liberação automática só vale depois da abertura feita pelo encarregado', () => {
+    expect(liberacaoConferida(dia({ automatico: true, conferido_em: null }))).toBe(false);
+    expect(liberacaoConferida(dia({ automatico: true, conferido_em: '2026-01-05T10:00:00Z' }))).toBe(true);
+    expect(liberacaoConferida(undefined)).toBe(false);
+    expect(liberacaoDeHoje({ diasAprovados: [dia({ automatico: true, conferido_em: null })] }, '2026-01-05')).toBeUndefined();
+  });
+  it('a abertura é devida todo dia de trabalho, e também em folga com serviço agendado, até ser concluída', () => {
+    expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-05', 0)).toBe(true);
+    expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-04', 0)).toBe(false); // domingo sem serviço
+    expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-04', 2)).toBe(true);
+    expect(aberturaPendente({ config, diasAprovados: [dia({ automatico: true, conferido_em: '2026-01-05T10:00:00Z' })] }, '2026-01-05', 3)).toBe(false);
   });
 });

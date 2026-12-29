@@ -47,7 +47,7 @@ export interface DadosProducao {
   /** People the supervisor placed on a machine for a day, as operator or as an extra hand. */
   escala?: { id: string; data: string; maquina_id: string; funcionario_id: string; papel: 'operador' | 'extra' }[];
   /** Days whose sequence the supervisor approved, with what was approved. */
-  diasAprovados?: { id: string; data: string; aprovado_em: string; aprovado_por: string | null; aprovador: string | null; itens: unknown; /** Released by the system, with the signature of the day's inputs it was computed from. */ automatico?: boolean; assinatura?: string | null }[];
+  diasAprovados?: { id: string; data: string; aprovado_em: string; aprovado_por: string | null; aprovador: string | null; itens: unknown; /** Released by the system, with the signature of the day's inputs it was computed from. */ automatico?: boolean; assinatura?: string | null; /** When the supervisor finished the daily opening; an automatic release only counts with it. */ conferido_em?: string | null }[];
   faltas: { id: string; funcionario_id: string; data: string; motivo: string | null }[];
   horasExtras: { id: string; maquina_id: string | null; data: string; minutos: number; observacao: string | null; pessoas?: number | null; custo_estimado?: number | null }[];
   requisicoes: { id: string; ordem_id: string; maquina_id: string | null; produto_id: string; quantidade: number; unidade: string; necessario_em: string; local_entrega: string; status: string; quantidade_conferida: number | null }[];

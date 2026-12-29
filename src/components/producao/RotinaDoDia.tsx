@@ -20,6 +20,7 @@ import { fichasDe, montarEntrada, type DadosProducao } from "@/lib/producao/dado
 import { planejar } from "@/lib/producao/planejamento";
 import { diasDoPeriodo, fechamentoDoDia, lerItensAprovados, pessoasDaProducao, type SituacaoApontamento } from "@/lib/producao/rotinaDoDia";
 import { rotuloSetor } from "@/lib/producao/setoresProducao";
+import { liberacaoConferida } from "@/lib/producao/liberacaoRotina";
 import { cn } from "@/lib/utils";
 import { Chip, duracao, mensagemErro, nomesDe, sb, Titulo, Vazio } from "./comum";
 import { DocumentoMetas } from "./DocumentoMetas";
@@ -69,7 +70,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
   const faltasDia = dados.faltas.filter(f => f.data === dia), faltou = (id: string) => faltasDia.find(f => f.funcionario_id === id);
   const escalaDia = (dados.escala ?? []).filter(x => x.data === dia);
-  const aprovacao = (dados.diasAprovados ?? []).find(a => a.data === dia), aprovados = useMemo(() => lerItensAprovados(aprovacao?.itens), [aprovacao]);
+  const aprovacao = (dados.diasAprovados ?? []).find(a => a.data === dia && liberacaoConferida(a)), aprovados = useMemo(() => lerItensAprovados(aprovacao?.itens), [aprovacao]);
   const { data: apontamentos = [] } = useQuery({ queryKey: ["producao", "apontamentos", estabelecimentoId, dia, "rotina"], enabled: !!aprovacao, refetchInterval: 60000, queryFn: async () => {
     const { data, error } = await sb.from("producao_apontamentos").select("ordem_id, maquina_id, quantidade_boa, quantidade_perda").eq("estabelecimento_id", estabelecimentoId).eq("data", dia).limit(1000);
     if (error) throw error; return data as any[];

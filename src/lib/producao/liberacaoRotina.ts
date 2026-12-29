@@ -1,6 +1,6 @@
 import { agendaProducao, cicloDoDia, type CicloDia } from './agendaProducao';
 import { montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao, type ConfigProducao, type DadosProducao } from './dadosProducao';
-import { planejar } from './planejamento';
+import { diaDaSemana, planejar } from './planejamento';
 import { ocupacaoPessoasNoDia, type OcupacaoPessoaDia } from './tempoLivreRotina';
 
 /** Leftover minutes below this are rounding of the plan, not idle time the supervisor has to assign. */
@@ -51,3 +51,18 @@ export function pendenciasDoDia(dados: DadosProducao, hoje: string, dia: string)
   const e = montarEntrada(dados, hoje);
   return pendenciasDaLiberacao(cicloDoDia(agendaProducao(planejar(e), e), e, dia, dados.requisicoes), dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []);
 }
+
+type Liberacao = NonNullable<DadosProducao['diasAprovados']>[number];
+
+/** A day only counts as released after the supervisor ran its daily opening; rows approved by hand (legacy) keep counting. */
+export const liberacaoConferida = (a?: Pick<Liberacao, 'automatico' | 'conferido_em'> | null): boolean => !!a && (!a.automatico || !!a.conferido_em);
+
+/** Today's release that is actually in force, or undefined while the daily opening was not done. */
+export const liberacaoDeHoje = (dados: Pick<DadosProducao, 'diasAprovados'>, hoje: string): Liberacao | undefined => {
+  const a = (dados.diasAprovados ?? []).find(x => x.data === hoje);
+  return liberacaoConferida(a) ? a : undefined;
+};
+
+/** The daily opening is owed on work days and on any day with planned services, until it is done. */
+export const aberturaPendente = (dados: Pick<DadosProducao, 'diasAprovados' | 'config'>, hoje: string, servicosNoDia: number): boolean =>
+  !liberacaoDeHoje(dados, hoje) && (servicosNoDia > 0 || dados.config.dias_semana.includes(diaDaSemana(hoje)));

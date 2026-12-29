@@ -21,7 +21,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
 import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
-import { pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
+import { liberacaoDeHoje, pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
 import { planejar } from "@/lib/producao/planejamento";
 import { ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
 import { cn } from "@/lib/utils";
@@ -142,7 +142,10 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const limpezaDoDia = ciclo ? ciclo.tempos.limpeza + ciclo.maquinas.reduce((s, m) => s + m.limpezaFimDia, 0) : 0;
   const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
   const usaDia = !VISOES_SEM_DIA.has(visao);
-  const liberacaoHoje = (data.diasAprovados ?? []).find(a => a.data === hoje);
+  const liberacaoHoje = liberacaoDeHoje(data, hoje);
+  // Today is only settled once the daily opening was done; future days only need their adjustments.
+  const diaPronto = !!pendencias?.liberavel && (dia !== hoje || !!liberacaoHoje);
+  const abrirAbertura = () => setParams(p => { const n = new URLSearchParams(p); n.set("abertura", "1"); n.delete("dia"); return n; }, { replace: true });
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
@@ -177,15 +180,16 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
       {pendencias && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
-        <section className={cn("space-y-2 rounded-xl border-2 p-3", pendencias.liberavel ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel}>
+        <section className={cn("space-y-2 rounded-xl border-2 p-3", diaPronto ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel} data-liberado={diaPronto}>
           <div className="flex flex-wrap items-start gap-2">
-            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", pendencias.liberavel ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{pendencias.liberavel ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
+            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", diaPronto ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{diaPronto ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
             <div className="min-w-0 flex-1 basis-56">
-              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção de hoje liberada" : "Tudo ajustado: liberando a produção de hoje") : "Tudo ajustado para este dia") : dia === hoje ? "Produção de hoje bloqueada: faltam ajustes" : "Ajustes pendentes para liberar este dia"}</h2>
+              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção de hoje liberada" : "Tudo ajustado: falta concluir a abertura do dia") : "Tudo ajustado para este dia") : dia === hoje ? "Produção de hoje bloqueada: faltam ajustes" : "Ajustes pendentes para liberar este dia"}</h2>
               <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
-                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}; a sequência já aparece na TV da produção.` : "Equipes completas e todo o tempo dos funcionários planejado.") : "Equipes completas e tempo dos funcionários planejado. O dia será liberado sozinho quando chegar."
-                : dia === hoje ? (liberacaoHoje ? "A sequência liberada antes continua na TV, mas só será atualizada com o novo planejamento depois que você resolver os itens abaixo." : "A sequência só vai para a TV da produção depois que você resolver os itens abaixo.") : "Resolva com antecedência: este dia só será liberado para a produção quando os itens abaixo estiverem ajustados."}</p>
+                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}; a sequência já aparece na TV da produção.` : "A produção de hoje só é liberada, e só vai para a TV, quando você concluir a abertura do dia.") : "Equipes completas e tempo dos funcionários planejado. O dia será liberado na abertura do próprio dia."
+                : dia === hoje ? (liberacaoHoje ? "A sequência liberada antes continua na TV, mas só será atualizada com o novo planejamento depois que você resolver os itens abaixo." : "A sequência só vai para a TV da produção depois que você resolver os itens abaixo e concluir a abertura do dia.") : "Resolva com antecedência: este dia só será liberado para a produção quando os itens abaixo estiverem ajustados."}</p>
             </div>
+            {dia === hoje && !liberacaoHoje && <Button size="sm" className="h-8 shrink-0" onClick={abrirAbertura} data-testid="liberacao-fazer-abertura"><CircleCheck className="mr-1 h-3.5 w-3.5" />Fazer a abertura do dia</Button>}
           </div>
           <ul className="space-y-1.5">
             <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-equipe">

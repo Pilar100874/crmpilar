@@ -4,43 +4,87 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_PADRAO, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { InicioRotinaDia } from './InicioRotinaDia';
 
-const { from, piloto } = vi.hoisted(() => ({ from: vi.fn(), piloto: vi.fn() }));
+const { from, piloto, liberar } = vi.hoisted(() => ({ from: vi.fn(), piloto: vi.fn(), liberar: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from, auth: { getUser: async () => ({ data: { user: null } }) } } }));
 vi.mock('@/hooks/useProducao', () => ({ rodarPilotoAutomatico: piloto }));
+vi.mock('@/hooks/usePlanejamentoAutomatico', () => ({ gravarLiberacaoDoDia: liberar }));
+
+// 2026-01-05 é segunda-feira, dia de trabalho.
+const HOJE = '2026-01-05';
 const dados = (): DadosProducao => ({
-  config: { ...CONFIG_PADRAO, piloto_automatico: false }, maquinas: [{ id: 'm1', nome: 'Corte', setor_id: 's1', em_manutencao: false, unidade_id: null, limpeza_minutos: 0, limpeza_quando: 'fim_ordem' }],
+  config: { ...CONFIG_PADRAO, dias_semana: [1, 2, 3, 4, 5] }, maquinas: [{ id: 'm1', nome: 'Corte', setor_id: 's1', em_manutencao: false, unidade_id: null, limpeza_minutos: 0, limpeza_quando: 'fim_ordem' }],
   habilitados: [{ maquina_id: 'm1', usuario_id: 'ana' }], operadores: [{ id: 'ana', nome: 'Ana' }], unidades: [], materias: [], produzidos: [], ordens: [], pedidos: [], compras: [], paradas: [], faltas: [], horasExtras: [], requisicoes: [], saldosUnidade: [],
 });
-const abrir = (d = dados()) => { const recarregar = vi.fn(); render(<MemoryRouter initialEntries={['/producao/encarregado?aba=rotina']}><InicioRotinaDia dados={d} hoje="2026-01-05" estabelecimentoId="est" recarregar={recarregar} irAba={vi.fn()}><div>Calendário da rotina</div></InicioRotinaDia></MemoryRouter>); return recarregar; };
-beforeEach(() => { from.mockReset(); piloto.mockReset(); piloto.mockResolvedValue({ ajustadas: 1 }); from.mockReturnValue({ upsert: async () => ({ error: null }), insert: async () => ({ error: null }), select: () => ({ in: () => ({ is: async () => ({ data: [], error: null }) }) }) }); });
-const ateImpacto = () => { fireEvent.click(screen.getByRole('button', { name: 'Continuar' })); fireEvent.click(screen.getByRole('button', { name: 'Continuar' })); fireEvent.click(screen.getByRole('button', { name: 'Ver mudanças previstas' })); };
-describe('assistente de início do dia', () => {
-  it('mostra o calendário primeiro e só grava e reprocessa quando o usuário abrir e confirmar o passo a passo', async () => {
-    const recarregar = abrir();
+const ocupada = () => ({ ...dados(), atividadesRotina: [{ id: 'a1', data: HOJE, funcionario_id: 'ana', servico_id: null, titulo: 'Limpeza do setor', setor_id: null, minutos: 1440, observacao: null }] }) as DadosProducao;
+const conferido = () => ({ ...ocupada(), diasAprovados: [{ id: 'd1', data: HOJE, aprovado_em: `${HOJE}T10:00:00Z`, aprovado_por: null, aprovador: null, itens: [], automatico: true, assinatura: 'x', conferido_em: `${HOJE}T10:00:00Z` }] }) as DadosProducao;
+let n = 0;
+const abrir = (d = dados()) => { const recarregar = vi.fn(); render(<MemoryRouter initialEntries={['/producao/encarregado?aba=rotina']}><InicioRotinaDia dados={d} hoje={HOJE} estabelecimentoId={`est-${++n}`} recarregar={recarregar} irAba={vi.fn()}><div>Calendário da rotina</div></InicioRotinaDia></MemoryRouter>); return recarregar; };
+beforeEach(() => {
+  from.mockReset(); piloto.mockReset(); liberar.mockReset();
+  piloto.mockResolvedValue({ ajustadas: 1 }); liberar.mockResolvedValue({ erro: null });
+  from.mockReturnValue({ upsert: async () => ({ error: null }), insert: async () => ({ error: null }), select: () => ({ in: () => ({ is: async () => ({ data: [], error: null }) }) }) });
+});
+const continuar = () => fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+
+describe('abertura do dia', () => {
+  it('abre sozinha enquanto hoje não foi liberado e, se adiada, deixa o aviso de pendência no calendário', async () => {
+    abrir();
+    expect(await screen.findByTestId('inicio-rotina')).toBeInTheDocument();
+    expect(screen.queryByText('Calendário da rotina')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('fechar-inicio-rotina'));
+    expect(await screen.findByTestId('abertura-pendente')).toBeInTheDocument();
     expect(screen.getByText('Calendário da rotina')).toBeInTheDocument();
-    expect(from).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('abrir-inicio-rotina'));
-    fireEvent.click(screen.getByRole('button', { name: 'AnaPresente' }));
-    ateImpacto();
+    expect(from).not.toHaveBeenCalled(); expect(liberar).not.toHaveBeenCalled();
+  });
+  it('não abre sozinha quando a abertura de hoje já foi concluída', () => {
+    abrir(conferido());
+    expect(screen.getByText('Calendário da rotina')).toBeInTheDocument();
+    expect(screen.queryByTestId('abertura-pendente')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Informar faltas/paradas e reprocessar' })).toBeInTheDocument();
+  });
+  it('registra faltas e reprocessa antes de conferir as equipes', async () => {
+    const recarregar = abrir();
+    fireEvent.click(await screen.findByRole('button', { name: 'AnaPresente' }));
+    continuar();
     expect(screen.getByTestId('inicio-impacto')).toHaveTextContent('1 nova(s) falta(s)');
     expect(from).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
-    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
-    expect(screen.getByText('Calendário da rotina')).toBeInTheDocument();
+    expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
     expect(from).toHaveBeenCalledWith('producao_faltas'); expect(piloto).toHaveBeenCalledOnce(); expect(recarregar).toHaveBeenCalledOnce();
+    expect(liberar).not.toHaveBeenCalled();
   });
-  it('identifica uma parada já informada e não permite duplicá-la', () => {
+  it('sem novidades, segue até o fim e libera a produção de hoje registrando a abertura', async () => {
+    const recarregar = abrir(ocupada());
+    await screen.findByTestId('inicio-rotina');
+    continuar();
+    fireEvent.click(screen.getByRole('button', { name: 'Sem novidades: continuar' }));
+    continuar(); continuar();
+    expect(from).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar produção de hoje' }));
+    await waitFor(() => expect(screen.getByText('Calendário da rotina')).toBeInTheDocument());
+    expect(liberar).toHaveBeenCalledWith(expect.anything(), HOJE, expect.stringMatching(/^est-/), true);
+    expect(recarregar).toHaveBeenCalledOnce();
+  });
+  it('não deixa liberar enquanto houver funcionário com tempo livre sem atividade', async () => {
+    abrir();
+    await screen.findByTestId('inicio-rotina');
+    continuar();
+    fireEvent.click(screen.getByRole('button', { name: 'Sem novidades: continuar' }));
+    continuar(); continuar();
+    expect(screen.getByTestId('inicio-situacao')).toHaveTextContent('Ainda há ajustes pendentes');
+    expect(screen.getByRole('button', { name: 'Liberar produção de hoje' })).toBeDisabled();
+  });
+  it('identifica uma parada já informada e não permite duplicá-la', async () => {
     const d = dados(); d.paradas = [{ id: 'parada', maquina_id: 'm1', motivo: 'manutencao', descricao: null, inicio: '2026-01-05T08:00:00', previsao_retorno: null }]; abrir(d);
-    fireEvent.click(screen.getByTestId('abrir-inicio-rotina'));
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar' })); fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    await screen.findByTestId('inicio-rotina');
+    continuar();
     expect(screen.getByRole('button', { name: 'CorteParada já informada' })).toBeDisabled(); expect(from).not.toHaveBeenCalled();
   });
-  it('mantém o assistente aberto se não conseguir registrar, sem acionar o piloto', async () => {
+  it('permanece na etapa se não conseguir registrar, sem acionar o replanejamento', async () => {
     from.mockReturnValue({ upsert: async () => ({ error: new Error('Falha de teste') }) }); abrir();
-    fireEvent.click(screen.getByTestId('abrir-inicio-rotina'));
-    fireEvent.click(screen.getByRole('button', { name: 'AnaPresente' })); ateImpacto();
+    fireEvent.click(await screen.findByRole('button', { name: 'AnaPresente' })); continuar();
     fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar e reprocessar' })).toBeEnabled());
-    expect(screen.queryByText('Calendário da rotina')).not.toBeInTheDocument(); expect(piloto).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('inicio-equipes')).not.toBeInTheDocument(); expect(piloto).not.toHaveBeenCalled();
   });
 });

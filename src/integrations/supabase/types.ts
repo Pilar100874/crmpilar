@@ -27176,6 +27176,8 @@ export type Database = {
           aprovado_por: string | null
           assinatura: string | null
           automatico: boolean
+          conferido_em: string | null
+          conferido_por: string | null
           data: string
           estabelecimento_id: string
           id: string
@@ -27187,6 +27189,8 @@ export type Database = {
           aprovado_por?: string | null
           assinatura?: string | null
           automatico?: boolean
+          conferido_em?: string | null
+          conferido_por?: string | null
           data: string
           estabelecimento_id?: string
           id?: string
@@ -27197,6 +27201,8 @@ export type Database = {
           aprovado_por?: string | null
           assinatura?: string | null
           automatico?: boolean
+          conferido_em?: string | null
+          conferido_por?: string | null
           data?: string
           estabelecimento_id?: string
           id?: string
@@ -27206,6 +27212,13 @@ export type Database = {
           {
             foreignKeyName: "producao_dias_aprovados_aprovado_por_fkey"
             columns: ["aprovado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_dias_aprovados_conferido_por_fkey"
+            columns: ["conferido_por"]
             isOneToOne: false
             referencedRelation: "usuarios"
             referencedColumns: ["id"]
