@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bot } from "lucide-react";
+import { Bot, Settings } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import type { ConfigProducao as Config, DadosProducao } from "@/lib/producao/dad
 import { mensagemErro, sb, Titulo } from "./comum";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const CARTAO_CONFIG = "min-w-0 !rounded-xl !border !border-border/70 !bg-none !bg-card !shadow-none";
 export const LIMPEZA_QUANDO = [{ id: "fim_ordem", rotulo: "Ao fim de cada ordem" }, { id: "troca_produto", rotulo: "Só ao trocar de produto" }, { id: "fim_dia", rotulo: "Ao fim do dia" }];
 
 export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados: DadosProducao; estabelecimentoId: string; recarregar: () => void }) {
@@ -45,8 +46,15 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     if (error) return toast.error(mensagemErro(error, "Não foi possível salvar a configuração"));
     toast.success("Configuração da produção salva"); recarregar();
   };
-  return <div className="grid gap-3 lg:grid-cols-2" data-testid="config-producao">
-    <Card><CardContent className="space-y-3 p-3">
+  return <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2" data-testid="config-producao">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-card p-3 lg:col-span-2">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Settings className="h-4 w-4" /></span>
+      <div className="min-w-0">
+        <h2 className="font-cardTitle text-base font-semibold">Configurações da produção</h2>
+        <p className="text-xs text-muted-foreground">Ajustes de turno, prazos, reposição e limpeza que orientam o planejamento.</p>
+      </div>
+    </div>
+    <Card className={CARTAO_CONFIG}><CardContent className="space-y-3 p-3">
       <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
         <Bot className="h-5 w-5 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
@@ -93,7 +101,7 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
         <div className="space-y-1"><Label htmlFor="cfg-adicional-folga">Adicional em dia de folga (%)</Label><Input id="cfg-adicional-folga" type="number" min="0" step="1" className="h-8" value={c.adicional_folga_pct ?? 100} onChange={e => setC({ ...c, adicional_folga_pct: Number(e.target.value) })} /></div>
       </div>
     </CardContent></Card>
-    <Card><CardContent className="space-y-3 p-3">
+    <Card className={CARTAO_CONFIG}><CardContent className="space-y-3 p-3">
       <Titulo>Limpeza do setor por máquina</Titulo>
       <p className="text-xs text-muted-foreground">O tempo de limpeza entra no planejamento: a próxima ordem só começa depois dele.</p>
       {!dados.maquinas.length && <p className="text-sm text-muted-foreground">Nenhuma máquina ativa cadastrada.</p>}

@@ -109,6 +109,9 @@ export default function MesaEncarregado() {
           <div className="hidden h-7 w-px bg-border sm:block" />
           <p className="hidden text-sm font-medium text-foreground first-letter:uppercase sm:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</p>
         </div>
+        <Button type="button" size="sm" variant={aba === "config" ? "default" : "outline"} onClick={() => irAba("config")} aria-label="Configurações" title="Abrir configurações da produção" data-testid="mesa-configuracoes" className="h-8 shrink-0 gap-1.5 px-3 text-xs">
+          <Settings className="h-4 w-4" />Configurações
+        </Button>
       </div>
     </header>
     <PrimeirosPassos dados={data} />
@@ -121,8 +124,8 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-6" data-testid="mesa-areas">
-        {ABAS.map(([id, rotulo, texto, Icone]) => (
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-5" data-testid="mesa-areas">
+        {ABAS.filter(([id]) => id !== "config").map(([id, rotulo, texto, Icone]) => (
           <TabsTrigger key={id} value={id} title={texto} data-testid={`mesa-area-${id}`} className={cn("group flex h-auto min-h-[58px] min-w-0 items-center justify-between gap-2 whitespace-normal rounded-none bg-card px-3 py-2 text-left shadow-none transition-colors hover:bg-muted/50 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none sm:min-h-[82px] sm:px-4")}>
             <span className="min-w-0">
               <span className="block break-words text-[11px] font-semibold leading-tight text-foreground group-data-[state=active]:text-primary sm:text-xs">{rotulo}</span>

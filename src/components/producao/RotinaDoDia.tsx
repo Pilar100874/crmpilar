@@ -141,6 +141,11 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
         </button>)}
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground">{ehHoje ? "Planejamento e liberação automáticos. Informe faltas ou máquinas paradas para o sistema replanejar." : "Planejamento futuro: ajuste faltas, férias, manutenção, horas extras e equipe. A liberação é automática no próprio dia."}</p>
+      {ocorrencias && <div className="grid grid-cols-3 gap-2" data-testid="ocorrencias-resumo" aria-label="Resumo das ocorrências">
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5"><UserX className="hidden h-4 w-4 shrink-0 text-warning sm:block" /><div className="min-w-0"><p className="truncate text-[10px] text-muted-foreground sm:text-xs">Faltas futuras</p><p className="font-cardTitle text-lg font-bold leading-tight">{dados.faltas.filter(f => f.data > hoje).length}</p></div></div>
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5"><Wrench className="hidden h-4 w-4 shrink-0 text-destructive sm:block" /><div className="min-w-0"><p className="truncate text-[10px] text-muted-foreground sm:text-xs">Máquinas paradas</p><p className="font-cardTitle text-lg font-bold leading-tight">{dados.paradas.length}</p></div></div>
+        <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5"><CalendarClock className="hidden h-4 w-4 shrink-0 text-primary sm:block" /><div className="min-w-0"><p className="truncate text-[10px] text-muted-foreground sm:text-xs">Manutenções</p><p className="font-cardTitle text-lg font-bold leading-tight">{(dados.paradasProgramadas ?? []).length}</p></div></div>
+      </div>}
     </div>
 
     {!ocorrencias && <ol className={cn("grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1", !acompanhamento && "lg:grid-cols-4")} aria-label="Passos da rotina do dia">
@@ -151,7 +156,8 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       </button></li>)}
     </ol>}
 
-    {(passo === 0 || ocorrencias) && <div className="grid gap-3 lg:grid-cols-2">
+    <div className={ocorrencias ? "grid items-start gap-3 lg:grid-cols-2" : "contents"} data-testid={ocorrencias ? "ocorrencias-grade" : undefined}>
+    {(passo === 0 || ocorrencias) && <div className={ocorrencias ? "contents" : "grid gap-3 lg:grid-cols-2"}>
       {!ocorrencias && <Card className={cn(CARTAO_ROTINA, "lg:col-span-2")}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Chip tom={faltasDia.length ? "aviso" : "bom"}>{faltasDia.length ? `${faltasDia.length} falta(s)` : "Todos presentes"}</Chip>}><UserX className="mr-1 inline h-4 w-4" />Quem não veio {rotuloDia}?</Titulo>
         <p className="text-xs text-muted-foreground">Toque no nome de quem faltou. O sistema refaz a equipe das máquinas na hora; toque de novo para desfazer.</p>
@@ -163,9 +169,9 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       </CardContent></Card>}
 
       <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
-        <Titulo><CalendarClock className="mr-1 inline h-4 w-4" />Faltas futuras</Titulo>
+        <Titulo lado={<Chip tom={dados.faltas.some(f => f.data > hoje) ? "aviso" : "neutro"}>{dados.faltas.filter(f => f.data > hoje).length} agendada(s)</Chip>}><CalendarClock className="mr-1 inline h-4 w-4" />Faltas futuras</Titulo>
         <p className="text-xs text-muted-foreground">Férias, atestado, folga ou consulta já avisada: lance agora e o planejamento desses dias já conta sem a pessoa.</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 rounded-lg bg-muted/30 p-2.5 sm:grid-cols-2">
           <div className="min-w-0 space-y-1 sm:col-span-2"><Label htmlFor="rf-func">Funcionário</Label>
             <Select value={futura.funcionario} onValueChange={v => setFutura({ ...futura, funcionario: v })}><SelectTrigger id="rf-func" className="h-8"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{pessoas.map(p => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-1"><Label htmlFor="rf-de">Primeiro dia</Label><Input id="rf-de" type="date" className="h-8" min={hoje} value={futura.de} onChange={e => setFutura({ ...futura, de: e.target.value })} /></div>
@@ -173,7 +179,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
           <div className="space-y-1 sm:col-span-2"><Label htmlFor="rf-motivo">Motivo (opcional)</Label><Input id="rf-motivo" className="h-8" value={futura.motivo} onChange={e => setFutura({ ...futura, motivo: e.target.value })} /></div>
         </div>
         <div className="flex justify-end"><Button size="sm" onClick={registrarFaltasFuturas}>Registrar falta futura</Button></div>
-        {!dados.faltas.some(f => f.data > hoje) ? <Vazio>Nenhuma falta futura registrada.</Vazio> : dados.faltas.filter(f => f.data > hoje).map(f => <div key={f.id} className="flex items-center gap-2 rounded-md border p-2" data-testid="rotina-falta-futura">
+        {!dados.faltas.some(f => f.data > hoje) ? <Vazio>Nenhuma falta futura registrada.</Vazio> : dados.faltas.filter(f => f.data > hoje).map(f => <div key={f.id} className="flex items-start gap-2 rounded-lg border border-border/70 bg-muted/20 p-2.5" data-testid="rotina-falta-futura">
           <p className="min-w-0 flex-1 text-sm"><strong>{dataBr(f.data)}</strong> · {nomes.pessoa(f.funcionario_id)}{f.motivo && <span className="text-muted-foreground"> · {f.motivo}</span>}</p>
           <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Excluir falta" onClick={() => setExcluir({ tabela: "producao_faltas", id: f.id, nome: `falta de ${nomes.pessoa(f.funcionario_id)} em ${dataBr(f.data)}` })}><Trash2 className="h-4 w-4" /></Button>
         </div>)}
@@ -197,11 +203,11 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       </CardContent></Card>}
     </div>}
 
-    {passo === 1 && <div className="grid gap-3 lg:grid-cols-2">
+    {passo === 1 && <div className={ocorrencias ? "contents" : "grid gap-3 lg:grid-cols-2"}>
       <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo><Wrench className="mr-1 inline h-4 w-4" />Informar máquina parada ou programar manutenção</Titulo>
         <p className="text-xs text-muted-foreground">Para hoje, a máquina para agora e as ordens passam para as máquinas alternativas. Com data futura, a manutenção fica programada e o planejamento já desvia a produção naquele período.</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 rounded-lg bg-muted/30 p-2.5 sm:grid-cols-2">
           <div className="min-w-0 space-y-1"><Label htmlFor="rp-maq">Máquina</Label>
             <Select value={parada.maquina} onValueChange={v => setParada({ ...parada, maquina: v })}><SelectTrigger id="rp-maq" className="h-8"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{dados.maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select></div>
           <div className="min-w-0 space-y-1"><Label htmlFor="rp-motivo">Motivo</Label>
@@ -213,20 +219,21 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
         <div className="flex justify-end"><Button size="sm" onClick={registrarParada}>{(parada.de || dia) > hoje ? "Programar manutenção" : "Registrar máquina parada"}</Button></div>
       </CardContent></Card>
 
-      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
-        <Titulo lado={<Chip tom={dados.paradas.length ? "ruim" : "bom"}>{dados.paradas.length ? `${dados.paradas.length} parada(s)` : "Todas funcionando"}</Chip>}>Máquinas agora</Titulo>
-        <div className="space-y-1.5">{dados.maquinas.map(m => { const p = dados.paradas.find(x => x.maquina_id === m.id); return <div key={m.id} className={cn("flex flex-wrap items-center gap-2 rounded-md border p-2", (p || m.em_manutencao) && "border-destructive/40 bg-destructive/5")} data-testid="rotina-maquina-estado">
+      <Card className={cn(CARTAO_ROTINA, ocorrencias && "lg:col-span-2")}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
+        <Titulo lado={<Chip tom={dados.paradas.length ? "ruim" : "bom"}>{dados.paradas.length ? `${dados.paradas.length} parada(s)` : "Todas funcionando"}</Chip>}><Wrench className="mr-1 inline h-4 w-4" />Máquinas agora</Titulo>
+        <div className="space-y-1.5">{dados.maquinas.map(m => { const p = dados.paradas.find(x => x.maquina_id === m.id); return <div key={m.id} className={cn("flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/20 p-2.5", (p || m.em_manutencao) && "border-destructive/40 bg-destructive/5")} data-testid="rotina-maquina-estado">
           <p className="min-w-0 flex-1 basis-40 text-sm"><strong>{m.nome}</strong><span className="block text-xs text-muted-foreground">{p ? `${MOTIVOS_PARADA.find(x => x.id === p.motivo)?.rotulo ?? p.motivo}${p.descricao ? ` · ${p.descricao}` : ""} · ${p.previsao_retorno ? `volta prevista ${new Date(p.previsao_retorno).toLocaleDateString("pt-BR")}` : "sem previsão de volta"}` : m.em_manutencao ? "Marcada como em manutenção no cadastro da máquina" : rotuloSetor(nomes.setor(m.id))}</span></p>
           {p ? <Button size="sm" variant="outline" onClick={async () => { if (!await avisar({ ...dados, paradas: dados.paradas.filter(x => x.id !== p.id) })) return; fim((await sb.from("producao_paradas").update({ fim: new Date().toISOString() }).eq("id", p.id)).error, "Máquina liberada; o plano foi recalculado"); }}>Voltou a funcionar</Button>
-            : m.em_manutencao ? <Chip tom="ruim">Em manutenção</Chip> : <Button size="sm" variant="ghost" onClick={() => setParada({ ...parada, maquina: m.id })}>Informar parada</Button>}
+            : m.em_manutencao ? <Chip tom="ruim">Em manutenção</Chip> : <Button size="sm" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => setParada({ ...parada, maquina: m.id })}>Informar parada</Button>}
         </div>; })}</div>
-        <Titulo>Manutenções programadas</Titulo>
-        {!(dados.paradasProgramadas ?? []).length ? <Vazio>Nenhuma manutenção programada para os próximos dias.</Vazio> : (dados.paradasProgramadas ?? []).map(p => <div key={p.id} className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/5 p-2" data-testid="rotina-manutencao-programada">
+        <Titulo lado={<Chip tom="neutro">{(dados.paradasProgramadas ?? []).length}</Chip>}><CalendarClock className="mr-1 inline h-4 w-4" />Manutenções programadas</Titulo>
+        {!(dados.paradasProgramadas ?? []).length ? <Vazio>Nenhuma manutenção programada para os próximos dias.</Vazio> : (dados.paradasProgramadas ?? []).map(p => <div key={p.id} className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-2.5" data-testid="rotina-manutencao-programada">
           <p className="min-w-0 flex-1 text-sm"><strong>{nomes.maquina(p.maquina_id)}</strong> · a partir de {new Date(p.inicio).toLocaleDateString("pt-BR")}<span className="block text-xs text-muted-foreground">{MOTIVOS_PARADA.find(x => x.id === p.motivo)?.rotulo ?? p.motivo}{p.descricao ? ` · ${p.descricao}` : ""} · {p.previsao_retorno ? `volta em ${new Date(p.previsao_retorno).toLocaleDateString("pt-BR")}` : "sem previsão de volta"}</span></p>
           <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label="Excluir manutenção programada" onClick={() => setExcluir({ tabela: "producao_paradas", id: p.id, nome: `manutenção programada da ${nomes.maquina(p.maquina_id)}` })}><Trash2 className="h-4 w-4" /></Button>
         </div>)}
       </CardContent></Card>
     </div>}
+    </div>
 
     {passo === 2 && <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 text-sm">
