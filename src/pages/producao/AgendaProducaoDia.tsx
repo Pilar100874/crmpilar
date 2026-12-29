@@ -71,11 +71,22 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
   const setor = setores.some(s => s.id === params.get("setor")) ? params.get("setor")! : "todos";
   const doSetor = useMemo(() => (data && setor !== "todos" ? new Set(data.maquinas.filter(m => m.setor_id === setor).map(m => m.id)) : undefined), [data, setor]);
-  const dias = useMemo(() => (base ? base.agenda.dias.filter(d => !doSetor || d.colaboradores.some(c => c.itens.some(i => doSetor.has(i.maquinaId)))).map(d => d.dia) : []), [base, doSetor]);
+  const atividadesVisiveis = useMemo(
+    () => (data?.atividadesRotina ?? []).filter(a => setor === "todos" || !a.setor_id || a.setor_id === setor),
+    [data?.atividadesRotina, setor],
+  );
+  const dias = useMemo(() => {
+    if (!base) return [];
+    const datas = new Set(base.agenda.dias.filter(d => !doSetor || d.colaboradores.some(c => c.itens.some(i => doSetor.has(i.maquinaId)))).map(d => d.dia));
+    // Include today and any date with saved routine activities so completely idle days stay manageable.
+    datas.add(hoje);
+    for (const a of atividadesVisiveis) datas.add(a.data);
+    return [...datas].sort((a, b) => a.localeCompare(b));
+  }, [base, doSetor, hoje, atividadesVisiveis]);
   const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : dias[0];
   const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
-  const ocupacao = useMemo(() => (ciclo && data && dia ? ocupacaoPessoasNoDia(ciclo, data.config, dia, data.atividadesRotina ?? []) : null), [ciclo, data, dia]);
+  const ocupacao = useMemo(() => (ciclo && data && dia ? ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis) : null), [ciclo, data, dia, atividadesVisiveis]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   const removerAtividade = async () => {
@@ -115,7 +126,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" aria-label="Dia da agenda" data-testid="agenda-dias">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Dia anterior" disabled={posicao <= 0} onClick={() => mudar("dia", dias[posicao - 1])}><ChevronLeft className="h-4 w-4" /></Button>
-          <p className="min-w-0 flex-1 basis-40 text-center" data-testid="agenda-dia-atual"><span className="block text-base font-semibold leading-tight sm:text-lg">{dia === hoje ? "Hoje · " : ""}{SEMANA[new Date(dia + "T00:00:00Z").getUTCDay()]}, {dataBr(dia)}</span><span className="block text-xs text-muted-foreground">Dia {posicao + 1} de {dias.length} com produção agendada</span></p>
+          <p className="min-w-0 flex-1 basis-40 text-center" data-testid="agenda-dia-atual"><span className="block text-base font-semibold leading-tight sm:text-lg">{dia === hoje ? "Hoje · " : ""}{SEMANA[new Date(dia + "T00:00:00Z").getUTCDay()]}, {dataBr(dia)}</span><span className="block text-xs text-muted-foreground">{ciclo.itens.length ? `Dia ${posicao + 1} de ${dias.length} na agenda` : "Sem produção agendada neste dia"}</span></p>
           <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Próximo dia" disabled={posicao >= dias.length - 1} onClick={() => mudar("dia", dias[posicao + 1])}><ChevronRight className="h-4 w-4" /></Button>
           {!!setores.length && <Select value={setor} onValueChange={v => mudar("setor", v === "todos" ? null : v)}>
             <SelectTrigger className="h-9 w-full sm:w-56" aria-label="Setor" data-testid="agenda-setor"><SelectValue /></SelectTrigger>
@@ -142,6 +153,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
 
 
         <TabsContent value="maquinas" className="space-y-3">
+          {!ciclo.maquinas.length && <EstadoVazio icone={CalendarDays} titulo="Nenhuma máquina com produção agendada neste dia" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" onClick={() => mudar("ver", "pessoas")}>Ver pessoas com tempo livre</Button><Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button></div>}>Você pode definir serviços avulsos, adiantar estoque mínimo ou lançar uma Nova Ordem na aba Pessoas envolvidas.</EstadoVazio>}
           {ciclo.maquinas.map(m => { const s = nomes.setor(m.maquinaId), uso = m.capacidade ? Math.min(100, ((m.minutos + m.limpezaFimDia) / m.capacidade) * 100) : 100;
             return <section key={m.maquinaId} className="min-w-0 rounded-xl border bg-card shadow-sm" data-testid="agenda-maquina">
               <header className="space-y-2 border-b p-3">

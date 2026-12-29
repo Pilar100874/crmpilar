@@ -84,4 +84,17 @@ describe('tempoLivreRotina', () => {
     expect(lista[0]).toMatchObject({ produtoId: 'p2', sugerido: 60 });
     expect(lista[0].motivoNaoLancado).toContain('desligada');
   });
+
+  it('mantém funcionários livres e atividades avulsas visíveis em um dia sem nenhuma produção agendada', () => {
+    const d = dadosBase();
+    const resumo = ocupacaoPessoasNoDia(
+      { pessoas: [], livres: ['f1', 'f2'], ausentes: [] },
+      d.config,
+      '2026-01-05',
+      [{ id: 'a1', data: '2026-01-05', funcionario_id: 'f1', servico_id: null, titulo: 'Limpeza geral', setor_id: null, minutos: 120, observacao: null }],
+    );
+    expect(resumo.comTempoLivre).toBe(2);
+    expect(resumo.pessoas.find(p => p.id === 'f1')).toMatchObject({ minutosProducao: 0, minutosAvulsos: 120, minutosLivres: 420 });
+    expect(resumo.pessoas.find(p => p.id === 'f2')).toMatchObject({ minutosProducao: 0, minutosAvulsos: 0, minutosLivres: 540 });
+  });
 });
