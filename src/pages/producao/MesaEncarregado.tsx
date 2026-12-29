@@ -28,11 +28,11 @@ import OrdensProducao from "./OrdensProducao";
 
 const ABAS = [
   ["producao", "O que produzir", "Itens dos pedidos e, depois, o estoque mínimo: matéria-prima em cascata e sequência", ListOrdered],
+  ["rotina", "Rotina do Dia", "Acompanhar o dia e consultar o histórico de ordens", ListChecks],
   ["materias", "Matéria-prima faltante", "O que falta, para qual pedido ou reposição, e quanto comprar", PackageX],
   ["horas", "Horas extras", "Simular o efeito nos prazos e lançar horas extras", Clock],
   ["ocorrencias", "Paradas e faltas futuras", "Registrar paradas, manutenções programadas e ausências futuras", Wrench],
   ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
-  ["rotina", "Rotina do Dia", "Acompanhar o dia e consultar o histórico de ordens", ListChecks],
 ] as const;
 const ABAS_ROTINA = [["hoje", "Hoje"], ["historico", "Histórico de ordens"]] as const;
 const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"];
