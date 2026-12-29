@@ -16,6 +16,13 @@ export interface ServicoAvulsoProducao {
 }
 export interface AtividadeRotinaProducao {
   id: string; data: string; funcionario_id: string; servico_id: string | null; titulo: string; setor_id: string | null; minutos: number; observacao: string | null;
+  /** Set when the row is not a saved activity but the time reserved by a deferred helper service. */
+  auxilio_id?: string;
+}
+/** Helper work of a production service the supervisor left for later, so the service runs without the helper now. */
+export interface AuxilioAdiadoProducao {
+  id: string; data: string; ordem_id: string; maquina_id: string; etapa: string; titulo: string;
+  funcionario_id: string; data_prevista: string; minutos: number; observacao: string | null; concluido_em: string | null;
 }
 export interface DadosProducao {
   config: ConfigProducao;
@@ -55,6 +62,8 @@ export interface DadosProducao {
   servicosAvulsos?: ServicoAvulsoProducao[];
   /** Ad-hoc tasks assigned to specific employees on specific days in the day routine. */
   atividadesRotina?: AtividadeRotinaProducao[];
+  /** Helper services left for later: still open ones and those of today onwards. */
+  auxiliosAdiados?: AuxilioAdiadoProducao[];
 }
 
 export const hojeIso = () => new Date().toLocaleDateString('en-CA');

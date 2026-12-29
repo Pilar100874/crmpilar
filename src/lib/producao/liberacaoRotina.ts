@@ -1,5 +1,5 @@
 import { agendaProducao, cicloDoDia, type CicloDia } from './agendaProducao';
-import { montarEntrada, type AtividadeRotinaProducao, type ConfigProducao, type DadosProducao } from './dadosProducao';
+import { montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao, type ConfigProducao, type DadosProducao } from './dadosProducao';
 import { planejar } from './planejamento';
 import { ocupacaoPessoasNoDia, type OcupacaoPessoaDia } from './tempoLivreRotina';
 
@@ -13,6 +13,8 @@ export interface EquipeIncompleta {
 }
 export interface PendenciasLiberacao {
   equipe: EquipeIncompleta[];
+  /** Services running without their helpers because the helper work was left for later. */
+  equipeAdiada: (EquipeIncompleta & { auxilio: AuxilioAdiadoProducao })[];
   tempoLivre: OcupacaoPessoaDia[];
   minutosLivres: number;
   /** The day can only be released to production when no team is short and nobody has unassigned shift time. */
@@ -28,14 +30,24 @@ export function pendenciasDaLiberacao(
   config: ConfigProducao,
   dia: string,
   atividades: AtividadeRotinaProducao[] = [],
+  adiados: AuxilioAdiadoProducao[] = [],
 ): PendenciasLiberacao {
-  const equipe = ciclo.itens.filter(i => i.faltamPessoas > 0).map(i => ({ ordemId: i.ordemId, numero: i.numero, produtoId: i.produtoId, maquinaId: i.maquinaId, etapa: i.etapa, inicio: i.inicio, fim: i.fim, faltam: i.faltamPessoas, faltamAjudantes: i.faltamAjudantes ?? 0 }));
+  const equipe: EquipeIncompleta[] = [], equipeAdiada: PendenciasLiberacao['equipeAdiada'] = [];
+  for (const i of ciclo.itens) {
+    if (!(i.faltamPessoas > 0)) continue;
+    const x = { ordemId: i.ordemId, numero: i.numero, produtoId: i.produtoId, maquinaId: i.maquinaId, etapa: i.etapa, inicio: i.inicio, fim: i.fim, faltam: i.faltamPessoas, faltamAjudantes: i.faltamAjudantes ?? 0 };
+    // Leaving the helper work for later settles only the missing helpers: a missing operator still blocks the day.
+    const auxilio = x.faltamAjudantes > 0 ? adiados.find(a => a.data === dia && a.ordem_id === x.ordemId && a.maquina_id === x.maquinaId && a.etapa === x.etapa) : undefined;
+    if (!auxilio) equipe.push(x);
+    else if (x.faltam > x.faltamAjudantes) equipe.push({ ...x, faltam: x.faltam - x.faltamAjudantes, faltamAjudantes: 0 });
+    else equipeAdiada.push({ ...x, auxilio });
+  }
   const tempoLivre = ocupacaoPessoasNoDia(ciclo, config, dia, atividades).pessoas.filter(p => p.minutosLivres >= TOLERANCIA_TEMPO_LIVRE_MIN);
-  return { equipe, tempoLivre, minutosLivres: tempoLivre.reduce((s, p) => s + p.minutosLivres, 0), liberavel: !equipe.length && !tempoLivre.length };
+  return { equipe, equipeAdiada, tempoLivre, minutosLivres: tempoLivre.reduce((s, p) => s + p.minutosLivres, 0), liberavel: !equipe.length && !tempoLivre.length };
 }
 
 /** Same check straight from the production data, for screens that do not hold the day's cycle. */
 export function pendenciasDoDia(dados: DadosProducao, hoje: string, dia: string): PendenciasLiberacao {
   const e = montarEntrada(dados, hoje);
-  return pendenciasDaLiberacao(cicloDoDia(agendaProducao(planejar(e), e), e, dia, dados.requisicoes), dados.config, dia, dados.atividadesRotina ?? []);
+  return pendenciasDaLiberacao(cicloDoDia(agendaProducao(planejar(e), e), e, dia, dados.requisicoes), dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []);
 }

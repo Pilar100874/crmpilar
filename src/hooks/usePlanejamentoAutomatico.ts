@@ -33,7 +33,7 @@ export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje
     const atual = (dados.diasAprovados ?? []).find(a => a.data === hoje), assinatura = assinaturaDoDia(dados, hoje, ciclo);
     if (atual ? !atual.automatico || atual.assinatura === assinatura : !ciclo.itens.length) return;
     // Nothing is released (or released again) while a team is short or someone still has unassigned shift time.
-    if (!pendenciasDaLiberacao(ciclo, dados.config, hoje, dados.atividadesRotina ?? []).liberavel) return;
+    if (!pendenciasDaLiberacao(ciclo, dados.config, hoje, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []).liberavel) return;
     if (liberado.current === assinatura) return;
     liberado.current = assinatura;
     void (async () => {

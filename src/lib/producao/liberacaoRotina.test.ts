@@ -14,6 +14,22 @@ describe('liberação da Rotina do Dia', () => {
     expect(p.equipe).toEqual([expect.objectContaining({ numero: 7, maquinaId: 'm1', faltam: 1 })]);
     expect(p.tempoLivre).toHaveLength(0);
   });
+  it('libera quando o serviço do auxiliar foi deixado para depois, mas não quando falta operador', () => {
+    const pessoas = [{ id: 'ana', minutos: 540, itens: [] }];
+    const adiado = { id: 'x1', data: '2026-01-05', ordem_id: 'o1', maquina_id: 'm1', etapa: 'Corte', titulo: 'Embalar depois', funcionario_id: 'ana', data_prevista: '2026-01-06', minutos: 60, observacao: null, concluido_em: null };
+    const soAjudante = { itens: [{ ...item(1), faltamAjudantes: 1 }], pessoas, livres: [], ausentes: [] };
+    expect(pendenciasDaLiberacao(soAjudante, config, '2026-01-05').liberavel).toBe(false);
+    const p = pendenciasDaLiberacao(soAjudante, config, '2026-01-05', [], [adiado]);
+    expect(p.liberavel).toBe(true);
+    expect(p.equipeAdiada).toHaveLength(1);
+    // Adiamento de outro dia não vale para este.
+    expect(pendenciasDaLiberacao(soAjudante, config, '2026-01-05', [], [{ ...adiado, data: '2026-01-06' }]).liberavel).toBe(false);
+    const comOperador = pendenciasDaLiberacao({ itens: [{ ...item(2), faltamAjudantes: 1 }], pessoas, livres: [], ausentes: [] }, config, '2026-01-05', [], [adiado]);
+    expect(comOperador.liberavel).toBe(false);
+    expect(comOperador.equipe).toEqual([expect.objectContaining({ faltam: 1, faltamAjudantes: 0 })]);
+    // Sem ajudante faltando, o adiamento não libera a falta de operador.
+    expect(pendenciasDaLiberacao({ itens: [item(1)], pessoas, livres: [], ausentes: [] }, config, '2026-01-05', [], [adiado]).liberavel).toBe(false);
+  });
   it('não libera o dia enquanto houver funcionário com tempo ocioso sem atividade definida', () => {
     const ciclo = { itens: [item(0)], pessoas: [{ id: 'ana', minutos: 300, itens: [] }], livres: ['bruno'], ausentes: [] };
     const p = pendenciasDaLiberacao(ciclo, config, '2026-01-05');

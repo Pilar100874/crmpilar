@@ -26751,6 +26751,104 @@ export type Database = {
           },
         ]
       }
+      producao_auxilios_adiados: {
+        Row: {
+          concluido_em: string | null
+          concluido_por: string | null
+          created_at: string
+          criado_por: string | null
+          data: string
+          data_prevista: string
+          estabelecimento_id: string
+          etapa: string
+          funcionario_id: string
+          id: string
+          maquina_id: string
+          minutos: number
+          observacao: string | null
+          ordem_id: string
+          titulo: string
+        }
+        ComputedFields: never
+        Insert: {
+          concluido_em?: string | null
+          concluido_por?: string | null
+          created_at?: string
+          criado_por?: string | null
+          data: string
+          data_prevista: string
+          estabelecimento_id: string
+          etapa: string
+          funcionario_id: string
+          id?: string
+          maquina_id: string
+          minutos: number
+          observacao?: string | null
+          ordem_id: string
+          titulo: string
+        }
+        Update: {
+          concluido_em?: string | null
+          concluido_por?: string | null
+          created_at?: string
+          criado_por?: string | null
+          data?: string
+          data_prevista?: string
+          estabelecimento_id?: string
+          etapa?: string
+          funcionario_id?: string
+          id?: string
+          maquina_id?: string
+          minutos?: number
+          observacao?: string | null
+          ordem_id?: string
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_auxilios_adiados_concluido_por_fkey"
+            columns: ["concluido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_auxilios_adiados_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_auxilios_adiados_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_auxilios_adiados_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_auxilios_adiados_maquina_id_fkey"
+            columns: ["maquina_id"]
+            isOneToOne: false
+            referencedRelation: "producao_maquinas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_auxilios_adiados_ordem_id_fkey"
+            columns: ["ordem_id"]
+            isOneToOne: false
+            referencedRelation: "producao_ordens"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_bobina_usos: {
         Row: {
           bobina_id: string
