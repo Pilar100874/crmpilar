@@ -77,12 +77,14 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
 
   // ============ Menu Principal - Vendas ============
   { path: "/monitor-pedidos", titulo: "Monitor de Pedidos", aliases: ["monitoramento de pedidos", "aprovação de pedidos", "pedidos aguardando aprovação", "pedidos a faturar"] },
-  { path: "/producao/encarregado?aba=ordens", titulo: "Ordens de Produção da Mesa do Encarregado", aliases: ["ordem de produção", "criar ordem de produção", "nova ordem de produção", "gerar produção automaticamente", "aprovar reposição de estoque"] },
+  { path: "/producao/encarregado?aba=producao&novo=1", titulo: "Nova Ordem", aliases: ["criar ordem de produção", "nova ordem de produção", "nova ordem"] },
+  { path: "/producao/encarregado?aba=rotina&rotinaVer=historico", titulo: "Histórico de Ordens de Produção", aliases: ["ordem de produção", "ordens de produção", "histórico de ordens"] },
+  { path: "/producao/encarregado?aba=rotina&rotinaVer=automatico", titulo: "Geração Automática da Produção", aliases: ["gerar produção automaticamente", "geração automática da produção"] },
   { path: "/producao/encarregado", titulo: "Mesa do Encarregado", aliases: ["mesa do encarregado", "encarregado", "o que produzir", "fila de produção", "prioridades da produção", "sequência da produção", "pedidos e reposições da produção", "acompanhamento da produção"] },
   { path: "/producao/encarregado?aba=materias", titulo: "Matéria-prima Faltante da Produção", aliases: ["matéria-prima faltante", "falta de material", "materiais faltantes da produção"] },
   { path: "/producao/encarregado?aba=horas", titulo: "Horas Extras da Produção", aliases: ["horas extras da produção", "simular horas extras", "lançar horas extras"] },
   { path: "/producao/encarregado?aba=config", titulo: "Configurações da Produção", aliases: ["configurações da produção", "configuração das ordens de produção", "turno da produção", "prazo padrão da produção"] },
-  { path: "/producao/encarregado?aba=rotina", titulo: "Rotina do Dia do Encarregado", aliases: ["rotina do dia", "aprovar sequência do dia", "faltas da produção", "faltas futuras", "manutenção programada", "trocar funcionário de máquina", "equipe do dia", "agenda de produção", "agenda da produção", "ciclo da produção", "sequência das máquinas", "agenda das máquinas", "pessoas da produção"] },
+  { path: "/producao/encarregado?aba=rotina", titulo: "Rotina do Dia do Encarregado", aliases: ["rotina do dia", "acompanhar produção do dia", "faltas da produção", "faltas futuras", "manutenção programada", "trocar funcionário de máquina", "equipe do dia", "agenda de produção", "agenda da produção", "ciclo da produção", "sequência das máquinas", "agenda das máquinas", "pessoas da produção"] },
   { path: "/producao/apontamento", titulo: "Apontamento da Produção", aliases: ["apontamento de produção", "apontar produção", "bobinas em máquina", "perda de produção"] },
   { path: "/producao/metas", titulo: "Metas de Produção", aliases: ["metas de produção", "meta diária", "metas x produzido"] },
   { path: "/producao/analise", titulo: "Análise da Produção", aliases: ["análise da produção", "metas por período", "planejado x realizado", "desempenho da produção", "análise por setor"] },

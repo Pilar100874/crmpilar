@@ -275,3 +275,7 @@
 ## Soluções para quebras previstas
 - [x] Sugestões por motivo com atalhos de horas extras e rotina, sem alterar dados automaticamente.
 - [x] Sete testes passaram: sugestões e destinos dos atalhos. Conferência visual não concluída: a sessão disponível não libera PCP e as leituras demonstrativas não carregaram a Mesa; nenhum dado ou permissão real alterado.
+
+## Unificação da Rotina do Dia
+- [x] Nova Ordem em O que produzir; histórico e geração automática dentro de Rotina do Dia, preservando atalhos antigos.
+- [x] Navegação conferida em 1280/1076/411: formulário abre/cancela sem gravar, três áreas da rotina e atalhos antigos; sem rolagem horizontal. Dois testes de atalhos passaram e build OK.

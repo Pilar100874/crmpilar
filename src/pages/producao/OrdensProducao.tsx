@@ -41,11 +41,11 @@ const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
 const ABAS_ORDENS = [["ordens", "Criar e acompanhar ordens", Factory], ["automatico", "Gerar automaticamente", Bot]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
-export default function OrdensProducao({ embedded = false, unified = false }: { embedded?: boolean; unified?: boolean }) {
+export default function OrdensProducao({ embedded = false, unified = false, rotina = false }: { embedded?: boolean; unified?: boolean; rotina?: boolean }) {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const { data: dadosPcp, isLoading: carregandoPcp, isError: erroPcp, recarregar: recarregarPcp } = useDadosProducao();
   const [params, setParams] = useSearchParams();
-  const aba = unified ? "ordens" : ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
+  const aba = unified ? "ordens" : rotina ? params.get("rotinaVer") === "automatico" ? "automatico" : "ordens" : ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
   const [lista, setLista] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<ProdutoOpcao[]>([]);
   const [novo, setNovo] = useState<{ produto_id: string; quantidade: string; data_prevista: string; orcamento_id: string; observacoes: string; motivo: string; reposicao_unidade_id: string } | null>(null);
@@ -76,7 +76,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
 
   // Atalho vindo do Monitor de Pedidos: abre a ordem nova já ligada ao pedido
   useEffect(() => {
-    if (!embedded || unified || params.get("novo") !== "1") return;
+    if (!embedded || params.get("novo") !== "1") return;
     setPasso(0);
     setNovo({ produto_id: params.get("produto") ?? "", quantidade: params.get("quantidade") ?? "", data_prevista: "", orcamento_id: params.get("pedido") ?? "", observacoes: "", motivo: params.get("pedido") ? "pedido_cliente" : "reposicao_estoque", reposicao_unidade_id: "" });
     const limpo = new URLSearchParams(params); ["novo", "produto", "quantidade", "pedido"].forEach((k) => limpo.delete(k));
@@ -115,7 +115,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
   const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "reposicoes" ? o.motivo === "reposicao_estoque" : id === "pendentes" ? false : (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id)));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
-  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (rotina) n.set("rotinaVer", v === "automatico" ? "automatico" : "historico"); else if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
   const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
   const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
   const pendencia = (etapa: number) => {
@@ -132,29 +132,30 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
     const destino = new URLSearchParams(params);
     const antiga = destino.get("aba");
     if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
-    destino.set("aba", antiga === "config" || destino.get("ordensVer") === "config" ? "config" : "ordens"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
+    destino.set("aba", antiga === "config" || destino.get("ordensVer") === "config" ? "config" : destino.get("novo") === "1" ? "producao" : "rotina"); if (destino.get("aba") === "rotina") destino.set("rotinaVer", destino.get("ordensVer") === "automatico" ? "automatico" : "historico"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
   const filtros = FILTROS.filter(f => (unified ? !["concluida", "cancelada"].includes(f.id) : f.id !== "pendentes"));
   return (
     <div className="min-w-0 space-y-3" data-testid="ordens-producao">
       {!unified && <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">Ordens de produção</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
+        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">{rotina ? aba === "automatico" ? "Geração automática" : "Histórico de ordens" : "Ordens de produção"}</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Dialog><DialogTrigger asChild><Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs"><Info className="h-3.5 w-3.5" />Ajuda e legenda</Button></DialogTrigger>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Ordens de produção: ajuda e legenda</DialogTitle><DialogDescription>Entenda os sinais e o caminho de cada ordem.</DialogDescription></DialogHeader>
               <div className="space-y-4 text-sm">
                 <section className="space-y-2"><h3 className="font-semibold">Situações</h3>{Object.entries(STATUS_VISUAL).map(([id, st]) => <div key={id} className="flex items-start gap-2"><Chip tom={st.tom}>{st.rotulo}</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">{id === "aberta" ? "Ordem criada, ainda não iniciada." : id === "em_producao" ? "Produção em andamento." : id === "concluida" ? "Ordem finalizada." : "Ordem cancelada."}</p></div>)}<div className="flex items-start gap-2"><Chip tom="ruim">Previsão vencida</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">Ordem aberta ou em produção com previsão anterior a hoje.</p></div></section>
-                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova ordem e siga as etapas: produto, motivo e prazo.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
+                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova Ordem em O que produzir e siga as etapas: produto, motivo e prazo.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
                 <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">A barra indica a quantidade produzida em relação à planejada. Perda mostra a quantidade registrada como perda; 100% produzido não substitui a conclusão da ordem.</p>
               </div>
             </DialogContent>
           </Dialog>
-          {!novo && aba === "ordens" && <Button size="sm" className="h-8 gap-1 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova ordem</Button>}
+          {!rotina && !novo && aba === "ordens" && <Button size="sm" className="h-8 gap-1 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova Ordem</Button>}
         </div>
       </div>}
+      {unified && !novo && <div className="flex justify-end"><Button size="sm" className="h-8 gap-1.5 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova Ordem</Button></div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
-        {!unified && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : "Geração automática"}</span></TabsTrigger>)}</TabsList>}
+        {!unified && !rotina && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : "Geração automática"}</span></TabsTrigger>)}</TabsList>}
         <TabsContent value="ordens" className="mt-0 space-y-3">
 
 
@@ -213,7 +214,7 @@ export default function OrdensProducao({ embedded = false, unified = false }: { 
         </div>
       </>}
 
-      {!unified && !lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" onClick={abrirNova}><Plus className="mr-1 h-4 w-4" />Criar a primeira ordem</Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
+      {!unified && !lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Nova Ordem</Link></Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
       {!unified && !!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>Ver todas</Button>} />}
       {unified && aba === "ordens" && (carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <PedidosAgendaProducao semGeracao dados={dadosPcp} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }}
         filtrarLinha={l => {
