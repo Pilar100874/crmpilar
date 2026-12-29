@@ -287,3 +287,8 @@
 ## Simplificação da Rotina do Dia
 - [x] Remover Geração automática e mover o controle do piloto para Configurações, preservando valores e atalhos antigos.
 - [x] Duas abas, atalhos antigos, Nova Ordem e controle do piloto conferidos em 1280/1076/411, sem rolagem horizontal; gravações do controle simuladas, sem alterar valores reais.
+
+## Abertura guiada da Rotina do Dia
+- [x] Assistente de faltas, substitutos livres e habilitados no setor e novas paradas, com previsão das mudanças e replanejamento.
+- [x] Separar paradas e faltas futuras em item superior, preservando registros existentes.
+- [x] 237 testes passaram; quatro etapas, aviso, ocorrência separada, acompanhamento e histórico conferidos em 1280/1076/411 com gravações simuladas, sem alterar faltas, escala ou paradas reais.

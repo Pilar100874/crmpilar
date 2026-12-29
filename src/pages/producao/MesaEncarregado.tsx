@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Clock, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert } from "lucide-react";
+import { Clock, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -8,6 +8,7 @@ import { mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
+import { InicioRotinaDia } from "@/components/producao/InicioRotinaDia";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { PrevisoesProducao } from "@/components/producao/PrevisoesProducao";
 import { Carregando, ErroCarga, PrimeirosPassos } from "@/components/producao/visual";
@@ -20,6 +21,7 @@ import { planoComNecessidades } from "@/lib/producao/linhasAgenda";
 import { necessidadesDePedidos } from "@/lib/producao/necessidadesPedidos";
 import { cn } from "@/lib/utils";
 
+
 import AgendaProducaoDia from "./AgendaProducaoDia";
 import OrdensProducao from "./OrdensProducao";
 
@@ -28,6 +30,7 @@ const ABAS = [
   ["producao", "O que produzir", "Itens dos pedidos e, depois, o estoque mínimo: matéria-prima em cascata e sequência", ListOrdered],
   ["materias", "Matéria-prima faltante", "O que falta, para qual pedido ou reposição, e quanto comprar", PackageX],
   ["horas", "Horas extras", "Simular o efeito nos prazos e lançar horas extras", Clock],
+  ["ocorrencias", "Paradas e faltas futuras", "Registrar paradas, manutenções programadas e ausências futuras", Wrench],
   ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
   ["rotina", "Rotina do Dia", "Acompanhar o dia e consultar o histórico de ordens", ListChecks],
 ] as const;
@@ -35,7 +38,7 @@ const ABAS_ROTINA = [["hoje", "Hoje"], ["historico", "Histórico de ordens"]] as
 const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"];
 /** Old tab names (links, bookmarks, buttons inside the panels) and where each one lives now. */
 const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string; rotinaVer?: string }> = {
-  acompanhar: { aba: "rotina" }, ocorrencias: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },
+  acompanhar: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },
   materia: { aba: "rotina", ver: "conferencia" }, ficha: { aba: "rotina", ver: "ficha" },
   reposicao: { aba: "producao" },
 };
@@ -95,7 +98,8 @@ export default function MesaEncarregado() {
     return n;
   }, { replace: true });
   const avisos: Record<string, number> = { producao: atrasadas + necessidadesDePedidos(data).length, materias: faltasMaterial.length, rotina: data.ordens.filter(o => o.status === "aberta" || o.status === "em_producao").length };
-  const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", rotina: "ordens em andamento" };
+  avisos.ocorrencias = data.paradas.length + data.faltas.filter(f => f.data > hoje).length;
+  const AVISO: Record<string, string> = { producao: "com prazo em risco", materias: "em falta", ocorrencias: "ocorrências informadas", rotina: "ordens em andamento" };
 
   return <div className="min-w-0 space-y-5 p-3 sm:p-6" data-testid="mesa-encarregado">
     <header className="-mx-3 -mt-3 border-b border-border/50 px-3 py-3 sm:-mx-6 sm:-mt-6 sm:px-6" data-testid="mesa-cabecalho">
@@ -117,7 +121,7 @@ export default function MesaEncarregado() {
     )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
-      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-5" data-testid="mesa-areas">
+      <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-6" data-testid="mesa-areas">
         {ABAS.map(([id, rotulo, texto, Icone]) => (
           <TabsTrigger key={id} value={id} title={texto} data-testid={`mesa-area-${id}`} className={cn("group flex h-auto min-h-[58px] min-w-0 items-center justify-between gap-2 whitespace-normal rounded-none bg-card px-3 py-2 text-left shadow-none transition-colors hover:bg-muted/50 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none sm:min-h-[82px] sm:px-4")}>
             <span className="min-w-0">
@@ -137,6 +141,7 @@ export default function MesaEncarregado() {
         <details className="rounded-xl border bg-card p-3" data-testid="mesa-outras-quebras"><summary className="cursor-pointer text-sm font-semibold">Outras quebras previstas (equipe, máquina parada, prazo e ficha)</summary><div className="pt-3"><PrevisoesProducao dados={data} hoje={hoje} /></div></details>
       </TabsContent>
       <TabsContent value="horas" className="mt-0"><HorasExtrasProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
+      <TabsContent value="ocorrencias" className="mt-0">{aba === "ocorrencias" && <RotinaDoDia modo="ocorrencias" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />}</TabsContent>
       <TabsContent value="config" className="mt-0"><ConfigProducao dados={data} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="rotina" className="mt-0 space-y-3">
         <Tabs value={rotinaVer} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("rotinaVer", v); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>
@@ -144,11 +149,8 @@ export default function MesaEncarregado() {
             {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-h-9 min-w-0 gap-2 whitespace-normal rounded-md text-xs text-muted-foreground shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">{id === "hoje" ? <ListChecks className="hidden h-4 w-4 shrink-0 sm:block" /> : <ListOrdered className="hidden h-4 w-4 shrink-0 sm:block" />}{rotulo}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="hoje" className="space-y-3">
-        <RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />
-        <section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia">
-          <Titulo>Dados do dia: máquinas, pessoas e matérias-primas</Titulo>
-          <AgendaProducaoDia embedded />
-        </section>
+        {aba === "rotina" && rotinaVer === "hoje" && <InicioRotinaDia key={`${estabelecimentoId}:${params.get("dia") ?? hoje}`} dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba}><section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia"><Titulo>Dados do dia: máquinas, pessoas e matérias-primas</Titulo><AgendaProducaoDia embedded /></section></InicioRotinaDia>}
+
           </TabsContent>
           <TabsContent value="historico">{aba === "rotina" && rotinaVer === "historico" && <OrdensProducao embedded rotina />}</TabsContent>
         </Tabs>
