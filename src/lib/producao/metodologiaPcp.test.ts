@@ -44,7 +44,8 @@ describe('juntar itens quando o usuário desejar', () => {
     expect(sugerirAgrupamentos(montarEntrada(d, HOJE))).toEqual([]);
   });
   it('o usuário pode juntar o mesmo item de um pedido e de uma reposição: a reposição sobe para rodar junto', () => {
-    const [g] = gruposPossiveis(montarEntrada(d, HOJE), { entreNiveis: true });
+    // Fila separada pelo usuário (na fila salva o sistema já junta sozinho quando nenhuma entrega fica em risco).
+    const [g] = gruposPossiveis(montarEntrada(d, HOJE, ['p1', 'p2', 'r1'].map(id => ({ id, maquinaId: null }))), { entreNiveis: true });
     expect(g).toMatchObject({ tipo: 'produto', chave: 'A', ordemIds: ['p1', 'r1'], sequencia: ['p1', 'r1', 'p2'], nivel: 1, elevadas: ['r1'], travado: false, economiaMinutos: 60 });
     const simulada = g.sequencia.map(id => ({ id, maquinaId: null, nivel: g.elevadas.includes(id) ? g.nivel : null }));
     expect(fila(d, simulada)).toEqual(['p1', 'r1', 'p2']);

@@ -34,7 +34,9 @@ describe('prioridade de pedidos e prazo padrão', () => {
     const [s] = sugerirAgrupamentos(e);
     expect(s.ordemIds).toEqual(['p1', 'p3']);
     expect(s.sequencia).toEqual(['p1', 'p3', 'p2', 'reposicao']);
-    expect(s.economiaMinutos).toBe(120);
+    // A reposição de B já roda junto do pedido de B (nenhuma entrega em risco), então resta uma preparação a poupar.
+    expect(e.ordens.map(o => o.id)).toEqual(['p1', 'p2', 'reposicao', 'p3']);
+    expect(s.economiaMinutos).toBe(60);
   });
   it('mantém prioridades aprovadas e insere pedidos novos pelo prazo sem desfazer a aprovação', () => {
     const d = dados();

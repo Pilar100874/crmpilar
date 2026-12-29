@@ -13,7 +13,7 @@ import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } f
 import { GerarProducaoAutomatica } from "./GerarProducaoAutomatica";
 import { EstadoVazio, OpcaoCartao } from "./visual";
 
-type Fila = { id: string; maquinaId: string | null; nivel: number | null }[];
+type Fila = { id: string; maquinaId: string | null; nivel: number | null; nivelAutomatico?: number | null }[];
 export interface ControlesFilaAgenda {
   /** The grouping tool, shown by the list in its own title row. */
   juntar?: { ativo: boolean; alternar: () => void };
@@ -32,11 +32,11 @@ const BLOQUEIO = { sem_ficha: "Sem ficha de produção válida", sem_materia: "S
 /** Queue with priorities: every change is a simulation until the supervisor approves it. */
 export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimentoId, renderizarLinhas, semGeracao, somenteAjustes }: { dados: DadosProducao; hoje: string; recarregar: () => void; usuarioId: string | null; estabelecimentoId: string; renderizarLinhas?: (controles: ControlesFilaAgenda) => ReactNode; /** Order creation lives elsewhere: keep only the sequencing tools. */ semGeracao?: boolean; somenteAjustes?: boolean }) {
   const nomes = useMemo(() => nomesDe(dados), [dados]), fichas = useMemo(() => fichasDe(dados), [dados]);
-  const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })), [dados, hoje]);
+  const salva: Fila = useMemo(() => montarEntrada(dados, hoje).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null, nivelAutomatico: o.nivelAutomatico ?? null })), [dados, hoje]);
   const [painel, setPainel] = useState<"" | "automatico" | "juntar">("");
   const [rascunho, setRascunho] = useState<Fila | null>(null), [gravando, setGravando] = useState(false), [liberadas, setLiberadas] = useState<string[]>([]);
   const { data: podeLiberar } = useQuery({ queryKey: ["producao", "pode-liberar-fila"], queryFn: async () => { const { data, error } = await sb.rpc("producao_pode_liberar_fila"); if (error) throw error; return data === true; } });
-  const fila = rascunho ? montarEntrada(dados, hoje, rascunho).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null })) : salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
+  const fila = rascunho ? montarEntrada(dados, hoje, rascunho).ordens.map(o => ({ id: o.id, maquinaId: dados.ordens.find(x => x.id === o.id)?.status === 'em_producao' ? o.maquinaId ?? null : null, nivel: o.nivel ?? null, nivelAutomatico: o.nivelAutomatico ?? null })) : salva, simulando = !!rascunho && JSON.stringify(rascunho) !== JSON.stringify(salva);
   const entradaAtual = useMemo(() => montarEntrada(dados, hoje, salva), [dados, hoje, salva]), atual = useMemo(() => planejar(entradaAtual), [entradaAtual]);
   const entrada = useMemo(() => (simulando ? montarEntrada(dados, hoje, fila) : entradaAtual), [simulando, dados, hoje, fila, entradaAtual]);
   const plano = useMemo(() => (simulando ? planejar(entrada) : atual), [simulando, entrada, atual]);
@@ -93,7 +93,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
     </section>}
     {painel === "automatico" && <GerarProducaoAutomatica dados={dados} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={recarregar} aoFechar={() => setPainel("")} />}
     {!somenteAjustes && painel === "juntar" && <Card data-testid="juntar-itens"><CardContent className="space-y-2 p-3">
-      <Titulo lado={grupos.some(g => !g.travado && !g.piora && g.economiaMinutos > 0) && <Button size="sm" variant="outline" onClick={() => juntar(grupos.filter(g => !g.travado && !g.piora && g.economiaMinutos > 0))}>Juntar o melhor sem atraso</Button>}><Layers className="mr-1 inline h-4 w-4 text-primary" />Itens que podem ser produzidos juntos</Titulo>
+      <Titulo lado={grupos.some(g => !g.travado && !g.piora && !(g.riscoEntrega && g.elevadas.length) && g.economiaMinutos > 0) && <Button size="sm" variant="outline" onClick={() => juntar(grupos.filter(g => !g.travado && !g.piora && !(g.riscoEntrega && g.elevadas.length) && g.economiaMinutos > 0))}>Juntar o melhor sem atraso</Button>}><Layers className="mr-1 inline h-4 w-4 text-primary" />Itens que podem ser produzidos juntos</Titulo>
       <p className="text-xs text-muted-foreground">Cada ordem continua separada, com o seu pedido e motivo, mas roda uma atrás da outra, sem preparar a máquina de novo. Quando um pedido de cliente e uma reposição têm o mesmo item, a reposição sobe para rodar junto com o pedido. Escolha um grupo para simular; nada muda até você aprovar.</p>
       {!grupos.length ? <Vazio>Não há itens iguais nem de mesma matéria-prima e máquina separados na fila.</Vazio> : grupos.map(g => <div key={g.tipo + g.chave} data-testid="grupo-possivel" className={cn("flex flex-wrap items-center gap-2 rounded-lg border p-2", g.travado && "bg-muted/40")}>
         <div className="min-w-0 flex-1 basis-56 space-y-1">
@@ -104,6 +104,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
               <Chip tom={g.economiaMinutos > 0 ? "bom" : "neutro"}>{g.economiaMinutos > 0 ? `Economiza ${duracao(g.economiaMinutos)} de preparação` : "Sem economia de preparação"}</Chip>
               {g.novasAtrasadas > 0 ? <Chip tom="ruim">{g.novasAtrasadas} ordem(ns) passam a atrasar</Chip> : g.piora ? <Chip tom="aviso">Aumenta um atraso que já existe</Chip> : <Chip tom="bom">Não atrasa ninguém</Chip>}
               {!!g.elevadas.length && <Chip tom="aviso">{g.elevadas.length} sobe(m) para rodar junto</Chip>}
+              {g.riscoEntrega && <Chip tom="ruim">Há pedido com entrega em risco</Chip>}
             </>}
           </div>
         </div>
@@ -160,6 +161,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
               <p className="text-sm font-medium">OP nº {o.numero} · {nomes.produto(o.produto_id)}</p>
               <SeloMotivo ordem={o} dados={dados} />
               {f.nivel === 1 && !o.orcamento_id && o.motivo !== "pedido_cliente" && <span data-testid="junto-pedidos" className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-md bg-success/15 px-2 py-0.5 text-xs font-medium text-success"><Layers className="h-3.5 w-3.5 shrink-0" />Roda junto com os pedidos<button type="button" className="inline-flex items-center gap-0.5 underline" onClick={() => definirNivel(f.id, null)}><Undo2 className="h-3 w-3" />voltar ao lugar normal</button></span>}
+              {f.nivelAutomatico != null && <span data-testid="junto-automatico" className="inline-flex max-w-full items-center gap-1 rounded-md bg-success/15 px-2 py-0.5 text-xs font-medium text-success"><Layers className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Junto do pedido enquanto nenhuma entrega está em risco</span></span>}
               {comEntrega.has(f.id) && !travadas.has(f.id) && <span data-testid="posicao-liberada" className="inline-flex max-w-full items-center gap-1 rounded-md bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"><LockOpen className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Entrega programada para {dataBr(entregaProgramada(dados, o))} — posição liberada por você nesta simulação</span></span>}
               {travadas.has(f.id) && podeLiberar && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setLiberadas([...liberadas, f.id])}><LockOpen className="mr-1 h-3.5 w-3.5" />Liberar posição</Button>}
               {travadas.has(f.id) && <span data-testid="posicao-travada" className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"><Lock className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 break-words">Entrega programada para {dataBr(entregaProgramada(dados, o))} — posição travada</span></span>}

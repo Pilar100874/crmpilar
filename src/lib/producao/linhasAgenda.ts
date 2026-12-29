@@ -18,7 +18,7 @@ export interface LinhaAgenda {
   /** Raw materials of the item with the running balance left by everything ahead of it. */
   materiais: MaterialPlanejado[];
 }
-type Fila = { id: string; maquinaId: string | null; nivel?: number | null }[];
+type Fila = { id: string; maquinaId: string | null; nivel?: number | null; nivelAutomatico?: number | null }[];
 
 /**
  * The queue, then the customer items still without an order (right after the last customer order), then every
@@ -28,7 +28,7 @@ type Fila = { id: string; maquinaId: string | null; nivel?: number | null }[];
 export function planoComNecessidades(d: DadosProducao, hoje: string, fila?: Fila): { dados: DadosProducao; plano: Plano } {
   const p = comPedidosSemOrdem(d, hoje);
   const { dados, novasOrdens } = simularGeracao(p.dados, hoje, { ausentes: [], emManutencao: [], reposicoes: reposicoesSugeridas(d) });
-  const base: Fila = fila ?? montarEntrada(d, hoje).ordens.map(o => ({ id: o.id, maquinaId: null, nivel: o.nivel ?? null }));
+  const base: Fila = fila ?? montarEntrada(d, hoje).ordens.map(o => ({ id: o.id, maquinaId: null, nivel: o.nivel ?? null, nivelAutomatico: o.nivelAutomatico ?? null }));
   const novas = (l: { id: string }[]) => l.map(o => ({ id: o.id, maquinaId: null, nivel: null }));
   const corte = base.reduce((ultimo, f, n) => (d.ordens.find(o => o.id === f.id)?.motivo === 'reposicao_estoque' ? ultimo : n + 1), 0);
   return { dados, plano: planejar(montarEntrada(dados, hoje, [...base.slice(0, corte), ...novas(p.novasOrdens), ...base.slice(corte), ...novas(novasOrdens)])) };

@@ -63,9 +63,9 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
         </div>
         <Switch id="cfg-piloto" checked={c.piloto_automatico} onCheckedChange={alternarPiloto} disabled={alterandoPiloto || salvando} aria-label="Piloto automático" />
       </div>
-      <p className="text-xs text-muted-foreground">Ao alterar este controle, a mudança é salva imediatamente. Quando ligado, o sistema cria as ordens conforme as opções abaixo e replaneja ao registrar faltas ou máquinas paradas, preservando entregas travadas.</p>
+      <p className="text-xs text-muted-foreground">Ao alterar este controle, a mudança é salva imediatamente. Quando ligado, o sistema cria as ordens conforme as opções abaixo e replaneja ao registrar faltas ou máquinas paradas, preservando entregas travadas. Depois de cada apontamento ou conclusão de produção, o sistema sempre se recalcula e ajusta a sequência, as máquinas e as previsões.</p>
       <Titulo>Prioridades e prazo de entrega</Titulo>
-      <p className="text-xs text-muted-foreground">Pedidos de clientes vêm antes da reposição de estoque. A fila considera as datas de entrega e os agrupamentos só são sugeridos sem aumentar atrasos.</p>
+      <p className="text-xs text-muted-foreground">Pedidos de clientes vêm antes da reposição de estoque. A fila considera as datas de entrega e os agrupamentos só são sugeridos sem aumentar atrasos. Itens de estoque mínimo só são produzidos junto de um pedido enquanto nenhuma data de entrega estiver em risco.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="cfg-prazo">Prazo padrão de produção (dias)</Label><Input id="cfg-prazo" type="number" min="1" step="1" className="h-8" value={c.prazo_padrao_dias ?? 10} onChange={e => inteiro("prazo_padrao_dias", e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="cfg-contagem">Contagem do prazo</Label><Select value={c.prazo_dias_trabalho ? "trabalho" : "corridos"} onValueChange={v => setC({ ...c, prazo_dias_trabalho: v === "trabalho" })}><SelectTrigger id="cfg-contagem" className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="corridos">Dias corridos</SelectItem><SelectItem value="trabalho">Dias de trabalho da produção</SelectItem></SelectContent></Select></div>

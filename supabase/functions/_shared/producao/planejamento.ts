@@ -14,9 +14,9 @@ export interface FaltaPlano { funcionarioId: string; data: string }
 export interface EscalaPlano { data: string; funcionarioId: string; maquinaId: string; papel: 'operador' | 'extra' }
 export interface HoraExtraPlano { maquinaId: string | null; data: string; minutos: number }
 export interface CompraPlano { produtoId: string; quantidade: number; data: string; numero?: number }
-export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */ nivel?: number | null; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
+export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the user: 2 = chosen priority, 1 = runs with the customer orders; empty = natural level. */ nivel?: number | null; /** Level the planner lends a minimum-stock order so it runs next to a customer order while no delivery is at risk; recomputed on every read, never saved. */ nivelAutomatico?: number | null; /** Delivery already scheduled with the customer: nobody may pass ahead of it in the queue. */ travada?: boolean; id: string; numero: number; produtoId: string; /** Quantity still to produce. */ quantidade: number; dataNecessaria: string; maquinaId?: string | null }
 /** Queue level: what the user chose, else customer orders (1) ahead of everything else (0). */
-export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido'>) => o.nivel ?? (o.prioridadePedido ? 1 : 0);
+export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido' | 'nivelAutomatico'>) => o.nivelAutomatico ?? o.nivel ?? (o.prioridadePedido ? 1 : 0);
 export interface EntradaPlano {
   ajudantes?: { id: string; nome: string; unidade_id: string | null }[];
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
@@ -218,20 +218,22 @@ export interface GrupoPossivel extends SugestaoAgrupamento {
   /** Orders that start missing their deadline if the group is formed. */ novasAtrasadas: number; /** Some order ends up later than its deadline by more than today. */ piora: boolean;
   /** Forming it would pass ahead of a scheduled delivery. */ travado: boolean;
   /** Level the whole group runs at (the highest among its orders) and the orders raised to it. */ nivel: number; elevadas: string[];
+  /** With the group formed, some customer order is late or cannot be produced: its delivery date is at risk. */ riscoEntrega: boolean;
 }
 /**
  * Every set of orders that could run back to back: same product (no new setup) or same raw material on the same
  * machine (no material change), with what forming it costs. With `entreNiveis` a group may join customer orders
  * and replenishment; the lower ones are raised to the level of the highest so they really run together.
  */
-export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean } = {}): GrupoPossivel[] {
+export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean; /** Only minimum-stock orders joining a customer order, the automatic case. */ reposicaoComPedidos?: boolean } = {}): GrupoPossivel[] {
+  const pedidos = new Set(e.ordens.filter(o => o.prioridadePedido).map(o => o.id));
   const base = planejar(e), nivelDe = new Map(e.ordens.map(o => [o.id, nivelDaOrdem(o)]));
   const fila = [...e.ordens].sort((a, b) => nivelDaOrdem(b) - nivelDaOrdem(a)), filaIds = fila.map(o => o.id);
   const grupos = new Map<string, { tipo: 'produto' | 'materia_prima'; chave: string; ids: string[] }>();
   const juntar = (tipo: 'produto' | 'materia_prima', chave: string, id: string) => { const k = tipo + (opcoes.entreNiveis ? '' : nivelDe.get(id)) + '|' + chave; const g = grupos.get(k) ?? { tipo, chave, ids: [] }; g.ids.push(id); grupos.set(k, g); };
   for (const o of base.ordens) {
     // An order that cannot be produced yet is still the same item: the user may line it up with its equals.
-    if (o.bloqueio) { if (opcoes.entreNiveis) juntar('produto', o.produtoId, o.id); continue; }
+    if (o.bloqueio) { if (opcoes.entreNiveis && !opcoes.reposicaoComPedidos) juntar('produto', o.produtoId, o.id); continue; }
     juntar('produto', o.produtoId, o.id);
     const f = e.fichas[o.produtoId], et = f?.etapas.find(x => x.material_regra_id || x.opcoes.some(m => m.regras_materiais?.length));
     const regras = new Set(et?.opcoes.flatMap(maq => (maq.regras_materiais ?? []).map(r => r.material_opcao_id)));
@@ -247,15 +249,16 @@ export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean
     const membros = new Set(g.ids), ids = filaIds.filter(id => membros.has(id)), posicoes = ids.map(id => filaIds.indexOf(id));
     const nivel = Math.max(...ids.map(id => nivelDe.get(id)!)), elevadas = ids.filter(id => nivelDe.get(id)! < nivel);
     if (!elevadas.length && posicoes[posicoes.length - 1] - posicoes[0] === ids.length - 1) continue; // already together
+    if (opcoes.reposicaoComPedidos && (!elevadas.length || elevadas.some(id => pedidos.has(id)) || !ids.some(id => pedidos.has(id)))) continue;
     const nova = fila.filter(o => !membros.has(o.id));
     nova.splice(posicoes[0], 0, ...fila.filter(o => membros.has(o.id)).map(o => (elevadas.includes(o.id) ? { ...o, nivel } : o)));
     const sequencia = nova.map(o => o.id), assinatura = sequencia.join(',');
     if (vistos.has(assinatura)) continue; vistos.add(assinatura);
     const comum = { tipo: g.tipo, chave: g.chave, ordemIds: ids, sequencia, nivel, elevadas };
     // Scheduled deliveries keep their place: such a group is listed, never simulated.
-    if (ultrapassagens(filaIds, sequencia, travadas).length) { achados.push({ ...comum, economiaMinutos: 0, novasAtrasadas: 0, piora: false, travado: true }); continue; }
+    if (ultrapassagens(filaIds, sequencia, travadas).length) { achados.push({ ...comum, economiaMinutos: 0, novasAtrasadas: 0, piora: false, travado: true, riscoEntrega: false }); continue; }
     const simulado = planejar({ ...e, ordens: nova }), novasAtrasadas = compararPlanos(base, simulado).novasAtrasadas.length;
-    achados.push({ ...comum, economiaMinutos: base.setupMinutos - simulado.setupMinutos, novasAtrasadas, travado: false,
+    achados.push({ ...comum, economiaMinutos: base.setupMinutos - simulado.setupMinutos, novasAtrasadas, travado: false, riscoEntrega: simulado.ordens.some(o => pedidos.has(o.id) && ordemAtrasada(o)),
       piora: novasAtrasadas > 0 || simulado.ordens.some(o => o.atrasoDias > (base.ordens.find(b => b.id === o.id)?.atrasoDias ?? 0)) });
   }
   return achados.sort((a, b) => Number(a.travado) - Number(b.travado) || Number(a.piora) - Number(b.piora) || b.economiaMinutos - a.economiaMinutos);
@@ -263,6 +266,24 @@ export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean
 /** Only the groupings worth suggesting: they save time, delay nobody and respect scheduled deliveries. */
 export const sugerirAgrupamentos = (e: EntradaPlano): SugestaoAgrupamento[] =>
   gruposPossiveis(e).filter(g => !g.travado && !g.piora && g.economiaMinutos > 1e-6).sort((a, b) => b.economiaMinutos - a.economiaMinutos);
+
+/**
+ * Minimum-stock orders run next to the customer order of the same product (or same raw material and machine) only
+ * while no customer delivery is at risk: every customer order stays on time and producible with the group formed.
+ * The borrowed level lives only in the returned input, so the order falls back behind the customer orders by
+ * itself as soon as a delivery becomes at risk.
+ */
+export function juntarReposicaoAosPedidos(e: EntradaPlano): EntradaPlano {
+  let atual = e;
+  for (let i = 0; i < 3; i++) {
+    if (!atual.ordens.some(o => o.prioridadePedido) || !atual.ordens.some(o => !o.prioridadePedido && nivelDaOrdem(o) < 1)) break;
+    const [g] = gruposPossiveis(atual, { entreNiveis: true, reposicaoComPedidos: true }).filter(x => !x.travado && !x.piora && !x.riscoEntrega && x.economiaMinutos > 1e-6);
+    if (!g) break;
+    const pos = new Map(g.sequencia.map((id, n) => [id, n]));
+    atual = { ...atual, ordens: [...atual.ordens].sort((a, b) => pos.get(a.id)! - pos.get(b.id)!).map(o => (g.elevadas.includes(o.id) ? { ...o, nivelAutomatico: g.nivel } : o)) };
+  }
+  return atual;
+}
 
 export interface PlanoHorasExtras { extras: HoraExtraPlano[]; plano: Plano; /** Late orders overtime cannot recover. */ semSolucao: string[]; minutos: number }
 /** Smallest overtime (earliest days first, on the machine that holds each late order) that puts orders back on time. */

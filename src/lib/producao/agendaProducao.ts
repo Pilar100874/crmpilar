@@ -137,7 +137,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
     };
   });
 
-  const pedido = new Set(e.ordens.filter(o => nivelDaOrdem(o) >= 1).map(o => o.id));
+  const pedido = new Set(e.ordens.filter(o => nivelDaOrdem({ nivel: o.nivel, prioridadePedido: o.prioridadePedido }) >= 1).map(o => o.id));
   const ultimo = (lista: OrdemPlanejada[]) => lista.reduce<string | null>((m, o) => (o.fim && (!m || o.fim > m) ? o.fim : m), null);
   return {
     dias, semAgenda: plano.ordens.filter(o => o.bloqueio), terminaPedidos: ultimo(plano.ordens.filter(o => pedido.has(o.id))), terminaTudo: ultimo(plano.ordens),

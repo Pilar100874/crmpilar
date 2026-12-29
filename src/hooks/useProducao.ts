@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useContextoInterno } from "@/lib/estoque/contexto";
 import { hojeIso, type DadosProducao } from "@/lib/producao/dadosProducao";
@@ -21,6 +22,18 @@ export function rodarPilotoAutomatico(): Promise<{ ajustadas: number; criadas?: 
   return pilotoEmAndamento;
 }
 
+/**
+ * Production was noted or an order was concluded: the server always recalculates the plan (sequence, machines and
+ * forecasts), even with the autopilot off, and tells what changed. Waits for a run already in progress.
+ */
+export async function recalcularAposProducao(): Promise<{ resumo?: string; erro?: string }> {
+  await pilotoEmAndamento?.catch(() => null);
+  const { data, error } = await supabase.functions.invoke("producao-piloto", { body: { origem: "producao" } });
+  if (error) return { erro: "A produção foi registrada, mas não foi possível recalcular o planejamento" };
+  const r = data?.resultados?.[0];
+  return r?.erro ? { erro: `A produção foi registrada, mas o planejamento não foi ajustado: ${r.erro}` } : { resumo: r?.resumo };
+}
+
 /** Everything the production screens plan with, in one read shared by all of them. */
 export function useDadosProducao() {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
@@ -29,5 +42,12 @@ export function useDadosProducao() {
   const atualizar = () => cliente.invalidateQueries({ queryKey: ["producao"] });
   // With the autopilot on, anything saved on a production screen (absence, stopped machine, note) makes the server replan right away.
   const recarregar = () => { const pronto = atualizar(); if (consulta.data?.config.piloto_automatico) void rodarPilotoAutomatico().then(r => r.ajustadas && atualizar()); return pronto; };
-  return { ...consulta, estabelecimentoId, usuarioId, recarregar };
+  /** Use after a production note or an order conclusion: reloads, recalculates on the server and reports the changes. */
+  const recarregarAposProducao = async () => {
+    await atualizar();
+    const r = await recalcularAposProducao();
+    if (r.erro) toast.error(r.erro); else toast.success(r.resumo ? `Produção recalculada: ${r.resumo}` : "Produção recalculada: a sequência e as previsões continuam as mesmas");
+    return atualizar();
+  };
+  return { ...consulta, estabelecimentoId, usuarioId, recarregar, recarregarAposProducao };
 }

@@ -1,6 +1,6 @@
 import type { RegraEnvio, SetorProducao } from './tipos.ts';
 import { lerFicha, type FichaProducao } from './fichaProducao.ts';
-import { nivelDaOrdem, planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
+import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
 
 export interface ConfigProducao { /** The planner creates the orders by itself: for customer items and for minimum-stock replenishment. */ gerar_ordens_pedidos?: boolean; gerar_ordens_reposicao?: boolean; /** Effective stock percentage of the minimum that triggers replenishment. */ reposicao_limite_percentual?: number; prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
 export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, gerar_ordens_pedidos: true, gerar_ordens_reposicao: true, reposicao_limite_percentual: 50, piloto_automatico: false, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
@@ -76,11 +76,11 @@ export const entregaProgramada = (d: Pick<DadosProducao, 'pedidos'>, o: Pick<Ord
 export const pedidoPrioritario = (o: Pick<OrdemProducao, 'orcamento_id' | 'motivo'>) => !!o.orcamento_id || o.motivo === 'pedido_cliente';
 
 /** Engine input from what is saved; `fila` overrides queue order and fixed machines for a simulation. */
-export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: string; maquinaId: string | null; nivel?: number | null }[]): EntradaPlano {
+export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: string; maquinaId: string | null; nivel?: number | null; nivelAutomatico?: number | null }[]): EntradaPlano {
   const porId = new Map(d.ordens.map(o => [o.id, o]));
-  const ordens: OrdemPlano[] = (fila ?? d.ordens.map(o => ({ id: o.id, maquinaId: o.status === 'em_producao' ? o.maquina_id : null } as { id: string; maquinaId: string | null; nivel?: number | null }))).flatMap(f => {
+  const ordens: OrdemPlano[] = (fila ?? d.ordens.map(o => ({ id: o.id, maquinaId: o.status === 'em_producao' ? o.maquina_id : null } as { id: string; maquinaId: string | null; nivel?: number | null; nivelAutomatico?: number | null }))).flatMap(f => {
     const o = porId.get(f.id);
-    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), travada: !!entregaProgramada(d, o), maquinaId: o.status === 'em_producao' ? o.maquina_id : f.maquinaId, nivel: (f.nivel !== undefined ? f.nivel : o.prioridade_nivel) ?? null }] : [];
+    return o && restante(o) > 0 ? [{ id: o.id, numero: o.numero, produtoId: o.produto_id, quantidade: restante(o), dataNecessaria: prazoDaOrdem(d, o, hoje), prioridadePedido: pedidoPrioritario(o), travada: !!entregaProgramada(d, o), maquinaId: o.status === 'em_producao' ? o.maquina_id : f.maquinaId, nivel: (f.nivel !== undefined ? f.nivel : o.prioridade_nivel) ?? null, nivelAutomatico: f.nivelAutomatico ?? null }] : [];
   });
   // Preserve approved relative order. New orders join by deadline without undoing prior approvals.
   const ordenar = (grupo: OrdemPlano[]) => {
@@ -98,7 +98,7 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
   // What the user chose as priority first, then customer orders, then replenishment and the rest.
   ordens.splice(0, ordens.length, ...[2, 1, 0].flatMap(n => ordenar(ordens.filter(o => Math.min(2, Math.max(0, nivelDaOrdem(o))) === n))));
   const dia = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
-  return {
+  const entrada: EntradaPlano = {
     ajudantes: d.ajudantes ?? [],
     hoje, calendario: calendarioDe(d.config), ordens, fichas: fichasDe(d),
     maquinas: d.maquinas.map(m => ({ id: m.id, nome: m.nome, unidadeId: m.unidade_id, limpezaMinutos: m.limpeza_minutos, limpezaQuando: m.limpeza_quando, operadores: d.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id) })),
@@ -112,6 +112,8 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
     escala: (d.escala ?? []).map(x => ({ data: x.data, funcionarioId: x.funcionario_id, maquinaId: x.maquina_id, papel: x.papel })),
     horasExtras: d.horasExtras.map(h => ({ maquinaId: h.maquina_id, data: h.data, minutos: h.minutos })),
   };
+  // A simulated queue is the user's own choice; the saved one gets minimum stock next to customer orders only while no delivery is at risk.
+  return fila ? entrada : juntarReposicaoAosPedidos(entrada);
 }
 
 export interface ItemPlano { id: string; sequencia: number; maquina_id: string | null; data_prevista: string | null; prioridade_nivel?: number | null }
@@ -130,6 +132,7 @@ export function ajusteAutomatico(d: DadosProducao, hoje: string): { entrada: Ent
   const remanejadas = itens.filter(i => i.maquina_id && i.maquina_id !== salvas.get(i.id)?.maquina_id).length;
   const previsoes = itens.filter(i => i.data_prevista && i.data_prevista !== salvas.get(i.id)?.data_prevista).length;
   const prioridades = itens.filter(i => i.sequencia !== salvas.get(i.id)?.sequencia).length;
-  const partes = [prioridades && `${prioridades} posição(ões) ajustada(s) por prioridade e prazo`, remanejadas && `${remanejadas} ordem(ns) remanejada(s) de máquina`, agrupadas && `${agrupadas} ordem(ns) agrupada(s)`, previsoes && `${previsoes} previsão(ões) atualizada(s)`].filter(Boolean);
+  const juntas = prioridades ? entrada.ordens.filter(o => o.nivelAutomatico != null).length : 0;
+  const partes = [prioridades && `${prioridades} posição(ões) ajustada(s) por prioridade e prazo`, remanejadas && `${remanejadas} ordem(ns) remanejada(s) de máquina`, agrupadas && `${agrupadas} ordem(ns) agrupada(s)`, juntas && `${juntas} reposição(ões) de estoque mínimo junto de pedidos, sem risco para as entregas`, previsoes && `${previsoes} previsão(ões) atualizada(s)`].filter(Boolean);
   return { entrada, plano, itens, mudou: partes.length > 0, resumo: partes.join(', '), remanejadas, agrupadas, previsoes };
 }

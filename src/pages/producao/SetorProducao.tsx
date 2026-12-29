@@ -32,7 +32,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 
 /** Sector routine opened by the QR code of the TV board: one machine, with its plan, raw materials, stops and production notes. */
 export default function SetorProducao() {
-  const { data: dados, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
+  const { data: dados, isLoading, isError, estabelecimentoId, usuarioId, recarregar, recarregarAposProducao } = useDadosProducao();
   const [params, setParams] = useSearchParams(), maquinaId = params.get("maquina") ?? "", aba = (ABAS as readonly string[]).includes(params.get("aba") ?? "") ? params.get("aba")! : "hoje";
   const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); n.set(chave, valor); return n; }, { replace: true });
   const hoje = hojeIso(), [agora, setAgora] = useState(() => Date.now());
@@ -149,7 +149,7 @@ export default function SetorProducao() {
 
       <TabsContent value="apontar" className="space-y-3">
         <div className="grid gap-3 lg:grid-cols-2">
-          <NovoApontamento dados={dados} dia={hoje} bobinas={bobinas} recarregar={recarregar} maquinaId={maquina.id} linkConferencia={`/producao/setor?maquina=${maquina.id}&aba=materia`} />
+          <NovoApontamento dados={dados} dia={hoje} bobinas={bobinas} recarregar={recarregarAposProducao} maquinaId={maquina.id} linkConferencia={`/producao/setor?maquina=${maquina.id}&aba=materia`} />
           <div className="space-y-3">
             <Card><CardContent className="space-y-2 p-3"><Titulo>Apontamentos de hoje nesta máquina</Titulo>
               {!apontamentos.length ? <Vazio>Nenhum apontamento hoje.</Vazio> : apontamentos.map(a => { const o = dados.ordens.find(x => x.id === a.ordem_id); return <div key={a.id} className="flex flex-wrap items-start gap-2 rounded-md border p-2" data-testid="apontamento">
@@ -169,8 +169,8 @@ export default function SetorProducao() {
         </div>
       </TabsContent>
     </Tabs>
-    <ConcluirOrdemDialog ordem={concluir} dados={dados} aoFechar={() => setConcluir(null)} recarregar={recarregar} />
+    <ConcluirOrdemDialog ordem={concluir} dados={dados} aoFechar={() => setConcluir(null)} recarregar={recarregarAposProducao} />
     <DeleteConfirmDialog open={!!excluir} onOpenChange={a => !a && setExcluir(null)} itemName="apontamento de produção"
-      onConfirm={async () => { const { error } = await sb.from("producao_apontamentos").delete().eq("id", excluir.id); setExcluir(null); if (error) return toast.error(mensagemErro(error, "Não foi possível excluir")); recarregar(); }} />
+      onConfirm={async () => { const { error } = await sb.from("producao_apontamentos").delete().eq("id", excluir.id); setExcluir(null); if (error) return toast.error(mensagemErro(error, "Não foi possível excluir")); void recarregarAposProducao(); }} />
   </div>;
 }

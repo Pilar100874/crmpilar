@@ -19,7 +19,7 @@ import { hojeIso, type OrdemProducao } from "@/lib/producao/dadosProducao";
 
 /** End-of-day note: what each machine made, what was lost, who worked and what was used from the reels. */
 export default function ApontamentoProducao() {
-  const { data: dados, isLoading, isError, estabelecimentoId, recarregar } = useDadosProducao();
+  const { data: dados, isLoading, isError, estabelecimentoId, recarregar, recarregarAposProducao } = useDadosProducao();
   const [params, setParams] = useSearchParams(), aba = params.get("aba") === "bobinas" ? "bobinas" : "dia";
   const hoje = hojeIso(), dia = /^\d{4}-\d{2}-\d{2}$/.test(params.get("data") ?? "") ? params.get("data")! : hoje;
   const definir = (chave: string, valor: string) => setParams(p => { const n = new URLSearchParams(p); n.set(chave, valor); return n; }, { replace: true });
@@ -60,7 +60,7 @@ export default function ApontamentoProducao() {
       <TabsList className="grid h-auto w-full grid-cols-2 sm:inline-flex sm:w-auto"><TabsTrigger value="dia" className="gap-1.5"><ClipboardPen className="h-3.5 w-3.5" />Apontamento do dia</TabsTrigger><TabsTrigger value="bobinas" className="gap-1.5"><Cylinder className="h-3.5 w-3.5" />Bobinas em máquina{!!bobinas.filter(b => !b.retirada_em).length && <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold text-primary">{bobinas.filter(b => !b.retirada_em).length}</span>}</TabsTrigger></TabsList>
       <TabsContent value="dia" className="space-y-3">
         <div className="grid gap-3 lg:grid-cols-2">
-          <NovoApontamento dados={dados} dia={dia} bobinas={bobinas} recarregar={recarregar} lado={<Input type="date" className="h-8 w-36" aria-label="Dia do apontamento" max={hoje} value={dia} onChange={e => e.target.value && definir("data", e.target.value)} />} />
+          <NovoApontamento dados={dados} dia={dia} bobinas={bobinas} recarregar={recarregarAposProducao} lado={<Input type="date" className="h-8 w-36" aria-label="Dia do apontamento" max={hoje} value={dia} onChange={e => e.target.value && definir("data", e.target.value)} />} />
 
           <div className="space-y-3">
             <Card><CardContent className="space-y-2 p-3"><Titulo>Ordens em aberto</Titulo><p className="text-xs text-muted-foreground">O botão Concluir ordem aparece depois do primeiro apontamento.</p>
@@ -88,8 +88,8 @@ export default function ApontamentoProducao() {
       </TabsContent>
       <TabsContent value="bobinas"><BobinasProducao dados={dados} bobinas={bobinas} hoje={hoje} recarregar={recarregar} /></TabsContent>
     </Tabs>
-    <ConcluirOrdemDialog ordem={concluir} dados={dados} aoFechar={() => setConcluir(null)} recarregar={recarregar} />
+    <ConcluirOrdemDialog ordem={concluir} dados={dados} aoFechar={() => setConcluir(null)} recarregar={recarregarAposProducao} />
     <DeleteConfirmDialog open={!!excluir} onOpenChange={a => !a && setExcluir(null)} itemName="apontamento de produção"
-      onConfirm={async () => { const { error } = await sb.from("producao_apontamentos").delete().eq("id", excluir.id); setExcluir(null); if (error) return toast.error(mensagemErro(error, "Não foi possível excluir")); recarregar(); }} />
+      onConfirm={async () => { const { error } = await sb.from("producao_apontamentos").delete().eq("id", excluir.id); setExcluir(null); if (error) return toast.error(mensagemErro(error, "Não foi possível excluir")); void recarregarAposProducao(); }} />
   </div>;
 }

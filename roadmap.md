@@ -16,6 +16,7 @@
 - [x] Piloto automático no servidor (ao lançar algo na produção e de hora em hora), reposição descontando pedidos aprovados não faturados e custo estimado das horas extras; 9 testes novos, regra da trava conferida no banco em operação desfeita, telas conferidas em computador e celular com dados simulados e chamada real ao servidor com o piloto desligado.
 - [ ] Conferir o piloto automático ligado com ordens reais: hoje não há ordens abertas nem piloto ligado em nenhuma empresa.
 - [x] O que produzir: Nova Ordem, busca, Data de todos e Legenda reorganizados; ordenação por atraso, solicitação e término provável; data digitada tratada como entrega. 17 testes e tela em computador/tablet/celular conferidos, sem gravações.
+- [x] Estoque mínimo só junto de pedidos sem risco de entrega; recálculo automático após apontamento, exclusão de apontamento e conclusão de produção (testes da regra e do recálculo).
 - [ ] Liberar o PCP para outros grupos além de Administrador: aguarda a escolha do usuário.
 - OEE e rastreabilidade de lotes: fora, por decisão do usuário.
 

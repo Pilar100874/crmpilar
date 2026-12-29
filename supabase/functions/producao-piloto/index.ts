@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { z } from 'npm:zod@3'
 import { authenticateCronRequest } from '../_shared/cron-auth.ts'
 import { carregarDadosProducao, carregarPedidosAbertos, lerComprometidos } from '../_shared/producao/carregar.ts'
 import { ordensAGerar } from '../_shared/producao/geracaoOrdens.ts'
@@ -10,9 +11,12 @@ import { ajusteAutomatico } from '../_shared/producao/dadosProducao.ts'
  * needs into real orders (producao_gerar_ordens_servico skips what another run already created), then it runs the
  * same planning engine the screens use and writes through producao_aplicar_plano_servico, which never lets an
  * order pass ahead of a scheduled delivery.
+ * A production note or an order conclusion (origem "producao") always recalculates the caller's company, even with
+ * the autopilot off; in that case it only replans and never creates orders.
  * Callers: the scheduled job (all companies with the autopilot on) or a signed-in internal user (own company).
  */
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+const Corpo = z.object({ origem: z.enum(['producao']).optional() })
 const hojeEmSaoPaulo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 
 Deno.serve(async (req) => {
@@ -20,7 +24,9 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Método não permitido' }, 405)
   const url = Deno.env.get('SUPABASE_URL')!, admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
-  let empresas: string[]
+  const corpo = Corpo.safeParse(await req.json().catch(() => ({})))
+  if (!corpo.success) return json({ error: 'Dados inválidos', campos: corpo.error.flatten().fieldErrors }, 400)
+  let empresas: string[], somenteReplanejar = false
   if (!authenticateCronRequest(req)) {
     const { data, error } = await admin.from('producao_config').select('estabelecimento_id').eq('piloto_automatico', true)
     if (error) return json({ error: 'Não foi possível ler a configuração da produção' }, 500)
@@ -34,7 +40,8 @@ Deno.serve(async (req) => {
     const [interno, empresa] = await Promise.all([usuario.rpc('is_usuario_interno', { _uid: claims.claims.sub }), usuario.rpc('get_auth_user_estabelecimento_id')])
     if (interno.error || empresa.error || interno.data !== true || !empresa.data) return json({ error: 'Acesso negado' }, 403)
     const { data: cfg } = await admin.from('producao_config').select('piloto_automatico').eq('estabelecimento_id', empresa.data).maybeSingle()
-    empresas = cfg?.piloto_automatico ? [empresa.data as string] : []
+    somenteReplanejar = corpo.data.origem === 'producao' && !cfg?.piloto_automatico
+    empresas = cfg?.piloto_automatico || somenteReplanejar ? [empresa.data as string] : []
   }
 
   const hoje = hojeEmSaoPaulo(), resultados: { ajustado: boolean; criadas: number; resumo?: string; erro?: string }[] = []
@@ -47,7 +54,7 @@ Deno.serve(async (req) => {
     let criadas = 0
     try {
       let dados = await carregar(id)
-      const novas = ordensAGerar(dados, hoje)
+      const novas = somenteReplanejar ? [] : ordensAGerar(dados, hoje)
       if (novas.length) {
         const { data, error } = await admin.rpc('producao_gerar_ordens_servico', { p_estabelecimento: id, p_itens: novas })
         if (error) throw error
@@ -57,7 +64,7 @@ Deno.serve(async (req) => {
       const ajuste = ajusteAutomatico(dados, hoje)
       if (ajuste.mudou) {
         const { error } = await admin.rpc('producao_aplicar_plano_servico', {
-          p_estabelecimento: id, p_itens: ajuste.itens, p_resumo: `Piloto automático: ${ajuste.resumo}`,
+          p_estabelecimento: id, p_itens: ajuste.itens, p_resumo: `${corpo.data.origem === 'producao' ? 'Recalculado após a produção' : 'Piloto automático'}: ${ajuste.resumo}`,
           p_tipo: ajuste.remanejadas ? 'remanejamento' : ajuste.agrupadas ? 'agrupamento' : 'prioridade',
         })
         if (error) throw error
