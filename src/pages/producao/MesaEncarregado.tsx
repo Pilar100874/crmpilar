@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Bot, Clock, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert } from "lucide-react";
+import { Clock, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
@@ -30,9 +29,9 @@ const ABAS = [
   ["materias", "Matéria-prima faltante", "O que falta, para qual pedido ou reposição, e quanto comprar", PackageX],
   ["horas", "Horas extras", "Simular o efeito nos prazos e lançar horas extras", Clock],
   ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
-  ["rotina", "Rotina do Dia", "Acompanhar o dia, consultar ordens e geração automática", ListChecks],
+  ["rotina", "Rotina do Dia", "Acompanhar o dia e consultar o histórico de ordens", ListChecks],
 ] as const;
-const ABAS_ROTINA = [["hoje", "Hoje"], ["historico", "Histórico de ordens"], ["automatico", "Geração automática"]] as const;
+const ABAS_ROTINA = [["hoje", "Hoje"], ["historico", "Histórico de ordens"]] as const;
 const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"];
 /** Old tab names (links, bookmarks, buttons inside the panels) and where each one lives now. */
 const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string; rotinaVer?: string }> = {
@@ -72,18 +71,11 @@ export default function MesaEncarregado() {
     void rodarPilotoAutomatico().then(r => { if (r.erro) toast.error(r.erro); else if (r.ajustadas) { toast.success(`Piloto automático: ${ajuste.resumo}`); recarregar(); } });
   }, [data, ajuste]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const alternarPiloto = async (ligado: boolean) => {
-    const { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico: ligado, updated_at: new Date().toISOString() });
-    if (error) return toast.error("Não foi possível alterar o piloto automático");
-    toast.success(ligado ? "Piloto automático ligado" : "Piloto automático desligado"); recarregar();
-  };
-
-
   const antigo = abaParam === "ordens"
     ? params.get("ordensVer") === "config" ? { aba: "config" }
       : params.get("novo") === "1" ? { aba: "producao" }
-      : { aba: "rotina", rotinaVer: params.get("ordensVer") === "automatico" ? "automatico" : "historico" }
-    : destinoDe(abaParam, params.get("ver"));
+      : params.get("ordensVer") === "automatico" ? { aba: "config" } : { aba: "rotina", rotinaVer: "historico" }
+    : abaParam === "rotina" && params.get("rotinaVer") === "automatico" ? { aba: "config" } : destinoDe(abaParam, params.get("ver"));
   if (antigo) {
     const destino = new URLSearchParams(params); destino.set("aba", antigo.aba);
     if (antigo.ver) destino.set("ver", antigo.ver); else if (antigo.aba !== "rotina") destino.delete("ver");
@@ -113,20 +105,6 @@ export default function MesaEncarregado() {
           <div className="hidden h-7 w-px bg-border sm:block" />
           <p className="hidden text-sm font-medium text-foreground first-letter:uppercase sm:block">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</p>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-        <label className={cn("flex min-w-0 flex-1 items-center gap-2.5 rounded-full border px-3 py-1.5 text-sm transition-colors sm:flex-none", data.config.piloto_automatico ? "border-primary/40 bg-primary/5" : "border-border/60 bg-card")}>
-          <Bot className="h-4 w-4 shrink-0 text-primary" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-medium leading-tight">Piloto automático</span>
-            <span className="block text-[11px] text-muted-foreground" data-testid="piloto-ultima">
-              {data.config.piloto_automatico
-                ? data.config.piloto_ultima_execucao ? `Ativo · ${new Date(data.config.piloto_ultima_execucao).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Ativo"
-                : "Desligado"}
-            </span>
-          </span>
-          <Switch checked={data.config.piloto_automatico} onCheckedChange={alternarPiloto} aria-label="Piloto automático" />
-        </label>
-      </div>
       </div>
     </header>
     <PrimeirosPassos dados={data} />
@@ -162,8 +140,8 @@ export default function MesaEncarregado() {
       <TabsContent value="config" className="mt-0"><ConfigProducao dados={data} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="rotina" className="mt-0 space-y-3">
         <Tabs value={rotinaVer} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("rotinaVer", v); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>
-          <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-lg bg-muted/60 p-1" aria-label="Áreas da Rotina do Dia">
-            {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-h-9 min-w-0 gap-2 whitespace-normal rounded-md text-xs text-muted-foreground shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">{id === "hoje" ? <ListChecks className="hidden h-4 w-4 shrink-0 sm:block" /> : id === "historico" ? <ListOrdered className="hidden h-4 w-4 shrink-0 sm:block" /> : <Bot className="hidden h-4 w-4 shrink-0 sm:block" />}{rotulo}</TabsTrigger>)}
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1" aria-label="Áreas da Rotina do Dia">
+            {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-h-9 min-w-0 gap-2 whitespace-normal rounded-md text-xs text-muted-foreground shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">{id === "hoje" ? <ListChecks className="hidden h-4 w-4 shrink-0 sm:block" /> : <ListOrdered className="hidden h-4 w-4 shrink-0 sm:block" />}{rotulo}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="hoje" className="space-y-3">
         <RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />
@@ -173,7 +151,6 @@ export default function MesaEncarregado() {
         </section>
           </TabsContent>
           <TabsContent value="historico">{aba === "rotina" && rotinaVer === "historico" && <OrdensProducao embedded rotina />}</TabsContent>
-          <TabsContent value="automatico">{aba === "rotina" && rotinaVer === "automatico" && <OrdensProducao embedded rotina />}</TabsContent>
         </Tabs>
       </TabsContent>
     </Tabs>

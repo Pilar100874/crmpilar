@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Bot } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,6 +17,15 @@ export const LIMPEZA_QUANDO = [{ id: "fim_ordem", rotulo: "Ao fim de cada ordem"
 export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados: DadosProducao; estabelecimentoId: string; recarregar: () => void }) {
   const [c, setC] = useState<Config>(dados.config), [salvando, setSalvando] = useState(false);
   const [limpezas, setLimpezas] = useState(() => Object.fromEntries(dados.maquinas.map(m => [m.id, { minutos: String(m.limpeza_minutos), quando: m.limpeza_quando as string }])));
+  const [alterandoPiloto, setAlterandoPiloto] = useState(false);
+  const alternarPiloto = async (ligado: boolean) => {
+    setAlterandoPiloto(true);
+    const { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico: ligado, updated_at: new Date().toISOString() });
+    setAlterandoPiloto(false);
+    if (error) return toast.error("Não foi possível alterar o piloto automático");
+    setC(atual => ({ ...atual, piloto_automatico: ligado }));
+    toast.success(ligado ? "Piloto automático ligado" : "Piloto automático desligado"); recarregar();
+  };
   const inteiro = (campo: keyof Config, v: string) => setC({ ...c, [campo]: Math.max(0, Math.round(Number(v) || 0)) });
   const salvar = async () => {
     if (!Number.isInteger(c.prazo_padrao_dias) || c.prazo_padrao_dias < 1) return toast.error("Informe um prazo padrão de pelo menos 1 dia");
@@ -36,6 +47,15 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
   };
   return <div className="grid gap-3 lg:grid-cols-2" data-testid="config-producao">
     <Card><CardContent className="space-y-3 p-3">
+      <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
+        <Bot className="h-5 w-5 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <Label htmlFor="cfg-piloto">Piloto automático</Label>
+          <p className="text-xs text-muted-foreground" data-testid="piloto-ultima">{c.piloto_automatico ? dados.config.piloto_ultima_execucao ? `Ativo · ${new Date(dados.config.piloto_ultima_execucao).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Ativo" : "Desligado"}</p>
+        </div>
+        <Switch id="cfg-piloto" checked={c.piloto_automatico} onCheckedChange={alternarPiloto} disabled={alterandoPiloto || salvando} aria-label="Piloto automático" />
+      </div>
+      <p className="text-xs text-muted-foreground">Ao alterar este controle, a mudança é salva imediatamente. Quando ligado, o sistema cria as ordens conforme as opções abaixo e replaneja ao registrar faltas ou máquinas paradas, preservando entregas travadas.</p>
       <Titulo>Prioridades e prazo de entrega</Titulo>
       <p className="text-xs text-muted-foreground">Pedidos de clientes vêm antes da reposição de estoque. A fila considera as datas de entrega e os agrupamentos só são sugeridos sem aumentar atrasos.</p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -84,6 +104,6 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
           <SelectContent>{LIMPEZA_QUANDO.map(q => <SelectItem key={q.id} value={q.id}>{q.rotulo}</SelectItem>)}</SelectContent></Select>
       </div>)}
     </CardContent></Card>
-    <div className="flex justify-end lg:col-span-2"><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando..." : "Salvar configuração"}</Button></div>
+    <div className="flex justify-end lg:col-span-2"><Button onClick={salvar} disabled={salvando || alterandoPiloto}>{salvando ? "Salvando..." : "Salvar configuração"}</Button></div>
   </div>;
 }

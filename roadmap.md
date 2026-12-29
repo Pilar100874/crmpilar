@@ -283,3 +283,7 @@
 ## Visual da Rotina do Dia
 - [x] Datas em blocos, navegação compacta com ícones e destaque laranja claro, títulos alinhados e cartões sem gradiente/sombra; lançamentos preservados.
 - [x] Quatro etapas, seleção de dia futuro, retorno a Hoje e abas internas conferidos em 1280/1076/411, sem rolagem horizontal nem gravações. Build OK.
+
+## Simplificação da Rotina do Dia
+- [x] Remover Geração automática e mover o controle do piloto para Configurações, preservando valores e atalhos antigos.
+- [x] Duas abas, atalhos antigos, Nova Ordem e controle do piloto conferidos em 1280/1076/411, sem rolagem horizontal; gravações do controle simuladas, sem alterar valores reais.

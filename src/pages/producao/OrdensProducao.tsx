@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Ban, Bot, Boxes, CalendarX, Hourglass, Info, CalendarDays, PackageCheck, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { Ban, Boxes, CalendarX, Hourglass, Info, CalendarDays, PackageCheck, LayoutList, CircleCheck, Factory, FlaskConical, ListChecks, PlayCircle, Plus, Search, ShoppingBag, Trash2, Wrench, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,13 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
-import { Chip, Titulo } from "@/components/producao/comum";
+import { Chip } from "@/components/producao/comum";
 import { PedidosAgendaProducao } from "@/components/producao/PedidosAgendaProducao";
-import { GerarProducaoAutomatica } from "@/components/producao/GerarProducaoAutomatica";
 import { Carregando, Dica, ErroCarga, EstadoVazio, OpcaoCartao, Passos, RodapePassos } from "@/components/producao/visual";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { cn } from "@/lib/utils";
@@ -38,14 +36,14 @@ const STATUS_VISUAL: Record<string, { rotulo: string; tom: "neutro" | "bom" | "a
 const MOTIVO_VISUAL: Record<string, { icone: LucideIcon; texto: string }> = {
   reposicao_estoque: { icone: Boxes, texto: "Repor o estoque de uma unidade." }, amostra: { icone: FlaskConical, texto: "Peças para mostrar ou testar." }, uso_interno: { icone: Wrench, texto: "Consumo da própria empresa." },
 };
-const ABAS_ORDENS = [["ordens", "Criar e acompanhar ordens", Factory], ["automatico", "Gerar automaticamente", Bot]] as const;
+const ABAS_ORDENS = [["ordens", "Criar e acompanhar ordens", Factory]] as const;
 
 /** Ordens de produção: o que está sendo produzido na empresa e a data prevista para ficar pronto. */
 export default function OrdensProducao({ embedded = false, unified = false, rotina = false }: { embedded?: boolean; unified?: boolean; rotina?: boolean }) {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
   const { data: dadosPcp, isLoading: carregandoPcp, isError: erroPcp, recarregar: recarregarPcp } = useDadosProducao();
   const [params, setParams] = useSearchParams();
-  const aba = unified ? "ordens" : rotina ? params.get("rotinaVer") === "automatico" ? "automatico" : "ordens" : ABAS_ORDENS.some(a => a[0] === params.get("ordensVer")) ? params.get("ordensVer")! : "ordens";
+  const aba = "ordens";
   const [lista, setLista] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<ProdutoOpcao[]>([]);
   const [novo, setNovo] = useState<{ produto_id: string; quantidade: string; data_prevista: string; orcamento_id: string; observacoes: string; motivo: string; reposicao_unidade_id: string } | null>(null);
@@ -54,11 +52,6 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
   const [salvando, setSalvando] = useState(false);
   const [passo, setPasso] = useState(0);
   const [excluir, setExcluir] = useState<any | null>(null);
-  const { data: decisoes = [] } = useQuery({ queryKey: ["producao", "decisoes", estabelecimentoId], enabled: !!estabelecimentoId && aba === "automatico", queryFn: async () => {
-    const { data: d, error } = await sb.from("producao_decisoes").select("id, resumo, automatico, created_at").eq("estabelecimento_id", estabelecimentoId).order("created_at", { ascending: false }).limit(6);
-    if (error) throw error; return d as { id: string; resumo: string; automatico: boolean; created_at: string }[];
-  } });
-
   const carregar = async () => {
     if (!estabelecimentoId) return;
     const { data, error } = await sb.from("producao_ordens").select("*, produtos(nome, codigo)")
@@ -115,7 +108,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
   const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "reposicoes" ? o.motivo === "reposicao_estoque" : id === "pendentes" ? false : (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id)));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
-  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (rotina) n.set("rotinaVer", v === "automatico" ? "automatico" : "historico"); else if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (rotina) n.set("rotinaVer", "historico"); else if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
   const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
   const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
   const pendencia = (etapa: number) => {
@@ -132,14 +125,14 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
     const destino = new URLSearchParams(params);
     const antiga = destino.get("aba");
     if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
-    destino.set("aba", antiga === "config" || destino.get("ordensVer") === "config" ? "config" : destino.get("novo") === "1" ? "producao" : "rotina"); if (destino.get("aba") === "rotina") destino.set("rotinaVer", destino.get("ordensVer") === "automatico" ? "automatico" : "historico"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
+    destino.set("aba", antiga === "config" || antiga === "automatico" || destino.get("ordensVer") === "config" || destino.get("ordensVer") === "automatico" ? "config" : destino.get("novo") === "1" ? "producao" : "rotina"); if (destino.get("aba") === "rotina") destino.set("rotinaVer", "historico"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
   const filtros = FILTROS.filter(f => (unified ? !["concluida", "cancelada"].includes(f.id) : f.id !== "pendentes"));
   return (
     <div className="min-w-0 space-y-3" data-testid="ordens-producao">
       {!unified && <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">{rotina ? aba === "automatico" ? "Geração automática" : "Histórico de ordens" : "Ordens de produção"}</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
+        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">{rotina ? "Histórico de ordens" : "Ordens de produção"}</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Dialog><DialogTrigger asChild><Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs"><Info className="h-3.5 w-3.5" />Ajuda e legenda</Button></DialogTrigger>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Ordens de produção: ajuda e legenda</DialogTitle><DialogDescription>Entenda os sinais e o caminho de cada ordem.</DialogDescription></DialogHeader>
@@ -155,7 +148,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
       </div>}
       {unified && !novo && <div className="flex justify-end"><Button size="sm" className="h-8 gap-1.5 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova Ordem</Button></div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
-        {!unified && !rotina && <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border/60 p-0">{ABAS_ORDENS.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} aria-label={rotulo} title={rotulo} className="min-w-0 justify-start gap-2 whitespace-normal rounded-none bg-card px-3 py-2.5 text-left text-xs shadow-none hover:bg-muted/50 data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"><Icone className="h-4 w-4 shrink-0" /><span>{id === "ordens" ? "Ordens" : "Geração automática"}</span></TabsTrigger>)}</TabsList>}
+
         <TabsContent value="ordens" className="mt-0 space-y-3">
 
 
@@ -263,14 +256,6 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
 
       <DeleteConfirmDialog open={!!excluir} onOpenChange={(a) => !a && setExcluir(null)} itemName={excluir ? `OP nº ${excluir.numero}` : undefined}
         onConfirm={async () => { const { error } = await sb.from("producao_ordens").delete().eq("id", excluir.id); if (error) toast.error("Não foi possível excluir"); setExcluir(null); carregar(); recarregarPcp(); }} />
-        </TabsContent>
-        <TabsContent value="automatico" className="mt-0 space-y-3">
-          {carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <>
-            <p className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5 text-sm", dadosPcp.config.piloto_automatico ? "border-primary/40 bg-primary/5" : "bg-card")} data-testid="ordens-piloto"><Bot className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 flex-1 basis-56"><b>Piloto automático {dadosPcp.config.piloto_automatico ? "ligado" : "desligado"}.</b> {dadosPcp.config.piloto_automatico ? "O sistema reorganiza a fila sozinho sempre que algo muda, sem tirar a posição de pedidos com entrega programada." : "Ligue no interruptor no topo da Mesa para o sistema reorganizar a fila sozinho, ou gere tudo de uma vez abaixo."}</span></p>
-            <GerarProducaoAutomatica dados={dadosPcp} hoje={hoje} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }} aoFechar={() => irAba("ordens")} />
-            {!!decisoes.length && <Card><CardContent className="space-y-1 p-3"><Titulo>Últimas decisões do planejamento</Titulo>
-              {decisoes.map(d => <p key={d.id} className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {d.automatico ? "automático" : "aprovado"} · {d.resumo}</p>)}</CardContent></Card>}
-          </>}
         </TabsContent>
       </Tabs>
     </div>
