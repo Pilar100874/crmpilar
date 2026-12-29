@@ -31,6 +31,9 @@ import { descontoPercentual, precoInicialDoItem } from "@/lib/orcamento/alcadaDe
 import { podeEditarDocumento, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { lerPendencias, pendenciaFrete, pendenciasPrevistas, SINALIZADORES, type PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
 import { resolveProductPricesBatch } from "@/hooks/useProductPrice";
+import { useDadosProducao } from "@/hooks/useProducao";
+import { hojeIso } from "@/lib/producao/dadosProducao";
+import { avaliarEntregaOrcamento } from "@/lib/producao/previsaoEntregaPedido";
 import { toast } from "@/lib/toast-config";
 import { Produto, Orcamento, OrcamentoItem } from "@/types/orcamento";
 import { aplicarRegrasAutomacao } from "@/services/automacaoFlowEngine";
@@ -517,6 +520,20 @@ export default function POSView({
   // Hook para cálculo de pedágio (manual - só quando clicar no botão)
   const pedagioResult = usePedagioCalculation(estabelecimentoId, selectedEmpresa);
   const { combustiveis: combustiveisCadastro } = useCombustiveis(estabelecimentoId);
+  const { data: dadosProducao } = useDadosProducao({ enabled: cartItems.size > 0 });
+  const itensProducao = useMemo(
+    () => Array.from(cartItems.values()).map((i) => ({ produtoId: i.produto.id, quantidade: i.quantity })),
+    [cartItems],
+  );
+  const itensProducaoChave = useMemo(
+    () => itensProducao.map((i) => `${i.produtoId}:${i.quantidade}`).sort().join("|"),
+    [itensProducao],
+  );
+  const previsaoEntrega = useMemo(
+    () => (dadosProducao && itensProducao.length ? avaliarEntregaOrcamento(dadosProducao, hojeIso(), itensProducao, dataEntrega, { orcamentoId: currentOrcamentoId }) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dadosProducao, itensProducaoChave, dataEntrega, currentOrcamentoId],
+  );
 
   // Hook para regras promocionais de frete (mesmas regras do e-commerce)
   const fretePromoTotal = Array.from(cartItems.values()).reduce((s, i) => s + i.quantity * i.preco, 0);
@@ -1831,6 +1848,7 @@ export default function POSView({
           freteTerceiros={camposFreteTerceiros("orcamento-frete-terceiros-celular")}
           dadosPedido={{
             tipo: tipoDocumento, aoMudarTipo: setTipoDocumento, etapaSalva, ordemCompra, dataEntrega,
+            previsaoEntrega,
             recebimentoPalete, exigeOrdemCompra: !!exigenciasEmpresa?.exige_ordem_compra,
             aoMudarRecebimentoPalete: (v) => { setRecebimentoPalete(v); void salvarCampoPedido({ recebimento_palete: v }); },
             aoSalvarOrdemCompra: (v: string) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); },
@@ -2410,6 +2428,7 @@ export default function POSView({
                 aoSalvarOrdemCompra={(v) => { setOrdemCompra(v); void salvarCampoPedido({ ordem_compra_cliente: v || null }); }}
                 dataEntrega={dataEntrega}
                 aoSalvarDataEntrega={(v) => { setDataEntrega(v); void salvarCampoPedido({ data_entrega_cliente: v || null }); }}
+                previsaoEntrega={previsaoEntrega}
                 pendencias={pendenciasDoDocumento}
                 bloqueado={documentoBloqueado}
                 condicao={dadosCondicao}

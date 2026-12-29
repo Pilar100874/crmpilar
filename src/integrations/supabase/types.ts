@@ -26961,6 +26961,7 @@ export type Database = {
           hora_fim: string
           hora_inicio: string
           intervalo_minutos: number
+          margem_entrega_dias: number
           max_hora_extra_dia_minutos: number
           piloto_automatico: boolean
           piloto_ultima_execucao: string | null
@@ -26982,6 +26983,7 @@ export type Database = {
           hora_fim?: string
           hora_inicio?: string
           intervalo_minutos?: number
+          margem_entrega_dias?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
           piloto_ultima_execucao?: string | null
@@ -27002,6 +27004,7 @@ export type Database = {
           hora_fim?: string
           hora_inicio?: string
           intervalo_minutos?: number
+          margem_entrega_dias?: number
           max_hora_extra_dia_minutos?: number
           piloto_automatico?: boolean
           piloto_ultima_execucao?: string | null

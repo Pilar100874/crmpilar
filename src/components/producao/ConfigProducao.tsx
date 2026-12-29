@@ -30,14 +30,16 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
   const inteiro = (campo: keyof Config, v: string) => setC({ ...c, [campo]: Math.max(0, Math.round(Number(v) || 0)) });
   const salvar = async () => {
     if (!Number.isInteger(c.prazo_padrao_dias) || c.prazo_padrao_dias < 1) return toast.error("Informe um prazo padrão de pelo menos 1 dia");
+    const margem = c.margem_entrega_dias ?? 2;
+    if (!Number.isInteger(margem) || margem < 0 || margem > 30) return toast.error("Informe uma margem de entrega entre 0 e 30 dias");
     if (c.hora_fim <= c.hora_inicio) return toast.error("O fim do turno deve ser depois do início");
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
     if (!Number.isFinite(c.reposicao_limite_percentual ?? 50) || (c.reposicao_limite_percentual ?? 50) < 0 || (c.reposicao_limite_percentual ?? 50) > 100) return toast.error("Informe um percentual de reposição entre 0 e 100");
     setSalvando(true);
-    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, reposicao_limite_percentual = 50, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
+    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, reposicao_limite_percentual = 50, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias = 2 } = c;
     const custos = { custo_hora_operador: Number(c.custo_hora_operador) || 0, adicional_hora_extra_pct: Number(c.adicional_hora_extra_pct) || 0, adicional_folga_pct: Number(c.adicional_folga_pct) || 0 };
     if (Object.values(custos).some(v => v < 0)) { setSalvando(false); return toast.error("Os valores do custo da hora extra não podem ser negativos"); }
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, reposicao_limite_percentual, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, reposicao_limite_percentual, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias, ...custos, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -70,7 +72,11 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
         <div className="space-y-1"><Label htmlFor="cfg-prazo">Prazo padrão de produção (dias)</Label><Input id="cfg-prazo" type="number" min="1" step="1" className="h-8" value={c.prazo_padrao_dias ?? 10} onChange={e => inteiro("prazo_padrao_dias", e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="cfg-contagem">Contagem do prazo</Label><Select value={c.prazo_dias_trabalho ? "trabalho" : "corridos"} onValueChange={v => setC({ ...c, prazo_dias_trabalho: v === "trabalho" })}><SelectTrigger id="cfg-contagem" className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="corridos">Dias corridos</SelectItem><SelectItem value="trabalho">Dias de trabalho da produção</SelectItem></SelectContent></Select></div>
       </div>
-      <p className="text-xs text-muted-foreground">Sem entrega informada no pedido nem prazo específico na ordem, conta da criação do pedido (ou da ordem sem pedido). Datas já informadas são preservadas.</p>
+      <div className="space-y-1">
+        <Label htmlFor="cfg-margem-entrega">Margem para sugerir entrega no pedido (dias)</Label>
+        <Input id="cfg-margem-entrega" type="number" min="0" max="30" step="1" className="h-8 max-w-32" value={c.margem_entrega_dias ?? 2} onChange={e => inteiro("margem_entrega_dias", e.target.value)} />
+        <p className="text-xs text-muted-foreground">Somada ao término provável da produção para alertar o vendedor e sugerir outra data no orçamento ou pedido. Sem entrega informada no pedido nem prazo específico na ordem, o prazo padrão conta da criação do pedido (ou da ordem sem pedido).</p>
+      </div>
       <Titulo>Ordens criadas pelo sistema</Titulo>
       <p className="text-xs text-muted-foreground">Com o piloto automático ligado, o sistema cria as ordens de produção sozinho e já as coloca no planejamento dia a dia.</p>
       <div className="flex flex-col gap-2">

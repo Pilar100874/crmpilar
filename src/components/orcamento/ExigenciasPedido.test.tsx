@@ -30,4 +30,15 @@ describe('exigências no cadastro e no orçamento', () => {
     expect(salvar).toHaveBeenCalledWith('OC-77');
     expect(campo.getAttribute('aria-invalid')).toBe('false');
   });
+  it('exibe alerta de atraso do PCP e aplica a data sugerida ao clicar no botão', () => {
+    const salvarData = vi.fn();
+    render(<DadosPedidoOrcamento id="teste" tipo="pedido" aoMudarTipo={() => {}} ordemCompra="" aoSalvarOrdemCompra={() => {}}
+      dataEntrega="2026-01-07" aoSalvarDataEntrega={salvarData} pendencias={[]}
+      previsaoEntrega={{ precisaProduzir: true, risco: true, bloqueado: false, terminoProducao: '2026-01-06', dataSugerida: '2026-01-08', margemDias: 2, atrasoDias: 1, motivos: [] }} />);
+    const alerta = screen.getByTestId('alerta-entrega-pcp');
+    expect(alerta.textContent).toContain('Grande chance de atrasar a entrega');
+    expect(alerta.textContent).toContain('08/01/2026');
+    fireEvent.click(screen.getByRole('button', { name: 'Usar 08/01/2026' }));
+    expect(salvarData).toHaveBeenCalledWith('2026-01-08');
+  });
 });

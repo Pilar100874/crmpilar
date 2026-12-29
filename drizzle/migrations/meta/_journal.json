@@ -1247,6 +1247,13 @@
       "when": 1798503683353,
       "tag": "0177_producao_limite_percentual_reposicao",
       "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "7",
+      "when": 1798566306879,
+      "tag": "0178_producao_margem_entrega_dias",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,8 @@ import { descreverAjuste, type OpcaoCondicao } from "@/lib/orcamento/condicoesPa
 import { rotuloEstagio, tipoDoDocumento, type TipoDocumento } from "@/lib/orcamento/estagiosPedido";
 import { SinalizadoresPendencias } from "./SinalizadoresPendencias";
 import type { PendenciaAprovacao } from "@/lib/orcamento/pendenciasAprovacao";
+import { dataBr } from "@/lib/estoque/contexto";
+import type { PrevisaoEntregaOrcamento } from "@/lib/producao/previsaoEntregaPedido";
 
 interface Props {
   id: string;
@@ -25,6 +27,8 @@ interface Props {
   aoSalvarOrdemCompra: (valor: string) => void;
   dataEntrega: string;
   aoSalvarDataEntrega: (valor: string) => void;
+  /** Simulação somente leitura do PCP para alertar risco de atraso e sugerir data de entrega. */
+  previsaoEntrega?: PrevisaoEntregaOrcamento | null;
   /** Motivos que mandarão o pedido para aprovação (prévia) ou que já estão gravados. */
   pendencias: PendenciaAprovacao[];
   bloqueado?: boolean;
@@ -67,7 +71,7 @@ function Secao({ amplo, titulo, icone, children }: { amplo?: boolean; titulo: st
 }
 
 /** Tipo do documento (orçamento ou pedido), pagamento, ordem de compra do cliente e data de entrega pedida. */
-export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, pendencias, bloqueado, amplo, condicao, recebimentoPalete, aoMudarRecebimentoPalete, exigeOrdemCompra }: Props) {
+export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemCompra, aoSalvarOrdemCompra, dataEntrega, aoSalvarDataEntrega, previsaoEntrega, pendencias, bloqueado, amplo, condicao, recebimentoPalete, aoMudarRecebimentoPalete, exigeOrdemCompra }: Props) {
   const [oc, setOc] = useState(ordemCompra);
   const [comparando, setComparando] = useState(false);
   useEffect(() => { setOc(ordemCompra); }, [ordemCompra]);
@@ -189,6 +193,40 @@ export function DadosPedidoOrcamento({ id, tipo, aoMudarTipo, etapaSalva, ordemC
               onChange={(e) => aoSalvarDataEntrega(e.target.value)} />
           </div>
         </div>
+        {previsaoEntrega?.precisaProduzir && (
+          previsaoEntrega.risco ? (
+            <div role="alert" data-testid="alerta-entrega-pcp" className={cn("flex flex-col gap-1.5 rounded border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-warning", !amplo && "text-[10px]")}>
+              <div className="flex items-start gap-1.5">
+                <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  {previsaoEntrega.bloqueado
+                    ? `Grande chance de atrasar a entrega pelo PCP: ${previsaoEntrega.motivos.join(", ")}.`
+                    : `Grande chance de atrasar a entrega (${previsaoEntrega.atrasoDias} dia${previsaoEntrega.atrasoDias === 1 ? "" : "s"} antes do previsto pelo PCP). Produção até ${dataBr(previsaoEntrega.terminoProducao!)}; sugira ao cliente a partir de ${dataBr(previsaoEntrega.dataSugerida!)}${previsaoEntrega.margemDias ? ` (+${previsaoEntrega.margemDias} dia${previsaoEntrega.margemDias === 1 ? "" : "s"})` : ""}.`}
+                </span>
+              </div>
+              {previsaoEntrega.dataSugerida && !bloqueado && (
+                <Button type="button" variant="outline" size="sm" className="h-7 self-start px-2 text-[11px]" onClick={() => aoSalvarDataEntrega(previsaoEntrega.dataSugerida!)}>
+                  Usar {dataBr(previsaoEntrega.dataSugerida)}
+                </Button>
+              )}
+            </div>
+          ) : !dataEntrega && previsaoEntrega.dataSugerida ? (
+            <div data-testid="sugestao-entrega-pcp" className={cn("flex flex-wrap items-center justify-between gap-1.5 rounded bg-muted/60 px-2 py-1.5 text-[11px] text-muted-foreground", !amplo && "text-[10px]")}>
+              <span className="min-w-0 break-words">
+                Sugestão do PCP: <b className="text-foreground">{dataBr(previsaoEntrega.dataSugerida)}</b> (produção até {dataBr(previsaoEntrega.terminoProducao!)}{previsaoEntrega.margemDias ? ` + ${previsaoEntrega.margemDias} d` : ""}).
+              </span>
+              {!bloqueado && (
+                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={() => aoSalvarDataEntrega(previsaoEntrega.dataSugerida!)}>
+                  Usar data
+                </Button>
+              )}
+            </div>
+          ) : dataEntrega && previsaoEntrega.terminoProducao ? (
+            <p data-testid="entrega-pcp-ok" className={cn("text-[11px] text-muted-foreground", !amplo && "text-[10px]")}>
+              Prazo compatível com o PCP (produção prevista até {dataBr(previsaoEntrega.terminoProducao)}).
+            </p>
+          ) : null
+        )}
       </Secao>
 
       {aoMudarRecebimentoPalete && <ExigenciasRecebimento palete={recebimentoPalete} aoMudarPalete={aoMudarRecebimentoPalete} bloqueado={bloqueado} />}

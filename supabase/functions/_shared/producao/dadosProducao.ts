@@ -2,8 +2,8 @@ import type { RegraEnvio, SetorProducao } from './tipos.ts';
 import { lerFicha, type FichaProducao } from './fichaProducao.ts';
 import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
 
-export interface ConfigProducao { /** The planner creates the orders by itself: for customer items and for minimum-stock replenishment. */ gerar_ordens_pedidos?: boolean; gerar_ordens_reposicao?: boolean; /** Effective stock percentage of the minimum that triggers replenishment. */ reposicao_limite_percentual?: number; prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
-export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, gerar_ordens_pedidos: true, gerar_ordens_reposicao: true, reposicao_limite_percentual: 50, piloto_automatico: false, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
+export interface ConfigProducao { /** The planner creates the orders by itself: for customer items and for minimum-stock replenishment. */ gerar_ordens_pedidos?: boolean; gerar_ordens_reposicao?: boolean; /** Effective stock percentage of the minimum that triggers replenishment. */ reposicao_limite_percentual?: number; prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; /** Extra days added after probable production finish when suggesting a delivery date to the seller. */ margem_entrega_dias?: number; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
+export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, margem_entrega_dias: 2, gerar_ordens_pedidos: true, gerar_ordens_reposicao: true, reposicao_limite_percentual: 50, piloto_automatico: false, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
 export interface OrdemProducao {
   sequencia_aprovada?: boolean; created_at?: string; id: string; numero: number; produto_id: string; quantidade: number; quantidade_produzida: number; quantidade_perda: number; data_prevista: string; data_necessaria: string | null;
   status: string; orcamento_id: string | null; motivo: string | null; motivo_detalhe: string | null; unidade_id: string | null; reposicao_unidade_id: string | null; sequencia: number; maquina_id: string | null; observacoes: string | null;
@@ -54,14 +54,19 @@ export function fichasDe(d: DadosProducao): Record<string, FichaProducao> {
   return Object.fromEntries(d.produzidos.filter(p => p.ficha_producao).map(p => [p.id, lerFicha(p.ficha_producao)]));
 }
 
+/** Adds `dias` using the production deadline counting mode (calendar or working days). */
+export function somarPrazo(c: ConfigProducao, inicio: string, dias: number): string {
+  const n = Math.max(0, Math.round(dias));
+  const base = inicio.slice(0, 10);
+  if (n === 0) return base;
+  if (!c.prazo_dias_trabalho || !c.dias_semana.length) return somarDias(base, n);
+  let data = base, contados = 0;
+  while (contados < n) { data = somarDias(data, 1); if (c.dias_semana.includes(diaDaSemana(data))) contados++; }
+  return data;
+}
 /** Deadline stays anchored to creation, never to a forecast refreshed by autopilot. */
 export function prazoPadrao(c: ConfigProducao, criadoEm: string): string {
-  const dias = Math.max(1, Math.round(c.prazo_padrao_dias ?? 10));
-  const inicio = criadoEm.slice(0, 10);
-  if (!c.prazo_dias_trabalho || !c.dias_semana.length) return somarDias(inicio, dias);
-  let data = inicio, contados = 0;
-  while (contados < dias) { data = somarDias(data, 1); if (c.dias_semana.includes(diaDaSemana(data))) contados++; }
-  return data;
+  return somarPrazo(c, criadoEm, Math.max(1, Math.round(c.prazo_padrao_dias ?? 10)));
 }
 export function prazoDaOrdem(d: DadosProducao, o: OrdemProducao, hoje: string): string {
   const chave = o.id.replace(/^novopedido:/, "necessidade-pedido:").replace(/^nova:/, "necessidade:");

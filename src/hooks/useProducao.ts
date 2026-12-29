@@ -35,9 +35,9 @@ export async function recalcularAposProducao(): Promise<{ resumo?: string; erro?
 }
 
 /** Everything the production screens plan with, in one read shared by all of them. */
-export function useDadosProducao() {
+export function useDadosProducao(opcoes?: { enabled?: boolean }) {
   const { estabelecimentoId, usuarioId } = useContextoInterno();
-  const consulta = useQuery({ queryKey: ["producao", "dados", estabelecimentoId], enabled: !!estabelecimentoId, queryFn: () => carregar(estabelecimentoId!), refetchInterval: 60000 });
+  const consulta = useQuery({ queryKey: ["producao", "dados", estabelecimentoId], enabled: !!estabelecimentoId && opcoes?.enabled !== false, queryFn: () => carregar(estabelecimentoId!), refetchInterval: 60000 });
   const cliente = useQueryClient();
   const atualizar = () => cliente.invalidateQueries({ queryKey: ["producao"] });
   // With the autopilot on, anything saved on a production screen (absence, stopped machine, note) makes the server replan right away.
