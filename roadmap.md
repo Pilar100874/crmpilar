@@ -271,3 +271,7 @@
 ## Limite percentual de reposição
 - [x] Campo percentual editável persistente (0 a 100) e regra compartilhada no planejamento e piloto publicado.
 - [x] 220 testes passaram, incluindo limite, cobertura e lote; edição, validação, salvar/recarregar e três larguras conferidos na tela. Inicialmente 50%, editável pelo usuário; ordens existentes preservadas.
+
+## Soluções para quebras previstas
+- [x] Sugestões por motivo com atalhos de horas extras e rotina, sem alterar dados automaticamente.
+- [x] Sete testes passaram: sugestões e destinos dos atalhos. Conferência visual não concluída: a sessão disponível não libera PCP e as leituras demonstrativas não carregaram a Mesa; nenhum dado ou permissão real alterado.
