@@ -108,7 +108,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
   const emAndamento = (o: any) => ["aberta", "em_producao"].includes(o.status), atrasada = (o: any) => emAndamento(o) && !!o.data_prevista && o.data_prevista < hoje;
   const doFiltro = (id: string) => lista.filter(o => id === "todas" || (id === "reposicoes" ? o.motivo === "reposicao_estoque" : id === "pendentes" ? false : (id === "andamento" ? emAndamento(o) : id === "atrasadas" ? atrasada(o) : o.status === id)));
   const termo = busca.trim().toLowerCase(), visiveis = doFiltro(situacao).filter(o => !termo || `${o.numero} ${o.produtos?.nome ?? ""} ${o.produtos?.codigo ?? ""}`.toLowerCase().includes(termo));
-  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (rotina) n.set("rotinaVer", "historico"); else if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
+  const irAba = (v: string) => setParams(p => { const n = new URLSearchParams(p); if (rotina) n.set("ver", "historico"); else if (v === "ordens") n.delete("ordensVer"); else n.set("ordensVer", v); return n; }, { replace: true });
   const abrirNova = () => { irAba("ordens"); setPasso(0); setNovo({ produto_id: "", quantidade: "", data_prevista: "", orcamento_id: "", observacoes: "", motivo: "reposicao_estoque", reposicao_unidade_id: "" }); };
   const ETAPAS = ["O que produzir", "Por quê", "Prazo e conferência"];
   const pendencia = (etapa: number) => {
@@ -125,7 +125,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
     const destino = new URLSearchParams(params);
     const antiga = destino.get("aba");
     if (antiga && ABAS_ORDENS.some(a => a[0] === antiga)) destino.set("ordensVer", antiga);
-    destino.set("aba", antiga === "config" || antiga === "automatico" || destino.get("ordensVer") === "config" || destino.get("ordensVer") === "automatico" ? "config" : destino.get("novo") === "1" ? "producao" : "rotina"); if (destino.get("aba") === "rotina") destino.set("rotinaVer", "historico"); if (destino.get("aba") === "config") destino.delete("ordensVer"); destino.delete("ver");
+    destino.set("aba", antiga === "config" || antiga === "automatico" || destino.get("ordensVer") === "config" || destino.get("ordensVer") === "automatico" ? "config" : destino.get("novo") === "1" ? "producao" : "rotina"); if (destino.get("aba") === "rotina") destino.set("ver", "historico"); else destino.delete("ver"); if (destino.get("aba") === "config") destino.delete("ordensVer");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
   const filtros = FILTROS.filter(f => (unified ? !["concluida", "cancelada"].includes(f.id) : f.id !== "pendentes"));

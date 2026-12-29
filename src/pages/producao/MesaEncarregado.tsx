@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Clock, ListChecks, ListOrdered, PackageX, Settings, TriangleAlert, Wrench } from "lucide-react";
+import { Clock, ListChecks, ListOrdered, PackageX, Settings, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { mensagemErro, sb, Titulo } from "@/components/producao/comum";
 import { FaltaMaterialProducao } from "@/components/producao/FaltaMaterialProducao";
 import { HorasExtrasProducao } from "@/components/producao/HorasExtrasProducao";
 import { ConfigProducao } from "@/components/producao/ConfigProducao";
@@ -34,10 +33,9 @@ const ABAS = [
   ["ocorrencias", "Paradas e faltas futuras", "Registrar paradas, manutenções programadas e ausências futuras", Wrench],
   ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
 ] as const;
-const ABAS_ROTINA = [["hoje", "Hoje"], ["historico", "Histórico de ordens"]] as const;
-const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha"];
+const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha", "historico"];
 /** Old tab names (links, bookmarks, buttons inside the panels) and where each one lives now. */
-const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string; rotinaVer?: string }> = {
+const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string }> = {
   acompanhar: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },
   materia: { aba: "rotina", ver: "conferencia" }, ficha: { aba: "rotina", ver: "ficha" },
   reposicao: { aba: "producao" },
@@ -50,7 +48,6 @@ export default function MesaEncarregado() {
   const [params, setParams] = useSearchParams();
   const abaParam = params.get("aba") ?? "";
   const aba = ABAS.some(a => a[0] === abaParam) ? abaParam : "producao";
-  const rotinaVer = ABAS_ROTINA.some(a => a[0] === params.get("rotinaVer")) ? params.get("rotinaVer")! : "hoje";
   const hoje = hojeIso();
   usePlanejamentoAutomatico(data, hoje, estabelecimentoId, recarregar);
   const plano = useMemo(() => (data ? planejar(montarEntrada(data, hoje)) : null), [data, hoje]);
@@ -58,16 +55,10 @@ export default function MesaEncarregado() {
   const faltasMaterial = useMemo(() => (data ? faltasDeMaterial(planoComNecessidades(data, hoje).plano, data.compras, hoje).filter(f => f.situacao !== "compra_cobre") : []), [data, hoje]);
   const ajuste = useMemo(() => (data ? ajusteAutomatico(data, hoje) : null), [data, hoje]);
 
-  const aplicarAjuste = async (automatico: boolean) => {
-    if (!ajuste) return;
-    const { error } = await sb.rpc("producao_aplicar_plano", { p_itens: ajuste.itens, p_tipo: ajuste.remanejadas ? "remanejamento" : ajuste.agrupadas ? "agrupamento" : "prioridade", p_resumo: `${automatico ? "Piloto automático: " : ""}${ajuste.resumo}`, p_automatico: automatico });
-    if (error) return toast.error(mensagemErro(error, "Não foi possível aplicar o ajuste do plano"));
-    toast.success(`${automatico ? "Piloto automático: " : ""}${ajuste.resumo}`); recarregar();
-  };
   // Self-management runs on the server; with this screen open it is asked to replan as soon as the saved plan no longer matches.
   const aplicado = useRef("");
   useEffect(() => {
-    if (!data?.config.piloto_automatico || !ajuste?.mudou) return;
+    if (!data || !ajuste?.mudou) return;
     const assinatura = JSON.stringify(ajuste.itens);
     if (aplicado.current === assinatura) return;
     aplicado.current = assinatura;
@@ -77,12 +68,15 @@ export default function MesaEncarregado() {
   const antigo = abaParam === "ordens"
     ? params.get("ordensVer") === "config" ? { aba: "config" }
       : params.get("novo") === "1" ? { aba: "producao" }
-      : params.get("ordensVer") === "automatico" ? { aba: "config" } : { aba: "rotina", rotinaVer: "historico" }
-    : abaParam === "rotina" && params.get("rotinaVer") === "automatico" ? { aba: "config" } : destinoDe(abaParam, params.get("ver"));
+      : params.get("ordensVer") === "automatico" ? { aba: "config" } : { aba: "rotina", ver: "historico" }
+    : abaParam === "rotina" && params.get("rotinaVer") === "automatico" ? { aba: "config" }
+    : abaParam === "rotina" && params.get("rotinaVer") === "historico" ? { aba: "rotina", ver: "historico" }
+    : abaParam === "rotina" && params.get("rotinaVer") === "hoje" ? { aba: "rotina" }
+    : destinoDe(abaParam, params.get("ver"));
   if (antigo) {
     const destino = new URLSearchParams(params); destino.set("aba", antigo.aba);
     if (antigo.ver) destino.set("ver", antigo.ver); else if (antigo.aba !== "rotina") destino.delete("ver");
-    if (antigo.rotinaVer) destino.set("rotinaVer", antigo.rotinaVer);
+    destino.delete("rotinaVer");
     if (antigo.ordensVer) destino.set("ordensVer", antigo.ordensVer); else destino.delete("ordensVer");
     return <Navigate to={`/producao/encarregado?${destino}`} replace />;
   }
@@ -91,10 +85,9 @@ export default function MesaEncarregado() {
   const atrasadas = plano.ordens.filter(ordemAtrasada).length;
   /** Opens one of the desk areas; filters and sub-views of the area being left do not follow. */
   const irAba = (v: string) => setParams(p => {
-    const d = v === "ordens" ? { aba: "rotina", rotinaVer: "historico" } : destinoDe(v, null) ?? { aba: v }, n = new URLSearchParams();
+    const d = v === "ordens" ? { aba: "rotina", ver: "historico" } : destinoDe(v, null) ?? { aba: v }, n = new URLSearchParams();
     for (const k of ["maquina", "setor"]) if (p.get(k)) n.set(k, p.get(k)!);
     n.set("aba", d.aba); if (d.ver) n.set("ver", d.ver); if (d.ordensVer) n.set("ordensVer", d.ordensVer);
-    if (d.rotinaVer) n.set("rotinaVer", d.rotinaVer);
     return n;
   }, { replace: true });
   const avisos: Record<string, number> = { producao: atrasadas + necessidadesDePedidos(data).length, materias: faltasMaterial.length, rotina: data.ordens.filter(o => o.status === "aberta" || o.status === "em_producao").length };
@@ -115,13 +108,6 @@ export default function MesaEncarregado() {
       </div>
     </header>
     <PrimeirosPassos dados={data} />
-    {!data.config.piloto_automatico && !!ajuste?.remanejadas && (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/50 bg-warning/5 px-3.5 py-2.5 text-sm">
-        <TriangleAlert className="h-4 w-4 shrink-0 text-warning" />
-        <p className="min-w-0 flex-1 basis-56">{ajuste.remanejadas} ordem(ns) em máquina parada. Ajuste sugerido: {ajuste.resumo}.</p>
-        <Button size="sm" onClick={() => aplicarAjuste(false)}>Aplicar ajuste</Button>
-      </div>
-    )}
 
     <Tabs value={aba} onValueChange={irAba} className="space-y-4">
       <TabsList className="grid h-auto w-full grid-cols-2 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 p-0 sm:grid-cols-3 lg:grid-cols-5" data-testid="mesa-areas">
@@ -147,16 +133,7 @@ export default function MesaEncarregado() {
       <TabsContent value="ocorrencias" className="mt-0">{aba === "ocorrencias" && <RotinaDoDia modo="ocorrencias" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />}</TabsContent>
       <TabsContent value="config" className="mt-0"><ConfigProducao dados={data} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="rotina" className="mt-0 space-y-3">
-        <Tabs value={rotinaVer} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("rotinaVer", v); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>
-          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1" aria-label="Áreas da Rotina do Dia">
-            {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-h-9 min-w-0 gap-2 whitespace-normal rounded-md text-xs text-muted-foreground shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">{id === "hoje" ? <ListChecks className="hidden h-4 w-4 shrink-0 sm:block" /> : <ListOrdered className="hidden h-4 w-4 shrink-0 sm:block" />}{rotulo}</TabsTrigger>)}
-          </TabsList>
-          <TabsContent value="hoje" className="space-y-3">
-        {aba === "rotina" && rotinaVer === "hoje" && <InicioRotinaDia key={`${estabelecimentoId}:${params.get("dia") ?? hoje}`} dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba}><section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia"><Titulo>Dados do dia: máquinas, pessoas e matérias-primas</Titulo><AgendaProducaoDia embedded /></section></InicioRotinaDia>}
-
-          </TabsContent>
-          <TabsContent value="historico">{aba === "rotina" && rotinaVer === "historico" && <OrdensProducao embedded rotina />}</TabsContent>
-        </Tabs>
+        {aba === "rotina" && <InicioRotinaDia key={`${estabelecimentoId}:${params.get("dia") ?? hoje}`} dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba}><section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia"><AgendaProducaoDia embedded /></section></InicioRotinaDia>}
       </TabsContent>
     </Tabs>
   </div>;

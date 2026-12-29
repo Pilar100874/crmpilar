@@ -40,8 +40,8 @@ export function useDadosProducao(opcoes?: { enabled?: boolean }) {
   const consulta = useQuery({ queryKey: ["producao", "dados", estabelecimentoId], enabled: !!estabelecimentoId && opcoes?.enabled !== false, queryFn: () => carregar(estabelecimentoId!), refetchInterval: 60000 });
   const cliente = useQueryClient();
   const atualizar = () => cliente.invalidateQueries({ queryKey: ["producao"] });
-  // With the autopilot on, anything saved on a production screen (absence, stopped machine, note) makes the server replan right away.
-  const recarregar = () => { const pronto = atualizar(); if (consulta.data?.config.piloto_automatico) void rodarPilotoAutomatico().then(r => r.ajustadas && atualizar()); return pronto; };
+  // Automatic planning is always active: anything saved on a production screen makes the server replan right away.
+  const recarregar = () => { const pronto = atualizar(); void rodarPilotoAutomatico().then(r => r.ajustadas && atualizar()); return pronto; };
   /** Use after a production note or an order conclusion: reloads, recalculates on the server and reports the changes. */
   const recarregarAposProducao = async () => {
     await atualizar();

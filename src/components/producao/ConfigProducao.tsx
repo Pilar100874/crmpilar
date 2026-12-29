@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Bot, Settings } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
+import { Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,15 +17,6 @@ export const LIMPEZA_QUANDO = [{ id: "fim_ordem", rotulo: "Ao fim de cada ordem"
 export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados: DadosProducao; estabelecimentoId: string; recarregar: () => void }) {
   const [c, setC] = useState<Config>(dados.config), [salvando, setSalvando] = useState(false);
   const [limpezas, setLimpezas] = useState(() => Object.fromEntries(dados.maquinas.map(m => [m.id, { minutos: String(m.limpeza_minutos), quando: m.limpeza_quando as string }])));
-  const [alterandoPiloto, setAlterandoPiloto] = useState(false);
-  const alternarPiloto = async (ligado: boolean) => {
-    setAlterandoPiloto(true);
-    const { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, piloto_automatico: ligado, updated_at: new Date().toISOString() });
-    setAlterandoPiloto(false);
-    if (error) return toast.error("Não foi possível alterar o piloto automático");
-    setC(atual => ({ ...atual, piloto_automatico: ligado }));
-    toast.success(ligado ? "Piloto automático ligado" : "Piloto automático desligado"); recarregar();
-  };
   const inteiro = (campo: keyof Config, v: string) => setC({ ...c, [campo]: Math.max(0, Math.round(Number(v) || 0)) });
   const salvar = async () => {
     if (!Number.isInteger(c.prazo_padrao_dias) || c.prazo_padrao_dias < 1) return toast.error("Informe um prazo padrão de pelo menos 1 dia");
@@ -36,10 +26,10 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
     if (!Number.isFinite(c.reposicao_limite_percentual ?? 50) || (c.reposicao_limite_percentual ?? 50) < 0 || (c.reposicao_limite_percentual ?? 50) > 100) return toast.error("Informe um percentual de reposição entre 0 e 100");
     setSalvando(true);
-    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, reposicao_limite_percentual = 50, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias = 2 } = c;
+    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, reposicao_limite_percentual = 50, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias = 2 } = c;
     const custos = { custo_hora_operador: Number(c.custo_hora_operador) || 0, adicional_hora_extra_pct: Number(c.adicional_hora_extra_pct) || 0, adicional_folga_pct: Number(c.adicional_folga_pct) || 0 };
     if (Object.values(custos).some(v => v < 0)) { setSalvando(false); return toast.error("Os valores do custo da hora extra não podem ser negativos"); }
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, reposicao_limite_percentual, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias, ...custos, updated_at: new Date().toISOString() });
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, reposicao_limite_percentual, piloto_automatico: true, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, margem_entrega_dias, ...custos, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -57,15 +47,7 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
       </div>
     </div>
     <Card className={CARTAO_CONFIG}><CardContent className="space-y-3 p-3">
-      <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
-        <Bot className="h-5 w-5 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <Label htmlFor="cfg-piloto">Piloto automático</Label>
-          <p className="text-xs text-muted-foreground" data-testid="piloto-ultima">{c.piloto_automatico ? dados.config.piloto_ultima_execucao ? `Ativo · ${new Date(dados.config.piloto_ultima_execucao).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "Ativo" : "Desligado"}</p>
-        </div>
-        <Switch id="cfg-piloto" checked={c.piloto_automatico} onCheckedChange={alternarPiloto} disabled={alterandoPiloto || salvando} aria-label="Piloto automático" />
-      </div>
-      <p className="text-xs text-muted-foreground">Ao alterar este controle, a mudança é salva imediatamente. Quando ligado, o sistema cria as ordens conforme as opções abaixo e replaneja ao registrar faltas ou máquinas paradas, preservando entregas travadas. Depois de cada apontamento ou conclusão de produção, o sistema sempre se recalcula e ajusta a sequência, as máquinas e as previsões.</p>
+      <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground" data-testid="piloto-ultima">Planejamento automático sempre ativo{dados.config.piloto_ultima_execucao ? ` · última atualização às ${new Date(dados.config.piloto_ultima_execucao).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}. O sistema cria as ordens conforme as opções abaixo, replaneja ao registrar faltas ou paradas e sempre recalcula após cada apontamento ou conclusão, preservando entregas travadas.</p>
       <Titulo>Prioridades e prazo de entrega</Titulo>
       <p className="text-xs text-muted-foreground">Pedidos de clientes vêm antes da reposição de estoque. A fila considera as datas de entrega e os agrupamentos só são sugeridos sem aumentar atrasos. Itens de estoque mínimo só são produzidos junto de um pedido enquanto nenhuma data de entrega estiver em risco. Quando uma OP corre risco de atrasar, o sistema pode rodá-la em mais de uma máquina ao mesmo tempo, dividindo a quantidade entre as máquinas da ficha.</p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -78,7 +60,7 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
         <p className="text-xs text-muted-foreground">Somada ao término provável da produção para alertar o vendedor e sugerir outra data no orçamento ou pedido. Sem entrega informada no pedido nem prazo específico na ordem, o prazo padrão conta da criação do pedido (ou da ordem sem pedido).</p>
       </div>
       <Titulo>Ordens criadas pelo sistema</Titulo>
-      <p className="text-xs text-muted-foreground">Com o piloto automático ligado, o sistema cria as ordens de produção sozinho e já as coloca no planejamento dia a dia.</p>
+      <p className="text-xs text-muted-foreground">O sistema cria as ordens de produção sozinho e já as coloca no planejamento dia a dia.</p>
       <div className="flex flex-col gap-2">
         <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_pedidos !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_pedidos: v === true })} data-testid="cfg-gerar-pedidos" /><span>Criar ordens dos itens de pedidos que o estoque não cobre</span></label>
         <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_reposicao !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_reposicao: v === true })} data-testid="cfg-gerar-reposicao" /><span>Criar ordens de reposição pelo limite do estoque mínimo</span></label>
@@ -118,6 +100,6 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
           <SelectContent>{LIMPEZA_QUANDO.map(q => <SelectItem key={q.id} value={q.id}>{q.rotulo}</SelectItem>)}</SelectContent></Select>
       </div>)}
     </CardContent></Card>
-    <div className="flex justify-end lg:col-span-2"><Button onClick={salvar} disabled={salvando || alterandoPiloto}>{salvando ? "Salvando..." : "Salvar configuração"}</Button></div>
+    <div className="flex justify-end lg:col-span-2"><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando..." : "Salvar configuração"}</Button></div>
   </div>;
 }

@@ -26,9 +26,9 @@ Deno.serve(async (req) => {
 
   const corpo = Corpo.safeParse(await req.json().catch(() => ({})))
   if (!corpo.success) return json({ error: 'Dados inválidos', campos: corpo.error.flatten().fieldErrors }, 400)
-  let empresas: string[], somenteReplanejar = false
+  let empresas: string[]
   if (!authenticateCronRequest(req)) {
-    const { data, error } = await admin.from('producao_config').select('estabelecimento_id').eq('piloto_automatico', true)
+    const { data, error } = await admin.from('producao_config').select('estabelecimento_id')
     if (error) return json({ error: 'Não foi possível ler a configuração da produção' }, 500)
     empresas = (data ?? []).map((c) => c.estabelecimento_id)
   } else {
@@ -39,9 +39,7 @@ Deno.serve(async (req) => {
     if (error || !claims?.claims?.sub) return json({ error: 'Unauthorized' }, 401)
     const [interno, empresa] = await Promise.all([usuario.rpc('is_usuario_interno', { _uid: claims.claims.sub }), usuario.rpc('get_auth_user_estabelecimento_id')])
     if (interno.error || empresa.error || interno.data !== true || !empresa.data) return json({ error: 'Acesso negado' }, 403)
-    const { data: cfg } = await admin.from('producao_config').select('piloto_automatico').eq('estabelecimento_id', empresa.data).maybeSingle()
-    somenteReplanejar = corpo.data.origem === 'producao' && !cfg?.piloto_automatico
-    empresas = cfg?.piloto_automatico || somenteReplanejar ? [empresa.data as string] : []
+    empresas = [empresa.data as string]
   }
 
   const hoje = hojeEmSaoPaulo(), resultados: { ajustado: boolean; criadas: number; resumo?: string; erro?: string }[] = []
@@ -54,7 +52,7 @@ Deno.serve(async (req) => {
     let criadas = 0
     try {
       let dados = await carregar(id)
-      const novas = somenteReplanejar ? [] : ordensAGerar(dados, hoje)
+      const novas = ordensAGerar(dados, hoje)
       if (novas.length) {
         const { data, error } = await admin.rpc('producao_gerar_ordens_servico', { p_estabelecimento: id, p_itens: novas })
         if (error) throw error

@@ -15,7 +15,7 @@ const sb = supabase as any;
  * placement, overtime or the orders of the day change. A sequence approved by hand is never overwritten.
  */
 export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje: string, estabelecimentoId: string | null | undefined, recarregar: () => unknown) {
-  const pendentes = useMemo(() => (dados?.config.piloto_automatico ? ordensAGerar(dados, hoje).length : 0), [dados, hoje]);
+  const pendentes = useMemo(() => (dados ? ordensAGerar(dados, hoje).length : 0), [dados, hoje]);
   const pedido = useRef("");
   useEffect(() => {
     if (!dados || !pendentes) return;
@@ -27,7 +27,7 @@ export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje
 
   const liberado = useRef("");
   useEffect(() => {
-    if (!dados || !estabelecimentoId || !dados.config.piloto_automatico || pendentes) return;
+    if (!dados || !estabelecimentoId || pendentes) return;
     const entrada = montarEntrada(dados, hoje), ciclo = cicloDoDia(agendaProducao(planejar(entrada), entrada), entrada, hoje, dados.requisicoes);
     const atual = (dados.diasAprovados ?? []).find(a => a.data === hoje), assinatura = assinaturaDoDia(dados, hoje, ciclo);
     if (atual ? !atual.automatico || atual.assinatura === assinatura : !ciclo.itens.length) return;

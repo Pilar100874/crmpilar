@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, Factory, FileText, Layers, PackageSearch, Sparkles, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +9,7 @@ import { Chip, duracao, nomesDe, SeloMotivo, Titulo } from "@/components/produca
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
+import OrdensProducao from "./OrdensProducao";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
@@ -36,8 +37,9 @@ const VISOES = [
   ["materias", "Matérias-primas", Boxes],
   ["conferencia", "Conferir matéria-prima", PackageSearch],
   ["ficha", "Ficha completa", FileText],
+  ["historico", "Histórico de ordens", Factory],
 ] as const;
-const VISOES_SEM_DIA = new Set(["conferencia", "ficha"]);
+const VISOES_SEM_DIA = new Set(["conferencia", "ficha", "historico"]);
 const DIAS_NA_BARRA = 7;
 
 /** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
@@ -91,6 +93,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}</TabsTrigger>)}</TabsList>
     <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
     <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
+    <TabsContent value="historico"><OrdensProducao embedded rotina /></TabsContent>
 
     {usaDia && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>

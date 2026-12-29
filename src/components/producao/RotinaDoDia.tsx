@@ -58,7 +58,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     const e = montarEntrada(novos, hoje), p = planejar(e), c = cicloDoDia(agendaProducao(p, e), e, dia, novos.requisicoes);
     const m = mudancasDoInicio(plano, p, ciclo.itens, c.itens);
     const linhas = m.ordens.map(o => `OP nº ${o.numero}: ${o.antes ? dataBr(o.antes) : "sem previsão"} → ${o.depois ? dataBr(o.depois) : "sem previsão"}${o.atraso ? " · prazo em risco" : ""}; máquinas: ${o.maquinasDepois.map(nomes.maquina).join(", ") || "aguardando"}.`);
-    setAviso({ texto: [...linhas, m.equipeMudou ? "A equipe, os horários ou a sequência do dia serão atualizados." : "", !linhas.length && !m.equipeMudou ? "Não há mudança prevista nas datas, máquinas ou sequência." : "", dados.config.piloto_automatico ? "Após registrar, o sistema replaneja automaticamente, preservando as entregas programadas." : "O piloto está desligado: esta é uma simulação; o plano salvo não será reorganizado automaticamente."].filter(Boolean).join("\n"), responder });
+    setAviso({ texto: [...linhas, m.equipeMudou ? "A equipe, os horários ou a sequência do dia serão atualizados." : "", !linhas.length && !m.equipeMudou ? "Não há mudança prevista nas datas, máquinas ou sequência." : "", "Após registrar, o sistema replaneja automaticamente, preservando as entregas programadas."].filter(Boolean).join("\n"), responder });
   });
   const [excluir, setExcluir] = useState<Exclusao | null>(null);
   const [futura, setFutura] = useState({ funcionario: "", de: "", ate: "", motivo: "" });

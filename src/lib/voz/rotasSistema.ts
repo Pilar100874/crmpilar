@@ -78,7 +78,7 @@ export const ROTAS_SISTEMA: RotaSistema[] = [
   // ============ Menu Principal - Vendas ============
   { path: "/monitor-pedidos", titulo: "Monitor de Pedidos", aliases: ["monitoramento de pedidos", "aprovação de pedidos", "pedidos aguardando aprovação", "pedidos a faturar"] },
   { path: "/producao/encarregado?aba=producao&novo=1", titulo: "Nova Ordem", aliases: ["criar ordem de produção", "nova ordem de produção", "nova ordem"] },
-  { path: "/producao/encarregado?aba=rotina&rotinaVer=historico", titulo: "Histórico de Ordens de Produção", aliases: ["ordem de produção", "ordens de produção", "histórico de ordens"] },
+  { path: "/producao/encarregado?aba=rotina&ver=historico", titulo: "Histórico de Ordens de Produção", aliases: ["ordem de produção", "ordens de produção", "histórico de ordens"] },
   { path: "/producao/encarregado", titulo: "Mesa do Encarregado", aliases: ["mesa do encarregado", "encarregado", "o que produzir", "fila de produção", "prioridades da produção", "sequência da produção", "pedidos e reposições da produção", "acompanhamento da produção"] },
   { path: "/producao/encarregado?aba=materias", titulo: "Matéria-prima Faltante da Produção", aliases: ["matéria-prima faltante", "falta de material", "materiais faltantes da produção"] },
   { path: "/producao/encarregado?aba=ocorrencias", titulo: "Paradas e Faltas Futuras", aliases: ["faltas futuras", "manutenção programada", "paradas de máquinas", "máquina parada da produção"] },
