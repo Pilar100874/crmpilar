@@ -47,8 +47,21 @@ describe('tempoLivreRotina', () => {
     expect(resumo.comTempoLivre).toBe(2);
     expect(resumo.pessoas.map(p => p.id)).toEqual(['f2', 'f1']);
     expect(resumo.pessoas[0]).toMatchObject({ id: 'f2', minutosProducao: 0, minutosAvulsos: 0, minutosLivres: 540 });
-    expect(resumo.pessoas[1]).toMatchObject({ id: 'f1', minutosProducao: 300, minutosAvulsos: 60, minutosLivres: 180 });
+    expect(resumo.pessoas[1]).toMatchObject({ id: 'f1', minutosProducao: 300, minutosAvulsos: 60, minutosLivres: 180, livreAPartirDe: null });
     expect(resumo.totalMinutosLivres).toBe(720);
+  });
+
+  it('informa o horário em que o funcionário fica livre após o último serviço de produção', () => {
+    const d = dadosBase();
+    const item = { inicio: '07:00', fim: '12:44' } as any;
+    const resumo = ocupacaoPessoasNoDia(
+      { pessoas: [{ id: 'f1', minutos: 284, itens: [{ item, responsavel: true }] }], livres: ['f2'], ausentes: [] },
+      d.config,
+      '2026-01-05',
+      [],
+    );
+    expect(resumo.pessoas.find(p => p.id === 'f1')?.livreAPartirDe).toBe('12:44');
+    expect(resumo.pessoas.find(p => p.id === 'f2')?.livreAPartirDe).toBeNull();
   });
 
   it('lista estoques mínimos abaixo do mínimo que a regra automática ainda não lançou por estarem acima do percentual', () => {

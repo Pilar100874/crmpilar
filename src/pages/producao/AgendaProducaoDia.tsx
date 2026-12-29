@@ -11,6 +11,7 @@ import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/
 import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
+import { PlanejarTempoLivreRapido } from "@/components/producao/PlanejarTempoLivreRapido";
 import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import OrdensProducao from "./OrdensProducao";
 import { useDadosProducao } from "@/hooks/useProducao";
@@ -116,7 +117,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}</TabsTrigger>)}</TabsList>
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}{id === "pessoas" && !!ocupacao?.comTempoLivre && <span className="rounded-full bg-warning/20 px-1.5 text-[11px] font-semibold text-warning">{ocupacao.comTempoLivre} livre(s)</span>}</TabsTrigger>)}</TabsList>
     <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
     <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
     <TabsContent value="historico"><OrdensProducao embedded rotina /></TabsContent>
@@ -146,6 +147,15 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
+      {visao !== "pessoas" && ocupacao && ocupacao.comTempoLivre > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5" data-testid="agenda-alerta-tempo-livre">
+          <p className="min-w-0 flex-1 basis-56 text-xs sm:text-sm">
+            <b className="font-semibold text-foreground">{ocupacao.comTempoLivre} funcionário(s) com tempo livre neste dia ({duracao(ocupacao.totalMinutosLivres)})</b>
+            <span className="text-muted-foreground"> — defina serviços avulsos, adiante estoque mínimo ou lance uma Nova Ordem.</span>
+          </p>
+          <Button size="sm" className="h-8 text-xs" onClick={() => mudar("ver", "pessoas")} data-testid="ir-planejar-tempo-livre">Planejar tempo livre</Button>
+        </section>
+      )}
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-tempos">
         <Titulo lado={!!ciclo.trocasBobina && <Chip>{ciclo.trocasBobina} troca(s) de bobina durante a produção</Chip>}><Clock className="mr-1 inline h-4 w-4 text-primary" />Para onde vai o tempo do dia</Titulo>
         <BarraCiclo partes={partesDoDia} legenda />
@@ -179,21 +189,31 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
 
         <TabsContent value="pessoas" className="space-y-3">
           {ocupacao && ocupacao.comTempoLivre > 0 && (
-            <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3" data-testid="agenda-tempo-livre-aviso">
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="text-sm font-semibold text-foreground">{ocupacao.comTempoLivre} funcionário(s) com tempo livre neste dia ({duracao(ocupacao.totalMinutosLivres)})</p>
-                <p className="text-xs text-muted-foreground">Defina em cada cartão o que fazer no tempo restante: serviço avulso, adiantar estoque mínimo ou lançar Nova Ordem.</p>
-              </div>
-              <Button size="sm" variant="outline" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
-            </section>
+            <PlanejarTempoLivreRapido
+              dados={data}
+              dia={dia}
+              hoje={hoje}
+              estabelecimentoId={estabelecimentoId}
+              usuarioId={usuarioId ?? null}
+              pessoasComTempoLivre={ocupacao.pessoas.filter(p => p.minutosLivres > 0)}
+              totalMinutosLivres={ocupacao.totalMinutosLivres}
+              recarregar={recarregar}
+            />
           )}
           <div className="grid gap-2 lg:grid-cols-2">{(ocupacao?.pessoas ?? []).map(p => {
-            const ocupado = p.minutosProducao + p.minutosAvulsos;
-            const uso = p.capacidade ? Math.min(100, (ocupado / p.capacidade) * 100) : 100;
+            const pctProd = p.capacidade ? Math.min(100, (p.minutosProducao / p.capacidade) * 100) : 0;
+            const pctAvulso = p.capacidade ? Math.min(100 - pctProd, (p.minutosAvulsos / p.capacidade) * 100) : 0;
             return <section key={p.id} className="min-w-0 space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pessoa">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><UserRound className="h-4 w-4" /></span>
-                <h2 className="min-w-0 flex-1 basis-32 break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2>
+                <div className="min-w-0 flex-1 basis-32">
+                  <h2 className="break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2>
+                  {p.minutosLivres > 0 && (
+                    <p className="text-[11px] font-medium text-warning">
+                      {p.livreAPartirDe ? `Livre a partir das ${p.livreAPartirDe}` : "Livre o dia todo"}
+                    </p>
+                  )}
+                </div>
                 <Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre` : "Turno completo"}</Chip>
                 {p.minutosLivres > 0 && (
                   <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" data-testid="definir-tempo-livre" onClick={() => setDefinindo({ funcionarioId: p.id, minutosLivres: p.minutosLivres })}>
@@ -203,11 +223,14 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
               </div>
               {p.capacidade > 0 && (
                 <div className="space-y-1 text-[11px] text-muted-foreground">
-                  <Progress value={uso} className="h-1.5" />
-                  <p className="flex flex-wrap gap-x-2">
-                    <span>Produção: <b className="font-medium text-foreground">{p.minutosProducao ? duracao(p.minutosProducao) : "—"}</b></span>
-                    {p.minutosAvulsos > 0 && <span>Avulsos: <b className="font-medium text-foreground">{duracao(p.minutosAvulsos)}</b></span>}
-                    <span>Turno: {duracao(p.capacidade)}</span>
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`Produção ${duracao(p.minutosProducao)}, Avulsos ${duracao(p.minutosAvulsos)}, Livre ${duracao(p.minutosLivres)}`}>
+                    {pctProd > 0 && <span className="bg-primary" style={{ width: `${pctProd}%` }} />}
+                    {pctAvulso > 0 && <span className="bg-info" style={{ width: `${pctAvulso}%` }} />}
+                  </div>
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" />Produção: <b className="font-medium text-foreground">{p.minutosProducao ? duracao(p.minutosProducao) : "—"}</b></span>
+                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-info" />Avulsos: <b className="font-medium text-foreground">{p.minutosAvulsos ? duracao(p.minutosAvulsos) : "—"}</b></span>
+                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-muted-foreground/30" />Livre: <b className="font-medium text-foreground">{p.minutosLivres ? duracao(p.minutosLivres) : "0 min"}</b></span>
                   </p>
                 </div>
               )}

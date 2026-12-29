@@ -12,6 +12,8 @@ export interface OcupacaoPessoaDia {
   minutosAvulsos: number;
   capacidade: number;
   minutosLivres: number;
+  /** Clock time (HH:MM) when the employee's last production task finishes, or null when free all day. */
+  livreAPartirDe: string | null;
 }
 
 export interface ResumoTempoLivreDia {
@@ -50,7 +52,9 @@ export function ocupacaoPessoasNoDia(
       const minutosProducao = prod?.minutos ?? 0;
       const minutosAvulsos = lista.reduce((s, a) => s + Math.max(0, Number(a.minutos) || 0), 0);
       const minutosLivres = Math.max(0, Math.round(capacidade - minutosProducao - minutosAvulsos));
-      return { id, itensProducao: prod?.itens ?? [], minutosProducao, atividades: lista, minutosAvulsos, capacidade, minutosLivres };
+      const fins = (prod?.itens ?? []).map(x => x.item.fim).sort();
+      const livreAPartirDe = minutosLivres > 0 && fins.length ? fins[fins.length - 1] : null;
+      return { id, itensProducao: prod?.itens ?? [], minutosProducao, atividades: lista, minutosAvulsos, capacidade, minutosLivres, livreAPartirDe };
     })
     .sort((a, b) => Number(b.minutosLivres > 0) - Number(a.minutosLivres > 0) || b.minutosLivres - a.minutosLivres || b.minutosProducao - a.minutosProducao || a.id.localeCompare(b.id));
   return {
