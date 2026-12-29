@@ -127,6 +127,8 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
           carga.set(a.id, (carga.get(a.id) ?? 0) + i.minutos);
         }
       }
+      // An extra person the supervisor placed on the machine covers a helper the recipe asks for and nobody was free to do.
+      i.faltamAjudantes = Math.max(0, i.faltamAjudantes - escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'extra').length);
       i.faltamPessoas += i.faltamAjudantes;
       for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; }
     }

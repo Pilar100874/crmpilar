@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, nomesDe, sb } from "@/components/producao/comum";
 import { Carregando, ErroCarga, EstadoVazio, FluxoPcp } from "@/components/producao/visual";
+import { pendenciasDoDia } from "@/lib/producao/liberacaoRotina";
 import { usePlanejamentoAutomatico } from "@/hooks/usePlanejamentoAutomatico";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
@@ -50,6 +51,7 @@ export default function ProducaoTv() {
   // Today's sequence only goes on the board after the supervisor approved it in the day routine.
   const aprovacao = useMemo(() => (dados?.diasAprovados ?? []).find(a => a.data === hoje), [dados, hoje]);
   const aprovados = useMemo(() => lerItensAprovados(aprovacao?.itens), [aprovacao]);
+  const pendencias = useMemo(() => (dados && !aprovacao ? pendenciasDoDia(dados, hoje, hoje) : null), [dados, aprovacao, hoje]);
   const fechamento = useMemo(() => fechamentoDoDia(aprovados, apontamentos), [aprovados, apontamentos]);
 
   if (isLoading || !estabelecimentoId) return <Carregando />;
@@ -92,7 +94,7 @@ export default function ProducaoTv() {
 
     <div className={cn("flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm sm:text-base", aprovacao ? "border-success/40 bg-success/5" : "border-warning/50 bg-warning/10")} data-testid="tv-aprovacao">
       {aprovacao ? <><CheckCircle2 className="h-5 w-5 shrink-0 text-success" /><p className="min-w-0 flex-1 basis-56"><strong>{aprovacao.automatico ? "Sequência de hoje liberada automaticamente" : "Sequência de hoje aprovada"}</strong>{!aprovacao.automatico && aprovacao.aprovador ? ` por ${aprovacao.aprovador}` : ""} às {new Date(aprovacao.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. Ao terminar cada serviço, aponte a produção e a perda.</p></>
-        : <><CircleAlert className="h-5 w-5 shrink-0 text-warning" /><p className="min-w-0 flex-1 basis-56"><strong>O sistema está preparando a sequência de hoje.</strong> Ela é liberada sozinha assim que houver serviço planejado; o que aparece abaixo já é o planejamento atual.</p>{!cheia && <Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=rotina">Abrir a rotina do dia</Link></Button>}</>}
+        : <><CircleAlert className="h-5 w-5 shrink-0 text-warning" /><p className="min-w-0 flex-1 basis-56">{pendencias && !pendencias.liberavel ? <><strong>Produção de hoje ainda não liberada.</strong> O encarregado precisa {[pendencias.equipe.length ? `completar a equipe de ${pendencias.equipe.length} serviço(s)` : "", pendencias.tempoLivre.length ? `definir o que ${pendencias.tempoLivre.length} funcionário(s) com tempo livre vão fazer` : ""].filter(Boolean).join(" e ")} na Rotina do Dia; o que aparece abaixo é só o planejamento atual.</> : <><strong>O sistema está preparando a sequência de hoje.</strong> Ela é liberada sozinha assim que houver serviço planejado; o que aparece abaixo já é o planejamento atual.</>}</p>{!cheia && <Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=rotina">Abrir a rotina do dia</Link></Button>}</>}
     </div>
 
     <section className="space-y-3 rounded-xl border bg-card p-3 shadow-sm sm:p-4" aria-label="Atenção do encarregado" data-testid="tv-alertas">

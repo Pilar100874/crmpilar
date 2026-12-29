@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarDays, CircleCheck, Lock, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/components/producao/comum";
+import { CompletarEquipeDialog } from "@/components/producao/CompletarEquipeDialog";
 import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
@@ -19,6 +20,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
 import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada, type AtividadeRotinaProducao } from "@/lib/producao/dadosProducao";
+import { pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
 import { planejar } from "@/lib/producao/planejamento";
 import { ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
 import { cn } from "@/lib/utils";
@@ -67,6 +69,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const [definindo, setDefinindo] = useState<{ funcionarioId: string; minutosLivres: number } | null>(null);
   const [excluirAtividade, setExcluirAtividade] = useState<AtividadeRotinaProducao | null>(null);
+  const [completando, setCompletando] = useState<EquipeIncompleta | null>(null);
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
@@ -88,6 +91,11 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   const ocupacao = useMemo(() => (ciclo && data && dia ? ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis) : null), [ciclo, data, dia, atividadesVisiveis]);
+  // The release gate always looks at the whole day, whatever sector is being shown.
+  const cicloGeral = useMemo(() => (!doSetor ? ciclo : base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes) : null), [doSetor, ciclo, base, data, dia]);
+  const pendencias = useMemo(() => (cicloGeral && data && dia ? pendenciasDaLiberacao(cicloGeral, data.config, dia, data.atividadesRotina ?? []) : null), [cicloGeral, data, dia]);
+  const livresGeral = useMemo(() => new Map(cicloGeral && data && dia ? ocupacaoPessoasNoDia(cicloGeral, data.config, dia, data.atividadesRotina ?? []).pessoas.map(p => [p.id, p.minutosLivres] as [string, number]) : []), [cicloGeral, data, dia]);
+  const diasPendentes = useMemo(() => new Set(base && data ? dias.slice(0, 21).filter(d => !pendenciasDaLiberacao(cicloDoDia(base.agenda, base.e, d, data.requisicoes), data.config, d, data.atividadesRotina ?? []).liberavel) : []), [base, data, dias]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   const removerAtividade = async () => {
@@ -114,6 +122,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const limpezaDoDia = ciclo ? ciclo.tempos.limpeza + ciclo.maquinas.reduce((s, m) => s + m.limpezaFimDia, 0) : 0;
   const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
   const usaDia = !VISOES_SEM_DIA.has(visao);
+  const liberacaoHoje = (data.diasAprovados ?? []).find(a => a.data === hoje);
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
@@ -137,7 +146,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <div className="grid grid-cols-4 gap-1 sm:grid-cols-7">{dias.slice(inicioBarra, inicioBarra + DIAS_NA_BARRA).map(d => <button key={d} type="button" aria-pressed={d === dia} onClick={() => mudar("dia", d)} data-testid="agenda-dia-botao"
           className={cn("relative min-w-0 rounded-lg border px-1 py-1.5 text-center text-xs transition-colors", d === dia ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/40 hover:bg-muted/50")}>
           <span className="block truncate font-medium">{d === hoje ? "Hoje" : SEMANA[new Date(d + "T00:00:00Z").getUTCDay()].slice(0, 3)}</span><span className="block truncate opacity-80">{dataBr(d).slice(0, 5)}</span>
-          {problemas.has(d) && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" title="Dia com falta de material ou de gente" />}
+          {problemas.has(d) ? <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" title="Dia com falta de material ou de gente" /> : diasPendentes.has(d) && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-warning" title="Dia com ajustes pendentes para liberar a produção" data-testid="agenda-dia-pendente" />}
         </button>)}</div>
       </section>
 
@@ -147,13 +156,32 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
-      {visao !== "pessoas" && ocupacao && ocupacao.comTempoLivre > 0 && (
-        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2.5" data-testid="agenda-alerta-tempo-livre">
-          <p className="min-w-0 flex-1 basis-56 text-xs sm:text-sm">
-            <b className="font-semibold text-foreground">{ocupacao.comTempoLivre} funcionário(s) com tempo livre neste dia ({duracao(ocupacao.totalMinutosLivres)})</b>
-            <span className="text-muted-foreground"> — defina serviços avulsos, adiante estoque mínimo ou lance uma Nova Ordem.</span>
-          </p>
-          <Button size="sm" className="h-8 text-xs" onClick={() => mudar("ver", "pessoas")} data-testid="ir-planejar-tempo-livre">Planejar tempo livre</Button>
+      {pendencias && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
+        <section className={cn("space-y-2 rounded-xl border-2 p-3", pendencias.liberavel ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel}>
+          <div className="flex flex-wrap items-start gap-2">
+            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", pendencias.liberavel ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{pendencias.liberavel ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
+            <div className="min-w-0 flex-1 basis-56">
+              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção de hoje liberada" : "Tudo ajustado: liberando a produção de hoje") : "Tudo ajustado para este dia") : dia === hoje ? "Produção de hoje bloqueada: faltam ajustes" : "Ajustes pendentes para liberar este dia"}</h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
+                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}; a sequência já aparece na TV da produção.` : "Equipes completas e todo o tempo dos funcionários planejado.") : "Equipes completas e tempo dos funcionários planejado. O dia será liberado sozinho quando chegar."
+                : dia === hoje ? (liberacaoHoje ? "A sequência liberada antes continua na TV, mas só será atualizada com o novo planejamento depois que você resolver os itens abaixo." : "A sequência só vai para a TV da produção depois que você resolver os itens abaixo.") : "Resolva com antecedência: este dia só será liberado para a produção quando os itens abaixo estiverem ajustados."}</p>
+            </div>
+          </div>
+          <ul className="space-y-1.5">
+            <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-equipe">
+              {pendencias.equipe.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}
+              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">1. Equipes das máquinas</b> — {pendencias.equipe.length ? `${pendencias.equipe.length} serviço(s) com gente faltando` : "todas completas"}</p>
+              {pendencias.equipe.length > 0 && <div className="w-full space-y-1">{pendencias.equipe.map(x => <div key={`${x.ordemId}-${x.maquinaId}-${x.etapa}-${x.inicio}`} className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
+                <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(x.maquinaId)}</b> · OP nº {x.numero} · {x.inicio} – {x.fim} · <span className="font-semibold text-destructive">faltam {x.faltam} pessoa(s)</span></p>
+                <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setCompletando(x)} data-testid="liberacao-completar-equipe"><UserRound className="mr-1 h-3.5 w-3.5" />Completar equipe</Button>
+              </div>)}</div>}
+            </li>
+            <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-tempo-livre">
+              {pendencias.tempoLivre.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}
+              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">2. Tempo livre dos funcionários</b> — {pendencias.tempoLivre.length ? `${pendencias.tempoLivre.length} funcionário(s) sem atividade definida (${duracao(pendencias.minutosLivres)})` : "todo planejado"}</p>
+              {pendencias.tempoLivre.length > 0 && (visao !== "pessoas" || setor !== "todos") && <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.set("ver", "pessoas"); n.delete("setor"); return n; }, { replace: true })} data-testid="ir-planejar-tempo-livre">Planejar tempo livre</Button>}
+            </li>
+          </ul>
         </section>
       )}
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-tempos">
@@ -254,7 +282,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
             </section>;
           })}</div>
           {!(ocupacao?.pessoas.length) && <EstadoVazio icone={Users} titulo="Nenhuma pessoa escalada neste dia">Vincule os operadores habilitados no cadastro de cada máquina para o sistema montar as equipes.</EstadoVazio>}
-          {!!equipeIncompleta && <p className="rounded-lg border border-warning/40 bg-warning/5 p-2.5 text-sm"><TriangleAlert className="mr-1 inline h-4 w-4 text-warning" />{equipeIncompleta} serviço(s) estão com menos gente do que a máquina pede. Veja em Sequência por máquina quais são.</p>}
+          
           {!!ciclo.ausentes.length && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="agenda-ausentes"><Titulo><UserX className="mr-1 inline h-4 w-4 text-warning" />Faltas informadas neste dia ({ciclo.ausentes.length})</Titulo><p className="break-words text-sm">{ciclo.ausentes.map(nomes.pessoa).join(", ")}</p></section>}
         </TabsContent>
 
@@ -294,6 +322,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         recarregar={recarregar}
       />
     )}
+    {dia && <CompletarEquipeDialog item={completando} aoFechar={() => setCompletando(null)} dados={data} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} livres={livresGeral} recarregar={recarregar} />}
     <DeleteConfirmDialog
       open={!!excluirAtividade}
       onOpenChange={open => !open && setExcluirAtividade(null)}
@@ -330,7 +359,8 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       </div>
       {!!i.apoios?.length && <p className="break-words text-xs"><b>Ajudantes: </b>{i.apoios.map(a => `${nomes!.pessoa(a.id)} — ${a.servico}`).join(', ')}</p>}
       {(i.faltamPessoas > 0 || i.atrasoDias > 0 || semMat) && <div className="flex flex-wrap gap-1">
-        {i.faltamPessoas > 0 && <Chip tom="aviso">Faltam {i.faltamPessoas} pessoa(s) na equipe</Chip>}
+        {i.faltamPessoas > 0 && <Chip tom="ruim">Faltam {i.faltamPessoas} pessoa(s) na equipe</Chip>}
+        {i.faltamPessoas > 0 && <Button size="sm" className="h-6 px-2 text-[11px]" data-testid="servico-completar-equipe" onClick={() => setCompletando({ ordemId: i.ordemId, numero: i.numero, produtoId: i.produtoId, maquinaId: i.maquinaId, etapa: i.etapa, inicio: i.inicio, fim: i.fim, faltam: i.faltamPessoas, faltamAjudantes: i.faltamAjudantes ?? 0 })}>Completar equipe</Button>}
         {i.atrasoDias > 0 && <Chip tom="aviso">Termina {i.atrasoDias} dia(s) depois do prazo</Chip>}
         {semMat && <Chip tom="ruim">Matéria-prima não cobre este dia</Chip>}
       </div>}

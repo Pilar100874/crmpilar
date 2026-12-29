@@ -4,6 +4,7 @@ import { agendaProducao, cicloDoDia } from "@/lib/producao/agendaProducao";
 import { montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { ordensAGerar } from "@/lib/producao/geracaoOrdens";
 import { planejar } from "@/lib/producao/planejamento";
+import { pendenciasDaLiberacao } from "@/lib/producao/liberacaoRotina";
 import { assinaturaDoDia, itensDaLiberacao, lerItensAprovados } from "@/lib/producao/rotinaDoDia";
 import { rodarPilotoAutomatico } from "./useProducao";
 
@@ -11,7 +12,7 @@ const sb = supabase as any;
 
 /**
  * Keeps the automatic planning going while a production screen is open: asks the server to create the orders the
- * plan still lacks and releases today's sequence by itself — again whenever an absence, a stopped machine, a
+ * plan still lacks and releases today's sequence by itself, once the supervisor has completed every team and assigned all idle shift time — again whenever an absence, a stopped machine, a
  * placement, overtime or the orders of the day change. A sequence approved by hand is never overwritten.
  */
 export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje: string, estabelecimentoId: string | null | undefined, recarregar: () => unknown) {
@@ -31,6 +32,8 @@ export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje
     const entrada = montarEntrada(dados, hoje), ciclo = cicloDoDia(agendaProducao(planejar(entrada), entrada), entrada, hoje, dados.requisicoes);
     const atual = (dados.diasAprovados ?? []).find(a => a.data === hoje), assinatura = assinaturaDoDia(dados, hoje, ciclo);
     if (atual ? !atual.automatico || atual.assinatura === assinatura : !ciclo.itens.length) return;
+    // Nothing is released (or released again) while a team is short or someone still has unassigned shift time.
+    if (!pendenciasDaLiberacao(ciclo, dados.config, hoje, dados.atividadesRotina ?? []).liberavel) return;
     if (liberado.current === assinatura) return;
     liberado.current = assinatura;
     void (async () => {
