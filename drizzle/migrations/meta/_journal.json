@@ -1240,6 +1240,13 @@
       "when": 1798499896604,
       "tag": "0176_producao_planejamento_automatico_completo",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798503683353,
+      "tag": "0177_producao_limite_percentual_reposicao",
+      "breakpoints": true
     }
   ]
 }

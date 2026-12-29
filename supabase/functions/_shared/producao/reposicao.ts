@@ -6,7 +6,7 @@ export interface ComprometidoPedidos { produtoId: string; unidadeId: string | nu
  * took, plus what is being produced into that unit, is below the unit's minimum; rounded up to the production lot.
  * An order without unit counts against the product's only unit with a minimum, never against several.
  */
-export function sugerirReposicao(saldos: SaldoReposicao[], abertas: { produtoId: string; reposicaoUnidadeId: string | null; restante: number }[], lotes: Record<string, number> = {}, comprometidos: ComprometidoPedidos[] = []): SugestaoReposicao[] {
+export function sugerirReposicao(saldos: SaldoReposicao[], abertas: { produtoId: string; reposicaoUnidadeId: string | null; restante: number }[], lotes: Record<string, number> = {}, comprometidos: ComprometidoPedidos[] = [], limitePercentual = 100): SugestaoReposicao[] {
   const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
   const comMinimo = saldos.filter(s => s.minimo > 0);
   return comMinimo.flatMap(s => {
@@ -15,6 +15,8 @@ export function sugerirReposicao(saldos: SaldoReposicao[], abertas: { produtoId:
     const comprometido = comprometidos.reduce((t, c) => t + (c.produtoId === s.produtoId && (c.unidadeId === s.unidadeId || (c.unidadeId == null && unica)) ? Math.max(0, c.quantidade) : 0), 0);
     const falta = s.minimo - s.saldo + comprometido - emProducao;
     if (falta <= 1e-9) return [];
+    const saldoConsiderado = s.saldo - comprometido + emProducao;
+    if (saldoConsiderado > s.minimo * limitePercentual / 100 + 1e-9) return [];
     const lote = lotes[s.produtoId] > 0 ? lotes[s.produtoId] : 1;
     return [{ ...s, emProducao, comprometido, sugerido: Math.ceil(falta / lote - 1e-9) * lote, detalhe: `Saldo ${n(s.saldo)}${comprometido ? ` − ${n(comprometido)} em pedidos aprovados` : ''}${emProducao ? ` + ${n(emProducao)} em produção` : ''} · mínimo ${n(s.minimo)}` }];
   });

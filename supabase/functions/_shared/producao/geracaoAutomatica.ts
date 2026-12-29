@@ -25,6 +25,7 @@ export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
       ...necessidadesDePedidos(d).map(n => ({ produtoId: n.produtoId, reposicaoUnidadeId: n.unidadeId ?? unidadeUnica(n.produtoId), restante: n.quantidade }))],
     Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),
     d.comprometidos ?? [],
+    d.config.reposicao_limite_percentual ?? 50,
   ).map(s => { const ajuste = d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`); return ajuste?.quantidade != null ? { ...s, sugerido: Number(ajuste.quantidade) } : s; });
 }
 

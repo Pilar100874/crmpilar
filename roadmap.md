@@ -267,3 +267,7 @@
 - [x] Liberar a sequência do dia na TV automaticamente e liberar de novo ao mudar falta, máquina parada, escala ou hora extra.
 - [x] Documento de acompanhamento de metas em PDF para o supervisor (Rotina do dia e Metas x Produzido).
 - [x] 223 testes do PCP; Rotina e TV conferidas em 1280 e 411 com dados reais.
+
+## Limite percentual de reposição
+- [x] Campo percentual editável persistente (0 a 100) e regra compartilhada no planejamento e piloto publicado.
+- [x] 220 testes passaram, incluindo limite, cobertura e lote; edição, validação, salvar/recarregar e três larguras conferidos na tela. Inicialmente 50%, editável pelo usuário; ordens existentes preservadas.

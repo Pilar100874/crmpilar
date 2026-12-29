@@ -1,0 +1,2 @@
+ALTER TABLE public.producao_config ADD COLUMN reposicao_limite_percentual numeric NOT NULL DEFAULT 50 CHECK (reposicao_limite_percentual >= 0 AND reposicao_limite_percentual <= 100);
+COMMENT ON COLUMN public.producao_config.reposicao_limite_percentual IS 'Creates minimum-stock replenishment only when effective stock (on hand minus committed plus covered production) is at or below this percentage of the minimum. Replenishes to the full minimum, rounded to the production lot.';

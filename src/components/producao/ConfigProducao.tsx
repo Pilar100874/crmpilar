@@ -20,11 +20,12 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
     if (!Number.isInteger(c.prazo_padrao_dias) || c.prazo_padrao_dias < 1) return toast.error("Informe um prazo padrão de pelo menos 1 dia");
     if (c.hora_fim <= c.hora_inicio) return toast.error("O fim do turno deve ser depois do início");
     if (!c.dias_semana.length) return toast.error("Marque ao menos um dia de trabalho");
+    if (!Number.isFinite(c.reposicao_limite_percentual ?? 50) || (c.reposicao_limite_percentual ?? 50) < 0 || (c.reposicao_limite_percentual ?? 50) > 100) return toast.error("Informe um percentual de reposição entre 0 e 100");
     setSalvando(true);
-    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
+    const { gerar_ordens_pedidos = true, gerar_ordens_reposicao = true, reposicao_limite_percentual = 50, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho } = c;
     const custos = { custo_hora_operador: Number(c.custo_hora_operador) || 0, adicional_hora_extra_pct: Number(c.adicional_hora_extra_pct) || 0, adicional_folga_pct: Number(c.adicional_folga_pct) || 0 };
     if (Object.values(custos).some(v => v < 0)) { setSalvando(false); return toast.error("Os valores do custo da hora extra não podem ser negativos"); }
-    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
+    let { error } = await sb.from("producao_config").upsert({ estabelecimento_id: estabelecimentoId, gerar_ordens_pedidos, gerar_ordens_reposicao, reposicao_limite_percentual, piloto_automatico, hora_inicio, hora_fim, intervalo_minutos, dias_semana, antecedencia_materia_horas, max_hora_extra_dia_minutos, prazo_padrao_dias, prazo_dias_trabalho, ...custos, updated_at: new Date().toISOString() });
     for (const m of dados.maquinas) {
       const l = limpezas[m.id], minutos = Math.max(0, Math.round(Number(l.minutos) || 0));
       if (!error && (minutos !== m.limpeza_minutos || l.quando !== m.limpeza_quando)) ({ error } = await sb.from("producao_maquinas").update({ limpeza_minutos: minutos, limpeza_quando: l.quando }).eq("id", m.id));
@@ -46,7 +47,12 @@ export function ConfigProducao({ dados, estabelecimentoId, recarregar }: { dados
       <p className="text-xs text-muted-foreground">Com o piloto automático ligado, o sistema cria as ordens de produção sozinho e já as coloca no planejamento dia a dia.</p>
       <div className="flex flex-col gap-2">
         <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_pedidos !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_pedidos: v === true })} data-testid="cfg-gerar-pedidos" /><span>Criar ordens dos itens de pedidos que o estoque não cobre</span></label>
-        <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_reposicao !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_reposicao: v === true })} data-testid="cfg-gerar-reposicao" /><span>Criar ordens de reposição quando o estoque fica abaixo do mínimo</span></label>
+        <label className="flex items-start gap-2 text-sm"><Checkbox className="mt-0.5" checked={c.gerar_ordens_reposicao !== false} onCheckedChange={v => setC({ ...c, gerar_ordens_reposicao: v === true })} data-testid="cfg-gerar-reposicao" /><span>Criar ordens de reposição pelo limite do estoque mínimo</span></label>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="cfg-reposicao-limite">Criar reposição ao atingir (%) do estoque mínimo</Label>
+        <Input id="cfg-reposicao-limite" type="number" min="0" max="100" step="1" className="h-8 max-w-32" value={Number.isFinite(c.reposicao_limite_percentual ?? 50) ? c.reposicao_limite_percentual ?? 50 : ""} onChange={e => setC({ ...c, reposicao_limite_percentual: e.target.value === "" ? NaN : Number(e.target.value) })} />
+        <p className="text-xs text-muted-foreground">Mínimo de 100 e limite de {Number.isFinite(c.reposicao_limite_percentual ?? 50) ? c.reposicao_limite_percentual ?? 50 : "—"}%: cria reposição quando o saldo considerado chega a {Number.isFinite(c.reposicao_limite_percentual ?? 50) ? c.reposicao_limite_percentual ?? 50 : "—"} ou menos, para completar 100 (respeitando o lote). Desconta pedidos comprometidos e soma a produção já coberta. Não altera ordens existentes nem a criação para pedidos de clientes.</p>
       </div>
       <Titulo>Turno de trabalho</Titulo>
       <div className="grid gap-2 sm:grid-cols-3">

@@ -26966,6 +26966,7 @@ export type Database = {
           piloto_ultima_execucao: string | null
           prazo_dias_trabalho: boolean
           prazo_padrao_dias: number
+          reposicao_limite_percentual: number
           updated_at: string
         }
         ComputedFields: never
@@ -26986,6 +26987,7 @@ export type Database = {
           piloto_ultima_execucao?: string | null
           prazo_dias_trabalho?: boolean
           prazo_padrao_dias?: number
+          reposicao_limite_percentual?: number
           updated_at?: string
         }
         Update: {
@@ -27005,6 +27007,7 @@ export type Database = {
           piloto_ultima_execucao?: string | null
           prazo_dias_trabalho?: boolean
           prazo_padrao_dias?: number
+          reposicao_limite_percentual?: number
           updated_at?: string
         }
         Relationships: [

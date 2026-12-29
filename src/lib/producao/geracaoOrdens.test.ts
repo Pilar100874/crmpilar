@@ -13,6 +13,12 @@ const pedido = (entrega: string | null = null) => ({ id: 'ped', criado: '2026-12
 const ordem = (mais: Partial<OrdemProducao>): OrdemProducao => ({ id: 'o1', numero: 1, produto_id: 'p', quantidade: 10, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: HOJE, data_necessaria: HOJE, status: 'aberta', orcamento_id: null, motivo: 'reposicao_estoque', motivo_detalhe: null, unidade_id: 'u', reposicao_unidade_id: 'u', sequencia: 1, maquina_id: null, observacoes: null, ...mais });
 
 describe('ordens criadas sozinhas pelo planejamento', () => {
+  it('o piloto usa o limite configurado para reposição sem limitar ordens de pedidos', () => {
+    const base = dados({ config: { ...CONFIG_PADRAO, reposicao_limite_percentual: 30 }, saldosUnidade: [{ produto_id: 'p', unidade_id: 'u', saldo: 50, estoque_minimo: 100 }] });
+    expect(ordensAGerar(base, HOJE)).toEqual([]);
+    expect(ordensAGerar({ ...base, config: { ...base.config, reposicao_limite_percentual: 70 } }, HOJE)).toMatchObject([{ reposicao_unidade_id: 'u', quantidade: 50 }]);
+    expect(ordensAGerar({ ...base, pedidosAbertos: [pedido()], saldosAcabados: [] }, HOJE).filter(o => o.orcamento_id)).toMatchObject([{ orcamento_id: 'ped', quantidade: 30 }]);
+  });
   it('cria a ordem do item de pedido que o estoque não cobre, com a data de entrega do cliente', () => {
     const [o, ...resto] = ordensAGerar(dados({ pedidosAbertos: [pedido('2027-01-08')], saldosAcabados: [{ produtoId: 'p', unidadeId: 'u', saldo: 12 }] }), HOJE);
     expect(resto).toHaveLength(0);
