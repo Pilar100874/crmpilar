@@ -33,7 +33,9 @@ export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: stri
   /** Where the minutes go: preparation paid, material change at the start, reel/material replenishments during the run and pure production. */
   setup?: number; trocaMaterial?: number; reposicoes?: number; minutosReposicao?: number; producao?: number;
   /** People the machine needs for this step, and the piece of each day it occupies (`inicio` = minutes of the day's capacity already used when it starts). */
-  operadores?: number; fatias?: { data: string; inicio: number; minutos: number }[] }
+  operadores?: number; fatias?: { data: string; inicio: number; minutos: number }[];
+  /** The order runs this step on several machines at the same time to avoid a delay: this machine's share of the quantity. */
+  quantidade?: number; dividida?: boolean }
 export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null;
   /** Stock left for this order after the earlier ones in the queue took theirs, and what it leaves for the next (negative = missing). */ saldoAntes?: number; saldoDepois?: number }
 export type BloqueioOrdem = 'sem_ficha' | 'sem_materia' | 'sem_maquina';
@@ -54,6 +56,8 @@ const minutosDe = (h: string) => { const [a, b] = h.split(':').map(Number); retu
 export const minutosDoTurno = (c: CalendarioProducao) => Math.max(0, minutosDe(c.horaFim) - minutosDe(c.horaInicio) - c.intervaloMinutos);
 /** An order counts as late when it ends after the needed date or cannot be produced at all. */
 export const ordemAtrasada = (o: OrdemPlanejada) => !!o.bloqueio || o.atrasoDias > 0;
+/** Machines an order runs on at the same time (shared quantity), when the planner split it to avoid a delay. */
+export const maquinasSimultaneas = (o: Pick<OrdemPlanejada, 'etapas'>) => [...new Set(o.etapas.filter(e => e.dividida).map(e => e.maquinaId))];
 
 interface Ponto { dia: number; min: number }
 const depois = (a: Ponto, b: Ponto) => (a.dia > b.dia || (a.dia === b.dia && a.min >= b.min) ? a : b);
@@ -85,8 +89,8 @@ export function planejar(e: EntradaPlano): Plano {
     return { min: Math.max(0, base - (m.limpezaQuando === 'fim_dia' ? m.limpezaMinutos : 0)) };
   };
   const cursor = new Map<string, Ponto>(), ultimo = new Map<string, { produtoId: string; materialId?: string }>();
-  const alocar = (m: MaquinaPlano, minutos: number, apartir: Ponto, operadores: number) => {
-    const p = depois(cursor.get(m.id) ?? { dia: 0, min: 0 }, apartir);
+  const alocar = (m: MaquinaPlano, minutos: number, apartir: Ponto, operadores: number, pontos: Map<string, Ponto> = cursor) => {
+    const p = depois(pontos.get(m.id) ?? { dia: 0, min: 0 }, apartir);
     let resto = minutos, inicio: Ponto | null = null; const semOperador: string[] = [], uso: [number, number, number][] = [];
     for (let dia = p.dia; dia <= horizonte; dia++) {
       const c = capacidade(m, dia, operadores), usado = dia === p.dia ? p.min : 0, livre = c.min - usado;
@@ -139,41 +143,75 @@ export function planejar(e: EntradaPlano): Plano {
     if (r.bloqueio) continue;
 
     // Steps in sequence; each one takes the fixed machine or, when it cannot run, the alternative that ends first.
-    let apartir: Ponto = { dia: Math.min(liberado, horizonte), min: 0 };
-    for (let i = 0; i < f.etapas.length; i++) {
-      const et = f.etapas[i];
-      const candidatas = et.opcoes.flatMap(o => {
-        const calc = calcularProducao(f, ordem.quantidade, { ...escolhas, [et.id]: o.id }), m = maquinas.get(o.maquina_id), c = calc?.etapas[i];
-        if (!m || !c || c.erro || c.minutosProducao == null) return [];
-        const antes = ultimo.get(m.id);
-        const setup = antes?.produtoId === ordem.produtoId ? 0 : c.setup, troca = c.material_id && antes?.materialId === c.material_id ? 0 : c.setupTrocaMaterial;
-        const limpeza = m.limpezaQuando === 'fim_ordem' ? m.limpezaMinutos : m.limpezaQuando === 'troca_produto' && antes && antes.produtoId !== ordem.produtoId ? m.limpezaMinutos : 0;
-        // A long run uses several reels of the step's material: each one after the first stops the machine for a replenishment.
-        const ciclos = calc!.materiais.find(x => !x.embalagem && x.produto_id === c.material_id)?.ciclos;
-        const reposicoes = ciclos != null && c.setupTrocaMaterial > 0 ? Math.max(0, Math.ceil(ciclos - 1e-9) - 1) : 0, minutosReposicao = reposicoes * c.setupTrocaMaterial;
-        const minutos = setup + troca + minutosReposicao + c.minutosProducao + limpeza;
-        const vaga = alocar(m, minutos, apartir, o.operadores_necessarios ?? 1);
-        return vaga ? [{ m, vaga, minutos, setup, troca, reposicoes, minutosReposicao, producao: c.minutosProducao, operadores: o.operadores_necessarios ?? 1, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id }] : [];
-      });
-      const fixa = candidatas.find(c => c.m.id === ordem.maquinaId);
-      const melhor = fixa ?? [...candidatas].sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min)[0];
-      if (!melhor) {
-        r.bloqueio = 'sem_maquina';
-        plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: et.opcoes.find(o => o.maquina_id === ordem.maquinaId)?.maquina_id ?? et.opcoes[0]?.maquina_id ?? null });
-        break;
+    // With `dividir`, a step may run on several of its machines at the same time, sharing the quantity.
+    const tentar = (dividir: boolean) => {
+      const cur = new Map(cursor), ult = new Map(ultimo), etapas: EtapaPlanejada[] = [], alertas: AlertaPlano[] = [], usos: [string, number, number][] = [];
+      let apartir: Ponto = { dia: Math.min(liberado, horizonte), min: 0 }, pago = 0, remanejadaOrdem = false;
+      for (let i = 0; i < f.etapas.length; i++) {
+        const et = f.etapas[i];
+        const opcao = (o: (typeof et.opcoes)[number], quantidade: number) => {
+          const calc = calcularProducao(f, quantidade, { ...escolhas, [et.id]: o.id }), m = maquinas.get(o.maquina_id), c = calc?.etapas[i];
+          if (!m || !c || c.erro || c.minutosProducao == null) return null;
+          const antes = ult.get(m.id);
+          const setup = antes?.produtoId === ordem.produtoId ? 0 : c.setup, troca = c.material_id && antes?.materialId === c.material_id ? 0 : c.setupTrocaMaterial;
+          const limpeza = m.limpezaQuando === 'fim_ordem' ? m.limpezaMinutos : m.limpezaQuando === 'troca_produto' && antes && antes.produtoId !== ordem.produtoId ? m.limpezaMinutos : 0;
+          // A long run uses several reels of the step's material: each one after the first stops the machine for a replenishment.
+          const ciclos = calc!.materiais.find(x => !x.embalagem && x.produto_id === c.material_id)?.ciclos;
+          const reposicoes = ciclos != null && c.setupTrocaMaterial > 0 ? Math.max(0, Math.ceil(ciclos - 1e-9) - 1) : 0, minutosReposicao = reposicoes * c.setupTrocaMaterial;
+          const minutos = setup + troca + minutosReposicao + c.minutosProducao + limpeza;
+          const vaga = alocar(m, minutos, apartir, o.operadores_necessarios ?? 1, cur);
+          return vaga ? { o, m, vaga, quantidade, minutos, setup, troca, reposicoes, minutosReposicao, producao: c.minutosProducao, operadores: o.operadores_necessarios ?? 1, pago: setup + troca, evitado: c.setup + c.setupTrocaMaterial - setup - troca, limpeza, materialId: c.material_id } : null;
+        };
+        type Parte = NonNullable<ReturnType<typeof opcao>>;
+        const candidatas = et.opcoes.flatMap(o => opcao(o, ordem.quantidade) ?? []);
+        const fixa = candidatas.find(c => c.m.id === ordem.maquinaId);
+        const melhor = fixa ?? [...candidatas].sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min)[0];
+        if (!melhor) return { bloqueada: et.opcoes.find(o => o.maquina_id === ordem.maquinaId)?.maquina_id ?? et.opcoes[0]?.maquina_id ?? null };
+        let partes: Parte[] = [melhor];
+        const livres = candidatas.filter((c, n) => candidatas.findIndex(x => x.m.id === c.m.id) === n);
+        if (dividir && livres.length > 1) {
+          // Hand the quantity out in equal lots, each to the machine that would finish it first, so the machines end close together.
+          const lotes = Math.min(8, Math.floor(ordem.quantidade)), inteiro = Number.isInteger(ordem.quantidade), cota = new Map<string, number>();
+          for (let n = 0; n < lotes; n++) {
+            const lote = inteiro ? Math.floor(ordem.quantidade / lotes) + (n < ordem.quantidade % lotes ? 1 : 0) : ordem.quantidade / lotes;
+            const escolhida = livres.flatMap(c => opcao(c.o, (cota.get(c.o.id) ?? 0) + lote) ?? []).sort((a, b) => a.vaga.fim.dia - b.vaga.fim.dia || a.vaga.fim.min - b.vaga.fim.min || Number(b.m.id === melhor.m.id) - Number(a.m.id === melhor.m.id))[0];
+            if (!escolhida) break;
+            cota.set(escolhida.o.id, escolhida.quantidade);
+          }
+          const divididas = livres.flatMap(c => (cota.get(c.o.id) ? opcao(c.o, cota.get(c.o.id)!) ?? [] : [])).sort((a, b) => Number(b.m.id === melhor.m.id) - Number(a.m.id === melhor.m.id));
+          const termina = divididas.reduce<Ponto>((u, p) => depois(u, p.vaga.fim), { dia: 0, min: 0 });
+          const total = divididas.reduce((t, p) => t + p.quantidade, 0);
+          if (divididas.length > 1 && Math.abs(total - ordem.quantidade) < 1e-6 && (termina.dia < melhor.vaga.fim.dia || (termina.dia === melhor.vaga.fim.dia && termina.min < melhor.vaga.fim.min - 1e-9))) partes = divididas;
+        }
+        const remanejada = !!ordem.maquinaId && !fixa && et.opcoes.some(o => o.maquina_id === ordem.maquinaId);
+        if (remanejada) { remanejadaOrdem = true; alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: ordem.maquinaId! }); }
+        for (const p of partes) {
+          cur.set(p.m.id, p.vaga.fim); ult.set(p.m.id, { produtoId: ordem.produtoId, materialId: p.materialId });
+          pago += p.pago;
+          for (const [dia, min] of p.vaga.uso) usos.push([p.m.id, dia, min]);
+          if (p.vaga.semOperador.length) alertas.push({ tipo: 'funcionario', ordemId: r.id, maquinaId: p.m.id, datas: p.vaga.semOperador });
+          etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: p.m.id, inicio: datas[p.vaga.inicio.dia], fim: datas[p.vaga.fim.dia], minutos: p.minutos, setupEvitado: p.evitado, limpeza: p.limpeza, semOperador: p.vaga.semOperador, remanejada, setup: p.setup, trocaMaterial: p.troca, reposicoes: p.reposicoes, minutosReposicao: p.minutosReposicao, producao: p.producao, operadores: p.operadores, fatias: p.vaga.uso.map(([dia, minutos, inicio]) => ({ data: datas[dia], inicio, minutos })), ...(partes.length > 1 ? { quantidade: p.quantidade, dividida: true } : {}) });
+        }
+        apartir = partes.reduce<Ponto>((u, p) => depois(u, p.vaga.fim), { dia: 0, min: 0 });
       }
-      const remanejada = !!ordem.maquinaId && !fixa && et.opcoes.some(o => o.maquina_id === ordem.maquinaId);
-      if (remanejada) { r.remanejada = true; plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: ordem.maquinaId! }); }
-      cursor.set(melhor.m.id, melhor.vaga.fim); ultimo.set(melhor.m.id, { produtoId: ordem.produtoId, materialId: melhor.materialId });
-      plano.setupMinutos += melhor.pago;
-      for (const [dia, min] of melhor.vaga.uso) (plano.uso[melhor.m.id] ??= {})[datas[dia]] = (plano.uso[melhor.m.id][datas[dia]] ?? 0) + min;
-      if (melhor.vaga.semOperador.length) plano.alertas.push({ tipo: 'funcionario', ordemId: r.id, maquinaId: melhor.m.id, datas: melhor.vaga.semOperador });
-      r.etapas.push({ etapaId: et.id, nome: et.nome, maquinaId: melhor.m.id, inicio: datas[melhor.vaga.inicio.dia], fim: datas[melhor.vaga.fim.dia], minutos: melhor.minutos, setupEvitado: melhor.evitado, limpeza: melhor.limpeza, semOperador: melhor.vaga.semOperador, remanejada, setup: melhor.setup, trocaMaterial: melhor.troca, reposicoes: melhor.reposicoes, minutosReposicao: melhor.minutosReposicao, producao: melhor.producao, operadores: melhor.operadores, fatias: melhor.vaga.uso.map(([dia, minutos, inicio]) => ({ data: datas[dia], inicio, minutos })) });
-      apartir = melhor.vaga.fim;
+      const fim = etapas.reduce((u, x) => (x.fim > u ? x.fim : u), etapas[0].fim);
+      return { cur, ult, etapas, alertas, usos, pago, remanejada: remanejadaOrdem, fim, atraso: Math.max(0, diasEntre(ordem.dataNecessaria, fim)) };
+    };
+    let feito = tentar(false);
+    // At risk of ending late: the order may run on more than one machine at once, only when that really shortens the delay.
+    if (!('bloqueada' in feito) && feito.atraso > 0) { const dividido = tentar(true); if (!('bloqueada' in dividido) && dividido.atraso < feito.atraso) feito = dividido; }
+    if ('bloqueada' in feito) {
+      r.bloqueio = 'sem_maquina';
+      plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: feito.bloqueada });
+      continue;
     }
-    if (r.bloqueio) { r.etapas = []; continue; }
-    r.inicio = r.etapas[0].inicio; r.fim = r.etapas[r.etapas.length - 1].fim;
-    r.atrasoDias = Math.max(0, diasEntre(ordem.dataNecessaria, r.fim));
+    for (const [id, p] of feito.cur) cursor.set(id, p);
+    for (const [id, u] of feito.ult) ultimo.set(id, u);
+    plano.setupMinutos += feito.pago; plano.alertas.push(...feito.alertas);
+    for (const [maquinaId, dia, min] of feito.usos) (plano.uso[maquinaId] ??= {})[datas[dia]] = (plano.uso[maquinaId][datas[dia]] ?? 0) + min;
+    r.etapas = feito.etapas; r.remanejada = feito.remanejada;
+    r.inicio = r.etapas.reduce((u, x) => (x.inicio < u ? x.inicio : u), r.etapas[0].inicio); r.fim = feito.fim;
+    r.atrasoDias = feito.atraso;
     if (r.atrasoDias) plano.alertas.push({ tipo: 'atraso', ordemId: r.id, dias: r.atrasoDias });
   }
   return plano;

@@ -17,6 +17,7 @@
 - [ ] Conferir o piloto automático ligado com ordens reais: hoje não há ordens abertas nem piloto ligado em nenhuma empresa.
 - [x] O que produzir: Nova Ordem, busca, Data de todos e Legenda reorganizados; ordenação por atraso, solicitação e término provável; data digitada tratada como entrega. 17 testes e tela em computador/tablet/celular conferidos, sem gravações.
 - [x] Estoque mínimo só junto de pedidos sem risco de entrega; recálculo automático após apontamento, exclusão de apontamento e conclusão de produção (testes da regra e do recálculo).
+- [x] OP em mais de uma máquina ao mesmo tempo quando há risco de atraso, com a divisão visível em O que produzir, fila e agenda (testes da regra).
 - [ ] Liberar o PCP para outros grupos além de Administrador: aguarda a escolha do usuário.
 - OEE e rastreabilidade de lotes: fora, por decisão do usuário.
 

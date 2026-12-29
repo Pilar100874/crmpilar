@@ -56,7 +56,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
   const faltas = new Set(e.faltas.map(f => `${f.funcionarioId}|${f.data}`));
   const itens: (ItemAgenda & { pessoas: number })[] = [];
   plano.ordens.forEach((o, posicao) => o.etapas.forEach((et, indice) => {
-    const total = quantidades.get(o.id) ?? 0, fatias = et.fatias ?? [];
+    const total = et.quantidade ?? quantidades.get(o.id) ?? 0, fatias = et.fatias ?? [];
     const antes = (et.setup ?? 0) + (et.trocaMaterial ?? 0), rodando = (et.minutosReposicao ?? 0) + (et.producao ?? 0);
     // Share of the run already done at a point of the step: preparation comes first and cleaning last.
     const feito = (min: number) => (rodando > 0 ? Math.min(1, Math.max(0, (min - antes) / rodando)) : 0);
@@ -79,8 +79,10 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
         inicio: horarioDoDia(e.calendario, f.data, f.inicio), fim: horarioDoDia(e.calendario, f.data, f.inicio + f.minutos, true), minutos: f.minutos,
         quantidade, total, parte: i + 1, partes: fatias.length, equipe: [], faltamPessoas: 0, pessoas: et.operadores ?? 1,
         // Raw material is taken by the first step; each day gets its share, and the balance carries what the earlier days used.
-        materiais: indice ? [] : o.materiais.map(m => {
-          const necessario = m.quantidade * (ate - de), disponivel = (m.saldoAntes ?? 0) - m.quantidade * de;
+        // An order split between machines takes on each one the share of the quantity that machine runs.
+        materiais: et.etapaId !== o.etapas[0].etapaId ? [] : o.materiais.map(m => {
+          const cota = m.quantidade * (et.quantidade != null && quantidades.get(o.id) ? et.quantidade / quantidades.get(o.id)! : 1);
+          const necessario = cota * (ate - de), disponivel = (m.saldoAntes ?? 0) - cota * de;
           return { produtoId: m.produtoId, unidade: m.unidade, necessario, disponivel, sobra: disponivel - necessario };
         }).filter(m => m.necessario > 1e-9),
         dataNecessaria: o.dataNecessaria, atrasoDias: o.atrasoDias,

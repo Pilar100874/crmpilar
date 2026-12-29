@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { entregaProgramada, fichasDe, itensDoPlano, montarEntrada, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
-import { compararPlanos, gruposPossiveis, idsTravados, moverNaFila, nivelDaOrdem, planejar, sugerirAgrupamentos, ultrapassagens, type GrupoPossivel, type OrdemPlanejada, type Plano } from "@/lib/producao/planejamento";
+import { compararPlanos, gruposPossiveis, idsTravados, maquinasSimultaneas, moverNaFila, nivelDaOrdem, planejar, sugerirAgrupamentos, ultrapassagens, type GrupoPossivel, type OrdemPlanejada, type Plano } from "@/lib/producao/planejamento";
 import { cn } from "@/lib/utils";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo, Vazio } from "./comum";
 import { GerarProducaoAutomatica } from "./GerarProducaoAutomatica";
@@ -75,6 +75,7 @@ export function FilaProducao({ dados, hoje, recarregar, usuarioId, estabelecimen
   const chips = (r: OrdemPlanejada) => <>
     {r.bloqueio && <Chip tom="ruim">{BLOQUEIO[r.bloqueio]}</Chip>}
     {r.atrasoDias > 0 && <Chip tom="ruim">Atrasa {r.atrasoDias} dia(s)</Chip>}
+    {maquinasSimultaneas(r).length > 1 && <Chip tom="aviso">Em {maquinasSimultaneas(r).length} máquinas ao mesmo tempo para não atrasar: {maquinasSimultaneas(r).map(id => nomes.maquina(id)).join(" + ")}</Chip>}
     {r.remanejada && <Chip tom="aviso">Remanejada para {nomes.maquina(r.etapas[0]?.maquinaId)}</Chip>}
     {r.materiais.filter(m => m.substitutoDe).map(m => <Chip key={m.grupoId} tom="aviso">Substituto: {nomes.produto(m.produtoId)} no lugar de {nomes.produto(m.substitutoDe)}</Chip>)}
     {r.materiais.filter(m => m.disponivelEm && m.disponivelEm > hoje).map(m => <Chip key={m.grupoId} tom="aviso">Aguarda {nomes.produto(m.produtoId)} até {dataBr(m.disponivelEm)}</Chip>)}
