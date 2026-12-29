@@ -64,9 +64,18 @@ describe('sequência na própria agenda', () => {
 
 
 describe('O que produzir somente com ajustes', () => {
+  it('reúne Nova Ordem, busca e ordenação na faixa de controles', () => {
+    const novaOrdem = vi.fn(), aoBuscar = vi.fn();
+    abrir(dados(), { semGeracao: true, acaoNovaOrdem: novaOrdem, busca: '', aoBuscar });
+    fireEvent.click(screen.getByTestId('agenda-nova-ordem'));
+    expect(novaOrdem).toHaveBeenCalledOnce();
+    fireEvent.change(screen.getByLabelText('Buscar por número ou produto'), { target: { value: '2' } });
+    expect(aoBuscar).toHaveBeenCalledWith('2');
+    expect(screen.getByTestId('agenda-ordenacao')).toHaveTextContent('Sequência atual');
+  });
   it('retira aprovação, criação e sequência, e mantém data para cada item', () => {
     abrir(dados(), { semGeracao: true });
-    expect(screen.getAllByLabelText('Data de produção')).toHaveLength(2);
+    expect(screen.getAllByLabelText('Data de entrega')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Data de todos' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Aprovar|Criar ordem|Subir OP|Descer OP|Priorizar OP|Juntar itens/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Quantidade de estoque mínimo')).not.toBeInTheDocument();

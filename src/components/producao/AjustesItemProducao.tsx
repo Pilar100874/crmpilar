@@ -11,7 +11,7 @@ import { mensagemErro, sb } from './comum';
 
 type Ajuste = { id: string; data: string; quantidade?: number };
 export function ajusteDoItem(linha: Pick<LinhaAgenda, 'id' | 'reposicao'>, data: string, quantidade?: string): Ajuste {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(`${data}T00:00:00`))) throw new Error('Informe a data de produção');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(`${data}T00:00:00`))) throw new Error('Informe a data de entrega');
   if (quantidade !== undefined && !linha.reposicao) throw new Error('Quantidade só pode ser alterada para estoque mínimo');
   const n = quantidade === undefined ? undefined : Number(quantidade.replace(',', '.'));
   if (n !== undefined && (!Number.isFinite(n) || n <= 0)) throw new Error('Informe uma quantidade maior que zero');
@@ -21,7 +21,7 @@ function useSalvar(recarregar: () => void) {
   return useMutation({ mutationFn: async (itens: Ajuste[]) => {
     const { error } = await sb.rpc('producao_ajustar_itens', { p_itens: itens });
     if (error) throw error;
-  }, onSuccess: () => { toast.success('Ajustes de produção salvos'); recarregar(); }, onError: e => toast.error(mensagemErro(e, 'Não foi possível salvar os ajustes')) });
+  }, onSuccess: () => { toast.success('Ajustes salvos'); recarregar(); }, onError: e => toast.error(mensagemErro(e, 'Não foi possível salvar os ajustes')) });
 }
 
 export function AjustesItemProducao({ linha, dados, recarregar }: { linha: LinhaAgenda; dados: DadosProducao; recarregar: () => void }) {
@@ -38,8 +38,8 @@ export function AjustesItemProducao({ linha, dados, recarregar }: { linha: Linha
   };
   return <div className="flex min-w-0 flex-wrap items-center gap-1.5">
     {linha.reposicao && <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Qtd.<Input aria-label="Quantidade de estoque mínimo" className="h-7 w-20 text-xs" inputMode="decimal" value={quantidade} disabled={salvar.isPending} onChange={e => setQuantidade(e.target.value)} /></label>}
-    <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Data<Input aria-label="Data de produção" className="h-7 w-32 text-xs" type="date" value={data} disabled={salvar.isPending} onChange={e => setData(e.target.value)} /></label>
-    <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" disabled={!mudou || salvar.isPending} onClick={enviar}><Save className="h-3 w-3" />{salvar.isPending ? 'Salvando…' : 'Salvar ajuste'}</Button>
+    <label className="flex items-center gap-1 text-[11px] text-muted-foreground">Entrega<Input aria-label="Data de entrega" className="h-7 w-32 text-xs" type="date" value={data} disabled={salvar.isPending} onChange={e => setData(e.target.value)} /></label>
+    <Button size="sm" variant="outline" className="h-8 gap-1 px-2 text-[11px]" disabled={!mudou || salvar.isPending} onClick={enviar}><Save className="h-3 w-3" />{salvar.isPending ? 'Salvando…' : 'Salvar ajuste'}</Button>
   </div>;
 }
 
@@ -51,10 +51,10 @@ export function DataTodosItens({ linhas, recarregar }: { linhas: LinhaAgenda[]; 
     catch (e) { toast.error((e as Error).message); }
   };
   return <Dialog open={aberto} onOpenChange={v => !salvar.isPending && setAberto(v)}>
-    <DialogTrigger asChild><Button variant="outline" disabled={!linhas.length} className="h-7 gap-1 px-2 text-[11px]"><CalendarDays className="h-3.5 w-3.5" />Data de todos</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" disabled={!linhas.length} className="h-8 gap-1 px-2 text-[11px]"><CalendarDays className="h-3.5 w-3.5" />Data de todos</Button></DialogTrigger>
     <DialogContent className="w-[calc(100vw-1rem)] max-w-sm">
-      <DialogHeader><DialogTitle>Data de todos os itens</DialogTitle><DialogDescription>Ajustar a data de produção dos {linhas.length} itens, inclusive os ocultos pelos filtros. As quantidades e a entrega combinada com o cliente não mudam. Nenhuma ordem será criada.</DialogDescription></DialogHeader>
-      <label className="space-y-1 text-sm">Nova data de produção<Input aria-label="Nova data de produção" type="date" value={data} disabled={salvar.isPending} onChange={e => setData(e.target.value)} /></label>
+      <DialogHeader><DialogTitle>Data de todos os itens</DialogTitle><DialogDescription>Definir a data de entrega dos {linhas.length} itens, inclusive os ocultos pelos filtros. Essa data passa a orientar o prazo do planejamento. As quantidades não mudam e nenhuma ordem será criada.</DialogDescription></DialogHeader>
+      <label className="space-y-1 text-sm">Nova data de entrega<Input aria-label="Nova data de entrega" type="date" value={data} disabled={salvar.isPending} onChange={e => setData(e.target.value)} /></label>
       <div className="flex justify-end gap-2"><Button variant="outline" disabled={salvar.isPending} onClick={() => setAberto(false)}>Cancelar</Button><Button disabled={!data || salvar.isPending} onClick={enviar}>{salvar.isPending ? 'Salvando…' : 'Salvar data de todos'}</Button></div>
     </DialogContent>
   </Dialog>;

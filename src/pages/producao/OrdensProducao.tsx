@@ -138,7 +138,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Ordens de produção: ajuda e legenda</DialogTitle><DialogDescription>Entenda os sinais e o caminho de cada ordem.</DialogDescription></DialogHeader>
               <div className="space-y-4 text-sm">
                 <section className="space-y-2"><h3 className="font-semibold">Situações</h3>{Object.entries(STATUS_VISUAL).map(([id, st]) => <div key={id} className="flex items-start gap-2"><Chip tom={st.tom}>{st.rotulo}</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">{id === "aberta" ? "Ordem criada, ainda não iniciada." : id === "em_producao" ? "Produção em andamento." : id === "concluida" ? "Ordem finalizada." : "Ordem cancelada."}</p></div>)}<div className="flex items-start gap-2"><Chip tom="ruim">Previsão vencida</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">Ordem aberta ou em produção com previsão anterior a hoje.</p></div></section>
-                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova Ordem em O que produzir e siga as etapas: produto, motivo e prazo.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
+                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova Ordem em O que produzir e siga as etapas: produto, motivo e entrega.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
                 <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">A barra indica a quantidade produzida em relação à planejada. Perda mostra a quantidade registrada como perda; 100% produzido não substitui a conclusão da ordem.</p>
               </div>
             </DialogContent>
@@ -146,7 +146,6 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
           {!rotina && !novo && aba === "ordens" && <Button size="sm" className="h-8 gap-1 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova Ordem</Button>}
         </div>
       </div>}
-      {unified && !novo && <div className="flex justify-end"><Button size="sm" className="h-8 gap-1.5 text-xs" onClick={abrirNova}><Plus className="h-3.5 w-3.5" />Nova Ordem</Button></div>}
       <Tabs value={aba} onValueChange={irAba} className="space-y-3">
 
         <TabsContent value="ordens" className="mt-0 space-y-3">
@@ -181,14 +180,14 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
 
           {passo === 2 && <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-              <div className="space-y-1"><Label htmlFor="op-data">Prazo para ficar pronto</Label><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /><Dica>Opcional: sem data, usa a entrega do pedido ou o prazo padrão da produção.</Dica></div>
+              <div className="space-y-1"><Label htmlFor="op-data">Data de entrega</Label><Input id="op-data" type="date" value={novo.data_prevista} onChange={(e) => setNovo({ ...novo, data_prevista: e.target.value })} /><Dica>Opcional: sem data, usa a entrega do pedido ou o prazo padrão da produção.</Dica></div>
               <div className="space-y-1"><Label htmlFor="op-obs">Observações (opcional)</Label><Input id="op-obs" value={novo.observacoes} onChange={(e) => setNovo({ ...novo, observacoes: e.target.value })} placeholder="Instruções para a produção" /></div>
             </div>
             <dl className="grid gap-x-3 gap-y-1.5 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]" data-testid="resumo-nova-ordem">
               <dt className="text-muted-foreground">Produto</dt><dd className="min-w-0 break-words font-medium">{produtoNovo?.nome ?? "—"}</dd>
               <dt className="text-muted-foreground">Quantidade</dt><dd>{novo.quantidade}</dd>
               <dt className="text-muted-foreground">Motivo</dt><dd className="min-w-0 break-words">{rotuloMotivo({ motivo: novo.motivo, pedido: curto(novo.orcamento_id), unidade: unidades.find((u) => u.id === novo.reposicao_unidade_id)?.nome })}</dd>
-              <dt className="text-muted-foreground">Prazo</dt><dd>{novo.data_prevista ? dataBr(novo.data_prevista) : "definido pelo sistema (entrega do pedido ou prazo padrão)"}</dd>
+              <dt className="text-muted-foreground">Entrega</dt><dd>{novo.data_prevista ? dataBr(novo.data_prevista) : "definido pelo sistema (entrega do pedido ou prazo padrão)"}</dd>
             </dl>
           </div>}
 
@@ -203,13 +202,13 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
               <Icone className="h-4 w-4 shrink-0" /><span className="hidden min-w-0 truncate md:inline">{(unified ? ROTULO_CURTO[f.id] : ({ atrasadas: "Vencidas", andamento: "Em andamento" } as Record<string, string>)[f.id]) ?? f.rotulo}</span>
               <span className={cn("flex h-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold", ativo ? "bg-primary text-primary-foreground" : "bg-background text-foreground/70")}>{total > 99 ? "99+" : total}</span>
             </Button>; })}</div>
-          <div className="relative w-full sm:w-52"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 rounded-full pl-8 text-xs" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>
+          {!unified && <div className="relative w-full sm:w-52"><Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><Input className="h-8 rounded-full pl-8 text-xs" aria-label="Buscar ordem" placeholder="Buscar por nº ou produto" value={busca} onChange={(e) => definir("busca", e.target.value)} /></div>}
         </div>
       </>}
 
       {!unified && !lista.length && !novo && <EstadoVazio icone={Factory} titulo="Nenhuma ordem de produção lançada ainda" acao={<Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Nova Ordem</Link></Button>}>A ordem diz o que produzir, quanto e por quê. Depois de criada, ela entra na fila da Mesa do Encarregado.</EstadoVazio>}
       {!unified && !!lista.length && !visiveis.length && <EstadoVazio titulo="Nenhuma ordem neste filtro" acao={<Button size="sm" variant="outline" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>Ver todas</Button>} />}
-      {unified && aba === "ordens" && (carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <PedidosAgendaProducao semGeracao dados={dadosPcp} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }}
+      {unified && aba === "ordens" && (carregandoPcp ? <Carregando /> : erroPcp || !dadosPcp || !estabelecimentoId ? <ErroCarga aoTentar={recarregarPcp} /> : <PedidosAgendaProducao semGeracao dados={dadosPcp} acaoNovaOrdem={novo ? undefined : abrirNova} busca={busca} aoBuscar={valor => definir("busca", valor)} usuarioId={usuarioId} estabelecimentoId={estabelecimentoId} recarregar={() => { recarregarPcp(); carregar(); }}
         filtrarLinha={l => {
           const o = dadosPcp.ordens.find(o => o.id === l.id);
           const corresponde = !termo || `${l.numero ?? ""} ${l.cliente} ${dadosPcp.produzidos.find(p => p.id === l.produtoId)?.nome ?? ""}`.toLowerCase().includes(termo);

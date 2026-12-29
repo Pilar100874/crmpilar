@@ -22,14 +22,14 @@ describe('ajustes sem criação de ordens', () => {
     rpc.mockClear(); const recarregar = vi.fn();
     abrir(<DataTodosItens linhas={[linha(), linha(true)]} recarregar={recarregar} />);
     fireEvent.click(screen.getByRole('button', { name: 'Data de todos' }));
-    fireEvent.change(screen.getByLabelText('Nova data de produção', { exact: true }), { target: { value: '2027-01-20' } });
+    fireEvent.change(screen.getByLabelText('Nova data de entrega', { exact: true }), { target: { value: '2027-01-20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar data de todos' }));
     await waitFor(() => expect(recarregar).toHaveBeenCalledOnce());
     expect(rpc).toHaveBeenCalledWith('producao_ajustar_itens', { p_itens: [ajusteDoItem(linha(), '2027-01-20'), ajusteDoItem(linha(true), '2027-01-20')] });
   });
   it('pedido mostra apenas data, sem aprovação nem criação', () => {
     abrir(<AjustesItemProducao linha={linha()} dados={dados} recarregar={vi.fn()} />);
-    expect(screen.getByLabelText('Data de produção')).toHaveValue('2027-01-10');
+    expect(screen.getByLabelText('Data de entrega')).toHaveValue('2027-01-10');
     expect(screen.queryByLabelText('Quantidade de estoque mínimo')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /aprovar|criar ordem/i })).not.toBeInTheDocument();
   });
