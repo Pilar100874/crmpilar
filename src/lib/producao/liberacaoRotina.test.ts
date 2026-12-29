@@ -26,6 +26,9 @@ describe('liberação da Rotina do Dia', () => {
     expect(pendenciasDaLiberacao(ciclo, config, '2026-01-05', [atividade(240)]).liberavel).toBe(true);
     // Sobra de poucos minutos é arredondamento do plano, não tempo ocioso.
     expect(pendenciasDaLiberacao(ciclo, config, '2026-01-05', [atividade(230)]).liberavel).toBe(true);
+    // Menos de 30 minutos livres não trava; a partir de 30 minutos trava.
+    expect(pendenciasDaLiberacao(ciclo, config, '2026-01-05', [atividade(215)]).liberavel).toBe(true);
+    expect(pendenciasDaLiberacao(ciclo, config, '2026-01-05', [atividade(210)]).liberavel).toBe(false);
     expect(pendenciasDaLiberacao(ciclo, config, '2026-01-05', [atividade(200)]).liberavel).toBe(false);
   });
   it('ignora quem faltou: ausente não trava a liberação', () => {

@@ -4,7 +4,7 @@ import { planejar } from './planejamento';
 import { ocupacaoPessoasNoDia, type OcupacaoPessoaDia } from './tempoLivreRotina';
 
 /** Leftover minutes below this are rounding of the plan, not idle time the supervisor has to assign. */
-export const TOLERANCIA_TEMPO_LIVRE_MIN = 15;
+export const TOLERANCIA_TEMPO_LIVRE_MIN = 30;
 
 export interface EquipeIncompleta {
   ordemId: string; numero: number; produtoId: string; maquinaId: string; etapa: string; inicio: string; fim: string;
