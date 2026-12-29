@@ -162,10 +162,10 @@ export default function MesaEncarregado() {
       <TabsContent value="config" className="mt-0"><ConfigProducao dados={data} estabelecimentoId={estabelecimentoId} recarregar={recarregar} /></TabsContent>
       <TabsContent value="rotina" className="mt-0 space-y-3">
         <Tabs value={rotinaVer} onValueChange={v => setParams(p => { const n = new URLSearchParams(p); n.set("rotinaVer", v); n.delete("situacao"); n.delete("busca"); return n; }, { replace: true })}>
-          <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-muted p-1" aria-label="Áreas da Rotina do Dia">
-            {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-w-0 whitespace-normal text-xs">{rotulo}</TabsTrigger>)}
+          <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-lg bg-muted/60 p-1" aria-label="Áreas da Rotina do Dia">
+            {ABAS_ROTINA.map(([id, rotulo]) => <TabsTrigger key={id} value={id} className="min-h-9 min-w-0 gap-2 whitespace-normal rounded-md text-xs text-muted-foreground shadow-none data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none">{id === "hoje" ? <ListChecks className="hidden h-4 w-4 shrink-0 sm:block" /> : id === "historico" ? <ListOrdered className="hidden h-4 w-4 shrink-0 sm:block" /> : <Bot className="hidden h-4 w-4 shrink-0 sm:block" />}{rotulo}</TabsTrigger>)}
           </TabsList>
-          <TabsContent value="hoje" className="space-y-5">
+          <TabsContent value="hoje" className="space-y-3">
         <RotinaDoDia dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={irAba} />
         <section className="space-y-2.5" aria-label="Dados do dia" data-testid="mesa-dados-dia">
           <Titulo>Dados do dia: máquinas, pessoas e matérias-primas</Titulo>

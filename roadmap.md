@@ -279,3 +279,7 @@
 ## Unificação da Rotina do Dia
 - [x] Nova Ordem em O que produzir; histórico e geração automática dentro de Rotina do Dia, preservando atalhos antigos.
 - [x] Navegação conferida em 1280/1076/411: formulário abre/cancela sem gravar, três áreas da rotina e atalhos antigos; sem rolagem horizontal. Dois testes de atalhos passaram e build OK.
+
+## Visual da Rotina do Dia
+- [x] Datas em blocos, navegação compacta com ícones e destaque laranja claro, títulos alinhados e cartões sem gradiente/sombra; lançamentos preservados.
+- [x] Quatro etapas, seleção de dia futuro, retorno a Hoje e abas internas conferidos em 1280/1076/411, sem rolagem horizontal nem gravações. Build OK.

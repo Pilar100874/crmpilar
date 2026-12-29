@@ -29,6 +29,7 @@ const PASSOS = [
   { titulo: "Acompanhar e apontar", texto: "Liberação automática na TV, metas e apontamentos", icone: CircleCheck },
 ] as const;
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const CARTAO_ROTINA = "min-w-0 !rounded-lg !border !border-border/70 !bg-none !bg-card !shadow-none";
 const APONTAMENTO: Record<SituacaoApontamento, { rotulo: string; tom: "bom" | "aviso" | "neutro" }> = { aguardando: { rotulo: "Aguardando apontamento", tom: "aviso" }, parcial: { rotulo: "Apontado em parte", tom: "neutro" }, apontado: { rotulo: "Apontado", tom: "bom" } };
 type Exclusao = { tabela: "producao_faltas" | "producao_horas_extras" | "producao_paradas" | "producao_escala_dia"; id: string; nome: string };
 
@@ -114,37 +115,40 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     if (fim(error, `${nomes.pessoa(t.pessoa)} ${t.papel === "extra" ? "incluído(a) como pessoa extra" : "colocado(a) para operar"} na ${nomes.maquina(maquinaId)}`)) setTroca(a => ({ ...a, [maquinaId]: { pessoa: "", papel: t.papel } }));
   };
   const ir = (n: number) => definir("passo", String(n));
-  return <div className="min-w-0 space-y-4" data-testid="rotina-do-dia">
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5">
-      <CalendarClock className="h-4 w-4 shrink-0 text-primary" /><span className="text-sm font-medium">Dia:</span>
-      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5" role="group" aria-label="Dia da rotina">
-        {dias.map(d => <button key={d} type="button" aria-pressed={d === dia} onClick={() => definir("dia", d)} data-testid="rotina-dia" className={cn("rounded-full border px-2.5 py-1 text-xs font-medium transition-colors", d === dia ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/40")}>
-          {d === hoje ? "Hoje" : `${SEMANA[new Date(d + "T00:00:00Z").getUTCDay()]} ${dataBr(d).slice(0, 5)}`}{(dados.diasAprovados ?? []).some(a => a.data === d) && <Check className="ml-1 inline h-3 w-3" />}
+  return <div className="min-w-0 space-y-3 font-cardBody [&_h2]:font-cardTitle [&_label]:text-xs [&_label]:text-muted-foreground" data-testid="rotina-do-dia">
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
+        <div className="flex min-w-0 items-center gap-2"><CalendarClock className="h-4 w-4 shrink-0 text-primary" /><h2 className="text-sm font-semibold">Rotina de {ehHoje ? "hoje" : dataBr(dia)}</h2><span className="hidden h-4 w-px bg-border sm:block" /><span className="hidden text-xs text-muted-foreground sm:block">{new Date(dia + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "long", month: "long" })}</span></div>
+        <Input type="date" aria-label="Outro dia" className="h-8 w-36 rounded-full bg-card text-xs" min={hoje} value={dia} onChange={e => definir("dia", e.target.value || hoje)} />
+      </div>
+      <div className="grid min-w-0 grid-cols-3 gap-px overflow-hidden rounded-lg border border-border/60 bg-border/60 sm:grid-cols-6" role="group" aria-label="Dia da rotina">
+        {dias.map(d => <button key={d} type="button" aria-label={d === hoje ? "Hoje" : `${SEMANA[new Date(d + "T00:00:00Z").getUTCDay()]} ${dataBr(d).slice(0, 5)}`} aria-pressed={d === dia} onClick={() => definir("dia", d)} data-testid="rotina-dia" className={cn("relative flex min-w-0 items-center justify-between gap-2 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", d === dia ? "bg-primary/10 text-primary" : "bg-card text-foreground hover:bg-muted/60")}>
+          <span className="min-w-0"><span className="block text-[10px] font-semibold uppercase tracking-wide">{d === hoje ? "Hoje" : SEMANA[new Date(d + "T00:00:00Z").getUTCDay()]}</span><span className="block font-cardTitle text-xl font-bold leading-tight">{d.slice(8, 10)}<span className="ml-1 text-[10px] font-normal text-muted-foreground">/{d.slice(5, 7)}</span></span></span>{(dados.diasAprovados ?? []).some(a => a.data === d) && <Check className="h-3.5 w-3.5 shrink-0" />}
         </button>)}
       </div>
-      <Input type="date" aria-label="Outro dia" className="h-8 w-full sm:w-40" min={hoje} value={dia} onChange={e => definir("dia", e.target.value || hoje)} />
-      <p className="w-full text-xs text-muted-foreground">{ehHoje ? "O sistema já planejou o dia e libera a sequência sozinho. Você só informa quem faltou e se alguma máquina parou: o plano é refeito na hora." : "Dia futuro: veja o que está planejado e já deixe faltas, férias, manutenção, horas extras e equipe ajustadas. A sequência é liberada sozinha no próprio dia."}</p>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{ehHoje ? "Planejamento e liberação automáticos. Informe faltas ou máquinas paradas para o sistema replanejar." : "Planejamento futuro: ajuste faltas, férias, manutenção, horas extras e equipe. A liberação é automática no próprio dia."}</p>
     </div>
 
-    <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Passos da rotina do dia">
-      {PASSOS.map((p, i) => <li key={p.titulo} className="min-w-0"><button type="button" onClick={() => ir(i)} aria-current={i === passo ? "step" : undefined} data-testid="rotina-passo" className={cn("flex h-full w-full min-w-0 items-start gap-2 rounded-xl border p-2.5 text-left transition-colors", i === passo ? "border-primary bg-primary/5 ring-1 ring-primary/40" : "bg-card hover:border-primary/40")}>
-        <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i === passo ? "bg-primary text-primary-foreground" : i === 3 && aprovacao ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>{i === 3 && aprovacao ? <Check className="h-4 w-4" /> : i + 1}</span>
-        <span className="min-w-0"><span className="block break-words text-sm font-medium leading-tight">{p.titulo}</span><span className="hidden text-xs text-muted-foreground sm:block">{p.texto}</span></span>
+    <ol className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1 lg:grid-cols-4" aria-label="Passos da rotina do dia">
+      {PASSOS.map((p, i) => <li key={p.titulo} className="min-w-0"><button type="button" title={p.texto} onClick={() => ir(i)} aria-current={i === passo ? "step" : undefined} data-testid="rotina-passo" className={cn("flex h-full min-h-10 w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", i === passo ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-background/70 hover:text-foreground")}>
+        <p.icone className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 break-words text-[11px] font-semibold leading-tight sm:text-xs">{p.titulo}</span>
+        <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px]", i === passo ? "bg-primary text-primary-foreground" : i === 3 && aprovacao ? "bg-success/15 text-success" : "bg-background text-muted-foreground")}>{i === 3 && aprovacao ? <Check className="h-3 w-3" /> : i + 1}</span>
       </button></li>)}
     </ol>
 
     {passo === 0 && <div className="grid gap-3 lg:grid-cols-2">
-      <Card className="lg:col-span-2"><CardContent className="space-y-3 p-3">
+      <Card className={cn(CARTAO_ROTINA, "lg:col-span-2")}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Chip tom={faltasDia.length ? "aviso" : "bom"}>{faltasDia.length ? `${faltasDia.length} falta(s)` : "Todos presentes"}</Chip>}><UserX className="mr-1 inline h-4 w-4" />Quem não veio {rotuloDia}?</Titulo>
         <p className="text-xs text-muted-foreground">Toque no nome de quem faltou. O sistema refaz a equipe das máquinas na hora; toque de novo para desfazer.</p>
         {!pessoas.length ? <Vazio>Ninguém está marcado como operador de máquina ou do setor produtivo no cadastro de usuários.</Vazio>
-          : <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">{pessoas.map(p => { const f = faltou(p.id), onde = lugar(p.id); return <button key={p.id} type="button" aria-pressed={!!f} onClick={() => alternarFalta(p.id)} data-testid="rotina-pessoa" className={cn("flex min-w-0 items-center gap-2 rounded-lg border p-2 text-left transition-colors", f ? "border-destructive/50 bg-destructive/10" : "bg-background hover:border-primary/40")}>
-            <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", f ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success")}>{f ? <UserX className="h-4 w-4" /> : <Check className="h-4 w-4" />}</span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{p.nome}</span><span className="block truncate text-xs text-muted-foreground">{f ? `Faltou${f.motivo ? ` · ${f.motivo}` : ""}` : onde ? `Presente · ${onde}` : "Presente · sem serviço neste dia"}</span></span>
+          : <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">{pessoas.map(p => { const f = faltou(p.id), onde = lugar(p.id); return <button key={p.id} type="button" aria-pressed={!!f} onClick={() => alternarFalta(p.id)} data-testid="rotina-pessoa" className={cn("flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors", f ? "border-destructive/50 bg-destructive/10" : "border-border/70 bg-card hover:border-primary/40 hover:bg-primary/5")}>
+            <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-current/10", f ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success")}>{f ? <UserX className="h-4 w-4" /> : <Check className="h-4 w-4" />}</span>
+            <span className="min-w-0 flex-1"><span className="block truncate font-cardTitle text-xs font-bold">{p.nome}</span><span className="block truncate text-xs text-muted-foreground">{f ? `Faltou${f.motivo ? ` · ${f.motivo}` : ""}` : onde ? `Presente · ${onde}` : "Presente · sem serviço neste dia"}</span></span>
           </button>; })}</div>}
       </CardContent></Card>
 
-      <Card><CardContent className="space-y-3 p-3">
+      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo><CalendarClock className="mr-1 inline h-4 w-4" />Faltas futuras</Titulo>
         <p className="text-xs text-muted-foreground">Férias, atestado, folga ou consulta já avisada: lance agora e o planejamento desses dias já conta sem a pessoa.</p>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -161,7 +165,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
         </div>)}
       </CardContent></Card>
 
-      <Card><CardContent className="space-y-3 p-3">
+      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Button size="sm" variant="outline" className="h-7" onClick={() => irAba("horas")}>Simular antes</Button>}><Clock className="mr-1 inline h-4 w-4" />Horas extras de hoje ou futuras</Titulo>
         <p className="text-xs text-muted-foreground">Lance a hora extra já combinada. Para ver antes quais prazos ela recupera e quanto custa, use "Simular antes".</p>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -180,7 +184,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     </div>}
 
     {passo === 1 && <div className="grid gap-3 lg:grid-cols-2">
-      <Card><CardContent className="space-y-3 p-3">
+      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo><Wrench className="mr-1 inline h-4 w-4" />Informar máquina parada ou programar manutenção</Titulo>
         <p className="text-xs text-muted-foreground">Para hoje, a máquina para agora e as ordens passam para as máquinas alternativas. Com data futura, a manutenção fica programada e o planejamento já desvia a produção naquele período.</p>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -195,7 +199,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
         <div className="flex justify-end"><Button size="sm" onClick={registrarParada}>{(parada.de || dia) > hoje ? "Programar manutenção" : "Registrar máquina parada"}</Button></div>
       </CardContent></Card>
 
-      <Card><CardContent className="space-y-3 p-3">
+      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Chip tom={dados.paradas.length ? "ruim" : "bom"}>{dados.paradas.length ? `${dados.paradas.length} parada(s)` : "Todas funcionando"}</Chip>}>Máquinas agora</Titulo>
         <div className="space-y-1.5">{dados.maquinas.map(m => { const p = dados.paradas.find(x => x.maquina_id === m.id); return <div key={m.id} className={cn("flex flex-wrap items-center gap-2 rounded-md border p-2", (p || m.em_manutencao) && "border-destructive/40 bg-destructive/5")} data-testid="rotina-maquina-estado">
           <p className="min-w-0 flex-1 basis-40 text-sm"><strong>{m.nome}</strong><span className="block text-xs text-muted-foreground">{p ? `${MOTIVOS_PARADA.find(x => x.id === p.motivo)?.rotulo ?? p.motivo}${p.descricao ? ` · ${p.descricao}` : ""} · ${p.previsao_retorno ? `volta prevista ${new Date(p.previsao_retorno).toLocaleDateString("pt-BR")}` : "sem previsão de volta"}` : m.em_manutencao ? "Marcada como em manutenção no cadastro da máquina" : rotuloSetor(nomes.setor(m.id))}</span></p>
@@ -222,7 +226,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       <div className="grid gap-3 xl:grid-cols-2">{maquinasDoDia.map(m => {
         const doDia = ciclo.maquinas.find(x => x.maquinaId === m.id), parou = ciclo.paradas.includes(m.id), sem = semOperador(m.id), manuais = escalaDia.filter(x => x.maquina_id === m.id), t = troca[m.id] ?? { pessoa: "", papel: "operador" as const };
         const habilitado = (id: string) => dados.habilitados.some(h => h.maquina_id === m.id && h.usuario_id === id);
-        return <Card key={m.id} className={cn(parou && "border-destructive/50")} data-testid="rotina-maquina"><CardContent className="space-y-2.5 p-3">
+        return <Card key={m.id} className={cn(CARTAO_ROTINA, parou && "!border-destructive/50")} data-testid="rotina-maquina"><CardContent className="space-y-2.5 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1 basis-40"><p className="truncate text-sm font-semibold sm:text-base">{m.nome}</p><p className="truncate text-xs text-muted-foreground">{rotuloSetor(nomes.setor(m.id))}</p></div>
             {parou ? <Chip tom="ruim">Parada {rotuloDia}</Chip> : doDia ? <Chip>{duracao(doDia.minutos)} de {duracao(doDia.capacidade)}</Chip> : sem.length ? <Chip tom="ruim">Sem operador</Chip> : <Chip>Sem serviço</Chip>}
@@ -255,7 +259,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     </div>}
 
     {passo === 3 && <div className="space-y-3">
-      <Card><CardContent className="space-y-3 p-3">
+      <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={aprovacao ? <Chip tom="bom">{aprovacao.automatico ? "Liberada automaticamente" : "Aprovada"}</Chip> : <Chip tom="neutro">{ehHoje ? "Sem serviço liberado" : "Dia futuro"}</Chip>}><CircleCheck className="mr-1 inline h-4 w-4" />Sequência de {ehHoje ? "hoje" : dataBr(dia)}</Titulo>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[["Itens no dia", ciclo.itens.length], ["Máquinas rodando", ciclo.maquinas.length], ["Pessoas no serviço", ciclo.pessoas.length], ["Faltas e paradas", ciclo.ausentes.length + ciclo.paradas.length]].map(([r, v]) => <div key={r} className="rounded-lg border bg-muted/30 p-2"><p className="text-xs text-muted-foreground">{r}</p><p className="text-lg font-semibold">{v}</p></div>)}
@@ -269,7 +273,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
           : <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-sem-liberacao">{ciclo.itens.length ? "O sistema está liberando a sequência de hoje para a TV; isso leva alguns segundos." : "Não há nada planejado para hoje. Assim que houver pedido ou reposição a produzir, o sistema cria as ordens e libera a sequência sozinho."}</p>}
       </CardContent></Card>
 
-      {aprovacao && <Card><CardContent className="space-y-3 p-3" data-testid="rotina-fechamento">
+      {aprovacao && <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5" data-testid="rotina-fechamento">
         <Titulo lado={<Button size="sm" asChild><Link to={`/producao/apontamento?data=${dia}`}><ClipboardPen className="mr-1 h-4 w-4" />Apontar produção e perda</Link></Button>}>Apontamentos do dia</Titulo>
         <p className="text-xs text-muted-foreground">No fim de cada serviço, aponte o que foi produzido, a perda e quem trabalhou. Aqui você vê a meta liberada contra o que já foi apontado; o documento de metas em PDF leva o mesmo acompanhamento para o supervisor.</p>
         {!fechamento.length ? <Vazio>A sequência aprovada não tinha itens.</Vazio> : fechamento.map(l => <div key={l.ordemId + l.maquinaId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-2" data-testid="rotina-fechamento-linha">
@@ -280,7 +284,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       </CardContent></Card>}
     </div>}
 
-    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">Passo {passo + 1} de {PASSOS.length} · {PASSOS[passo].titulo}</span>
       {passo > 0 && <Button size="sm" variant="outline" onClick={() => ir(passo - 1)}><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Button>}
       {passo < PASSOS.length - 1 && <Button size="sm" onClick={() => ir(passo + 1)}>Continuar<ArrowRight className="ml-1 h-4 w-4" /></Button>}
