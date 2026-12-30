@@ -16,19 +16,14 @@
       "id": "save-pending-follow-ups-in-account",
       "lane": "polish",
       "title": "Guardar no sistema quem ainda espera data de retorno",
-      "status": "open",
-      "problem": "Clientes atendidos podem ficar sem data de retorno marcada",
-      "cause": "A lista de clientes com atendimento a finalizar fica só no navegador de quem atendeu. Em outro aparelho, ou ao limpar o navegador, o lembrete some.",
       "kind": "change",
       "source": "code",
       "target": {
         "metric": "Atendimentos de clientes finalizados por dia",
         "window_days": 14
       },
-      "cta": "Salvar pendências no sistema",
-      "change": "Grave na conta da equipe cada cliente com atendimento a finalizar, para vê-lo em qualquer aparelho.",
-      "message": "Quero que os clientes com atendimento a finalizar (que tiveram contato mas ainda não têm data de próximo retorno) fiquem salvos no sistema, e não só no navegador de quem atendeu, para aparecerem em qualquer computador ou celular da equipe e ninguém fique sem retorno. Passo save-pending-follow-ups-in-account de .lovable/north-star/next-steps.json.",
-      "context": "Achado lendo o código do fluxo de atendimento. Em src/lib/atendimento/finalizarAtendimento.ts, marcarPendencia, lerPendencias e salvarResultadoPendente guardam a lista de clientes a finalizar e o resultado escolhido apenas no localStorage (chaves atendimento_pendentes_finalizar e atendimento_resultados_pendentes); usePendenciasAtendimento lê dali. Chamadas em src/pages/Atendimento.tsx, FluxoAtendimentoPanel.tsx, VisitaFormularioPanel.tsx e UnifiedDetailsPanel.tsx. Trocar de aparelho, de navegador ou limpar dados perde a pendência, e um supervisor não a vê. Guardar por usuário e estabelecimento no backend, mantendo a ordenação de pendentes primeiro e a limpeza ao finalizar ou inativar o cliente. Sem número de base: as visitas desta semana (15) foram só às telas de TV."
+      "status": "done",
+      "date": "2026-12-30"
     },
     {
       "id": "run-deep-security-scan",

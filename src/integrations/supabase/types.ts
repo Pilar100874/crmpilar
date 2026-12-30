@@ -3483,6 +3483,62 @@ export type Database = {
           },
         ]
       }
+      atendimento_pendencias_finalizacao: {
+        Row: {
+          created_at: string
+          customer_id: string
+          estabelecimento_id: string
+          flag_id: string | null
+          id: string
+          resultado_nome: string | null
+          updated_at: string
+          usuario_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          estabelecimento_id?: string
+          flag_id?: string | null
+          id?: string
+          resultado_nome?: string | null
+          updated_at?: string
+          usuario_id?: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          estabelecimento_id?: string
+          flag_id?: string | null
+          id?: string
+          resultado_nome?: string | null
+          updated_at?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atendimento_pendencias_finalizacao_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atendimento_pendencias_finalizacao_flag_id_fkey"
+            columns: ["flag_id"]
+            isOneToOne: false
+            referencedRelation: "atendimento_flags"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atendimento_pendencias_finalizacao_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       atendimento_registros: {
         Row: {
           created_at: string | null

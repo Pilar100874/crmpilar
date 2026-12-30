@@ -1282,6 +1282,13 @@
       "when": 1798573199027,
       "tag": "0182_producao_abertura_do_dia",
       "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1798632573625,
+      "tag": "0183_atendimento_pendencias_finalizacao",
+      "breakpoints": true
     }
   ]
 }

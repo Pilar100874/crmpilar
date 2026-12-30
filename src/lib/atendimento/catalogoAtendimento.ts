@@ -10,6 +10,7 @@ import { orientacoesPermitidas } from "@/lib/cubagem/planejamentoCarga";
  * todo recurso novo do Atendimento deve ganhar uma entrada aqui.
  */
 import { contatoDaBarraFinalizacao, itemNaoFinalizado } from "./barraFinalizacao";
+import { conciliarPendencias } from "./pendenciasNoSistema";
 import { totalJornada } from "./jornada";
 import { correspondeBuscaAgenda } from "@/lib/calendario/buscaAgenda";
 import { PRAZO_RECADO_MIN, recadoUrgentePendente, tarefaVisivelNaFila } from "./recadoResponsavel";
@@ -330,8 +331,8 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
     modulo: "Atendimento e finalização",
     titulo: "Finalização obrigatória do atendimento",
     oQueE: "Todo atendimento iniciado precisa terminar com a data do próximo contato ou com o cliente inativado.",
-    regraNegocio: "Nenhum cliente pode ficar sem próximo contato: assim a carteira não esfria e o cliente não compra do concorrente por falta de retorno.",
-    comoUsar: ["Atenda o cliente normalmente.", "Ao trocar de contato sem finalizar, o cartão fica com aviso de pendência.", "Clique de novo no cartão para reabrir a barra e finalize com a próxima data.", "Use o filtro Não finalizados para ver todas as pendências."],
+    regraNegocio: "Nenhum cliente pode ficar sem próximo contato: assim a carteira não esfria e o cliente não compra do concorrente por falta de retorno. A pendência fica salva no sistema para o atendente: aparece em qualquer computador ou celular em que ele entrar e só sai ao finalizar, inativar ou ignorar.",
+    comoUsar: ["Atenda o cliente normalmente.", "Ao trocar de contato sem finalizar, o cartão fica com aviso de pendência.", "Clique de novo no cartão para reabrir a barra e finalize com a próxima data.", "Use o filtro Não finalizados para ver todas as pendências.", "Se trocar de aparelho, as pendências continuam lá ao entrar com o seu usuário."],
     alvo: "fila-nao-finalizados",
     pratica: { tipo: "clicar", alvo: "fila-nao-finalizados", instrucao: "Clique no filtro de Não finalizados destacado." },
     simular: () => {
@@ -342,6 +343,8 @@ export const CATALOGO_ATENDIMENTO: RecursoAtendimento[] = [
         passo("Sem clique no cartão, nenhuma pendência é aberta", contatoDaBarraFinalizacao(null, "joao", pend) === null),
         passo("Filtro Não finalizados mantém quem tem pendência", itemNaoFinalizado("maria", pend)),
         passo("Contato finalizado sai do filtro", !itemNaoFinalizado("pedro", pend)),
+        passo("Pendência salva aparece em outro aparelho", conciliarPendencias([{ customer_id: "maria", flag_id: null, resultado_nome: null }], {}, {}).ids.includes("maria")),
+        passo("Finalizado em outro aparelho sai da lista deste", conciliarPendencias([], {}, {}).ids.length === 0),
       ];
     },
   },

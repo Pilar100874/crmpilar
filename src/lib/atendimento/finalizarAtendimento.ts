@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { notificarTarefasAlteradas } from "@/lib/calendario/eventos";
+import { limparPendencia } from "./pendenciasNoSistema";
 
 /** Tipo de contato gravado no registro, sempre derivado da aba em uso. */
 export type CanalAtendimento = "whatsapp" | "email" | "telefone" | "presencial" | "orcamento";
@@ -259,62 +260,11 @@ export async function inativarClienteDoFluxo(p: {
 }
 
 // ---------- Pendências: cliente com interação sem próxima data ----------
-const CHAVE_PENDENTES = "atendimento_pendentes_finalizar";
-const CHAVE_RESULTADOS = "atendimento_resultados_pendentes";
-export const EVENTO_PENDENCIAS = "atendimento:pendencias-alteradas";
-export const EVENTO_RESULTADO = "atendimento:resultado-selecionado";
-
-export interface ResultadoPendente {
-  flagId: string | null;
-  nome: string;
-}
-
-export function lerResultadoPendente(contactId?: string | null): ResultadoPendente | null {
-  if (!contactId) return null;
-  try {
-    const resultados = JSON.parse(localStorage.getItem(CHAVE_RESULTADOS) || "{}") as Record<string, ResultadoPendente>;
-    return resultados[contactId] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function salvarResultadoPendente(contactId: string, resultado: ResultadoPendente) {
-  let resultados: Record<string, ResultadoPendente> = {};
-  try { resultados = JSON.parse(localStorage.getItem(CHAVE_RESULTADOS) || "{}"); } catch { /* reinicia dados inválidos */ }
-  localStorage.setItem(CHAVE_RESULTADOS, JSON.stringify({ ...resultados, [contactId]: resultado }));
-  marcarPendencia(contactId);
-  window.dispatchEvent(new CustomEvent(EVENTO_RESULTADO, { detail: { contactId, ...resultado } }));
-}
-
-function limparResultadoPendente(contactId: string) {
-  try {
-    const resultados = JSON.parse(localStorage.getItem(CHAVE_RESULTADOS) || "{}") as Record<string, ResultadoPendente>;
-    delete resultados[contactId];
-    localStorage.setItem(CHAVE_RESULTADOS, JSON.stringify(resultados));
-  } catch { localStorage.removeItem(CHAVE_RESULTADOS); }
-}
-
-export function lerPendencias(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(CHAVE_PENDENTES) || "[]");
-  } catch {
-    return [];
-  }
-}
-function salvar(ids: string[]) {
-  localStorage.setItem(CHAVE_PENDENTES, JSON.stringify(Array.from(new Set(ids))));
-  window.dispatchEvent(new CustomEvent(EVENTO_PENDENCIAS));
-}
-export function marcarPendencia(contactId?: string | null) {
-  if (!contactId) return;
-  const atual = lerPendencias();
-  if (!atual.includes(contactId)) salvar([...atual, contactId]);
-}
-export function limparPendencia(contactId: string) {
-  limparResultadoPendente(contactId);
-  salvar(lerPendencias().filter((id) => id !== contactId));
-}
+// Ficam salvas no sistema (pendenciasNoSistema), para valerem em qualquer aparelho.
+export {
+  EVENTO_PENDENCIAS, EVENTO_RESULTADO, lerPendencias, lerResultadoPendente, limparPendencia,
+  marcarPendencia, salvarResultadoPendente, type ResultadoPendente,
+} from "./pendenciasNoSistema";
 
 // ---------- Pedido de finalização vindo do cartão ----------
 export const EVENTO_FINALIZAR = "atendimento:finalizar-contato";
