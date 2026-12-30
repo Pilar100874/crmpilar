@@ -48,4 +48,12 @@ describe('abertura da rotina do dia', () => {
     const plano = planejar(montarEntrada(dadosInicioTeste(), hoje));
     expect(mudancasDoInicio(plano, plano, [{ equipe: ['ana'], inicio: '08:00' }], [{ equipe: ['bia'], inicio: '08:30' }])).toEqual({ ordens: [], equipeMudou: true });
   });
+  it('ao voltar atrás, a simulação tira a falta do dia e a parada atual, sem mexer em outras datas', () => {
+    const d = dadosInicioTeste();
+    d.faltas = [{ id: 'f1', funcionario_id: 'ana', data: hoje, motivo: null }, { id: 'f2', funcionario_id: 'ana', data: '2026-01-06', motivo: null }];
+    d.paradas = [{ id: 'p1', maquina_id: 'm1', inicio: `${hoje}T07:00:00`, previsao_retorno: null, motivo: 'manutencao', descricao: null }];
+    const s = dadosDoInicio(d, hoje, { faltas: [], substitutos: {}, paradas: [], desfazerFaltas: ['ana'], desfazerParadas: ['m1'] });
+    expect(s.faltas.map(f => f.id)).toEqual(['f2']); expect(s.paradas).toEqual([]);
+    expect(d.faltas).toHaveLength(2); expect(d.paradas).toHaveLength(1);
+  });
 });

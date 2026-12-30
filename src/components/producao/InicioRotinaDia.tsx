@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleCheck, Clock, Lock, RefreshCw, TriangleAlert, UserRound, Users, UserX, Wrench, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleCheck, Clock, Lock, RefreshCw, TriangleAlert, Undo2, UserRound, Users, UserX, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
 import { dataBr } from '@/lib/estoque/contexto';
 import { montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { agendaProducao, cicloDoDia } from '@/lib/producao/agendaProducao';
@@ -37,13 +38,17 @@ export function InicioRotinaDia(props: Props) {
   const dia = params.get('dia') && /^\d{4}-\d{2}-\d{2}$/.test(params.get('dia')!) && params.get('dia')! >= hoje ? params.get('dia')! : hoje, ehHoje = dia === hoje;
   const aberto = params.get('abertura') === '1';
   const [passo, setPasso] = useState(0), [faltas, setFaltas] = useState<string[]>([]), [paradas, setParadas] = useState<string[]>([]);
+  // Saved absences (employee ids) and current stops (machine ids) being taken back, applied together with the new ones.
+  const [semFaltas, setSemFaltas] = useState<string[]>([]), [semParadas, setSemParadas] = useState<string[]>([]);
+  const [desfazer, setDesfazer] = useState<{ tabela: 'producao_escala_dia' | 'producao_rotina_atividades'; id: string; nome: string } | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
   const [resumo, setResumo] = useState(''), [salvando, setSalvando] = useState(false);
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null), [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
   const nomes = nomesDe(dados), pessoas = pessoasDaProducao(dados);
-  const info = useMemo(() => ({ faltas, substitutos: {}, paradas }), [faltas, paradas]);
+  const info = useMemo(() => ({ faltas, substitutos: {}, paradas, desfazerFaltas: semFaltas, desfazerParadas: semParadas }), [faltas, paradas, semFaltas, semParadas]);
   const calcular = (d: DadosProducao, quando: string) => { const entrada = montarEntrada(d, hoje), plano = planejar(entrada); return { plano, ciclo: cicloDoDia(agendaProducao(plano, entrada), entrada, quando, d.requisicoes) }; };
   const base = useMemo(() => calcular(dados, dia), [dados, hoje, dia]); // eslint-disable-line react-hooks/exhaustive-deps
-  const marcou = faltas.length + paradas.length > 0;
+  const marcou = faltas.length + paradas.length + semFaltas.length + semParadas.length > 0;
   const simulados = useMemo(() => dadosDoInicio(dados, dia, info), [dados, dia, info]);
   const novo = useMemo(() => (marcou ? calcular(simulados, dia) : base), [simulados, marcou, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const mudancas = mudancasDoInicio(base.plano, novo.plano, base.ciclo.itens, novo.ciclo.itens);
@@ -62,12 +67,16 @@ export function InicioRotinaDia(props: Props) {
   useEffect(() => { if (pendenteHoje && !aberto && !adiadas.has(chave)) definirAbertura(true, true); }, [pendenteHoje, chave]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const alternar = (ids: string[], id: string) => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
+  const limpar = () => { setFaltas([]); setParadas([]); setSemFaltas([]); setSemParadas([]); };
   const fechar = () => { if (pendenteHoje) adiadas.add(chave); definirAbertura(false); };
-  const abrir = (paraHoje: boolean) => { adiadas.delete(chave); setPasso(0); setFaltas([]); setParadas([]); definirAbertura(true, paraHoje); };
+  const abrir = (paraHoje: boolean) => { adiadas.delete(chave); setPasso(0); limpar(); definirAbertura(true, paraHoje); };
 
-  const registrar = async () => {
+  const registrar = async (confirmado = false) => {
     if (salvando) return;
     if (!marcou) return setPasso(2);
+    // Taking back a saved absence or stop removes a record, so it is confirmed first.
+    if (!confirmado && semFaltas.length + semParadas.length > 0) return setConfirmando(true);
+    setConfirmando(false);
     setSalvando(true);
     try {
       if (faltas.length) {
@@ -80,11 +89,21 @@ export function InicioRotinaDia(props: Props) {
         const novas = paradas.filter(id => !existentes.some((p: any) => p.maquina_id === id));
         if (novas.length) { const { error } = await sb.from('producao_paradas').insert(novas.map(maquina_id => ({ maquina_id, motivo: 'manutencao', descricao: 'Informada no início do dia', inicio: ehHoje ? new Date().toISOString() : `${dia}T00:00:00` }))); if (error) throw error; }
       }
+      if (semFaltas.length) {
+        const ids = dados.faltas.filter(f => f.data === dia && semFaltas.includes(f.funcionario_id)).map(f => f.id);
+        const { error } = await sb.from('producao_faltas').delete().in('id', ids);
+        if (error) throw error;
+      }
+      if (semParadas.length) {
+        const ids = dados.paradas.filter(p => semParadas.includes(p.maquina_id)).map(p => p.id);
+        const { error } = await sb.from('producao_paradas').update({ fim: new Date().toISOString() }).in('id', ids);
+        if (error) throw error;
+      }
       const r = await rodarPilotoAutomatico();
       if (r.erro) throw new Error(`Informações registradas, mas o replanejamento não foi confirmado. ${r.erro}`);
       setResumo(`Registrado e reprocessado: ${mudancas.ordens.length} ordem(ns) com mudança${mudancas.equipeMudou ? ' e equipe ou sequência do dia atualizadas' : ''}.`);
       await recarregar();
-      setFaltas([]); setParadas([]); setPasso(2);
+      limpar(); setPasso(2);
       toast.success('Informações registradas e ordens reprocessadas.');
     } catch (e) { toast.error(mensagemErro(e, 'Não foi possível concluir. Pode haver informações já registradas; revise e tente novamente.')); await recarregar(); }
     finally { setSalvando(false); }
@@ -128,6 +147,16 @@ export function InicioRotinaDia(props: Props) {
 
   const situacao = [null, null, pendencias.equipe.length, pendencias.tempoLivre.length, null] as const;
   const livresDoDia = ocupacao.pessoas.filter(p => p.minutosLivres > 0);
+  const escolhas = (dados.escala ?? []).filter(e => e.data === dia), atividades = (dados.atividadesRotina ?? []).filter(a => a.data === dia && !a.auxilio_id);
+  const confirmarDesfazer = async () => {
+    const alvo = desfazer; setDesfazer(null);
+    if (!alvo) return;
+    const { error } = await sb.from(alvo.tabela).delete().eq('id', alvo.id);
+    if (error) return void toast.error(mensagemErro(error, 'Não foi possível desfazer. Tente novamente.'));
+    if (alvo.tabela === 'producao_escala_dia') await rodarPilotoAutomatico();
+    await recarregar();
+    toast.success('Desfeito. Confira as pendências do dia.');
+  };
   const ok = (texto: string) => <p className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/5 p-3 text-xs"><CircleCheck className="h-4 w-4 shrink-0 text-success" />{texto}</p>;
   return <section className="min-w-0 space-y-3 rounded-xl border bg-card p-3" data-testid="inicio-rotina">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
@@ -149,12 +178,12 @@ export function InicioRotinaDia(props: Props) {
     </li>)}</ol>
     {resumo && <p className="rounded-lg border border-primary/30 bg-primary/5 p-2.5 text-xs" role="status">{resumo}</p>}
 
-    {passo === 0 && <div className="space-y-3"><h3 className="text-sm font-semibold">Quem faltou neste dia?</h3><p className="text-xs text-muted-foreground">Marque somente as novas faltas. As já informadas estão identificadas e já são consideradas.</p><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{pessoas.map(p => { const salva = dados.faltas.some(f => f.data === dia && f.funcionario_id === p.id); return <button key={p.id} type="button" disabled={salva} aria-pressed={ausentes.has(p.id)} onClick={() => setFaltas(alternar(faltas, p.id))} className={cn('flex min-w-0 items-center gap-2 rounded-lg border p-3 text-left', ausentes.has(p.id) ? 'border-destructive/40 bg-destructive/5' : 'bg-background')}><UserX className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words text-xs"><strong>{p.nome}</strong><span className="block text-muted-foreground">{salva ? 'Falta já informada' : faltas.includes(p.id) ? 'Falta a registrar' : 'Presente'}</span></span></button>; })}</div>{!pessoas.length && <p className="text-xs text-muted-foreground">Não há pessoas cadastradas na produção.</p>}</div>}
+    {passo === 0 && <div className="space-y-3"><h3 className="text-sm font-semibold">Quem faltou neste dia?</h3><p className="text-xs text-muted-foreground">Marque as novas faltas. Para voltar atrás em uma falta já informada, toque nela: a pessoa volta como presente ao registrar.</p><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{pessoas.map(p => { const salva = dados.faltas.some(f => f.data === dia && f.funcionario_id === p.id); const desfeita = semFaltas.includes(p.id); return <button key={p.id} type="button" aria-pressed={ausentes.has(p.id)} onClick={() => salva ? setSemFaltas(alternar(semFaltas, p.id)) : setFaltas(alternar(faltas, p.id))} className={cn('flex min-w-0 items-center gap-2 rounded-lg border p-3 text-left', desfeita ? 'border-primary/40 bg-primary/5' : ausentes.has(p.id) ? 'border-destructive/40 bg-destructive/5' : 'bg-background')}>{desfeita ? <Undo2 className="h-4 w-4 shrink-0 text-primary" /> : <UserX className="h-4 w-4 shrink-0" />}<span className="min-w-0 break-words text-xs"><strong>{p.nome}</strong><span className="block text-muted-foreground">{desfeita ? 'Falta será desfeita' : salva ? 'Falta já informada · toque para desfazer' : faltas.includes(p.id) ? 'Falta a registrar' : 'Presente'}</span></span></button>; })}</div>{!pessoas.length && <p className="text-xs text-muted-foreground">Não há pessoas cadastradas na produção.</p>}</div>}
 
-    {passo === 1 && <div className="space-y-3"><h3 className="text-sm font-semibold">Há alguma nova máquina parada?</h3><p className="text-xs text-muted-foreground">Marque somente as que ainda não foram informadas. A parada fica sem previsão de retorno; os detalhes e a liberação ficam em Paradas e faltas futuras.</p><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{dados.maquinas.map(m => { const informada = m.em_manutencao || dados.paradas.some(p => p.maquina_id === m.id) || dados.paradasProgramadas?.some(p => p.maquina_id === m.id && p.inicio.slice(0, 10) <= dia && (!p.previsao_retorno || p.previsao_retorno.slice(0, 10) > dia)); return <button key={m.id} type="button" disabled={informada} aria-pressed={!!informada || paradas.includes(m.id)} onClick={() => setParadas(alternar(paradas, m.id))} className={cn('flex min-w-0 items-center gap-2 rounded-lg border p-3 text-left', informada || paradas.includes(m.id) ? 'border-warning/40 bg-warning/5' : 'bg-background')}><Wrench className="h-4 w-4 shrink-0" /><span className="min-w-0 break-words text-xs"><strong>{m.nome}</strong><span className="block text-muted-foreground">{informada ? 'Parada já informada' : paradas.includes(m.id) ? 'Nova parada a registrar' : 'Funcionando'}</span></span></button>; })}</div>
+    {passo === 1 && <div className="space-y-3"><h3 className="text-sm font-semibold">Há alguma nova máquina parada?</h3><p className="text-xs text-muted-foreground">Marque as novas paradas (ficam sem previsão de retorno). Para voltar atrás em uma parada já informada, toque nela: a máquina volta a funcionar ao registrar. Manutenções programadas são alteradas em Paradas e faltas futuras.</p><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{dados.maquinas.map(m => { const informada = m.em_manutencao || dados.paradas.some(p => p.maquina_id === m.id) || dados.paradasProgramadas?.some(p => p.maquina_id === m.id && p.inicio.slice(0, 10) <= dia && (!p.previsao_retorno || p.previsao_retorno.slice(0, 10) > dia)); const atual = dados.paradas.some(p => p.maquina_id === m.id), liberada = semParadas.includes(m.id); return <button key={m.id} type="button" disabled={!!informada && !atual} aria-pressed={(!!informada && !liberada) || paradas.includes(m.id)} onClick={() => atual ? setSemParadas(alternar(semParadas, m.id)) : setParadas(alternar(paradas, m.id))} className={cn('flex min-w-0 items-center gap-2 rounded-lg border p-3 text-left', liberada ? 'border-primary/40 bg-primary/5' : informada || paradas.includes(m.id) ? 'border-warning/40 bg-warning/5' : 'bg-background')}>{liberada ? <Undo2 className="h-4 w-4 shrink-0 text-primary" /> : <Wrench className="h-4 w-4 shrink-0" />}<span className="min-w-0 break-words text-xs"><strong>{m.nome}</strong><span className="block text-muted-foreground">{liberada ? 'Parada será desfeita' : atual ? 'Parada já informada · toque para desfazer' : informada ? 'Parada já informada' : paradas.includes(m.id) ? 'Nova parada a registrar' : 'Funcionando'}</span></span></button>; })}</div>
       <div className="space-y-2 rounded-lg border bg-muted/30 p-3" data-testid="inicio-impacto">
         <h4 className="flex items-center gap-1.5 text-xs font-semibold"><RefreshCw className="h-3.5 w-3.5 text-primary" />O que vai mudar no planejamento</h4>
-        <p className="text-xs text-muted-foreground">{faltas.length} nova(s) falta(s) · {paradas.length} nova(s) parada(s). As entregas programadas continuam protegidas.</p>
+        <p className="text-xs text-muted-foreground">{faltas.length} nova(s) falta(s) · {paradas.length} nova(s) parada(s){semFaltas.length ? ` · ${semFaltas.length} falta(s) desfeita(s)` : ''}{semParadas.length ? ` · ${semParadas.length} parada(s) desfeita(s)` : ''}. As entregas programadas continuam protegidas.</p>
         {!marcou && <p className="text-xs">Nenhuma novidade marcada: nada será alterado nesta etapa.</p>}
         {mudancas.ordens.map(o => <div key={o.numero} className="rounded-lg border bg-background p-2.5 text-xs"><strong>OP nº {o.numero}</strong><p>Conclusão: {o.antes ? dataBr(o.antes) : 'sem previsão'} → {o.depois ? dataBr(o.depois) : 'sem previsão'}</p><p>Máquinas: {o.maquinasAntes.map(nomes.maquina).join(', ') || 'sem alocação'} → {o.maquinasDepois.map(nomes.maquina).join(', ') || 'aguardando'}</p>{(o.atraso || o.bloqueio) && <p className="text-warning">{o.bloqueio ? 'Produção com impedimento' : 'Prazo em risco'}</p>}</div>)}
         {mudancas.equipeMudou && <p className="text-xs text-primary">A equipe, os horários ou a sequência do dia serão atualizados; as equipes são conferidas na próxima etapa.</p>}
@@ -170,18 +199,26 @@ export function InicioRotinaDia(props: Props) {
         <Button size="sm" className="h-8 text-xs" onClick={() => setCompletando(x)}><UserRound className="mr-1 h-3.5 w-3.5" />Completar equipe</Button>
         {x.faltamAjudantes > 0 && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setAdiando(x)}><CalendarClock className="mr-1 h-3.5 w-3.5" />Auxiliar faz depois</Button>}
       </div>)}
+      {escolhas.length > 0 && <div className="space-y-1.5" data-testid="inicio-escolhas-equipe"><h4 className="text-xs font-semibold">Pessoas colocadas à mão neste dia</h4>{escolhas.map(x => <div key={x.id} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs">
+        <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.pessoa(x.funcionario_id)}</b> na {nomes.maquina(x.maquina_id)} · {x.papel === 'operador' ? 'operador' : 'apoio'}</p>
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDesfazer({ tabela: 'producao_escala_dia', id: x.id, nome: `escolha de ${nomes.pessoa(x.funcionario_id)} na ${nomes.maquina(x.maquina_id)}` })}><Undo2 className="mr-1 h-3.5 w-3.5" />Desfazer</Button>
+      </div>)}</div>}
       {pendencias.equipeAdiada.map(x => <p key={x.auxilio.id} className="rounded-lg border bg-muted/30 p-2.5 text-xs"><b className="font-medium">{nomes.maquina(x.maquinaId)}</b> · OP nº {x.numero}: sem ajudante, o serviço do auxiliar ({x.auxilio.titulo}) fica para {dataBr(x.auxilio.data_prevista)} com {nomes.pessoa(x.auxilio.funcionario_id)}.</p>)}
     </div>}
 
     {passo === 3 && <div className="space-y-3" data-testid="inicio-tempo-livre"><h3 className="text-sm font-semibold">O que cada funcionário com tempo livre vai fazer?</h3><p className="text-xs text-muted-foreground">Defina um serviço avulso, adiante um estoque mínimo ou lance uma Nova Ordem. Sobras menores que 30 minutos não impedem a liberação.</p>
       {!pendencias.tempoLivre.length ? ok('Todo o tempo dos funcionários está planejado.') : <p className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs"><TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /><span className="min-w-0 break-words"><b className="font-semibold">{pendencias.tempoLivre.length} funcionário(s) sem atividade definida ({duracao(pendencias.minutosLivres)}):</b> {pendencias.tempoLivre.map(p => `${nomes.pessoa(p.id)} (${duracao(p.minutosLivres)})`).join(', ')}</span></p>}
+      {atividades.length > 0 && <div className="space-y-1.5" data-testid="inicio-atividades"><h4 className="text-xs font-semibold">Atividades já definidas neste dia</h4>{atividades.map(a => <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs">
+        <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.pessoa(a.funcionario_id)}</b> · {a.titulo} · {duracao(a.minutos)}</p>
+        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDesfazer({ tabela: 'producao_rotina_atividades', id: a.id, nome: `atividade "${a.titulo}" de ${nomes.pessoa(a.funcionario_id)}` })}><Undo2 className="mr-1 h-3.5 w-3.5" />Desfazer</Button>
+      </div>)}</div>}
       {!!livresDoDia.length && <PlanejarTempoLivreRapido dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} pessoasComTempoLivre={livresDoDia} totalMinutosLivres={ocupacao.totalMinutosLivres} recarregar={recarregar} />}
     </div>}
 
     {passo === ULTIMA && <div className="space-y-3" data-testid="inicio-liberar"><h3 className="text-sm font-semibold">{ehHoje ? 'Conferir e liberar a produção de hoje' : 'Conferir a preparação do dia'}</h3>
       <ul className="space-y-1.5 text-xs">
-        <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><UserX className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1">Faltas informadas neste dia: <b>{base.ciclo.ausentes.length}</b>{base.ciclo.ausentes.length ? ` — ${base.ciclo.ausentes.map(nomes.pessoa).join(', ')}` : ''}</span></li>
-        <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><Wrench className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1">Máquinas paradas neste dia: <b>{base.ciclo.paradas.length}</b>{base.ciclo.paradas.length ? ` — ${base.ciclo.paradas.map(nomes.maquina).join(', ')}` : ''}</span></li>
+        <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><UserX className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1">Faltas informadas neste dia: <b>{base.ciclo.ausentes.length}</b>{base.ciclo.ausentes.length ? ` — ${base.ciclo.ausentes.map(nomes.pessoa).join(', ')}` : ''}</span><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPasso(0)}>Alterar</Button></li>
+        <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2"><Wrench className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1">Máquinas paradas neste dia: <b>{base.ciclo.paradas.length}</b>{base.ciclo.paradas.length ? ` — ${base.ciclo.paradas.map(nomes.maquina).join(', ')}` : ''}</span><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPasso(1)}>Alterar</Button></li>
         <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2">{pendencias.equipe.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}<span className="min-w-0 flex-1">Equipes das máquinas: <b>{pendencias.equipe.length ? `${pendencias.equipe.length} serviço(s) com gente faltando` : 'completas'}</b> · {base.ciclo.itens.length} serviço(s) no dia</span>{pendencias.equipe.length > 0 && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPasso(2)}>Ajustar equipes</Button>}</li>
         <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2">{pendencias.tempoLivre.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}<span className="min-w-0 flex-1">Tempo livre dos funcionários: <b>{pendencias.tempoLivre.length ? `${pendencias.tempoLivre.length} sem atividade definida` : 'todo planejado'}</b></span>{pendencias.tempoLivre.length > 0 && <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setPasso(3)}>Planejar tempo livre</Button>}</li>
       </ul>
@@ -191,11 +228,14 @@ export function InicioRotinaDia(props: Props) {
     <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
       <span className="mr-auto text-xs text-muted-foreground">Etapa {passo + 1} de {ETAPAS.length}</span>
       {passo > 0 && <Button size="sm" variant="outline" disabled={salvando} onClick={() => setPasso(passo - 1)}><ArrowLeft className="mr-1 h-4 w-4" />Voltar</Button>}
-      {passo === 1 ? <Button size="sm" disabled={salvando} onClick={registrar} data-testid="inicio-registrar">{marcou ? <><Check className="mr-1 h-4 w-4" />{salvando ? 'Reprocessando…' : 'Registrar e reprocessar'}</> : <>Sem novidades: continuar<ArrowRight className="ml-1 h-4 w-4" /></>}</Button>
+      {passo === 1 ? <Button size="sm" disabled={salvando} onClick={() => registrar()} data-testid="inicio-registrar">{marcou ? <><Check className="mr-1 h-4 w-4" />{salvando ? 'Reprocessando…' : 'Registrar e reprocessar'}</> : <>Sem novidades: continuar<ArrowRight className="ml-1 h-4 w-4" /></>}</Button>
         : passo < ULTIMA ? <Button size="sm" onClick={() => setPasso(passo + 1)}>Continuar<ArrowRight className="ml-1 h-4 w-4" /></Button>
         : <Button size="sm" disabled={salvando || (ehHoje && !aprovadaAMao && !pendencias.liberavel)} onClick={liberar} data-testid="inicio-liberar-botao"><Check className="mr-1 h-4 w-4" />{!ehHoje || aprovadaAMao ? 'Concluir' : salvando ? 'Liberando…' : 'Liberar produção de hoje'}</Button>}
     </div>
     <CompletarEquipeDialog item={completando} aoFechar={() => setCompletando(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} livres={livres} recarregar={recarregar} />
+    <DeleteConfirmDialog open={!!desfazer} onOpenChange={a => !a && setDesfazer(null)} onConfirm={confirmarDesfazer} title="Desfazer esta escolha?" description={`A ${desfazer?.nome ?? 'escolha'} será removida e as pendências do dia serão conferidas de novo.`} confirmLabel="Desfazer" loadingLabel="Desfazendo..." />
+    <DeleteConfirmDialog open={confirmando} onOpenChange={a => !a && setConfirmando(false)} onConfirm={() => registrar(true)} title="Voltar atrás no que foi informado?" confirmLabel="Desfazer e reprocessar" loadingLabel="Reprocessando..."
+      description={[semFaltas.length ? `Falta desfeita: ${semFaltas.map(nomes.pessoa).join(', ')} (volta como presente em ${dataBr(dia)}).` : '', semParadas.length ? `Parada desfeita: ${semParadas.map(nomes.maquina).join(', ')} (volta a funcionar).` : '', 'As ordens serão reprocessadas com essas mudanças.'].filter(Boolean).join(' ')} />
     <AuxiliarDepoisDialog item={adiando} aoFechar={() => setAdiando(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />
   </section>;
 }

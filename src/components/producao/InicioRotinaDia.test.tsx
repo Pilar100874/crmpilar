@@ -74,11 +74,13 @@ describe('abertura do dia', () => {
     expect(screen.getByTestId('inicio-situacao')).toHaveTextContent('Ainda há ajustes pendentes');
     expect(screen.getByRole('button', { name: 'Liberar produção de hoje' })).toBeDisabled();
   });
-  it('identifica uma parada já informada e não permite duplicá-la', async () => {
+  it('identifica uma parada já informada: tocar nela marca para desfazer, nunca duplica', async () => {
     const d = dados(); d.paradas = [{ id: 'parada', maquina_id: 'm1', motivo: 'manutencao', descricao: null, inicio: '2026-01-05T08:00:00', previsao_retorno: null }]; abrir(d);
     await screen.findByTestId('inicio-rotina');
     continuar();
-    expect(screen.getByRole('button', { name: 'CorteParada já informada' })).toBeDisabled(); expect(from).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Corte.*Parada já informada · toque para desfazer/ }));
+    expect(screen.getByRole('button', { name: /Corte.*Parada será desfeita/ })).toBeInTheDocument();
+    expect(screen.getByTestId('inicio-impacto')).toHaveTextContent('0 nova(s) parada(s) · 1 parada(s) desfeita(s)'); expect(from).not.toHaveBeenCalled();
   });
   it('permanece na etapa se não conseguir registrar, sem acionar o replanejamento', async () => {
     from.mockReturnValue({ upsert: async () => ({ error: new Error('Falha de teste') }) }); abrir();
@@ -86,5 +88,20 @@ describe('abertura do dia', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar e reprocessar' })).toBeEnabled());
     expect(screen.queryByTestId('inicio-equipes')).not.toBeInTheDocument(); expect(piloto).not.toHaveBeenCalled();
+  });
+  it('volta atrás em uma falta já informada: confirma, apaga a falta e reprocessa', async () => {
+    const apagar = vi.fn(async () => ({ error: null }));
+    from.mockReturnValue({ delete: () => ({ in: apagar }) });
+    const recarregar = abrir({ ...dados(), faltas: [{ id: 'f1', funcionario_id: 'ana', data: HOJE, motivo: null }] });
+    fireEvent.click(await screen.findByRole('button', { name: /Ana.*toque para desfazer/ }));
+    expect(screen.getByRole('button', { name: /Ana.*Falta será desfeita/ })).toHaveAttribute('aria-pressed', 'false');
+    continuar();
+    expect(screen.getByTestId('inicio-impacto')).toHaveTextContent('1 falta(s) desfeita(s)');
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    expect(apagar).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e reprocessar' }));
+    expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
+    expect(from).toHaveBeenCalledWith('producao_faltas'); expect(apagar).toHaveBeenCalledWith('id', ['f1']);
+    expect(piloto).toHaveBeenCalledOnce(); expect(recarregar).toHaveBeenCalledOnce();
   });
 });
