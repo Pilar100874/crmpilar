@@ -292,7 +292,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
           <Button size="sm" variant="outline" asChild><Link to="/producao/tv"><Tv className="mr-1 h-4 w-4" />Abrir o Modo TV</Link></Button>
           <DocumentoMetas dados={dados} dia={dia} estabelecimentoId={estabelecimentoId} />
         </div> : !ehHoje ? <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-futuro">Este dia ainda não chegou: a sequência é liberada sozinha no próprio dia. O que você ajustou nos passos anteriores já vale para o planejamento.</p>
-          : <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-sem-liberacao">{ciclo.itens.length ? "O sistema está liberando a sequência de hoje para a TV; isso leva alguns segundos." : "Não há nada planejado para hoje. Assim que houver pedido ou reposição a produzir, o sistema cria as ordens e libera a sequência sozinho."}</p>}
+          : <p className="rounded-md bg-muted/40 p-2 text-sm text-muted-foreground" data-testid="rotina-sem-liberacao">{ciclo.itens.length ? "A sequência de hoje vai para a TV assim que a abertura do dia for concluída na Rotina do Dia." : "Não há nada planejado para hoje. Assim que houver pedido ou reposição a produzir, o sistema cria as ordens e libera a sequência sozinho."}</p>}
       </CardContent></Card>
 
       {aprovacao && <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5" data-testid="rotina-fechamento">

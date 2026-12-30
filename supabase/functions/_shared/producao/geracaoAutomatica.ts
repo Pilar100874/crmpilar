@@ -17,6 +17,9 @@ export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
     const pedido = o.orcamento_id ? d.pedidos.find(p => p.id === o.orcamento_id) ?? d.pedidosAbertos?.find(p => p.id === o.orcamento_id) : undefined;
     return pedido && 'unidadeId' in pedido && pedido.unidadeId !== undefined ? pedido.unidadeId ?? unidadeUnica(o.produto_id) : o.unidade_id;
   };
+  // A quantity the supervisor set on an open replenishment order is a decision: nothing tops it up while it is open.
+  const fixadas = new Set(d.ordens.filter(o => o.motivo === 'reposicao_estoque' && d.ajustesItens?.some(a => a.item_id === o.id && a.quantidade != null))
+    .map(o => `${o.produto_id}:${o.reposicao_unidade_id ?? unidadeUnica(o.produto_id)}`));
   return sugerirReposicao(
     d.saldosUnidade.map(s => ({ produtoId: s.produto_id, unidadeId: s.unidade_id, saldo: Number(s.saldo), minimo: Number(s.estoque_minimo) })),
     // Everything being produced into the unit's stock: replenishment and what customer orders are waiting for.
@@ -26,7 +29,7 @@ export function reposicoesSugeridas(d: DadosProducao): SugestaoReposicao[] {
     Object.fromEntries(Object.entries(fichas).map(([id, f]) => [id, f.quantidade_base])),
     d.comprometidos ?? [],
     d.config.reposicao_limite_percentual ?? 50,
-  ).map(s => { const ajuste = d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`); return ajuste?.quantidade != null ? { ...s, sugerido: Number(ajuste.quantidade) } : s; });
+  ).filter(s => !fixadas.has(`${s.produtoId}:${s.unidadeId}`)).map(s => { const ajuste = d.ajustesItens?.find(a => a.item_id === `necessidade:${s.produtoId}:${s.unidadeId}`); return ajuste?.quantidade != null ? { ...s, sugerido: Number(ajuste.quantidade) } : s; });
 }
 
 export interface RespostasGeracao { /** People who did not come to work today. */ ausentes: string[]; /** Machines under maintenance today. */ emManutencao: string[]; /** Minimum-stock replenishments to turn into orders. */ reposicoes: SugestaoReposicao[] }

@@ -13,6 +13,13 @@ const pedido = (entrega: string | null = null) => ({ id: 'ped', criado: '2026-12
 const ordem = (mais: Partial<OrdemProducao>): OrdemProducao => ({ id: 'o1', numero: 1, produto_id: 'p', quantidade: 10, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: HOJE, data_necessaria: HOJE, status: 'aberta', orcamento_id: null, motivo: 'reposicao_estoque', motivo_detalhe: null, unidade_id: 'u', reposicao_unidade_id: 'u', sequencia: 1, maquina_id: null, observacoes: null, ...mais });
 
 describe('ordens criadas sozinhas pelo planejamento', () => {
+  it('não completa o estoque mínimo quando o encarregado reduziu a quantidade da ordem aberta', () => {
+    const base = dados({ saldosUnidade: [{ produto_id: 'p', unidade_id: 'u', saldo: 0, estoque_minimo: 100 }], ordens: [ordem({ quantidade: 30 })] });
+    expect(ordensAGerar(base, HOJE)).toMatchObject([{ reposicao_unidade_id: 'u', quantidade: 70 }]);
+    expect(ordensAGerar({ ...base, ajustesItens: [{ item_id: 'o1', data_producao: HOJE, quantidade: 30 }] }, HOJE)).toEqual([]);
+    // Só a data ajustada não é decisão de quantidade.
+    expect(ordensAGerar({ ...base, ajustesItens: [{ item_id: 'o1', data_producao: HOJE, quantidade: null }] }, HOJE)).toHaveLength(1);
+  });
   it('o piloto usa o limite configurado para reposição sem limitar ordens de pedidos', () => {
     const base = dados({ config: { ...CONFIG_PADRAO, reposicao_limite_percentual: 30 }, saldosUnidade: [{ produto_id: 'p', unidade_id: 'u', saldo: 50, estoque_minimo: 100 }] });
     expect(ordensAGerar(base, HOJE)).toEqual([]);

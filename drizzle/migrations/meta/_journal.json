@@ -1289,6 +1289,13 @@
       "when": 1798632573625,
       "tag": "0183_atendimento_pendencias_finalizacao",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1798633718800,
+      "tag": "0184_producao_manter_quantidade_ajustada",
+      "breakpoints": true
     }
   ]
 }

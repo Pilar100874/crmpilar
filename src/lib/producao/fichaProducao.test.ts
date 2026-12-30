@@ -14,6 +14,15 @@ const ficha: FichaProducao = {
   ],
 };
 describe('ficha de produção', () => {
+  it('sem regra por matéria-prima, a etapa roda na única matéria-prima com rendimento e conta as trocas de bobina', () => {
+    const f: FichaProducao = { quantidade_base: 1, unidade_produto: 'un',
+      materiais: [{ id: 'g', nome: 'Bobina', opcoes: [{ id: 'b1', produto_id: 'bob', quantidade: 1, unidade: 'un', rendimento: 100 }] }, { id: 'c', nome: 'Caixa', opcoes: [{ id: 'c1', produto_id: 'cx', quantidade: 1, unidade: 'un', embalagem: true }] }],
+      etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: 'o', maquina_id: 'm', capacidade_minuto: 10, setup_troca_material_minutos: 5 }] }] };
+    expect(calcularProducao(f, 350)!.etapas[0].material_id).toBe('bob');
+    // Duas matérias-primas com rendimento: o sistema não adivinha qual roda na etapa.
+    f.materiais.push({ id: 'h', nome: 'Outra', opcoes: [{ id: 'h1', produto_id: 'out', quantidade: 1, unidade: 'un', rendimento: 50 }] });
+    expect(calcularProducao(f, 350)!.etapas[0].material_id).toBeUndefined();
+  });
   it('não permite duas matérias-primas iguais entre grupos ou substitutos', () => {
     const f = structuredClone(ficha);
     f.materiais[1].opcoes[0].produto_id = 'x';

@@ -11,6 +11,8 @@ export const unidadesConsumo = ['un', 'kg', 'g', 'L', 'mL', 'm', 'm²', 'm³'] a
 export const unidadesCadastro = ['un', 'kg', 'g', 't', 'L', 'mL', 'm', 'cm', 'm²', 'm³', 'caixa', 'pote', 'saco', 'balde', 'rolo', 'par', 'cento', 'milheiro'] as const;
 /** Packaging is consumed by the recipe, but never constrains machine compatibility or rates. */
 export const materiasDaEsteira = (f: FichaProducao) => f.materiais.flatMap(g => g.opcoes).filter(o => !o.embalagem && o.produto_id);
+/** The only non-packaging group with its own yield: the material every step runs on when no rule names one. */
+export const grupoUnicoCiclado = (f: FichaProducao) => { const g = f.materiais.filter(x => !x.segue_grupo_id && x.opcoes.some(o => !o.embalagem && o.rendimento)); return g.length === 1 ? g[0] : undefined; };
 export const fichaVazia = (): FichaProducao => ({ quantidade_base: 1, unidade_produto: 'un', materiais: [], etapas: [] });
 
 // Factors relative to grams, millilitres and centimetres; packaging has no implicit conversion.
@@ -151,12 +153,14 @@ export function calcularProducao(f: FichaProducao, quantidade: number, escolhas:
     const perda = o.perda_max_percentual ?? 0;
     return { grupo_id: g.id, opcao_id: o.id, produto_id: o.produto_id, embalagem: o.embalagem === true, quantidade: base, rendimento: ref ? undefined : o.rendimento, segue_grupo_id: g.segue_grupo_id, ciclos, quantidade_com_perda: base * (1 + perda / 100), perda_max_percentual: perda, unidade: o.unidade, meta_producao: o.meta_producao };
   });
+  // Without a per-material rule, a recipe with a single reel-like material (own yield, not packaging) runs every step on it.
+  const cicladas = materiais.filter(m => !m.embalagem && m.ciclos != null && !m.segue_grupo_id), unica = cicladas.length === 1 ? cicladas[0] : undefined;
   const etapas = f.etapas.map(e => {
     const o = e.opcoes.find(o => o.id === escolhas[e.id]) || e.opcoes[0];
     const aplicaveis = (o.regras_materiais ?? []).filter(r => materiais.some(m => !m.embalagem && m.opcao_id === r.material_opcao_id));
     // Several consumed materials may constrain a machine: the slowest rate wins, never multiply their yields.
     const regra = aplicaveis.reduce<RegraMaterialMaquina | undefined>((atual, r) => !atual || (r.capacidade_minuto ?? o.capacidade_minuto * r.simultaneos) < (atual.capacidade_minuto ?? o.capacidade_minuto * atual.simultaneos) ? r : atual, undefined);
-    const material = materiais.find(m => !m.embalagem && m.opcao_id === regra?.material_opcao_id) ?? materiais.find(m => !m.embalagem && m.grupo_id === e.material_regra_id);
+    const material = materiais.find(m => !m.embalagem && m.opcao_id === regra?.material_opcao_id) ?? materiais.find(m => !m.embalagem && m.grupo_id === e.material_regra_id) ?? unica;
     const simultaneos = regra?.simultaneos ?? 1;
     const erro = aplicaveis.some(r => !r.permitida) ? 'A máquina não aceita a matéria-prima selecionada' : null;
     const capacidade = regra?.capacidade_minuto ?? o.capacidade_minuto * simultaneos;

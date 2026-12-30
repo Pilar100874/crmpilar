@@ -1,4 +1,4 @@
-import { calcularProducao, materiasDaEsteira, converterQuantidade, unidadeCadastrada, type FichaProducao, type UnidadesCadastroPorProduto } from './fichaProducao.ts';
+import { calcularProducao, materiasDaEsteira, grupoUnicoCiclado, converterQuantidade, unidadeCadastrada, type FichaProducao, type UnidadesCadastroPorProduto } from './fichaProducao.ts';
 
 /**
  * Finite-capacity production plan. Pure: the same input always yields the same plan, so the supervisor can
@@ -273,11 +273,11 @@ export function gruposPossiveis(e: EntradaPlano, opcoes: { entreNiveis?: boolean
     // An order that cannot be produced yet is still the same item: the user may line it up with its equals.
     if (o.bloqueio) { if (opcoes.entreNiveis && !opcoes.reposicaoComPedidos) juntar('produto', o.produtoId, o.id); continue; }
     juntar('produto', o.produtoId, o.id);
-    const f = e.fichas[o.produtoId], et = f?.etapas.find(x => x.material_regra_id || x.opcoes.some(m => m.regras_materiais?.length));
+    const f = e.fichas[o.produtoId], unico = f ? grupoUnicoCiclado(f) : undefined, et = f?.etapas.find(x => x.material_regra_id || x.opcoes.some(m => m.regras_materiais?.length)) ?? (unico ? f?.etapas.find(x => x.opcoes.some(m => (m.setup_troca_material_minutos ?? 0) > 0)) : undefined);
     const regras = new Set(et?.opcoes.flatMap(maq => (maq.regras_materiais ?? []).map(r => r.material_opcao_id)));
     const materiasEsteira = f ? materiasDaEsteira(f) : [];
     const produtos = new Set(materiasEsteira.filter(mp => regras.has(mp.id)).map(mp => mp.produto_id));
-    const mat = o.materiais.find(m => (m.grupoId === et?.material_regra_id && materiasEsteira.some(mp => mp.produto_id === m.produtoId)) || produtos.has(m.produtoId));
+    const mat = o.materiais.find(m => (et && m.grupoId === (et.material_regra_id ?? unico?.id) && materiasEsteira.some(mp => mp.produto_id === m.produtoId)) || produtos.has(m.produtoId));
     const maquina = o.etapas.find(x => x.etapaId === et?.id)?.maquinaId;
     if (mat && maquina) juntar('materia_prima', `${mat.produtoId}|${maquina}`, o.id);
   }
