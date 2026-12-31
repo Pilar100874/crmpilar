@@ -1303,6 +1303,13 @@
       "when": 1798748534963,
       "tag": "0185_usuarios_producao_sem_senha",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798749491170,
+      "tag": "0186_producao_encarregado_mesma_unidade",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,11 @@ export const rotuloSetor = (s?: SetorProducao | null) => (s ? `${s.nome}${s.enca
 /** Sectors a machine form may offer: active ones of the machine's unit, plus the one already saved. */
 export const setoresParaMaquina = (setores: SetorProducao[], unidadeId: string, atualId?: string | null) => setores.filter(s => s.unidade_id === unidadeId && (s.ativo !== false || s.id === atualId));
 
+export type UsuarioParaEncarregado = { id: string; nome: string; unidade_id: string | null };
+/** Supervisors must belong to the same company unit as the sector they lead. */
+export const encarregadosDaUnidade = <T extends UsuarioParaEncarregado>(usuarios: T[], unidadeId: string) => unidadeId ? usuarios.filter(u => u.unidade_id === unidadeId) : [];
+export const encarregadoPertenceAUnidade = (usuario: { unidade_id?: string | null } | undefined, unidadeId: string) => !!usuario && !!unidadeId && usuario.unidade_id === unidadeId;
+
 /** Machines grouped by sector: the sectors the user supervises first, then by name, machines without a sector last. */
 export function maquinasPorSetor<M extends MaquinaSetor>(maquinas: M[], setores: SetorProducao[], usuarioId?: string | null) {
   const grupos = new Map<string, { setor: SetorProducao | null; meu: boolean; maquinas: M[] }>();

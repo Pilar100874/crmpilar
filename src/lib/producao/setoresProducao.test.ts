@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maquinasPorSetor, meusSetores, resumoDosSetores, rotuloSetor, setoresParaMaquina, type SetorProducao } from './setoresProducao';
+import { encarregadoPertenceAUnidade, encarregadosDaUnidade, maquinasPorSetor, meusSetores, resumoDosSetores, rotuloSetor, setoresParaMaquina, type SetorProducao } from './setoresProducao';
 
 const setores: SetorProducao[] = [
   { id: 's1', nome: 'Rebobinagem', unidade_id: 'u1', encarregado_id: 'ana', encarregado_nome: 'Ana' },
@@ -19,6 +19,19 @@ describe('setores de produção', () => {
     expect(g.map(x => x.meu)).toEqual([true, false, false]);
     expect(meusSetores(setores, 'bia').map(s => s.id)).toEqual(['s2']);
     expect(meusSetores(setores, null)).toEqual([]);
+  });
+  it('só permite encarregado que pertence à unidade do setor', () => {
+    const pessoas = [
+      { id: 'ana', nome: 'Ana', unidade_id: 'u1' },
+      { id: 'bia', nome: 'Bia', unidade_id: 'u2' },
+      { id: 'caio', nome: 'Caio', unidade_id: null },
+    ];
+    expect(encarregadosDaUnidade(pessoas, 'u1').map(p => p.id)).toEqual(['ana']);
+    expect(encarregadosDaUnidade(pessoas, 'u2').map(p => p.id)).toEqual(['bia']);
+    expect(encarregadosDaUnidade(pessoas, '')).toEqual([]);
+    expect(encarregadoPertenceAUnidade(pessoas[0], 'u1')).toBe(true);
+    expect(encarregadoPertenceAUnidade(pessoas[0], 'u2')).toBe(false);
+    expect(encarregadoPertenceAUnidade(pessoas[2], 'u1')).toBe(false);
   });
   it('só oferece à máquina os setores ativos da unidade dela, mantendo o já gravado', () => {
     expect(setoresParaMaquina(setores, 'u1').map(s => s.id)).toEqual(['s1', 's2']);
