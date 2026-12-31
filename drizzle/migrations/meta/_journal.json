@@ -1296,6 +1296,13 @@
       "when": 1798633718800,
       "tag": "0184_producao_manter_quantidade_ajustada",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798748534963,
+      "tag": "0185_usuarios_producao_sem_senha",
+      "breakpoints": true
     }
   ]
 }

@@ -35120,7 +35120,7 @@ export type Database = {
           ramal_senha: string | null
           segmento_id: string | null
           senha_email: string | null
-          senha_hash: string
+          senha_hash: string | null
           senha_sip: string | null
           setor_produtivo: boolean
           sip_porta: number | null
@@ -35174,7 +35174,7 @@ export type Database = {
           ramal_senha?: string | null
           segmento_id?: string | null
           senha_email?: string | null
-          senha_hash: string
+          senha_hash?: string | null
           senha_sip?: string | null
           setor_produtivo?: boolean
           sip_porta?: number | null
@@ -35227,7 +35227,7 @@ export type Database = {
           ramal_senha?: string | null
           segmento_id?: string | null
           senha_email?: string | null
-          senha_hash?: string
+          senha_hash?: string | null
           senha_sip?: string | null
           setor_produtivo?: boolean
           sip_porta?: number | null

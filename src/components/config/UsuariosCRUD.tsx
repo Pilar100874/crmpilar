@@ -19,6 +19,7 @@ import { MaskedInput } from "@/components/ui/masked-input";
 import { maskWhatsApp } from "@/lib/masks";
 import { validateEmail, validateWhatsApp } from "@/lib/validators";
 import { validarSenhaForte } from "@/lib/validarSenhaForte";
+import { validarObrigatoriosCadastroUsuario } from "@/lib/usuariosCadastro";
 import {
   Dialog,
   DialogContent,
@@ -148,6 +149,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
   const [formOpen, setFormOpen] = useState(false);
   
   const { toast } = useToast();
+  const cadastroProducao = operadorMaquina || liberaFila || setorProdutivo;
 
   // O grupo de acesso é a única fonte das permissões (admin/atendente/porteiro/gerente)
   const perfilGrupo: string =
@@ -305,16 +307,21 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!nome.trim() || !telefone.trim() || !horaInicial || !horaFinal) {
+    const erroObrigatorio = validarObrigatoriosCadastroUsuario({
+      nome, telefone, horaInicial, horaFinal, unidadeId, grupoAcessoId, senha,
+      editando: !!editingId,
+      producao: cadastroProducao,
+    });
+    if (erroObrigatorio === "dados_basicos") {
       toast({
         title: "Campos obrigatórios",
-        description: "Nome, WhatsApp e jornada de trabalho são obrigatórios",
+        description: cadastroProducao ? "Nome e jornada de trabalho são obrigatórios" : "Nome, WhatsApp e jornada de trabalho são obrigatórios",
         variant: "destructive",
       });
       return;
     }
 
-    if (!validateWhatsApp(telefone)) {
+    if (telefone.trim() && !validateWhatsApp(telefone)) {
       toast({
         title: "WhatsApp inválido",
         description: "Informe um número de WhatsApp válido com DDD",
@@ -333,7 +340,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
     }
 
 
-    if (!unidadeId) {
+    if (erroObrigatorio === "unidade") {
       toast({
         title: "Unidade obrigatória",
         description: "Selecione a unidade do usuário",
@@ -342,7 +349,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
       return;
     }
 
-    if (!grupoAcessoId) {
+    if (erroObrigatorio === "grupo") {
       toast({
         title: "Grupo de acesso obrigatório",
         description: "Selecione o grupo de acesso do usuário",
@@ -376,7 +383,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
       }
     }
 
-    if (!editingId && !senha) {
+    if (erroObrigatorio === "senha") {
       toast({
         title: "Senha obrigatória",
         description: "Por favor, defina uma senha para o novo usuário",
@@ -408,7 +415,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
       unidade_id: unidadeId || null,
       grupo_acesso_id: grupoAcessoId || null,
       estabelecimento_id: selectedEstabelecimentoId || estabelecimentoId,
-      senha_hash: senha || undefined,
+      senha_hash: senha || (editingId ? undefined : null),
       smtp: smtp || null,
       porta_smtp: portaSmtp ? parseInt(portaSmtp) : null,
       imap: imap || null,
@@ -1076,7 +1083,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
             </div>
             
             <div>
-              <Label htmlFor="usuario-telefone">WhatsApp *</Label>
+              <Label htmlFor="usuario-telefone">WhatsApp{!cadastroProducao && " *"}</Label>
               <MaskedInput
                 id="usuario-telefone"
                 mask={maskWhatsApp}
@@ -1112,7 +1119,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
 
 
             <div>
-              <Label htmlFor="usuario-senha">Senha {!editingId && "*"}</Label>
+              <Label htmlFor="usuario-senha">Senha {!editingId && !cadastroProducao && "*"}</Label>
               <Input
                 id="usuario-senha"
                 type="password"
@@ -1335,6 +1342,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
         <Card className="p-4">
           <h3 className="font-semibold text-sm mb-4 text-muted-foreground">🏭 Produção</h3>
           <div className="space-y-3">
+            <p className="rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">Com qualquer opção desta seção marcada, o cadastro exige apenas nome, hora inicial, hora final e unidade. Sem senha e e-mail, o usuário não recebe acesso de login.</p>
             <div className="flex items-start gap-2">
               <Checkbox id="usuario-operador-maquina" checked={operadorMaquina} onCheckedChange={(v) => setOperadorMaquina(v === true)} />
               <div>
@@ -1408,7 +1416,7 @@ export const UsuariosCRUD = ({ estabelecimentoId }: UsuariosCRUDProps) => {
             )}
 
             <div>
-              <Label htmlFor="usuario-grupo">Grupo de Acesso *</Label>
+              <Label htmlFor="usuario-grupo">Grupo de Acesso{!cadastroProducao && " *"}</Label>
               <Select value={grupoAcessoId} onValueChange={setGrupoAcessoId}>
                 <SelectTrigger id="usuario-grupo">
                   <SelectValue placeholder="Selecione o grupo" />
