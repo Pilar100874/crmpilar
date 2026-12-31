@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Boxes, CalendarClock, CalendarDays, CircleCheck, Lock, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao
 import { PlanejarTempoLivreRapido } from "@/components/producao/PlanejarTempoLivreRapido";
 import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
 import OrdensProducao from "./OrdensProducao";
+import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
@@ -23,7 +24,7 @@ import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
 import { hojeIso, montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
 import { liberacaoDeHoje, pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
 import { planejar } from "@/lib/producao/planejamento";
-import { ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
+import { ocupacaoDoSetor, ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
 import { cn } from "@/lib/utils";
 
 const SEMANA = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
@@ -46,8 +47,9 @@ const VISOES = [
   ["conferencia", "Conferir matéria-prima", PackageSearch],
   ["ficha", "Ficha completa", FileText],
   ["historico", "Histórico de ordens", Factory],
+  ["equipe", "Trocar equipe e acompanhar", UserRound],
 ] as const;
-const VISOES_SEM_DIA = new Set(["conferencia", "ficha", "historico"]);
+const VISOES_SEM_DIA = new Set(["conferencia", "ficha", "historico", "equipe"]);
 const DIAS_NA_BARRA = 7;
 
 /** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
@@ -68,6 +70,7 @@ function BarraCiclo({ partes, legenda }: { partes: { tipo: TipoFase; minutos: nu
 export default function AgendaProducaoDia({ embedded = false }: { embedded?: boolean }) {
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
+  const navegar = useNavigate();
   const [definindo, setDefinindo] = useState<{ funcionarioId: string; minutosLivres: number } | null>(null);
   const [excluirAtividade, setExcluirAtividade] = useState<AtividadeRotinaProducao | null>(null);
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null);
@@ -93,11 +96,13 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : dias[0];
   const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
-  const ocupacao = useMemo(() => (ciclo && data && dia ? ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis) : null), [ciclo, data, dia, atividadesVisiveis]);
   // The release gate always looks at the whole day, whatever sector is being shown.
   const cicloGeral = useMemo(() => (!doSetor ? ciclo : base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes) : null), [doSetor, ciclo, base, data, dia]);
   const pendencias = useMemo(() => (cicloGeral && data && dia ? pendenciasDaLiberacao(cicloGeral, data.config, dia, data.atividadesRotina ?? [], data.auxiliosAdiados ?? []) : null), [cicloGeral, data, dia]);
-  const livresGeral = useMemo(() => new Map(cicloGeral && data && dia ? ocupacaoPessoasNoDia(cicloGeral, data.config, dia, data.atividadesRotina ?? []).pessoas.map(p => [p.id, p.minutosLivres] as [string, number]) : []), [cicloGeral, data, dia]);
+  // People's minutes always come from the whole day; a chosen sector only narrows who is listed.
+  const ocupacaoGeral = useMemo(() => (cicloGeral && data && dia ? ocupacaoPessoasNoDia(cicloGeral, data.config, dia, data.atividadesRotina ?? []) : null), [cicloGeral, data, dia]);
+  const ocupacao = useMemo(() => (!ocupacaoGeral || !doSetor || !ciclo || !data || !dia ? ocupacaoGeral : ocupacaoDoSetor(ocupacaoGeral, ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis).pessoas.map(p => p.id))), [ocupacaoGeral, doSetor, ciclo, data, dia, atividadesVisiveis]);
+  const livresGeral = useMemo(() => new Map((ocupacaoGeral?.pessoas ?? []).map(p => [p.id, p.minutosLivres] as [string, number])), [ocupacaoGeral]);
   const diasPendentes = useMemo(() => new Set(base && data ? dias.slice(0, 21).filter(d => !pendenciasDaLiberacao(cicloDoDia(base.agenda, base.e, d, data.requisicoes), data.config, d, data.atividadesRotina ?? [], data.auxiliosAdiados ?? []).liberavel) : []), [base, data, dias]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
@@ -153,6 +158,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
     <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
     <TabsContent value="historico"><OrdensProducao embedded rotina /></TabsContent>
+    <TabsContent value="equipe">{visao === "equipe" && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</TabsContent>
 
     {usaDia && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>

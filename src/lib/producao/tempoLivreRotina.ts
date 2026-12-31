@@ -65,6 +65,21 @@ export function ocupacaoPessoasNoDia(
   };
 }
 
+/**
+ * Narrows the whole-day occupation to the people of one sector. Minutes always come from the whole day, so work on
+ * machines of other sectors is never shown as free time.
+ */
+export function ocupacaoDoSetor(geral: ResumoTempoLivreDia, idsDoSetor: Iterable<string>): ResumoTempoLivreDia {
+  const ids = new Set(idsDoSetor);
+  const pessoas = geral.pessoas.filter(p => ids.has(p.id));
+  return {
+    capacidade: geral.capacidade,
+    pessoas,
+    comTempoLivre: pessoas.filter(p => p.minutosLivres > 0).length,
+    totalMinutosLivres: pessoas.reduce((s, p) => s + p.minutosLivres, 0),
+  };
+}
+
 export interface EstoqueMinimoAdiantavel extends SugestaoReposicao {
   percentualAtual: number;
   limitePercentual: number;

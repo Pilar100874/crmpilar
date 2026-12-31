@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO, type DadosProducao } from './dadosProducao';
-import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, ocupacaoPessoasNoDia } from './tempoLivreRotina';
+import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, ocupacaoDoSetor, ocupacaoPessoasNoDia } from './tempoLivreRotina';
 
 const dadosBase = (extra: Partial<DadosProducao> = {}): DadosProducao => ({
   config: { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], reposicao_limite_percentual: 50, gerar_ordens_reposicao: true },
@@ -109,5 +109,18 @@ describe('tempoLivreRotina', () => {
     expect(resumo.comTempoLivre).toBe(2);
     expect(resumo.pessoas.find(p => p.id === 'f1')).toMatchObject({ minutosProducao: 0, minutosAvulsos: 120, minutosLivres: 420 });
     expect(resumo.pessoas.find(p => p.id === 'f2')).toMatchObject({ minutosProducao: 0, minutosAvulsos: 0, minutosLivres: 540 });
+  });
+  it('com um setor escolhido, não mostra como livre quem está ocupado em máquinas de outro setor', () => {
+    const d = dadosBase();
+    // Dia inteiro: f1 trabalha o turno todo em outro setor; f2 está de fato livre.
+    const geral = ocupacaoPessoasNoDia({ pessoas: [{ id: 'f1', minutos: 540, itens: [] }], livres: ['f2'], ausentes: [] }, d.config, '2026-01-05', []);
+    // Recorte do setor: ali f1 e f2 só aparecem como habilitados, sem serviço.
+    const doSetor = ocupacaoPessoasNoDia({ pessoas: [], livres: ['f1', 'f2'], ausentes: [] }, d.config, '2026-01-05', []);
+    expect(doSetor.pessoas.find(p => p.id === 'f1')?.minutosLivres).toBe(540);
+
+    const resumo = ocupacaoDoSetor(geral, doSetor.pessoas.map(p => p.id));
+    expect(resumo.pessoas.find(p => p.id === 'f1')).toMatchObject({ minutosProducao: 540, minutosLivres: 0 });
+    expect(resumo.comTempoLivre).toBe(1);
+    expect(resumo.totalMinutosLivres).toBe(540);
   });
 });
