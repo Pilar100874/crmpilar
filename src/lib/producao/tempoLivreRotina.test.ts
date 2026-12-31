@@ -123,4 +123,14 @@ describe('tempoLivreRotina', () => {
     expect(resumo.comTempoLivre).toBe(1);
     expect(resumo.totalMinutosLivres).toBe(540);
   });
+  it('abate atividades de outros setores antes de oferecer Todo o tempo livre', () => {
+    const d = dadosBase();
+    const geral = ocupacaoPessoasNoDia({ pessoas: [{ id: 'f1', minutos: 300, itens: [] }], livres: ['f2'], ausentes: [] }, d.config, '2026-01-05', [
+      { id: 'a1', data: '2026-01-05', funcionario_id: 'f1', servico_id: null, titulo: 'Limpeza em outro setor', setor_id: 'outro', minutos: 200, observacao: null },
+    ]);
+    const resumo = ocupacaoDoSetor(geral, ['f1']);
+    expect(resumo.pessoas[0]).toMatchObject({ minutosProducao: 300, minutosAvulsos: 200, minutosLivres: 40 });
+    expect(resumo.totalMinutosLivres).toBe(40);
+    expect(resumo.comTempoLivre).toBe(1);
+  });
 });
