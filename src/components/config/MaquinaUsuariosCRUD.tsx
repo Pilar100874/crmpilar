@@ -15,7 +15,7 @@ import { conhecimentoMaquinaValido, podeRemoverConhecimento } from '@/lib/produc
 
 type Vinculo = Tables<'producao_maquina_usuarios'>;
 const vazio = { maquina_id: '', usuario_id: '', grau_conhecimento: 'iniciante', observacoes: '' };
-export function MaquinaUsuariosCRUD({ estabelecimentoId, maquinaId }: { estabelecimentoId: string; maquinaId?: string }) {
+export function MaquinaUsuariosCRUD({ estabelecimentoId, maquinaId, onMudou }: { estabelecimentoId: string; maquinaId?: string; onMudou?: () => void }) {
   const [items, setItems] = useState<Vinculo[]>([]);
   const [maquinas, setMaquinas] = useState<Tables<'producao_maquinas'>[]>([]);
   const [usuarios, setUsuarios] = useState<{ id: string; nome: string }[]>([]);
@@ -43,14 +43,14 @@ export function MaquinaUsuariosCRUD({ estabelecimentoId, maquinaId }: { estabele
     const r = editando ? await supabase.from('producao_maquina_usuarios').update(form).eq('id', editando) : await supabase.from('producao_maquina_usuarios').insert(form);
     setOcupado(false);
     if (r.error) { toast.error(r.error.code === '23505' ? 'Este usuário já está vinculado à máquina' : 'Não foi possível salvar o conhecimento'); return; }
-    toast.success('Conhecimento salvo'); setAberto(false); void carregar();
+    toast.success('Conhecimento salvo'); setAberto(false); void carregar(); onMudou?.();
   };
   const remover = async () => {
     if (!excluir) return;
     if (!podeRemoverConhecimento(items.filter(v => v.maquina_id === excluir.maquina_id).length)) { toast.error('A máquina deve manter ao menos um usuário com conhecimento cadastrado'); setExcluir(null); return; }
     setOcupado(true);
     const r = await supabase.from('producao_maquina_usuarios').delete().eq('id', excluir.id);
-    setOcupado(false); if (r.error) { toast.error(r.error.code === '23514' ? r.error.message : 'Não foi possível excluir o vínculo'); return; } setExcluir(null); void carregar();
+    setOcupado(false); if (r.error) { toast.error(r.error.code === '23514' ? r.error.message : 'Não foi possível excluir o vínculo'); return; } setExcluir(null); void carregar(); onMudou?.();
   };
   const nomeUsuario = (id: string) => usuarios.find(u => u.id === id)?.nome || 'Usuário';
   const nomeMaquina = (id: string) => maquinas.find(m => m.id === id)?.nome || 'Máquina';

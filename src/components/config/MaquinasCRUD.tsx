@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
-import { Plus, Pencil, Trash2, ArrowLeft, Cog, Wrench, Copy } from 'lucide-react';
+import { Plus, Pencil, Trash2, ArrowLeft, Cog, Wrench, Copy, Users } from 'lucide-react';
 import { toast } from '@/lib/toast-config';
 import type { Tables } from '@/integrations/supabase/types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,10 +21,18 @@ import { SetoresProducaoCRUD } from './SetoresProducaoCRUD';
 import { dadosParaDuplicarMaquina, type FormMaquina } from '@/lib/producao/duplicarMaquina';
 
 type Maquina = Tables<'producao_maquinas'>;
+type ConhecimentoMaquina = {
+  id: string;
+  maquina_id: string;
+  grau_conhecimento: string;
+  observacoes: string | null;
+  usuario: { id: string; nome: string } | null;
+};
 const vazio: FormMaquina = { nome: '', fabricante: '', modelo: '', setor_id: '', observacoes: '', ativo: true, em_manutencao: false, unidade_id: '' };
 
 export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string }) {
   const [items, setItems] = useState<Maquina[]>([]);
+  const [conhecimentos, setConhecimentos] = useState<Record<string, ConhecimentoMaquina[]>>({});
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
@@ -54,7 +62,30 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
   const setoresDaUnidade = setoresParaMaquina(setores, form.unidade_id, form.setor_id);
   const carregar = async () => {
     const r = await supabase.from('producao_maquinas').select('*').eq('estabelecimento_id', estabelecimentoId).order('nome');
-    if (r.error) toast.error('Não foi possível carregar as máquinas'); else setItems(r.data || []);
+    if (r.error) { toast.error('Não foi possível carregar as máquinas'); return; }
+    const maquinas = r.data || [];
+    setItems(maquinas);
+    if (!maquinas.length) { setConhecimentos({}); return; }
+    const vinculos: ConhecimentoMaquina[] = [];
+    for (let inicio = 0; ; ) {
+      const v = await supabase.from('producao_maquina_usuarios')
+        .select('id,maquina_id,grau_conhecimento,observacoes,usuario:usuarios!inner(id,nome)')
+        .in('maquina_id', maquinas.map(m => m.id))
+        .order('id')
+        .range(inicio, inicio + 499);
+      if (v.error) { toast.error('Não foi possível carregar os usuários e conhecimentos das máquinas'); setConhecimentos({}); return; }
+      if (!v.data?.length) break;
+      vinculos.push(...(v.data as unknown as ConhecimentoMaquina[]));
+      // Continue mesmo com páginas curtas: o serviço pode aplicar um limite menor.
+      inicio += v.data.length;
+    }
+    const grupos: Record<string, ConhecimentoMaquina[]> = {};
+    for (const v of vinculos) {
+      if (!v.usuario) continue;
+      (grupos[v.maquina_id] ||= []).push(v);
+    }
+    Object.values(grupos).forEach(lista => lista.sort((a, b) => (a.usuario?.nome || '').localeCompare(b.usuario?.nome || '', 'pt-BR')));
+    setConhecimentos(grupos);
   };
   useEffect(() => { void carregar(); }, [estabelecimentoId]);
   const salvar = async (e: React.FormEvent) => {
@@ -115,7 +146,7 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
       <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setAberto(false)}>Cancelar</Button><Button disabled={ocupado}>Salvar</Button></div>
     </form></TabsContent>
     <TabsContent value="pecas">{editando && <MaquinaPecasCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} />}</TabsContent>
-    <TabsContent value="usuarios">{editando ? <MaquinaUsuariosCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} /> : <form onSubmit={salvar} className="space-y-4">
+    <TabsContent value="usuarios">{editando ? <MaquinaUsuariosCRUD estabelecimentoId={estabelecimentoId} maquinaId={editando} onMudou={carregar} /> : <form onSubmit={salvar} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2"><Label>Usuário *</Label><Select value={primeiroUsuario.usuario_id} onValueChange={usuario_id => setPrimeiroUsuario({ ...primeiroUsuario, usuario_id })}><SelectTrigger aria-label="Usuário" aria-required="true"><SelectValue placeholder="Selecione o usuário" /></SelectTrigger><SelectContent>{usuarios.map(u => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-2"><Label>Grau de conhecimento *</Label><Select value={primeiroUsuario.grau_conhecimento} onValueChange={grau_conhecimento => setPrimeiroUsuario({ ...primeiroUsuario, grau_conhecimento })}><SelectTrigger aria-label="Grau de conhecimento" aria-required="true"><SelectValue placeholder="Selecione o conhecimento" /></SelectTrigger><SelectContent>{grausConhecimento.map(g => <SelectItem key={g.valor} value={g.valor}>{g.nome}</SelectItem>)}</SelectContent></Select></div>
@@ -139,7 +170,10 @@ export function MaquinasCRUD({ estabelecimentoId }: { estabelecimentoId: string 
       <div className="flex items-start gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Cog className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1 break-words"><p className="font-semibold">{m.nome}</p></div></div>
       <div className="mt-3 flex flex-wrap gap-1"><Badge variant={m.ativo ? 'default' : 'secondary'}>{m.ativo ? 'Ativa' : 'Inativa'}</Badge>{m.em_manutencao && <Badge variant="destructive"><Wrench className="mr-1 h-3 w-3" />Em manutenção</Badge>}<Badge variant="outline" className="max-w-full truncate">{nomeUnidade(m.unidade_id) || 'Sem unidade'}</Badge><Badge variant={m.setor_id ? 'outline' : 'destructive'} className="max-w-full truncate">{rotuloSetor(setorDaMaquina(setores, m))}</Badge></div>
-      <p className="mt-2 text-sm text-muted-foreground break-words">{[m.fabricante, m.modelo].filter(Boolean).join(' · ') || 'Sem fabricante/modelo'}</p>
+      <div className="mt-3 space-y-2 border-t pt-3" data-testid={`maquina-conhecimentos-${m.id}`}>
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Users className="h-3.5 w-3.5" />Usuários e conhecimentos</p>
+        {(conhecimentos[m.id] || []).length ? <ul className="space-y-1.5">{(conhecimentos[m.id] || []).map(v => <li key={v.id} className="flex flex-wrap items-center justify-between gap-1.5 text-sm"><span className="min-w-0 break-words">{v.usuario?.nome}</span><Badge variant="outline">{grausConhecimento.find(g => g.valor === v.grau_conhecimento)?.nome || v.grau_conhecimento}</Badge></li>)}</ul> : <p className="text-xs text-muted-foreground">Nenhum usuário vinculado.</p>}
+      </div>
       <div className="mt-3 flex flex-wrap justify-end gap-1 border-t pt-2" onClick={e => e.stopPropagation()}><Button variant="ghost" size="sm" aria-label={`Duplicar ${m.nome}`} title="Criar uma nova máquina com estes dados" onClick={() => abrirDuplicacao(m)}><Copy className="mr-1 h-4 w-4" />Duplicar</Button><Button variant="ghost" size="sm" aria-label={`Editar ${m.nome}`} onClick={() => abrirEdicao(m)}><Pencil className="mr-1 h-4 w-4" />Editar</Button><Button variant="ghost" size="sm" aria-label={`Excluir ${m.nome}`} onClick={() => setExcluir(m)}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button></div>
     </div>)}
     </div>
