@@ -115,6 +115,12 @@ describe('PlanejarTempoLivreRapido', () => {
     fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:antes'));
     expect(screen.getByTestId('detalhes-op-agenda')).toHaveTextContent('Papel interfolhado');
     expect(screen.getByTestId('detalhes-op-agenda')).toHaveTextContent('100 / 20');
+    const linha = screen.getByTestId('agenda-visual-pessoa-f1');
+    const timeline = screen.getByTestId('agenda-timeline-f1');
+    const detalhes = screen.getByTestId('detalhes-op-agenda');
+    expect(linha).toContainElement(detalhes);
+    expect(timeline.compareDocumentPosition(detalhes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('op-visual-producao:o1:Produção:1:0:antes')).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Fechar detalhes da OP' }));
     expect(screen.queryByTestId('detalhes-op-agenda')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:depois'));
