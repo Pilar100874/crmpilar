@@ -23,6 +23,28 @@ export interface ResumoTempoLivreDia {
   totalMinutosLivres: number;
 }
 
+/** Jobs and machine qualifications keep the person visible in every relevant sector. */
+export function setoresDaPessoaNaRotina(pessoa: OcupacaoPessoaDia, dados: Pick<DadosProducao, 'maquinas' | 'habilitados'>): string[] {
+  const maquinas = new Map(dados.maquinas.map(m => [m.id, m.setor_id]));
+  const ids = new Set<string>();
+  for (const { item } of pessoa.itensProducao) { const id = maquinas.get(item.maquinaId); if (id) ids.add(id); }
+  for (const a of pessoa.atividades) if (a.setor_id) ids.add(a.setor_id);
+  for (const h of dados.habilitados.filter(h => h.usuario_id === pessoa.id)) { const id = maquinas.get(h.maquina_id); if (id) ids.add(id); }
+  return [...ids];
+}
+
+/** Only filter people, never their jobs or minutes: a person may work in several sectors. */
+export function pessoasDaRotinaPorSetor(pessoas: OcupacaoPessoaDia[], dados: Pick<DadosProducao, 'maquinas' | 'habilitados'>, setor: string): OcupacaoPessoaDia[] {
+  if (setor === 'todos') return pessoas;
+  return pessoas.filter(p => { const ids = setoresDaPessoaNaRotina(p, dados); return setor === 'sem-setor' ? !ids.length : ids.includes(setor); });
+}
+
+/** An explicit destination overrides the service's default, without binding the employee to it. */
+export function setorDaAtividade(escolhido: string | null | undefined, doServico: string | null | undefined, daVisualizacao: string | null | undefined, setores: { id: string }[]): string | null {
+  const id = escolhido || doServico || daVisualizacao;
+  return id && setores.some(s => s.id === id) ? id : null;
+}
+
 /** Regular shift capacity in minutes on `dia` (0 on days off). */
 export function capacidadeTurnoDia(config: ConfigProducao, dia: string): number {
   const cal = calendarioDe(config);

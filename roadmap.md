@@ -295,3 +295,8 @@
 - [x] Assistente de faltas, substitutos livres e habilitados no setor e novas paradas, com previsão das mudanças e replanejamento.
 - [x] Separar paradas e faltas futuras em item superior, preservando registros existentes.
 - [x] 237 testes passaram; quatro etapas, aviso, ocorrência separada, acompanhamento e histórico conferidos em 1280/1076/411 com gravações simuladas, sem alterar faltas, escala ou paradas reais.
+
+## Setores na agenda visual de tempo
+- [x] Separar a visualização por setores sem perder a ocupação completa de quem trabalha em vários.
+- [x] Permitir definir e ajustar o setor dos serviços, incluindo arraste e formulário.
+- [x] Conferir testes, seleção de setores e gravações simuladas em computador e celular, sem alterar dados reais.

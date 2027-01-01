@@ -20,6 +20,7 @@ export interface BlocoAgendaVisual {
   conflito?: boolean;
   parte?: ParteAtividade;
   papel?: PapelNaOp;
+  maquinaId?: string;
 }
 
 export interface LinhaAgendaVisual {
@@ -152,6 +153,7 @@ export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProd
       tipo: 'producao' as const,
       ...trecho,
       papel,
+      maquinaId: item.maquinaId,
       titulo: `OP nº ${item.numero}`,
       detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}${papel === 'auxiliar' && servico ? ` · ${servico}` : ''}`,
     }));

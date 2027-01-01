@@ -14,7 +14,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { fichasDe, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel } from "@/lib/producao/tempoLivreRotina";
+import { estoquesMinimosAdiantaveis, setorDaAtividade, type EstoqueMinimoAdiantavel } from "@/lib/producao/tempoLivreRotina";
 
 interface Props {
   aberto: boolean;
@@ -30,11 +30,12 @@ interface Props {
   horaInicio?: string | null;
   /** Opens the custom-activity form when the dropped card is “Outra atividade”. */
   servicoInicial?: string;
+  setorInicial?: string | null;
   recarregar: () => void;
 }
 
 /** Lets the supervisor define what an employee with free shift time will do on a given day. */
-export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, horaInicio = null, servicoInicial, recarregar }: Props) {
+export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, horaInicio = null, servicoInicial, setorInicial, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
   const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
@@ -57,7 +58,7 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
     setAba("servico");
     setServicoId(servicoInicial === "avulso" ? "avulso" : inicial?.id ?? "avulso");
     setTituloLivre("");
-    setSetorId(inicial?.setor_id ?? "");
+    setSetorId(setorDaAtividade(setorInicial, inicial?.setor_id, null, dados.setores ?? []) ?? "");
     setInicio(horaInicio ?? dados.config.hora_inicio);
     const sugerido = inicial ? Math.min(inicial.duracao_padrao_minutos, Math.max(15, minutosLivres)) : Math.max(15, Math.min(60, minutosLivres || 60));
     setMinutos(String(sugerido));
@@ -81,6 +82,8 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
     const min = Math.round(Number(minutos));
     if (!titulo) return toast.error("Escolha um serviço cadastrado ou informe o nome da atividade");
     if (!Number.isFinite(min) || min <= 0 || min > 1440) return toast.error("Informe uma duração entre 1 e 1440 minutos");
+    const destino = setorDaAtividade(setorId, selecionado?.setor_id, setorInicial, dados.setores ?? []);
+    if (dados.setores?.length && !destino) return toast.error("Escolha o setor da atividade");
     setSalvando(true);
     const { error } = await sb.from("producao_rotina_atividades").insert({
       estabelecimento_id: estabelecimentoId,
@@ -88,7 +91,7 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
       funcionario_id: funcionarioId,
       servico_id: selecionado?.id ?? null,
       titulo,
-      setor_id: setorId || selecionado?.setor_id || null,
+      setor_id: destino,
       minutos: min,
       hora_inicio: inicio || null,
       observacao: observacao.trim() || null,
@@ -181,16 +184,18 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
                 <Input id="tl-minutos" type="number" min="1" max="1440" step="5" value={minutos} onChange={e => setMinutos(e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="tl-setor">Setor (opcional)</Label>
+                <Label htmlFor="tl-setor">Setor da atividade</Label>
                 <Select value={setorId || "nenhum"} onValueChange={v => setSetorId(v === "nenhum" ? "" : v)}>
                   <SelectTrigger id="tl-setor" className="h-9"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="nenhum">Sem setor específico</SelectItem>
+                    <SelectItem value="nenhum">Escolha o setor</SelectItem>
                     {(dados.setores ?? []).map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
             </div>
+
+            <p className="text-xs text-muted-foreground">Este setor vale apenas para a atividade. O funcionário pode trabalhar em outros setores no mesmo dia.</p>
 
             <div className="space-y-1">
               <Label htmlFor="tl-obs">Observação (opcional)</Label>

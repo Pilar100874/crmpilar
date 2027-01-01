@@ -251,7 +251,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
             hoje={hoje}
             estabelecimentoId={estabelecimentoId}
             usuarioId={usuarioId ?? null}
-            pessoas={ocupacao.pessoas}
+            pessoas={ocupacaoGeral?.pessoas ?? ocupacao.pessoas}
             setorId={setor === "todos" ? null : setor}
             recarregar={recarregar}
           />}

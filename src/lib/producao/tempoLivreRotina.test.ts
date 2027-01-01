@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO, type DadosProducao } from './dadosProducao';
-import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, ocupacaoDoSetor, ocupacaoPessoasNoDia } from './tempoLivreRotina';
+import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, ocupacaoDoSetor, ocupacaoPessoasNoDia, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina } from './tempoLivreRotina';
 
 const dadosBase = (extra: Partial<DadosProducao> = {}): DadosProducao => ({
   config: { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], reposicao_limite_percentual: 50, gerar_ordens_reposicao: true },
@@ -22,6 +22,40 @@ const dadosBase = (extra: Partial<DadosProducao> = {}): DadosProducao => ({
 });
 
 describe('tempoLivreRotina', () => {
+  it('mostra a mesma pessoa nos dois setores em que trabalha sem recortar sua ocupação', () => {
+    const dados = { maquinas: [{ id: 'm1', setor_id: 's1' }, { id: 'm2', setor_id: 's2' }], habilitados: [] } as any;
+    const p = { id: 'f1', itensProducao: [{ item: { maquinaId: 'm1' }, responsavel: true }], atividades: [{ setor_id: 's2', minutos: 60 }], minutosProducao: 300, minutosAvulsos: 60, minutosLivres: 180 } as any;
+    expect(setoresDaPessoaNaRotina(p, dados)).toEqual(['s1', 's2']);
+    for (const setor of ['s1', 's2']) {
+      const lista = pessoasDaRotinaPorSetor([p], dados, setor);
+      expect(lista).toEqual([p]);
+      expect(lista[0]).toBe(p);
+      expect(lista[0].minutosLivres).toBe(180);
+      expect(lista[0].itensProducao).toHaveLength(1);
+      expect(lista[0].atividades).toHaveLength(1);
+    }
+  });
+  it('mantém pessoas sem serviço por habilitação e deixa as sem setor acessíveis', () => {
+    const dados = { maquinas: [{ id: 'm1', setor_id: 's1' }, { id: 'm2', setor_id: 's2' }], habilitados: [{ maquina_id: 'm1', usuario_id: 'f1' }, { maquina_id: 'm2', usuario_id: 'f1' }] } as any;
+    const p = { id: 'f1', itensProducao: [], atividades: [] } as any;
+    const livre = { ...p, id: 'f2' };
+    expect(setoresDaPessoaNaRotina(p, dados)).toEqual(['s1', 's2']);
+    expect(pessoasDaRotinaPorSetor([p, livre], dados, 'sem-setor')).toEqual([livre]);
+    expect(pessoasDaRotinaPorSetor([p, livre], dados, 'todos')).toEqual([p, livre]);
+  });
+  it('não esconde do setor habilitado quem está trabalhando em outro setor', () => {
+    const dados = { maquinas: [{ id: 'm1', setor_id: 's1' }, { id: 'm2', setor_id: 's2' }], habilitados: [{ maquina_id: 'm1', usuario_id: 'f1' }] } as any;
+    const p = { id: 'f1', itensProducao: [{ item: { maquinaId: 'm2' }, responsavel: true }], atividades: [], minutosProducao: 540, minutosLivres: 0 } as any;
+    expect(pessoasDaRotinaPorSetor([p], dados, 's1')).toEqual([p]);
+    expect(pessoasDaRotinaPorSetor([p], dados, 's1')[0].minutosLivres).toBe(0);
+  });
+  it('a escolha explícita do setor prevalece sobre o cadastro do serviço', () => {
+    const setores = [{ id: 's1' }, { id: 's2' }];
+    expect(setorDaAtividade('s2', 's1', 's1', setores)).toBe('s2');
+    expect(setorDaAtividade('', 's1', 's2', setores)).toBe('s1');
+    expect(setorDaAtividade('', null, 's2', setores)).toBe('s2');
+    expect(setorDaAtividade('outro', 's1', 's2', setores)).toBeNull();
+  });
   it('calcula tempo livre no turno para escalados e livres, abatendo serviços avulsos e ignorando faltas', () => {
     const d = dadosBase();
     // 2026-01-05 é segunda-feira; turno 07:00-17:00 menos 60 min de intervalo = 540 min (9h)

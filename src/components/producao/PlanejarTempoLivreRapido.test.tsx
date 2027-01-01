@@ -21,6 +21,7 @@ const dados = (): DadosProducao => ({
   maquinas: [], habilitados: [], operadores: [{ id: 'f1', nome: 'Angelo' }, { id: 'f2', nome: 'Alexandre' }], unidades: [{ id: 'u1', nome: 'Matriz' }],
   produzidos: [], materias: [], ordens: [], pedidos: [], compras: [], paradas: [], faltas: [], horasExtras: [], requisicoes: [], saldosUnidade: [],
   servicosAvulsos: [{ id: 's1', nome: 'Limpeza do setor de rebobinagem', setor_id: 'set1', duracao_padrao_minutos: 60, descricao: null, ativo: true }],
+  setores: [{ id: 'set1', nome: 'Rebobinagem', unidade_id: 'u1', encarregado_id: null }, { id: 'set2', nome: 'Interfolha', unidade_id: 'u1', encarregado_id: null }],
 });
 const pessoa = (id: string, livres: number) => ({ id, itensProducao: [], minutosProducao: 540 - livres, atividades: [], minutosAvulsos: 0, capacidade: 540, minutosLivres: livres, livreAPartirDe: null });
 
@@ -36,11 +37,12 @@ describe('PlanejarTempoLivreRapido', () => {
     fireEvent.click(screen.getByTestId('slot-f1-420'));
 
     await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
-    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza do setor de rebobinagem', minutos: 60, hora_inicio: '07:00', data: '2026-12-29' }));
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza do setor de rebobinagem', minutos: 60, hora_inicio: '07:00', data: '2026-12-29', setor_id: 'set1' }));
     expect(recarregar).toHaveBeenCalled();
   });
 
   it('abre o ajuste de uma atividade já posicionada para alterar horário e duração', async () => {
+    updateMock.mockClear();
     const d = dados();
     d.atividadesRotina = [{ id: 'a1', data: '2026-12-29', funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza', setor_id: 'set1', minutos: 60, hora_inicio: '09:00', observacao: null }];
     const p = { ...pessoa('f1', 480), atividades: d.atividadesRotina, minutosAvulsos: 60 };
@@ -52,5 +54,18 @@ describe('PlanejarTempoLivreRapido', () => {
     expect(screen.getByLabelText('Duração da atividade')).toHaveValue(60);
     expect(screen.getByTestId('redimensionar-inicio-a1')).toBeInTheDocument();
     expect(screen.getByTestId('redimensionar-fim-a1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar ajustes' }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({ setor_id: 'set1', funcionario_id: 'f1', hora_inicio: '09:00', minutos: 60 })));
+  });
+  it('usa o setor escolhido na agenda mesmo quando o serviço tem outro setor no cadastro', async () => {
+    insertMock.mockClear();
+    const d = dados();
+    const atividades = [{ id: 'a2', data: '2026-12-29', funcionario_id: 'f1', servico_id: null, titulo: 'Organizar', setor_id: 'set2', minutos: 60, hora_inicio: '09:00', observacao: null }];
+    const p = { ...pessoa('f1', 480), atividades, minutosAvulsos: 60 };
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[p]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Interfolha(1)' }));
+    fireEvent.click(screen.getByTestId('servico-arrastavel-s1'));
+    fireEvent.click(screen.getByTestId('slot-f1-900'));
+    await waitFor(() => expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ setor_id: 'set2', funcionario_id: 'f1', hora_inicio: '15:00' })));
   });
 });

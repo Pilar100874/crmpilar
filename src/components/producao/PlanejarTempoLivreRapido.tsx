@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { closestCenter, DndContext, DragEndEvent, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection } from "@dnd-kit/core";
 import { Boxes, Check, ClipboardList, Clock, ExternalLink, Factory, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -15,7 +15,7 @@ import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type Servic
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
 import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
-import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
+import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +32,7 @@ interface Props {
 }
 
 type Alvo = { funcionarioId: string; inicio: number };
-type Edicao = { id: string; titulo: string; funcionarioId: string; horaInicio: string; minutos: string; observacao: string };
+type Edicao = { id: string; titulo: string; funcionarioId: string; horaInicio: string; minutos: string; observacao: string; setorId: string };
 type TipoInteracao = "mover" | "redimensionar";
 type InteracaoAtividade = {
   tipo: TipoInteracao;
@@ -94,7 +94,7 @@ function AlcaTempoAtividade({ atividade, borda, aoIniciar, aoMover, aoTerminar, 
   </button>;
 }
 
-function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento, parte = "unica" }: { atividade: AtividadeRotinaProducao; aoEditar: () => void; inicio?: number; fim?: number; compacto?: boolean; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean; parte?: ParteAtividade }) {
+function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento, parte = "unica", setorNome }: { atividade: AtividadeRotinaProducao; aoEditar: () => void; inicio?: number; fim?: number; compacto?: boolean; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean; parte?: ParteAtividade; setorNome: string }) {
   const bloqueado = !!atividade.auxilio_id;
   const horario = inicio !== undefined && fim !== undefined ? `${horaDeMinutos(inicio)}–${horaDeMinutos(fim)} · ` : "";
   const comIntervalo = inicio !== undefined && fim !== undefined && fim - inicio > atividade.minutos;
@@ -106,23 +106,24 @@ function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, ao
     onClick={() => !bloqueado && aoEditar()} onKeyDown={e => { if (!bloqueado && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoEditar(); } }}
     role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}${sufixo}`}
     className={cn("group relative flex h-full min-h-[4.5rem] w-full min-w-0 cursor-grab flex-col justify-center overflow-hidden rounded-lg border border-info/30 border-l-4 border-l-info bg-info/5 text-foreground shadow-sm active:cursor-grabbing", compacto ? "px-1.5 py-1.5 text-[10px]" : "px-2.5 py-2 text-[11px]", bloqueado && "cursor-default border-warning/40 border-l-warning bg-warning/5", emMovimento && "z-30 ring-2 ring-info")}
-    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}${textoIntervalo}`}>
+    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${setorNome} · ${horario}${duracao(atividade.minutos)}${textoIntervalo}`}>
     <span className="flex min-w-0 items-center gap-1.5"><GripVertical className={cn("h-3.5 w-3.5 shrink-0 text-info", compacto && "hidden", bloqueado && "text-warning")} /><span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-semibold leading-tight text-foreground">{atividade.titulo}</span>{!bloqueado && <Pencil className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", compacto && "hidden")} />}</span>
     <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap leading-tight text-muted-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{horario}{duracao(minutosExibidos)}{!compacto ? textoIntervalo : ""}{bloqueado ? " · auxiliar depois" : ""}</span>
+    <span className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-muted-foreground" title={setorNome}>{setorNome}</span>
     {!bloqueado && <><AlcaTempoAtividade atividade={atividade} borda="inicio" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /><AlcaTempoAtividade atividade={atividade} borda="fim" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /></>}
   </div>;
 }
 
-function BlocoProducao({ bloco, compacto = false, operadorCadastrado }: { bloco: BlocoAgendaVisual; compacto?: boolean; operadorCadastrado: boolean }) {
+function BlocoProducao({ bloco, compacto = false, operadorCadastrado, setorNome }: { bloco: BlocoAgendaVisual; compacto?: boolean; operadorCadastrado: boolean; setorNome: string }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
   const numero = bloco.titulo.replace("OP nº ", "");
   const continuacao = bloco.parte === "antes" ? " · continua após o intervalo" : bloco.parte === "depois" ? " · continuação" : "";
   const papel = rotuloPapelNaOp(bloco.papel ?? "operador", operadorCadastrado);
-  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${papel} · ${bloco.detalhe} · ${horario}${continuacao}`}>
+  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${papel} · ${setorNome} · ${bloco.detalhe} · ${horario}${continuacao}`}>
     <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"><Factory className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></div>
     <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
     <span title={papel} className={cn("mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1 py-0.5 text-[9px] font-semibold leading-tight", bloco.papel === "auxiliar" ? operadorCadastrado ? "bg-warning/15 text-foreground" : "bg-info/10 text-foreground" : "bg-primary/10 text-foreground")}>{papel}</span>
-    {!compacto && <span className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{bloco.detalhe}</span>}
+    {!compacto && <span title={setorNome} className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{setorNome} · {bloco.detalhe}</span>}
   </div>;
 }
 
@@ -148,6 +149,9 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const fichas = useMemo(() => fichasDe(dados), [dados]);
   const [modo, setModo] = useState<"agenda" | "minimo" | "ordem">("agenda");
   const [servicoEscolhido, setServicoEscolhido] = useState<string | null>(null);
+  const [setorVisual, setSetorVisual] = useState(setorId ?? "todos");
+  const [setorDestino, setSetorDestino] = useState(setorId ?? "");
+  useEffect(() => { setSetorVisual(setorId ?? "todos"); if (setorId) setSetorDestino(setorId); }, [setorId]);
   const [nova, setNova] = useState<{ funcionarioId: string; horaInicio: string; servicoInicial?: string } | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [excluir, setExcluir] = useState<AtividadeRotinaProducao | null>(null);
@@ -177,6 +181,11 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const horas = useMemo(() => horasDoTurno(dados.config), [dados.config]);
   const limites = useMemo(() => limitesDoTurno(dados.config), [dados.config]);
   const linhas = useMemo(() => new Map(pessoasVisuais.map(p => [p.id, montarLinhaDoTempo(p, dados.config, nomes.maquina)])), [pessoasVisuais, dados.config, nomes]);
+  const setores = dados.setores ?? [];
+  const nomeSetor = (id?: string | null) => setores.find(s => s.id === id)?.nome ?? "Sem setor definido";
+  const pessoasExibidas = pessoasDaRotinaPorSetor(pessoasVisuais, dados, setorVisual);
+  const servicoAtual = servicosAtivos.find(s => s.id === servicoEscolhido);
+  const destinoAtual = setorDaAtividade(setorDestino, servicoAtual?.setor_id, setorVisual, setores);
 
   const erroEncaixe = (resultado: ReturnType<typeof podeAgendar>) => {
     if (resultado.ok || !("motivo" in resultado)) return;
@@ -194,10 +203,12 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     if (!servico || salvando) return;
     const resultado = podeAgendar(pessoa, dados.config, inicio, servico.duracao_padrao_minutos);
     if (!resultado.ok) return erroEncaixe(resultado);
+    const destino = setorDaAtividade(setorDestino, servico.setor_id, setorVisual, setores);
+    if (setores.length && !destino) return toast.error("Escolha o setor da nova atividade antes de colocá-la na agenda");
     setSalvando(true);
     const { error } = await sb.from("producao_rotina_atividades").insert({
       estabelecimento_id: estabelecimentoId, data: dia, funcionario_id: pessoa.id, servico_id: servico.id, titulo: servico.nome,
-      setor_id: servico.setor_id ?? setorId, minutos: servico.duracao_padrao_minutos, hora_inicio: horaDeMinutos(inicio), observacao: null, criado_por: usuarioId,
+      setor_id: destino, minutos: servico.duracao_padrao_minutos, hora_inicio: horaDeMinutos(inicio), observacao: null, criado_por: usuarioId,
     });
     setSalvando(false);
     if (error) return toast.error(mensagemErro(error, "Não foi possível salvar a atividade na rotina"));
@@ -311,7 +322,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     if (atividade.auxilio_id) return;
     const pessoa = pessoasVisuais.find(p => p.id === atividade.funcionario_id);
     const bloco = pessoa ? linhas.get(pessoa.id)?.blocos.find(b => b.id === `atividade:${atividade.id}`) : null;
-    setEdicao({ id: atividade.id, titulo: atividade.titulo, funcionarioId: atividade.funcionario_id, horaInicio: horaDeMinutos(bloco?.inicio ?? minutosDeHora(atividade.hora_inicio) ?? limites.inicio), minutos: String(atividade.minutos), observacao: atividade.observacao ?? "" });
+    setEdicao({ id: atividade.id, titulo: atividade.titulo, funcionarioId: atividade.funcionario_id, horaInicio: horaDeMinutos(bloco?.inicio ?? minutosDeHora(atividade.hora_inicio) ?? limites.inicio), minutos: String(atividade.minutos), observacao: atividade.observacao ?? "", setorId: atividade.setor_id ?? "" });
   };
 
   const salvarEdicao = async () => {
@@ -322,8 +333,10 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     if (!Number.isFinite(minutos) || minutos <= 0 || minutos > 1440) return toast.error("Informe uma duração entre 1 e 1440 minutos");
     const resultado = podeAgendar(pessoa, dados.config, inicio, minutos, edicao.id);
     if (!resultado.ok) return erroEncaixe(resultado);
+    const destino = setorDaAtividade(edicao.setorId, null, null, setores);
+    if (setores.length && !destino) return toast.error("Escolha o setor da atividade");
     setSalvando(true);
-    const { error } = await sb.from("producao_rotina_atividades").update({ titulo: edicao.titulo.trim(), funcionario_id: edicao.funcionarioId, hora_inicio: horaDeMinutos(inicio!), minutos, observacao: edicao.observacao.trim() || null }).eq("id", edicao.id);
+    const { error } = await sb.from("producao_rotina_atividades").update({ titulo: edicao.titulo.trim(), funcionario_id: edicao.funcionarioId, hora_inicio: horaDeMinutos(inicio!), minutos, setor_id: destino, observacao: edicao.observacao.trim() || null }).eq("id", edicao.id);
     setSalvando(false);
     if (error) return toast.error(mensagemErro(error, "Não foi possível salvar os ajustes"));
     toast.success("Atividade ajustada na agenda");
@@ -386,6 +399,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
       <DndContext sensors={sensores} collisionDetection={detectarDestinoAgenda} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade"); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
       <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste um serviço para a agenda <span className="font-normal text-muted-foreground">ou toque nele e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
+        {!!setores.length && <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium">Setor da nova atividade</span><Select value={destinoAtual ?? "escolher"} onValueChange={v => setSetorDestino(v === "escolher" ? "" : v)}><SelectTrigger aria-label="Setor da nova atividade" className="h-8 w-full bg-background text-xs sm:w-64"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="escolher">Escolha o setor</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select><p className="text-[11px] text-muted-foreground">O setor vale para este serviço, não limita o funcionário.</p></div>}
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{servicosAtivos.map(s => <ServicoArrastavel key={s.id} servico={s} selecionado={servicoEscolhido === s.id} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === s.id ? null : s.id)} />)}<ServicoArrastavel servico={null} selecionado={servicoEscolhido === "avulso"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "avulso" ? null : "avulso")} /></div>
         {!servicosAtivos.length && <p className="text-[11px] text-muted-foreground">Nenhum serviço cadastrado ainda. Use “Outra atividade” para digitar uma agora.</p>}
       </div>
@@ -395,6 +409,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <Input aria-label="Nome da atividade" className="h-8 bg-background text-xs" value={edicao.titulo} onChange={e => setEdicao({ ...edicao, titulo: e.target.value })} />
           <Select value={edicao.funcionarioId} onValueChange={v => setEdicao({ ...edicao, funcionarioId: v })}><SelectTrigger aria-label="Funcionário da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent>{pessoasVisuais.map(p => <SelectItem key={p.id} value={p.id}>{nomes.pessoa(p.id)}</SelectItem>)}</SelectContent></Select>
+          {!!setores.length && <Select value={edicao.setorId || "escolher"} onValueChange={v => setEdicao({ ...edicao, setorId: v === "escolher" ? "" : v })}><SelectTrigger aria-label="Setor da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="escolher">Escolha o setor</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select>}
           <Input type="time" aria-label="Início da atividade" className="h-8 bg-background text-xs" value={edicao.horaInicio} onChange={e => setEdicao({ ...edicao, horaInicio: e.target.value })} />
           <div className="flex items-center gap-1"><Input type="number" min="1" max="1440" step="15" aria-label="Duração da atividade" className="h-8 bg-background text-xs" value={edicao.minutos} onChange={e => setEdicao({ ...edicao, minutos: e.target.value })} /><span className="text-xs text-muted-foreground">min</span></div>
         </div>
@@ -402,8 +417,9 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
       </div>}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-primary/60" />Produção</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-info/60" />Atividade avulsa</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-warning/60" />Intervalo</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-border" />Horário livre</span></div>
+        {!!setores.length && <div className="space-y-1.5 rounded-lg border bg-muted/20 p-2"><div className="flex flex-wrap gap-1" role="group" aria-label="Setores da agenda">{[{ id: "todos", nome: "Todos os setores" }, ...setores, { id: "sem-setor", nome: "Sem setor definido" }].map(s => <Button key={s.id} size="sm" variant={setorVisual === s.id ? "default" : "outline"} aria-pressed={setorVisual === s.id} className="h-7 max-w-full text-xs" onClick={() => { setSetorVisual(s.id); if (setores.some(setor => setor.id === s.id)) setSetorDestino(s.id); }}><span className="truncate">{s.nome}</span><span className="ml-1">({pessoasDaRotinaPorSetor(pessoasVisuais, dados, s.id).length})</span></Button>)}</div><p className="text-[11px] text-muted-foreground">Uma linha por funcionário. O trabalho nos demais setores continua visível e descontado do tempo livre.</p></div>}
         <div className="space-y-2" data-testid="agenda-visual-pessoas">
-          {pessoasVisuais.map(p => {
+          {pessoasExibidas.map(p => {
             const linha = linhas.get(p.id)!;
             const operadorCadastrado = operadoresCadastrados.has(p.id);
             const papeis = [...new Set(linha.blocos.filter(b => b.tipo === "producao").map(b => rotuloPapelNaOp(b.papel ?? "operador", operadorCadastrado)))];
@@ -423,11 +439,12 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                 <div className="flex min-w-0 flex-col justify-center gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><ClipboardList className="h-3.5 w-3.5" /></span><h3 className="min-w-0 break-words text-xs font-semibold leading-tight">{nomes.pessoa(p.id)}</h3></div>
                   {papeis.map(papel => <span key={papel} title={papel} className={cn("block max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-semibold", papel === "Operador como auxiliar" ? "bg-warning/15 text-foreground" : papel === "Auxiliar" ? "bg-info/10 text-foreground" : "bg-primary/10 text-foreground")}>{papel}</span>)}
+                  <p className="truncate text-[10px] text-muted-foreground" title={setoresDaPessoaNaRotina(p, dados).map(nomeSetor).join(" · ") || "Sem setor definido"}>{setoresDaPessoaNaRotina(p, dados).map(nomeSetor).join(" · ") || "Sem setor definido"}</p>
                   <p className="text-[10px] leading-tight text-muted-foreground">{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre(s)` : "Turno completo"}{p.minutosProducao ? ` · ${duracao(p.minutosProducao)} de produção` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1"><Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? "Tem espaço" : "Ocupado"}</Chip>{p.minutosLivres > 0 && <Button size="sm" variant="outline" className="h-7 px-1.5 text-[10px]" onClick={() => abrirNova(p)}><Plus className="mr-0.5 h-3 w-3" />Adicionar</Button>}</div>
                   {mobile && !!linha.blocos.length && <div className="space-y-0.5 border-t border-border/60 pt-1 text-[9px] leading-tight text-muted-foreground" data-testid={`resumo-mobile-${p.id}`}>{blocos.flatMap(b => {
                     const partes = b.tipo === "atividade" && b.atividade ? partesAtividade(b.inicio, b.atividade.minutos, limites) : [{ inicio: b.inicio, fim: b.fim, parte: b.parte ?? "unica" }];
-                    return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${rotuloPapelNaOp(b.papel ?? "operador", operadorCadastrado)} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
+                    return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? `${b.atividade?.titulo} · ${nomeSetor(b.atividade?.setor_id)}` : b.tipo === "producao" ? `${b.titulo} · ${rotuloPapelNaOp(b.papel ?? "operador", operadorCadastrado)} · ${b.detalhe} · ${nomes.setor(b.maquinaId)?.nome ?? "Sem setor definido"}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
                   })}</div>}
                 </div>
                 <div className="grid min-w-0 overflow-hidden rounded-md border border-border/70" style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))`, gridTemplateRows: "1.5rem minmax(4.5rem, auto)" }} data-agenda-timeline={p.id} data-testid={`agenda-timeline-${p.id}`}>
@@ -441,22 +458,22 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                     const style = { gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicao.esquerda}%`, width: `${posicao.largura}%` };
                     if (b.tipo === "atividade" && b.atividade) return partesAtividade(b.inicio, b.atividade.minutos, limites).map(parte => {
                       const posicaoParte = posicaoBlocoNoTurno(parte.inicio, parte.fim, limites);
-                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
+                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} setorNome={nomeSetor(b.atividade!.setor_id)} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
-                    return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
+                    return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} setorNome={nomes.setor(b.maquinaId)?.nome ?? "Sem setor definido"} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
                 </div>
               </div>
               {!!linha.semHorario.length && <div className="mt-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-[11px]"><p className="font-medium text-warning">Horário a revisar</p>{linha.semHorario.map(a => <button key={a.id} type="button" className="mt-1 flex w-full items-center gap-1 text-left" onClick={() => abrirEdicao(a)}><Pencil className="h-3 w-3 shrink-0" />{a.titulo} · {duracao(a.minutos)}</button>)}</div>}
             </section>;
           })}
-          {!pessoasVisuais.length && <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">Nenhum funcionário disponível neste dia.</p>}
+          {!pessoasExibidas.length && <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">Nenhum funcionário com rotina neste setor. Selecione Todos os setores para definir uma atividade para outra pessoa.</p>}
         </div>
         <DragOverlay dropAnimation={null} className="pointer-events-none" style={{ touchAction: "none" }}>{arrastando ? <div className="flex items-center gap-2 rounded-lg border border-info/50 bg-info/15 px-3 py-2 text-xs font-medium text-info shadow-lg"><GripVertical className="h-4 w-4" />{arrastando}</div> : null}</DragOverlay>
       </DndContext>
     </>}
 
-    <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} recarregar={() => { setNova(null); recarregar(); }} />
+    <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} setorInicial={destinoAtual} recarregar={() => { setNova(null); recarregar(); }} />
     <DeleteConfirmDialog open={!!excluir} onOpenChange={open => !open && setExcluir(null)} onConfirm={removerAtividade} title="Remover atividade da rotina?" description={excluir ? `A atividade “${excluir.titulo}” será removida da agenda de ${nomes.pessoa(excluir.funcionario_id)}.` : ""} confirmLabel="Remover" loadingLabel="Removendo..." isLoading={salvando} />
   </section>;
 }
