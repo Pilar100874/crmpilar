@@ -101,3 +101,24 @@ describe('PlanejarTempoLivreRapido', () => {
     await waitFor(() => expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Cedido para: Administrativo', setor_id: null })));
   });
 });
+
+ describe('consulta da OP na agenda', () => {
+  it('abre o item correto antes e depois do intervalo sem gravar alterações', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    insertMock.mockClear(); updateMock.mockClear();
+    const d = dados();
+    d.produzidos = [{ id: 'prod1', nome: 'Papel interfolhado', unidade: 'cx' }] as any;
+    d.ordens = [{ id: 'o1', numero: 15, produto_id: 'prod1', quantidade: 100, quantidade_produzida: 20, motivo: 'uso_interno', data_prevista: '2026-12-30', observacoes: 'Separar para teste' }] as any;
+    const item = { ordemId: 'o1', numero: 15, produtoId: 'prod1', maquinaId: 'm1', etapa: 'Produção', inicio: '10:00', fim: '14:00', parte: 1, equipe: ['f1'], quantidade: 40, materiais: [] } as any;
+    const p = { ...pessoa('f1', 360), itensProducao: [{ item, responsavel: true }] };
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[p]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:antes'));
+    expect(screen.getByTestId('detalhes-op-agenda')).toHaveTextContent('Papel interfolhado');
+    expect(screen.getByTestId('detalhes-op-agenda')).toHaveTextContent('100 / 20');
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar detalhes da OP' }));
+    expect(screen.queryByTestId('detalhes-op-agenda')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:depois'));
+    expect(screen.getByTestId('detalhes-op-agenda')).toHaveTextContent('Papel interfolhado');
+    expect(insertMock).not.toHaveBeenCalled(); expect(updateMock).not.toHaveBeenCalled();
+  });
+});

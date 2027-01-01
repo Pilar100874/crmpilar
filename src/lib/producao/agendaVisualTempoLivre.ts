@@ -1,5 +1,6 @@
 import { calendarioDe, type AtividadeRotinaProducao, type ConfigProducao } from './dadosProducao';
 import type { OcupacaoPessoaDia } from './tempoLivreRotina';
+import type { ItemAgenda } from './agendaProducao';
 
 export type TipoBlocoAgenda = 'producao' | 'atividade' | 'intervalo';
 export type PapelNaOp = 'operador' | 'auxiliar';
@@ -21,6 +22,7 @@ export interface BlocoAgendaVisual {
   parte?: ParteAtividade;
   papel?: PapelNaOp;
   maquinaId?: string;
+  itemProducao?: ItemAgenda;
 }
 
 export interface LinhaAgendaVisual {
@@ -164,6 +166,7 @@ export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProd
       ...trecho,
       papel,
       maquinaId: item.maquinaId,
+      itemProducao: item,
       titulo: `OP nº ${item.numero}`,
       detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}${papel === 'auxiliar' && servico ? ` · ${servico}` : ''}`,
     }));

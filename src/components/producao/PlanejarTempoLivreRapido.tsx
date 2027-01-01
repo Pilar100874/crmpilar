@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { closestCenter, DndContext, DragEndEvent, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection } from "@dnd-kit/core";
-import { Boxes, Check, ClipboardList, Clock, ExternalLink, Factory, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Boxes, Check, ClipboardList, Clock, ExternalLink, Eye, Factory, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, duracao, mensagemErro, nomesDe, numero, sb } from "@/components/producao/comum";
 import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
-import { qtd } from "@/lib/estoque/contexto";
+import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
@@ -114,17 +114,17 @@ function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, ao
   </div>;
 }
 
-function BlocoProducao({ bloco, compacto = false, operadorCadastrado, setorNome }: { bloco: BlocoAgendaVisual; compacto?: boolean; operadorCadastrado: boolean; setorNome: string }) {
+function BlocoProducao({ bloco, compacto = false, operadorCadastrado, setorNome, aoDetalhar, selecionado }: { bloco: BlocoAgendaVisual; compacto?: boolean; operadorCadastrado: boolean; setorNome: string; aoDetalhar: () => void; selecionado: boolean }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
   const numero = bloco.titulo.replace("OP nº ", "");
   const continuacao = bloco.parte === "antes" ? " · continua após o intervalo" : bloco.parte === "depois" ? " · continuação" : "";
   const papel = rotuloPapelNaOp(bloco.papel ?? "operador", operadorCadastrado);
-  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${papel} · ${setorNome} · ${bloco.detalhe} · ${horario}${continuacao}`}>
-    <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"><Factory className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></div>
+  return <button type="button" onClick={aoDetalhar} aria-label={`Ver detalhes da OP nº ${numero}`} aria-pressed={selecionado} aria-controls="detalhes-op-agenda" data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] w-full min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-left text-foreground shadow-sm hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary", compacto ? "px-1 py-1.5" : "px-2.5 py-2", selecionado && "bg-primary/15")} title={`Ver detalhes · ${bloco.titulo} · ${papel} · ${setorNome} · ${bloco.detalhe} · ${horario}${continuacao}`}>
+    <span className="flex min-w-0 items-center gap-1.5"><Eye className="h-3 w-3 shrink-0 text-primary" /><span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></span>
     <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
     <span title={papel} className={cn("mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1 py-0.5 text-[9px] font-semibold leading-tight", bloco.papel === "auxiliar" ? operadorCadastrado ? "bg-warning/15 text-foreground" : "bg-info/10 text-foreground" : "bg-primary/10 text-foreground")}>{papel}</span>
     {!compacto && <span title={setorNome} className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{setorNome} · {bloco.detalhe}</span>}
-  </div>;
+  </button>;
 }
 
 function BlocoIntervalo({ bloco, compacto = false }: { bloco: BlocoAgendaVisual; compacto?: boolean }) {
@@ -154,6 +154,10 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   useEffect(() => { setSetorVisual(setorId ?? "todos"); if (setorId) setSetorDestino(setorId); }, [setorId]);
   const [nova, setNova] = useState<{ funcionarioId: string; horaInicio: string; servicoInicial?: string } | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
+  const [opSelecionada, setOpSelecionada] = useState<BlocoAgendaVisual | null>(null);
+  const painelOpRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setOpSelecionada(null); }, [dia]);
+  useEffect(() => { if (opSelecionada) painelOpRef.current?.scrollIntoView({ block: "nearest" }); }, [opSelecionada]);
   const [excluir, setExcluir] = useState<AtividadeRotinaProducao | null>(null);
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
@@ -186,6 +190,8 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const pessoasExibidas = pessoasDaRotinaPorSetor(pessoasVisuais, dados, setorVisual);
   const servicoAtual = servicosAtivos.find(s => s.id === servicoEscolhido);
   const destinoAtual = setorDaAtividade(setorDestino, servicoAtual?.setor_id, setorVisual, setores);
+  const itemOp = opSelecionada?.itemProducao;
+  const ordemOp = dados.ordens.find(o => o.id === itemOp?.ordemId);
 
   const erroEncaixe = (resultado: ReturnType<typeof podeAgendar>) => {
     if (resultado.ok || !("motivo" in resultado)) return;
@@ -397,6 +403,21 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     {modo === "ordem" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma <b>Nova Ordem</b> para produzir um item avulso. Assim que salvar, o planejamento encaixa automaticamente no turno livre.</p><Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button></div>}
 
     {modo === "agenda" && <>
+      {itemOp && <div id="detalhes-op-agenda" ref={painelOpRef} className="min-w-0 space-y-3 rounded-xl border border-primary/40 bg-background p-3" role="region" aria-label={`Detalhes da OP nº ${itemOp.numero}`} data-testid="detalhes-op-agenda">
+        <div className="flex items-start gap-2"><Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">OP nº {itemOp.numero} · {nomes.produto(itemOp.produtoId)}</h3><p className="text-xs text-muted-foreground">Consulta da produção planejada para {dataBr(dia)}. Nenhum lançamento será alterado.</p></div><Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Fechar detalhes da OP" onClick={() => setOpSelecionada(null)}><X className="h-4 w-4" /></Button></div>
+        <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          <div className="min-w-0"><dt className="text-muted-foreground">Motivo da produção</dt><dd className="break-words font-medium">{ordemOp ? nomes.motivo(ordemOp) : "Dados da ordem não disponíveis"}{ordemOp?.motivo_detalhe && ` · ${ordemOp.motivo_detalhe}`}</dd></div>
+          <div><dt className="text-muted-foreground">Quantidade da ordem / já produzida</dt><dd className="font-medium">{ordemOp ? `${qtd(ordemOp.quantidade)} / ${qtd(ordemOp.quantidade_produzida ?? 0)}` : "Não informada"}</dd></div>
+          <div><dt className="text-muted-foreground">Quantidade neste dia e etapa</dt><dd className="font-medium">{itemOp.quantidade != null ? qtd(itemOp.quantidade) : "Não informada"} {dados.produzidos.find(p => p.id === itemOp.produtoId)?.unidade ?? ""}</dd></div>
+          <div className="min-w-0"><dt className="text-muted-foreground">Máquina / setor</dt><dd className="break-words font-medium">{nomes.maquina(itemOp.maquinaId)} · {nomes.setor(itemOp.maquinaId)?.nome ?? "Sem setor definido"}</dd></div>
+          <div><dt className="text-muted-foreground">Etapa / horário</dt><dd className="font-medium">{itemOp.etapa} · {itemOp.inicio}–{itemOp.fim}</dd></div>
+          <div><dt className="text-muted-foreground">Entrega / término provável</dt><dd className="font-medium">{itemOp.dataNecessaria ? dataBr(itemOp.dataNecessaria) : "Não informada"} / {ordemOp?.data_prevista ? dataBr(ordemOp.data_prevista) : "Sem previsão"}</dd></div>
+          <div className="min-w-0"><dt className="text-muted-foreground">Operadores</dt><dd className="break-words font-medium">{itemOp.equipe?.length ? itemOp.equipe.map(id => nomes.pessoa(id)).join(", ") : "A definir"}</dd></div>
+          <div className="min-w-0"><dt className="text-muted-foreground">Auxiliares</dt><dd className="break-words font-medium">{itemOp.apoios?.length ? itemOp.apoios.map(a => `${nomes.pessoa(a.id)} — ${a.servico}`).join(", ") : "Nenhum escalado"}</dd></div>
+        </dl>
+        {!!ordemOp?.observacoes && <p className="break-words text-xs"><b>Observações: </b>{ordemOp.observacoes}</p>}
+        <div className="space-y-1.5 border-t pt-2"><h4 className="text-xs font-semibold">Insumos deste dia e etapa</h4>{itemOp.materiais?.length ? itemOp.materiais.map(m => <div key={m.produtoId} className="min-w-0 rounded-lg bg-muted/40 p-2 text-xs"><p className="break-words font-medium">{nomes.produto(m.produtoId)}</p><p className="text-muted-foreground">Necessário: {qtd(m.necessario)} {m.unidade} · disponível na sequência: {qtd(m.disponivel)} {m.unidade} · {m.sobra < 0 ? "falta" : "sobra"}: {qtd(Math.abs(m.sobra))} {m.unidade}</p></div>) : <p className="text-xs text-muted-foreground">Nenhum insumo informado neste item.</p>}</div>
+      </div>}
       <DndContext sensors={sensores} collisionDetection={detectarDestinoAgenda} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.servicoId === "ceder" ? "Ceder funcionário" : d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade"); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
       <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste um serviço para a agenda <span className="font-normal text-muted-foreground">ou toque nele e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
@@ -461,7 +482,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                       const posicaoParte = posicaoBlocoNoTurno(parte.inicio, parte.fim, limites);
                       return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} setorNome={destinoDaCessao(b.atividade!.titulo) !== null ? "Fora da produção" : nomeSetor(b.atividade!.setor_id)} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
-                    return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} setorNome={nomes.setor(b.maquinaId)?.nome ?? "Sem setor definido"} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
+                    return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} setorNome={nomes.setor(b.maquinaId)?.nome ?? "Sem setor definido"} aoDetalhar={() => setOpSelecionada(b)} selecionado={opSelecionada?.itemProducao === b.itemProducao} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
                 </div>
               </div>

@@ -304,3 +304,7 @@
 ## Cessão para setor não produtivo
 - [x] Incluir Ceder funcionário nos serviços e reservar dia todo ou parte do dia, com destino informado.
 - [x] 328 testes passaram; cessão parcial, dia inteiro, intervalo e edição conferidos com gravações simuladas em 1280 e 390, sem alterar dados reais.
+
+## Detalhes da OP na agenda visual
+- [x] Adicionar botão nas OPs para abrir os dados do item selecionado sem alterar a rotina.
+- [x] Abertura, troca entre OPs, teclado e fechamento conferidos em 1280 e 390 com dados simulados, sem gravações. 329 testes passaram.
