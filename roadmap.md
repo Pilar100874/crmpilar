@@ -313,3 +313,8 @@
 - [x] Permitir escolher outro auxiliar nos detalhes expandidos da OP, com abrangência explícita de máquina/dia.
 - [x] Priorizar o apoio escolhido sem duplicar equipe e respeitar disponibilidade.
 - [x] 312 testes passaram; troca e confirmação conferidas em computador e celular com gravações simuladas, sem alterar dados reais.
+
+## Troca de operador pela OP
+- [x] Permitir escolher e confirmar outro operador pelos detalhes expandidos, com abrangência de máquina/dia explícita.
+- [x] Filtrar operadores habilitados e disponíveis, priorizar conhecimento e preservar os demais membros da equipe.
+- [x] 317 testes passaram; escolher, cancelar e confirmar conferidos em computador e celular com gravações simuladas, sem alterar dados reais.

@@ -104,6 +104,29 @@ describe('PlanejarTempoLivreRapido', () => {
 });
 
  describe('consulta da OP na agenda', () => {
+  it('confirma a troca do operador e preserva seu colega em uma única gravação', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    upsertMock.mockClear();
+    const d = dados();
+    d.maquinas = [{ id: 'm1', nome: 'Máquina 1', unidade_id: 'u1' }] as any;
+    d.operadores.push({ id: 'f3', nome: 'Bruno' });
+    d.habilitados = [{ maquina_id: 'm1', usuario_id: 'f3', grau_conhecimento: 'instrutor' }];
+    d.escala = [{ id: 'esc1', data: '2026-12-29', maquina_id: 'm1', funcionario_id: 'f1', papel: 'operador' }, { id: 'esc2', data: '2026-12-29', maquina_id: 'm1', funcionario_id: 'f2', papel: 'operador' }];
+    const item = { ordemId: 'o1', numero: 15, produtoId: 'p1', maquinaId: 'm1', etapa: 'Produção', inicio: '09:00', fim: '11:00', parte: 1, equipe: ['f1', 'f2'], apoios: [] } as any;
+    const recarregar = vi.fn();
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[{ ...pessoa('f1', 420), itensProducao: [{ item, responsavel: true }] }, pessoa('f3', 540)]} recarregar={recarregar} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:unica'));
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar operador: Angelo' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Novo operador' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Bruno · habilitado' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar troca do operador' }));
+    await waitFor(() => expect(upsertMock).toHaveBeenCalledWith([
+      { id: 'esc1', estabelecimento_id: 'est1', data: '2026-12-29', maquina_id: 'm1', funcionario_id: 'f3', papel: 'operador' },
+      { id: 'esc2', estabelecimento_id: 'est1', data: '2026-12-29', maquina_id: 'm1', funcionario_id: 'f2', papel: 'operador' },
+    ], { onConflict: 'id' }));
+    expect(recarregar).toHaveBeenCalled();
+    expect(screen.queryByTestId('detalhes-op-agenda')).not.toBeInTheDocument();
+  });
   it('permite escolher e confirmar outro auxiliar pela OP sem trocar o operador', async () => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     upsertMock.mockClear();
