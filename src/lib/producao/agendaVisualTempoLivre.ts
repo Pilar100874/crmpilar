@@ -2,6 +2,12 @@ import { calendarioDe, type AtividadeRotinaProducao, type ConfigProducao } from 
 import type { OcupacaoPessoaDia } from './tempoLivreRotina';
 
 export type TipoBlocoAgenda = 'producao' | 'atividade' | 'intervalo';
+export type PapelNaOp = 'operador' | 'auxiliar';
+
+/** The assigned job is distinct from the employee's machine-operator registration. */
+export function rotuloPapelNaOp(papel: PapelNaOp, operadorCadastrado: boolean): string {
+  return papel === 'operador' ? 'Operador' : operadorCadastrado ? 'Operador como auxiliar' : 'Auxiliar';
+}
 
 export interface BlocoAgendaVisual {
   id: string;
@@ -13,6 +19,7 @@ export interface BlocoAgendaVisual {
   atividade?: AtividadeRotinaProducao;
   conflito?: boolean;
   parte?: ParteAtividade;
+  papel?: PapelNaOp;
 }
 
 export interface LinhaAgendaVisual {
@@ -119,7 +126,10 @@ function intervalosLivres(inicio: number, fim: number, ocupados: { inicio: numbe
 /** Builds the visual day for one person, putting legacy activities without a saved time into free gaps. */
 export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProducao, nomeMaquina: (id: string) => string = id => id): LinhaAgendaVisual {
   const limites = limitesDoTurno(config);
-  const producao: BlocoAgendaVisual[] = pessoa.itensProducao.flatMap(({ item }, i) => {
+  const producao: BlocoAgendaVisual[] = pessoa.itensProducao.flatMap(({ item, servico }, i) => {
+    // All members of equipe operate, even when they are not the first/responsible member.
+    // Support entries carry their assigned service instead of being machine operators.
+    const papel: PapelNaOp = item.equipe?.includes(pessoa.id) || servico == null ? 'operador' : 'auxiliar';
     const inicio = minutosDeHora(item.inicio) ?? limites.inicio;
     const fim = minutosDeHora(item.fim) ?? limites.inicio;
     const pausa = limites.intervalo;
@@ -129,11 +139,12 @@ export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProd
       ? [{ inicio, fim: Math.min(fim, pausa.inicio), parte: 'antes' as const }, { inicio: Math.max(inicio, pausa.fim), fim, parte: 'depois' as const }].filter(p => p.fim > p.inicio)
       : [{ inicio, fim, parte: 'unica' as const }];
     return trechos.map(trecho => ({
-    id: `producao:${item.ordemId}:${item.etapa}:${item.parte}:${i}:${trecho.parte}`,
-    tipo: 'producao' as const,
-    ...trecho,
-    titulo: `OP nº ${item.numero}`,
-    detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}`,
+      id: `producao:${item.ordemId}:${item.etapa}:${item.parte}:${i}:${trecho.parte}`,
+      tipo: 'producao' as const,
+      ...trecho,
+      papel,
+      titulo: `OP nº ${item.numero}`,
+      detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}${papel === 'auxiliar' && servico ? ` · ${servico}` : ''}`,
     }));
   });
   const intervalo: BlocoAgendaVisual[] = limites.intervalo ? [{ id: 'intervalo', tipo: 'intervalo', inicio: limites.intervalo.inicio, fim: limites.intervalo.fim, titulo: 'Intervalo', detalhe: '' }] : [];

@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -113,13 +113,15 @@ function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, ao
   </div>;
 }
 
-function BlocoProducao({ bloco, compacto = false }: { bloco: BlocoAgendaVisual; compacto?: boolean }) {
+function BlocoProducao({ bloco, compacto = false, operadorCadastrado }: { bloco: BlocoAgendaVisual; compacto?: boolean; operadorCadastrado: boolean }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
   const numero = bloco.titulo.replace("OP nº ", "");
   const continuacao = bloco.parte === "antes" ? " · continua após o intervalo" : bloco.parte === "depois" ? " · continuação" : "";
-  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${bloco.detalhe} · ${horario}${continuacao}`}>
+  const papel = rotuloPapelNaOp(bloco.papel ?? "operador", operadorCadastrado);
+  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${papel} · ${bloco.detalhe} · ${horario}${continuacao}`}>
     <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"><Factory className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></div>
     <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
+    <span title={papel} className={cn("mt-1 block max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1 py-0.5 text-[9px] font-semibold leading-tight", bloco.papel === "auxiliar" ? operadorCadastrado ? "bg-warning/15 text-foreground" : "bg-info/10 text-foreground" : "bg-primary/10 text-foreground")}>{papel}</span>
     {!compacto && <span className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{bloco.detalhe}</span>}
   </div>;
 }
@@ -135,6 +137,11 @@ function BlocoIntervalo({ bloco, compacto = false }: { bloco: BlocoAgendaVisual;
 /** Visual, drag-and-drop day planner for every available employee in the selected production sector. */
 export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, usuarioId, pessoas, setorId = null, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
+  const operadoresCadastrados = useMemo(() => new Set([
+    ...dados.operadores.map(p => p.id),
+    ...(dados.funcionarios ?? []).filter(p => p.operador_maquina).map(p => p.id),
+    ...(dados.ajudantes ?? []).filter(p => p.operador_maquina).map(p => p.id),
+  ]), [dados]);
   const mobile = useIsMobile();
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
   const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
@@ -398,6 +405,8 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
         <div className="space-y-2" data-testid="agenda-visual-pessoas">
           {pessoasVisuais.map(p => {
             const linha = linhas.get(p.id)!;
+            const operadorCadastrado = operadoresCadastrados.has(p.id);
+            const papeis = [...new Set(linha.blocos.filter(b => b.tipo === "producao").map(b => rotuloPapelNaOp(b.papel ?? "operador", operadorCadastrado)))];
             const totalSlots = Math.max(1, Math.ceil((limites.fim - limites.inicio) / 15));
             let blocos = linha.blocos;
             if (interacao) {
@@ -413,11 +422,12 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
               <div className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-stretch gap-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
                 <div className="flex min-w-0 flex-col justify-center gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><ClipboardList className="h-3.5 w-3.5" /></span><h3 className="min-w-0 break-words text-xs font-semibold leading-tight">{nomes.pessoa(p.id)}</h3></div>
+                  {papeis.map(papel => <span key={papel} title={papel} className={cn("block max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-1.5 py-0.5 text-[9px] font-semibold", papel === "Operador como auxiliar" ? "bg-warning/15 text-foreground" : papel === "Auxiliar" ? "bg-info/10 text-foreground" : "bg-primary/10 text-foreground")}>{papel}</span>)}
                   <p className="text-[10px] leading-tight text-muted-foreground">{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre(s)` : "Turno completo"}{p.minutosProducao ? ` · ${duracao(p.minutosProducao)} de produção` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1"><Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? "Tem espaço" : "Ocupado"}</Chip>{p.minutosLivres > 0 && <Button size="sm" variant="outline" className="h-7 px-1.5 text-[10px]" onClick={() => abrirNova(p)}><Plus className="mr-0.5 h-3 w-3" />Adicionar</Button>}</div>
                   {mobile && !!linha.blocos.length && <div className="space-y-0.5 border-t border-border/60 pt-1 text-[9px] leading-tight text-muted-foreground" data-testid={`resumo-mobile-${p.id}`}>{blocos.flatMap(b => {
                     const partes = b.tipo === "atividade" && b.atividade ? partesAtividade(b.inicio, b.atividade.minutos, limites) : [{ inicio: b.inicio, fim: b.fim, parte: b.parte ?? "unica" }];
-                    return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
+                    return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${rotuloPapelNaOp(b.papel ?? "operador", operadorCadastrado)} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
                   })}</div>}
                 </div>
                 <div className="grid min-w-0 overflow-hidden rounded-md border border-border/70" style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))`, gridTemplateRows: "1.5rem minmax(4.5rem, auto)" }} data-agenda-timeline={p.id} data-testid={`agenda-timeline-${p.id}`}>
@@ -435,7 +445,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                       const parteFim = Math.min(totalSlots, Math.ceil((parte.fim - limites.inicio) / 15));
                       return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch p-0.5" style={{ gridColumn: `${parteInicio + 1} / span ${Math.max(1, parteFim - parteInicio)}`, gridRow: 2 }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
-                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
+                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
                 </div>
               </div>

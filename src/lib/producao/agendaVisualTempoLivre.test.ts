@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar } from './agendaVisualTempoLivre';
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar, rotuloPapelNaOp } from './agendaVisualTempoLivre';
 
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
 const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
 const pessoa = (atividades: any[] = []) => ({ id: 'f1', itensProducao: [{ item, responsavel: true }], minutosProducao: 120, atividades, minutosAvulsos: atividades.reduce((s, a) => s + a.minutos, 0), capacidade: 540, minutosLivres: 420 - atividades.reduce((s, a) => s + a.minutos, 0), livreAPartirDe: '09:00' });
 
 describe('agenda visual do tempo livre', () => {
+  it('identifica também o segundo membro da equipe como operador, não auxiliar', () => {
+    const p = { ...pessoa(), itensProducao: [{ item: { ...item, equipe: ['responsavel', 'f1'] }, responsavel: false }] };
+    expect(montarLinhaDoTempo(p, config).blocos.find(b => b.tipo === 'producao')?.papel).toBe('operador');
+    expect(rotuloPapelNaOp('operador', true)).toBe('Operador');
+  });
+  it('identifica o auxiliar pelo serviço e destaca o operador que atua como auxiliar', () => {
+    const p = { ...pessoa(), itensProducao: [{ item: { ...item, equipe: ['responsavel'], inicio: '10:00', fim: '14:00' }, responsavel: false, servico: 'Embalar' }] };
+    const blocos = montarLinhaDoTempo(p, config).blocos.filter(b => b.tipo === 'producao');
+    expect(blocos.map(b => b.papel)).toEqual(['auxiliar', 'auxiliar']);
+    expect(blocos.every(b => b.detalhe.includes('Embalar'))).toBe(true);
+    expect(rotuloPapelNaOp('auxiliar', false)).toBe('Auxiliar');
+    expect(rotuloPapelNaOp('auxiliar', true)).toBe('Operador como auxiliar');
+  });
   it('divide a OP antes e depois do intervalo sem alterar o término planejado', () => {
     const p = { ...pessoa(), itensProducao: [{ item: { ...item, inicio: '10:00', fim: '14:00' }, responsavel: true }] };
     const linha = montarLinhaDoTempo(p, config);
