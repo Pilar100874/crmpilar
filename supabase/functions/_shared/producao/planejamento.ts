@@ -19,7 +19,7 @@ export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the u
 /** Queue level: what the user chose, else customer orders (1) ahead of everything else (0). */
 export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido' | 'nivelAutomatico'>) => o.nivelAutomatico ?? o.nivel ?? (o.prioridadePedido ? 1 : 0);
 export interface EntradaPlano {
-  /** Every active employee can support a service; non-machine operators are preferred. */
+  /** Active production-sector employees can support a service; non-machine operators are preferred. */
   funcionarios?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean; setor_produtivo?: boolean }[];
   ajudantes?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean }[];
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];

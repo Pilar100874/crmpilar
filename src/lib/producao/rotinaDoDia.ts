@@ -45,13 +45,11 @@ export function pessoasDaProducao(d: Pick<DadosProducao, 'operadores' | 'ajudant
 }
 
 export interface PessoaApoio { id: string; nome: string; unidade_id: string | null; operador: boolean }
-/** Any active employee may support a service; non-machine operators are offered first. */
+/** Only active production-sector employees may support a service; non-machine operators come first. */
 export function pessoasParaApoio(d: Pick<DadosProducao, 'operadores' | 'ajudantes' | 'funcionarios'>): PessoaApoio[] {
   const operadores = new Set(d.operadores.map(p => p.id));
-  const fonte: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean }[] = d.funcionarios ?? [
-    ...d.operadores.map(p => ({ ...p, unidade_id: null, operador_maquina: true })),
-    ...(d.ajudantes ?? []).map(p => ({ ...p, operador_maquina: operadores.has(p.id) })),
-  ];
+  // ajudantes is loaded with setor_produtivo=true; being a machine operator alone never qualifies.
+  const fonte = d.funcionarios?.filter(p => p.setor_produtivo === true) ?? (d.ajudantes ?? []);
   const mapa = new Map<string, PessoaApoio>();
   for (const p of fonte) if (!mapa.has(p.id)) mapa.set(p.id, { id: p.id, nome: p.nome, unidade_id: p.unidade_id ?? null, operador: p.operador_maquina ?? operadores.has(p.id) });
   return [...mapa.values()].sort((a, b) => Number(a.operador) - Number(b.operador) || a.nome.localeCompare(b.nome, 'pt-BR'));

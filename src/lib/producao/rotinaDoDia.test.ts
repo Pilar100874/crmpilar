@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FichaProducao } from './fichaProducao';
 import { planejar, type EntradaPlano, type OrdemPlano } from './planejamento';
 import { agendaProducao, cicloDoDia } from './agendaProducao';
-import { diasDoPeriodo, fechamentoDoDia, itensDaAprovacao, lerItensAprovados, pessoasDaProducao } from './rotinaDoDia';
+import { diasDoPeriodo, fechamentoDoDia, itensDaAprovacao, lerItensAprovados, pessoasDaProducao, pessoasParaApoio } from './rotinaDoDia';
 
 // 2026-01-05 é segunda-feira; turno 08:00–17:00 com 60 min de pausa (480 min); 1 unidade por minuto.
 const ficha = (maquina: string): FichaProducao => ({
@@ -33,7 +33,7 @@ describe('rotina do dia do encarregado', () => {
     expect(coberto).toMatchObject({ dia: '2026-01-05', equipe: ['caio'], faltamPessoas: 0 });
   });
   it('soma a pessoa extra ao serviço sem tirar o operador', () => {
-    const m1 = itens(entrada({ escala: [{ data: '2026-01-05', funcionarioId: 'dudu', maquinaId: 'M1', papel: 'extra' }] })).find(i => i.maquinaId === 'M1')!;
+    const m1 = itens(entrada({ ajudantes: [{ id: 'dudu', nome: 'Dudu', unidade_id: null }], escala: [{ data: '2026-01-05', funcionarioId: 'dudu', maquinaId: 'M1', papel: 'extra' }] })).find(i => i.maquinaId === 'M1')!;
     expect(m1.equipe).toEqual(['ana']);
     expect(m1.apoios).toEqual([{ id: 'dudu', servico: 'Pessoa extra', extra: true }]);
   });
@@ -95,5 +95,19 @@ describe('liberação automática do dia e metas', () => {
     expect(maquinas.find(m => m.maquinaId === 'M1')).toMatchObject({ planejado: 120, boa: 90, perda: 5, atingido: 75 });
     expect(maquinas.find(m => m.maquinaId === 'M2')).toMatchObject({ planejado: 120, boa: 0, atingido: 0 });
     expect(total).toMatchObject({ planejado: 240, boa: 90, perda: 5, atingido: 37.5 });
+  });
+});
+
+
+describe('candidatos de apoio', () => {
+  it('exige pertence ao setor produtivo, inclusive para operadores, e prioriza não operadores', () => {
+    const operadores = [{ id: 'operador', nome: 'Ana' }, { id: 'fora', nome: 'Fora' }];
+    const funcionarios = [
+      { id: 'fora', nome: 'Fora', unidade_id: 'u', operador_maquina: true, setor_produtivo: false },
+      { id: 'operador', nome: 'Ana', unidade_id: 'u', operador_maquina: true, setor_produtivo: true },
+      { id: 'apoio', nome: 'Bia', unidade_id: 'u', operador_maquina: false, setor_produtivo: true },
+    ];
+    expect(pessoasParaApoio({ operadores, funcionarios }).map(p => p.id)).toEqual(['apoio', 'operador']);
+    expect(pessoasParaApoio({ operadores }).map(p => p.id)).toEqual([]);
   });
 });

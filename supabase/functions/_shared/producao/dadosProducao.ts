@@ -33,7 +33,7 @@ export interface DadosProducao {
   setores?: SetorProducao[];
   maquinas: { id: string; nome: string; em_manutencao: boolean; unidade_id: string | null; setor_id?: string | null; limpeza_minutos: number; limpeza_quando: 'fim_ordem' | 'troca_produto' | 'fim_dia' }[];
   habilitados: { maquina_id: string; usuario_id: string; grau_conhecimento?: string }[];
-  /** Every active employee, including people who are not production operators, for support assignments. */
+  /** Active employees flagged setor_produtivo, including non-machine operators, for support assignments. */
   funcionarios?: { id: string; nome: string; unidade_id: string | null; operador_maquina: boolean; setor_produtivo: boolean }[];
   operadores: { id: string; nome: string }[];
   ajudantes?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean }[];

@@ -18,7 +18,7 @@ import { diasDoQuadro, MOTIVOS_PARADA } from "@/lib/producao/chaoDeFabrica";
 import { custoHoraConfigurado, custoHoraExtra, pessoasDaHoraExtra, reais } from "@/lib/producao/custoHorasExtras";
 import { fichasDe, montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { planejar } from "@/lib/producao/planejamento";
-import { diasDoPeriodo, fechamentoDoDia, lerItensAprovados, pessoasDaProducao, type SituacaoApontamento } from "@/lib/producao/rotinaDoDia";
+import { diasDoPeriodo, fechamentoDoDia, lerItensAprovados, pessoasDaProducao, pessoasParaApoio, type SituacaoApontamento } from "@/lib/producao/rotinaDoDia";
 import { rotuloSetor } from "@/lib/producao/setoresProducao";
 import { liberacaoConferida } from "@/lib/producao/liberacaoRotina";
 import { cn } from "@/lib/utils";
@@ -125,6 +125,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
   const colocar = async (maquinaId: string) => {
     const t = troca[maquinaId];
     if (!t?.pessoa) return toast.error("Escolha a pessoa");
+    if (t.papel === "extra" && !pessoasParaApoio(dados).some(p => p.id === t.pessoa)) return toast.error("O apoio precisa ter a opção Pertence ao setor produtivo marcada");
     if (!await avisar({ ...dados, escala: [...(dados.escala ?? []).filter(e => e.data !== dia || e.funcionario_id !== t.pessoa), { id: "nova-escala", data: dia, maquina_id: maquinaId, funcionario_id: t.pessoa, papel: t.papel }] })) return;
     const { error } = await sb.from("producao_escala_dia").upsert({ estabelecimento_id: estabelecimentoId, data: dia, maquina_id: maquinaId, funcionario_id: t.pessoa, papel: t.papel }, { onConflict: "funcionario_id,data" });
     if (fim(error, `${nomes.pessoa(t.pessoa)} ${t.papel === "extra" ? "incluído(a) como pessoa extra" : "colocado(a) para operar"} na ${nomes.maquina(maquinaId)}`)) setTroca(a => ({ ...a, [maquinaId]: { pessoa: "", papel: t.papel } }));
@@ -270,7 +271,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
           </div>)}</div>}
           <div className="grid gap-2 border-t pt-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_auto]">
             <Select value={t.pessoa} onValueChange={v => setTroca(a => ({ ...a, [m.id]: { ...t, pessoa: v } }))}><SelectTrigger className="h-8" aria-label={`Pessoa para a ${m.nome}`}><SelectValue placeholder="Trocar ou incluir pessoa" /></SelectTrigger>
-              <SelectContent>{pessoas.filter(p => !faltou(p.id)).map(p => { const onde = lugar(p.id); return <SelectItem key={p.id} value={p.id}>{p.nome} — {onde ? `na ${onde}` : "livre"}{habilitado(p.id) ? "" : " · não habilitado aqui"}</SelectItem>; })}</SelectContent></Select>
+              <SelectContent>{(t.papel === "extra" ? pessoasParaApoio(dados) : pessoas).filter(p => !faltou(p.id)).map(p => { const onde = lugar(p.id); return <SelectItem key={p.id} value={p.id}>{p.nome} — {onde ? `na ${onde}` : "livre"}{habilitado(p.id) ? "" : " · não habilitado aqui"}</SelectItem>; })}</SelectContent></Select>
             <Select value={t.papel} onValueChange={v => setTroca(a => ({ ...a, [m.id]: { ...t, papel: v as "operador" | "extra" } }))}><SelectTrigger className="h-8" aria-label="Função"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="operador">Operar esta máquina</SelectItem><SelectItem value="extra">Pessoa extra no serviço</SelectItem></SelectContent></Select>
             <Button size="sm" className="h-8" onClick={() => colocar(m.id)} data-testid="rotina-colocar"><UserPlus className="mr-1 h-4 w-4" />Colocar aqui</Button>

@@ -92,6 +92,8 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
 
   // People: the machine keeps the same team during the day and from the day before; then whoever has fewer hours that day is called first.
   // From one day to the next the machine keeps who ran it last, so people change machines as little as possible.
+  const pessoasApoio = e.funcionarios?.filter(p => p.setor_produtivo === true) ?? e.ajudantes ?? [];
+  const idsApoio = new Set(pessoasApoio.map(p => p.id));
   const timeAnterior = new Map<string, string[]>();
   const porDia = new Map<string, typeof itens>();
   for (const i of itens) porDia.set(i.dia, [...(porDia.get(i.dia) ?? []), i]);
@@ -99,7 +101,7 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
     const carga = new Map<string, number>(), times = new Map<string, string[]>(), ocupado = new Map<string, [string, string][]>();
     doDia.sort((a, b) => a.inicio.localeCompare(b.inicio) || a.numero - b.numero);
     // The supervisor's choice wins over the suggestion: whoever was placed on a machine stays there all day and is not called elsewhere.
-    const escala = (e.escala ?? []).filter(x => x.data === dia && !faltas.has(`${x.funcionarioId}|${dia}`)), lugar = new Map(escala.map(x => [x.funcionarioId, x]));
+    const escala = (e.escala ?? []).filter(x => x.data === dia && !faltas.has(`${x.funcionarioId}|${dia}`) && (x.papel !== 'extra' || idsApoio.has(x.funcionarioId))), lugar = new Map(escala.map(x => [x.funcionarioId, x]));
     for (const i of doDia) {
       const fixos = escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'operador').map(x => x.funcionarioId);
       // Nobody is put on two machines at the same time: whoever is busy in this period is not called.
@@ -122,8 +124,8 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       i.apoios = []; i.faltamAjudantes = 0;
       const unidadeId = maquinas.get(i.maquinaId)?.unidadeId ?? e.fichas[i.produtoId]?.unidade_id;
       for (const servico of e.fichas[i.produtoId]?.funcionarios_extras ?? []) {
-        const aptos = (e.funcionarios ?? e.ajudantes ?? []).filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
-          // Any active employee may help; people who do not operate machines are called before machine operators.
+        const aptos = pessoasApoio.filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
+          // Only production-sector employees may help; people who do not operate machines are called before machine operators.
           .sort((a, b) => Number(!!a.operador_maquina) - Number(!!b.operador_maquina) || (carga.get(a.id) ?? 0) - (carga.get(b.id) ?? 0) || a.id.localeCompare(b.id));
         const escolhidos = aptos.slice(0, servico.quantidade);
         i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidos.length);

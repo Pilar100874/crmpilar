@@ -135,15 +135,21 @@ describe('prioridade de pessoas na produção', () => {
     const item = agendaProducao(planejar(e), e).dias[0].colaboradores[0].itens[0];
     expect(item.equipe[0]).toBe('bia');
   });
-  it('aceita qualquer funcionário no apoio e chama primeiro quem não opera máquinas', () => {
+  it('exige setor produtivo no apoio e chama primeiro quem não opera máquinas', () => {
     const comApoio: FichaProducao = { ...umaPessoa, unidade_id: 'u', funcionarios_extras: [{ id: 'apoio', quantidade: 1, servico: 'Embalar' }] };
     const funcionarios = [
       { id: 'operador-apoio', nome: 'Operador de apoio', unidade_id: 'u', operador_maquina: true, setor_produtivo: true },
-      { id: 'nao-operador', nome: 'Auxiliar administrativo', unidade_id: 'u', operador_maquina: false, setor_produtivo: false },
+      { id: 'nao-operador', nome: 'Auxiliar produtivo', unidade_id: 'u', operador_maquina: false, setor_produtivo: true },
     ];
     const e = entrada({ fichas: { A: comApoio }, ordens: [ordem('o1', 120, '2026-01-05')], maquinas: [{ id: 'M1', nome: 'M1', unidadeId: 'u', limpezaMinutos: 0, limpezaQuando: 'fim_ordem', operadores: ['ana'] }], funcionarios });
     const item = agendaProducao(planejar(e), e).dias[0].colaboradores[0].itens[0];
     expect(item.apoios).toEqual([{ id: 'nao-operador', servico: 'Embalar' }]);
+    const foraDoSetor = { ...e, funcionarios: [{ ...funcionarios[1], setor_produtivo: false }] };
+    const semApoio = agendaProducao(planejar(foraDoSetor), foraDoSetor).dias[0].colaboradores[0].itens[0];
+    expect(semApoio.apoios).toEqual([]);
+    expect(semApoio.faltamAjudantes).toBe(1);
+    const manualInvalido = { ...foraDoSetor, escala: [{ data: '2026-01-05', funcionarioId: 'nao-operador', maquinaId: 'M1', papel: 'extra' as const }] };
+    expect(agendaProducao(planejar(manualInvalido), manualInvalido).dias[0].colaboradores[0].itens[0].apoios).toEqual([]);
     const soOperador = { ...e, funcionarios: [funcionarios[0]] };
     expect(agendaProducao(planejar(soOperador), soOperador).dias[0].colaboradores[0].itens[0].apoios).toEqual([{ id: 'operador-apoio', servico: 'Embalar' }]);
   });
