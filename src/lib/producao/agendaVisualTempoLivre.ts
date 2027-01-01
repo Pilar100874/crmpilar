@@ -12,6 +12,7 @@ export interface BlocoAgendaVisual {
   detalhe: string;
   atividade?: AtividadeRotinaProducao;
   conflito?: boolean;
+  parte?: ParteAtividade;
 }
 
 export interface LinhaAgendaVisual {
@@ -118,14 +119,23 @@ function intervalosLivres(inicio: number, fim: number, ocupados: { inicio: numbe
 /** Builds the visual day for one person, putting legacy activities without a saved time into free gaps. */
 export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProducao, nomeMaquina: (id: string) => string = id => id): LinhaAgendaVisual {
   const limites = limitesDoTurno(config);
-  const producao: BlocoAgendaVisual[] = pessoa.itensProducao.map(({ item }, i) => ({
-    id: `producao:${item.ordemId}:${item.etapa}:${item.parte}:${i}`,
-    tipo: 'producao',
-    inicio: minutosDeHora(item.inicio) ?? limites.inicio,
-    fim: minutosDeHora(item.fim) ?? limites.inicio,
+  const producao: BlocoAgendaVisual[] = pessoa.itensProducao.flatMap(({ item }, i) => {
+    const inicio = minutosDeHora(item.inicio) ?? limites.inicio;
+    const fim = minutosDeHora(item.fim) ?? limites.inicio;
+    const pausa = limites.intervalo;
+    // Production already has a wall-clock end from the plan: remove only the break,
+    // never add its duration again or change the quantity/production minutes.
+    const trechos = pausa && inicio < pausa.fim && fim > pausa.inicio
+      ? [{ inicio, fim: Math.min(fim, pausa.inicio), parte: 'antes' as const }, { inicio: Math.max(inicio, pausa.fim), fim, parte: 'depois' as const }].filter(p => p.fim > p.inicio)
+      : [{ inicio, fim, parte: 'unica' as const }];
+    return trechos.map(trecho => ({
+    id: `producao:${item.ordemId}:${item.etapa}:${item.parte}:${i}:${trecho.parte}`,
+    tipo: 'producao' as const,
+    ...trecho,
     titulo: `OP nº ${item.numero}`,
     detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}`,
-  }));
+    }));
+  });
   const intervalo: BlocoAgendaVisual[] = limites.intervalo ? [{ id: 'intervalo', tipo: 'intervalo', inicio: limites.intervalo.inicio, fim: limites.intervalo.fim, titulo: 'Intervalo', detalhe: '' }] : [];
   const ocupados = [...producao, ...intervalo];
   const atividades: BlocoAgendaVisual[] = [];

@@ -116,7 +116,8 @@ function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, ao
 function BlocoProducao({ bloco, compacto = false }: { bloco: BlocoAgendaVisual; compacto?: boolean }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
   const numero = bloco.titulo.replace("OP nº ", "");
-  return <div className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${bloco.detalhe} · ${horario}`}>
+  const continuacao = bloco.parte === "antes" ? " · continua após o intervalo" : bloco.parte === "depois" ? " · continuação" : "";
+  return <div data-testid={`op-visual-${bloco.id}`} className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${bloco.detalhe} · ${horario}${continuacao}`}>
     <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"><Factory className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></div>
     <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
     {!compacto && <span className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{bloco.detalhe}</span>}
@@ -415,7 +416,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                   <p className="text-[10px] leading-tight text-muted-foreground">{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre(s)` : "Turno completo"}{p.minutosProducao ? ` · ${duracao(p.minutosProducao)} de produção` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1"><Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? "Tem espaço" : "Ocupado"}</Chip>{p.minutosLivres > 0 && <Button size="sm" variant="outline" className="h-7 px-1.5 text-[10px]" onClick={() => abrirNova(p)}><Plus className="mr-0.5 h-3 w-3" />Adicionar</Button>}</div>
                   {mobile && !!linha.blocos.length && <div className="space-y-0.5 border-t border-border/60 pt-1 text-[9px] leading-tight text-muted-foreground" data-testid={`resumo-mobile-${p.id}`}>{blocos.flatMap(b => {
-                    const partes = b.tipo === "atividade" && b.atividade ? partesAtividade(b.inicio, b.atividade.minutos, limites) : [{ inicio: b.inicio, fim: b.fim, parte: "unica" as const }];
+                    const partes = b.tipo === "atividade" && b.atividade ? partesAtividade(b.inicio, b.atividade.minutos, limites) : [{ inicio: b.inicio, fim: b.fim, parte: b.parte ?? "unica" }];
                     return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
                   })}</div>}
                 </div>

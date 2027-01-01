@@ -7,6 +7,21 @@ const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio:
 const pessoa = (atividades: any[] = []) => ({ id: 'f1', itensProducao: [{ item, responsavel: true }], minutosProducao: 120, atividades, minutosAvulsos: atividades.reduce((s, a) => s + a.minutos, 0), capacidade: 540, minutosLivres: 420 - atividades.reduce((s, a) => s + a.minutos, 0), livreAPartirDe: '09:00' });
 
 describe('agenda visual do tempo livre', () => {
+  it('divide a OP antes e depois do intervalo sem alterar o término planejado', () => {
+    const p = { ...pessoa(), itensProducao: [{ item: { ...item, inicio: '10:00', fim: '14:00' }, responsavel: true }] };
+    const linha = montarLinhaDoTempo(p, config);
+    const op = linha.blocos.filter(b => b.tipo === 'producao');
+    expect(op.map(b => [b.inicio, b.fim, b.parte])).toEqual([[600, 690, 'antes'], [750, 840, 'depois']]);
+    expect(new Set(op.map(b => b.id)).size).toBe(2);
+    expect(op.reduce((s, b) => s + b.fim - b.inicio, 0)).toBe(180);
+    expect(linha.blocos.find(b => b.tipo === 'intervalo')).toMatchObject({ inicio: 690, fim: 750 });
+  });
+  it('não divide OPs fora da pausa nem cria trechos vazios nas bordas do intervalo', () => {
+    const trechos = (inicio: string, fim: string, c = config) => montarLinhaDoTempo({ ...pessoa(), itensProducao: [{ item: { ...item, inicio, fim }, responsavel: true }] }, c).blocos.filter(b => b.tipo === 'producao').map(b => [b.inicio, b.fim]);
+    expect(trechos('10:00', '11:30')).toEqual([[600, 690]]);
+    expect(trechos('12:30', '14:00')).toEqual([[750, 840]]);
+    expect(trechos('10:00', '14:00', { ...config, intervalo_minutos: 0 })).toEqual([[600, 840]]);
+  });
   it('encaixa uma atividade antiga sem horário no primeiro espaço livre', () => {
     const linha = montarLinhaDoTempo(pessoa([{ id: 'a1', titulo: 'Limpeza', minutos: 60, data: '2026-01-05', funcionario_id: 'f1' }]), config);
     expect(linha.blocos.find(b => b.id === 'atividade:a1')).toMatchObject({ inicio: 540, fim: 600 });
