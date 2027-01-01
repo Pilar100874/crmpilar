@@ -69,3 +69,35 @@ describe('PlanejarTempoLivreRapido', () => {
     await waitFor(() => expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ setor_id: 'set2', funcionario_id: 'f1', hora_inicio: '15:00' })));
   });
 });
+
+ describe('cessão na agenda visual', () => {
+  it('salva parte do dia com destino não produtivo sem vinculá-lo a um setor de máquinas', async () => {
+    insertMock.mockClear();
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={dados()} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[pessoa('f1', 540)]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('servico-arrastavel-ceder'));
+    fireEvent.click(screen.getByTestId('slot-f1-900'));
+    fireEvent.change(screen.getByLabelText('Setor não produtivo de destino'), { target: { value: 'Expedição' } });
+    fireEvent.change(screen.getByLabelText('Duração (minutos)'), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar na rotina' }));
+    await waitFor(() => expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Cedido para: Expedição', setor_id: null, servico_id: null, minutos: 120, hora_inicio: '15:00', funcionario_id: 'f1' })));
+  });
+  it('exige informar o destino antes de ceder o funcionário', async () => {
+    insertMock.mockClear();
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={dados()} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[pessoa('f1', 540)]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('servico-arrastavel-ceder'));
+    fireEvent.click(screen.getByTestId('slot-f1-900'));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar na rotina' }));
+    expect(insertMock).not.toHaveBeenCalled();
+  });
+  it('permite editar o destino de uma cessão sem exigir setor produtivo', async () => {
+    updateMock.mockClear();
+    const d = dados();
+    d.atividadesRotina = [{ id: 'ced1', data: '2026-12-29', funcionario_id: 'f1', servico_id: null, titulo: 'Cedido para: Expedição', setor_id: null, minutos: 60, hora_inicio: '09:00', observacao: null }];
+    const p = { ...pessoa('f1', 480), atividades: d.atividadesRotina, minutosAvulsos: 60 };
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[p]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('atividade-visual-ced1'));
+    fireEvent.change(screen.getByLabelText('Setor não produtivo de destino'), { target: { value: 'Administrativo' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar ajustes' }));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Cedido para: Administrativo', setor_id: null })));
+  });
+});

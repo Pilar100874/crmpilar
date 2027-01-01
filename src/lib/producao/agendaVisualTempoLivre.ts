@@ -114,6 +114,16 @@ export function limitesDoTurno(config: ConfigProducao): LimitesTurnoVisual {
   };
 }
 
+/** A loan occupies working time, not the break; its destination is kept in the saved activity title. */
+export function cessaoDiaTodo(config: ConfigProducao): { inicio: string; minutos: number } {
+  const turno = limitesDoTurno(config);
+  return { inicio: horaDeMinutos(turno.inicio), minutos: turno.fim - turno.inicio - (turno.intervalo ? turno.intervalo.fim - turno.intervalo.inicio : 0) };
+}
+
+export function destinoDaCessao(titulo: string): string | null {
+  return titulo.startsWith('Cedido para: ') ? titulo.slice('Cedido para: '.length) : null;
+}
+
 export function horasDoTurno(config: ConfigProducao): number[] {
   const { inicio, fim } = limitesDoTurno(config);
   return Array.from({ length: Math.max(0, Math.ceil((fim - inicio) / 60)) }, (_, i) => inicio + i * 60).filter(h => h < fim);

@@ -300,3 +300,7 @@
 - [x] Separar a visualização por setores sem perder a ocupação completa de quem trabalha em vários.
 - [x] Permitir definir e ajustar o setor dos serviços, incluindo arraste e formulário.
 - [x] Conferir testes, seleção de setores e gravações simuladas em computador e celular, sem alterar dados reais.
+
+## Cessão para setor não produtivo
+- [x] Incluir Ceder funcionário nos serviços e reservar dia todo ou parte do dia, com destino informado.
+- [x] 328 testes passaram; cessão parcial, dia inteiro, intervalo e edição conferidos com gravações simuladas em 1280 e 390, sem alterar dados reais.

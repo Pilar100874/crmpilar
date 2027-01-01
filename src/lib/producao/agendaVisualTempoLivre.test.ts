@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp } from './agendaVisualTempoLivre';
+import { calcularAjusteAtividade, cessaoDiaTodo, destinoDaCessao, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp } from './agendaVisualTempoLivre';
 
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
 const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
@@ -102,5 +102,23 @@ describe('agenda visual do tempo livre', () => {
 
   it('mantém uma duração mínima ao arrastar a borda para dentro', () => {
     expect(calcularAjusteAtividade(540, 600, 'fim', -120)).toEqual({ inicio: 540, minutos: 15 });
+  });
+});
+
+ describe('cessão de funcionário', () => {
+  it('reserva o dia todo sem contar o intervalo como trabalho', () => {
+    const cessao = cessaoDiaTodo(config);
+    expect(cessao).toEqual({ inicio: '07:00', minutos: 540 });
+    expect(partesAtividade(420, cessao.minutos, limitesDoTurno(config))).toEqual([
+      { inicio: 420, fim: 690, parte: 'antes' }, { inicio: 750, fim: 1020, parte: 'depois' },
+    ]);
+  });
+  it('preserva o destino salvo sem confundir um serviço comum com cessão', () => {
+    expect(destinoDaCessao('Cedido para: Expedição')).toBe('Expedição');
+    expect(destinoDaCessao('Limpeza do setor')).toBeNull();
+  });
+  it('recusa ceder o dia todo quando o funcionário já tem produção', () => {
+    expect(podeAgendar(pessoa(), config, 420, cessaoDiaTodo(config).minutos)).toMatchObject({ ok: false });
+    expect(podeAgendar(pessoa(), config, 900, 60)).toEqual({ ok: true });
   });
 });

@@ -15,6 +15,8 @@ import { fichasDe, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
 import { estoquesMinimosAdiantaveis, setorDaAtividade, type EstoqueMinimoAdiantavel } from "@/lib/producao/tempoLivreRotina";
+import type { OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
+import { cessaoDiaTodo, minutosDeHora, podeAgendar } from "@/lib/producao/agendaVisualTempoLivre";
 
 interface Props {
   aberto: boolean;
@@ -31,11 +33,12 @@ interface Props {
   /** Opens the custom-activity form when the dropped card is “Outra atividade”. */
   servicoInicial?: string;
   setorInicial?: string | null;
+  pessoa: OcupacaoPessoaDia | undefined;
   recarregar: () => void;
 }
 
 /** Lets the supervisor define what an employee with free shift time will do on a given day. */
-export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, horaInicio = null, servicoInicial, setorInicial, recarregar }: Props) {
+export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, horaInicio = null, servicoInicial, setorInicial, pessoa, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
   const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
@@ -50,13 +53,18 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
   const [observacao, setObservacao] = useState("");
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
+  const [destinoCessao, setDestinoCessao] = useState("");
+  const [periodoCessao, setPeriodoCessao] = useState("parte");
+  const cedendo = servicoId === "ceder";
 
   useEffect(() => {
     if (!aberto) return;
     const primeiro = servicosAtivos[0];
     const inicial = servicoInicial === "avulso" ? null : servicosAtivos.find(s => s.id === servicoInicial) ?? primeiro;
     setAba("servico");
-    setServicoId(servicoInicial === "avulso" ? "avulso" : inicial?.id ?? "avulso");
+    setServicoId(servicoInicial === "ceder" ? "ceder" : servicoInicial === "avulso" ? "avulso" : inicial?.id ?? "avulso");
+    setDestinoCessao("");
+    setPeriodoCessao("parte");
     setTituloLivre("");
     setSetorId(setorDaAtividade(setorInicial, inicial?.setor_id, null, dados.setores ?? []) ?? "");
     setInicio(horaInicio ?? dados.config.hora_inicio);
@@ -78,12 +86,16 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
   const salvarServico = async () => {
     if (!funcionarioId) return;
     const selecionado = servicosAtivos.find(s => s.id === servicoId);
-    const titulo = selecionado ? selecionado.nome : tituloLivre.trim();
+    const titulo = cedendo ? `Cedido para: ${destinoCessao.trim()}` : selecionado ? selecionado.nome : tituloLivre.trim();
     const min = Math.round(Number(minutos));
+    if (cedendo && !destinoCessao.trim()) return toast.error("Informe o setor não produtivo de destino");
     if (!titulo) return toast.error("Escolha um serviço cadastrado ou informe o nome da atividade");
     if (!Number.isFinite(min) || min <= 0 || min > 1440) return toast.error("Informe uma duração entre 1 e 1440 minutos");
-    const destino = setorDaAtividade(setorId, selecionado?.setor_id, setorInicial, dados.setores ?? []);
-    if (dados.setores?.length && !destino) return toast.error("Escolha o setor da atividade");
+    if (!pessoa) return toast.error("Não foi possível verificar a disponibilidade do funcionário");
+    const encaixe = podeAgendar(pessoa, dados.config, minutosDeHora(inicio), min);
+    if (!encaixe.ok && "motivo" in encaixe) return toast.error(`${encaixe.motivo}${cedendo && periodoCessao === "dia" ? " Ajuste as OPs e atividades antes de ceder o dia todo." : ""}${encaixe.sugestao ? ` Próximo horário livre: ${encaixe.sugestao}.` : ""}`);
+    const destino = cedendo ? null : setorDaAtividade(setorId, selecionado?.setor_id, setorInicial, dados.setores ?? []);
+    if (!cedendo && dados.setores?.length && !destino) return toast.error("Escolha o setor da atividade");
     setSalvando(true);
     const { error } = await sb.from("producao_rotina_atividades").insert({
       estabelecimento_id: estabelecimentoId,
@@ -163,6 +175,7 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
                 <SelectContent>
                   {servicosAtivos.map(s => <SelectItem key={s.id} value={s.id}>{s.nome} ({duracao(s.duracao_padrao_minutos)})</SelectItem>)}
                   <SelectItem value="avulso">Digitar serviço avulso agora...</SelectItem>
+                  <SelectItem value="ceder">Ceder funcionário para outro setor</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -174,16 +187,22 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
               </div>
             )}
 
+            {cedendo && <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <div className="space-y-1"><Label htmlFor="tl-destino-cessao">Setor não produtivo de destino</Label><Input id="tl-destino-cessao" placeholder="Informe o nome do setor" maxLength={120} value={destinoCessao} onChange={e => setDestinoCessao(e.target.value)} /></div>
+              <div className="space-y-1"><Label htmlFor="tl-periodo-cessao">Período da cessão</Label><Select value={periodoCessao} onValueChange={v => { setPeriodoCessao(v); if (v === "dia") { const turno = cessaoDiaTodo(dados.config); setInicio(turno.inicio); setMinutos(String(turno.minutos)); } }}><SelectTrigger id="tl-periodo-cessao"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="parte">Parte do dia</SelectItem><SelectItem value="dia">Dia todo</SelectItem></SelectContent></Select></div>
+              <p className="text-xs text-muted-foreground">O período fica reservado na agenda e descontado do tempo livre. O intervalo permanece livre. Para ceder o dia todo, ajuste primeiro as OPs e atividades que ocupam o funcionário.</p>
+            </div>}
+
             <div className="grid gap-2 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label htmlFor="tl-inicio">Início</Label>
-                <Input id="tl-inicio" type="time" value={inicio} onChange={e => setInicio(e.target.value)} />
+                <Input id="tl-inicio" type="time" disabled={cedendo && periodoCessao === "dia"} value={inicio} onChange={e => setInicio(e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="tl-minutos">Duração (minutos)</Label>
-                <Input id="tl-minutos" type="number" min="1" max="1440" step="5" value={minutos} onChange={e => setMinutos(e.target.value)} />
+                <Input id="tl-minutos" type="number" disabled={cedendo && periodoCessao === "dia"} min="1" max="1440" step="5" value={minutos} onChange={e => setMinutos(e.target.value)} />
               </div>
-              <div className="space-y-1">
+              {!cedendo && <div className="space-y-1">
                 <Label htmlFor="tl-setor">Setor da atividade</Label>
                 <Select value={setorId || "nenhum"} onValueChange={v => setSetorId(v === "nenhum" ? "" : v)}>
                   <SelectTrigger id="tl-setor" className="h-9"><SelectValue /></SelectTrigger>
@@ -192,10 +211,10 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
                     {(dados.setores ?? []).map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
             </div>
 
-            <p className="text-xs text-muted-foreground">Este setor vale apenas para a atividade. O funcionário pode trabalhar em outros setores no mesmo dia.</p>
+            {!cedendo && <p className="text-xs text-muted-foreground">Este setor vale apenas para a atividade. O funcionário pode trabalhar em outros setores no mesmo dia.</p>}
 
             <div className="space-y-1">
               <Label htmlFor="tl-obs">Observação (opcional)</Label>

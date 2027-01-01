@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, destinoDaCessao, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -59,13 +59,13 @@ const detectarDestinoAgenda: CollisionDetection = args => {
   return args.pointerCoordinates ? pointerWithin(filtrados) : closestCenter(filtrados);
 };
 
-function ServicoArrastavel({ servico, selecionado, aoSelecionar }: { servico: ServicoAvulsoProducao | null; selecionado: boolean; aoSelecionar: () => void }) {
-  const id = servico?.id ?? "avulso";
+function ServicoArrastavel({ servico, selecionado, aoSelecionar, ceder = false }: { servico: ServicoAvulsoProducao | null; selecionado: boolean; aoSelecionar: () => void; ceder?: boolean }) {
+  const id = ceder ? "ceder" : servico?.id ?? "avulso";
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `servico:${id}`, data: { tipo: "servico", servicoId: id } });
   return <button ref={setNodeRef} type="button" {...attributes} {...listeners} onClick={aoSelecionar} aria-pressed={selecionado} data-testid={`servico-arrastavel-${id}`}
     className={cn("flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors", selecionado ? "border-primary bg-primary/10 text-primary" : "bg-background hover:border-primary/50 hover:bg-primary/5", isDragging && "opacity-40")} style={{ touchAction: "manipulation" }}>
     <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />
-    <span className="min-w-0 flex-1"><span className="block break-words font-medium">{servico?.nome ?? "Outra atividade"}</span><span className="block text-[11px] text-muted-foreground">{servico ? duracao(servico.duracao_padrao_minutos) : "Digite o nome e o tempo"}</span></span>
+    <span className="min-w-0 flex-1"><span className="block break-words font-medium">{ceder ? "Ceder funcionário" : servico?.nome ?? "Outra atividade"}</span><span className="block text-[11px] text-muted-foreground">{ceder ? "Outro setor · dia todo ou parte do dia" : servico ? duracao(servico.duracao_padrao_minutos) : "Digite o nome e o tempo"}</span></span>
     {selecionado && <Check className="h-3.5 w-3.5 shrink-0" />}
   </button>;
 }
@@ -194,7 +194,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const abrirNova = (pessoa: OcupacaoPessoaDia, inicio?: number, servicoInicial?: string) => setNova({ funcionarioId: pessoa.id, horaInicio: horaDeMinutos(inicio ?? minutosDeHora(pessoa.livreAPartirDe) ?? limites.inicio), servicoInicial });
   const clicarHorario = (pessoa: OcupacaoPessoaDia, inicio: number) => {
     if (!servicoEscolhido) return;
-    if (servicoEscolhido === "avulso") return abrirNova(pessoa, inicio, "avulso");
+    if (servicoEscolhido === "avulso" || servicoEscolhido === "ceder") return abrirNova(pessoa, inicio, servicoEscolhido);
     void criarServico(servicoEscolhido, pessoa, inicio);
   };
 
@@ -313,7 +313,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     if (!alvo || origem?.tipo !== "servico" || !origem.servicoId) return;
     const pessoa = pessoasVisuais.find(p => p.id === alvo.funcionarioId);
     if (!pessoa) return;
-    if (origem.servicoId === "avulso") abrirNova(pessoa, alvo.inicio, "avulso");
+    if (origem.servicoId === "avulso" || origem.servicoId === "ceder") abrirNova(pessoa, alvo.inicio, origem.servicoId);
     else void criarServico(origem.servicoId, pessoa, alvo.inicio);
   };
 
@@ -334,9 +334,10 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     const resultado = podeAgendar(pessoa, dados.config, inicio, minutos, edicao.id);
     if (!resultado.ok) return erroEncaixe(resultado);
     const destino = setorDaAtividade(edicao.setorId, null, null, setores);
-    if (setores.length && !destino) return toast.error("Escolha o setor da atividade");
+    if (destinoDaCessao(edicao.titulo) !== null && !destinoDaCessao(edicao.titulo)?.trim()) return toast.error("Informe o setor não produtivo de destino");
+    if (destinoDaCessao(edicao.titulo) === null && setores.length && !destino) return toast.error("Escolha o setor da atividade");
     setSalvando(true);
-    const { error } = await sb.from("producao_rotina_atividades").update({ titulo: edicao.titulo.trim(), funcionario_id: edicao.funcionarioId, hora_inicio: horaDeMinutos(inicio!), minutos, setor_id: destino, observacao: edicao.observacao.trim() || null }).eq("id", edicao.id);
+    const { error } = await sb.from("producao_rotina_atividades").update({ titulo: edicao.titulo.trim(), funcionario_id: edicao.funcionarioId, hora_inicio: horaDeMinutos(inicio!), minutos, setor_id: destinoDaCessao(edicao.titulo) !== null ? null : destino, observacao: edicao.observacao.trim() || null }).eq("id", edicao.id);
     setSalvando(false);
     if (error) return toast.error(mensagemErro(error, "Não foi possível salvar os ajustes"));
     toast.success("Atividade ajustada na agenda");
@@ -396,20 +397,20 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     {modo === "ordem" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma <b>Nova Ordem</b> para produzir um item avulso. Assim que salvar, o planejamento encaixa automaticamente no turno livre.</p><Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button></div>}
 
     {modo === "agenda" && <>
-      <DndContext sensors={sensores} collisionDetection={detectarDestinoAgenda} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade"); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
+      <DndContext sensors={sensores} collisionDetection={detectarDestinoAgenda} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.servicoId === "ceder" ? "Ceder funcionário" : d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade"); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
       <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste um serviço para a agenda <span className="font-normal text-muted-foreground">ou toque nele e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
         {!!setores.length && <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-medium">Setor da nova atividade</span><Select value={destinoAtual ?? "escolher"} onValueChange={v => setSetorDestino(v === "escolher" ? "" : v)}><SelectTrigger aria-label="Setor da nova atividade" className="h-8 w-full bg-background text-xs sm:w-64"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="escolher">Escolha o setor</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select><p className="text-[11px] text-muted-foreground">O setor vale para este serviço, não limita o funcionário.</p></div>}
-        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{servicosAtivos.map(s => <ServicoArrastavel key={s.id} servico={s} selecionado={servicoEscolhido === s.id} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === s.id ? null : s.id)} />)}<ServicoArrastavel servico={null} selecionado={servicoEscolhido === "avulso"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "avulso" ? null : "avulso")} /></div>
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{servicosAtivos.map(s => <ServicoArrastavel key={s.id} servico={s} selecionado={servicoEscolhido === s.id} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === s.id ? null : s.id)} />)}<ServicoArrastavel servico={null} selecionado={servicoEscolhido === "avulso"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "avulso" ? null : "avulso")} /><ServicoArrastavel servico={null} ceder selecionado={servicoEscolhido === "ceder"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "ceder" ? null : "ceder")} /></div>
         {!servicosAtivos.length && <p className="text-[11px] text-muted-foreground">Nenhum serviço cadastrado ainda. Use “Outra atividade” para digitar uma agora.</p>}
       </div>
 
       {edicao && <div className="space-y-2 rounded-lg border border-info/40 bg-info/5 p-2.5" data-testid="editor-atividade">
         <div className="flex items-center gap-2"><Pencil className="h-4 w-4 shrink-0 text-info" /><p className="min-w-0 flex-1 text-xs font-semibold">Ajustar atividade</p><Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Fechar edição" onClick={() => setEdicao(null)}><X className="h-3.5 w-3.5" /></Button></div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <Input aria-label="Nome da atividade" className="h-8 bg-background text-xs" value={edicao.titulo} onChange={e => setEdicao({ ...edicao, titulo: e.target.value })} />
+          <Input aria-label={destinoDaCessao(edicao.titulo) !== null ? "Setor não produtivo de destino" : "Nome da atividade"} className="h-8 bg-background text-xs" value={destinoDaCessao(edicao.titulo) ?? edicao.titulo} onChange={e => setEdicao({ ...edicao, titulo: destinoDaCessao(edicao.titulo) !== null ? `Cedido para: ${e.target.value}` : e.target.value })} />
           <Select value={edicao.funcionarioId} onValueChange={v => setEdicao({ ...edicao, funcionarioId: v })}><SelectTrigger aria-label="Funcionário da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent>{pessoasVisuais.map(p => <SelectItem key={p.id} value={p.id}>{nomes.pessoa(p.id)}</SelectItem>)}</SelectContent></Select>
-          {!!setores.length && <Select value={edicao.setorId || "escolher"} onValueChange={v => setEdicao({ ...edicao, setorId: v === "escolher" ? "" : v })}><SelectTrigger aria-label="Setor da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="escolher">Escolha o setor</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select>}
+          {destinoDaCessao(edicao.titulo) === null && !!setores.length && <Select value={edicao.setorId || "escolher"} onValueChange={v => setEdicao({ ...edicao, setorId: v === "escolher" ? "" : v })}><SelectTrigger aria-label="Setor da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="escolher">Escolha o setor</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent></Select>}
           <Input type="time" aria-label="Início da atividade" className="h-8 bg-background text-xs" value={edicao.horaInicio} onChange={e => setEdicao({ ...edicao, horaInicio: e.target.value })} />
           <div className="flex items-center gap-1"><Input type="number" min="1" max="1440" step="15" aria-label="Duração da atividade" className="h-8 bg-background text-xs" value={edicao.minutos} onChange={e => setEdicao({ ...edicao, minutos: e.target.value })} /><span className="text-xs text-muted-foreground">min</span></div>
         </div>
@@ -458,7 +459,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                     const style = { gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicao.esquerda}%`, width: `${posicao.largura}%` };
                     if (b.tipo === "atividade" && b.atividade) return partesAtividade(b.inicio, b.atividade.minutos, limites).map(parte => {
                       const posicaoParte = posicaoBlocoNoTurno(parte.inicio, parte.fim, limites);
-                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} setorNome={nomeSetor(b.atividade!.setor_id)} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
+                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} setorNome={destinoDaCessao(b.atividade!.titulo) !== null ? "Fora da produção" : nomeSetor(b.atividade!.setor_id)} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
                     return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} setorNome={nomes.setor(b.maquinaId)?.nome ?? "Sem setor definido"} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
@@ -473,7 +474,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
       </DndContext>
     </>}
 
-    <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} setorInicial={destinoAtual} recarregar={() => { setNova(null); recarregar(); }} />
+    <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} setorInicial={destinoAtual} pessoa={pessoasVisuais.find(p => p.id === nova?.funcionarioId)} recarregar={() => { setNova(null); recarregar(); }} />
     <DeleteConfirmDialog open={!!excluir} onOpenChange={open => !open && setExcluir(null)} onConfirm={removerAtividade} title="Remover atividade da rotina?" description={excluir ? `A atividade “${excluir.titulo}” será removida da agenda de ${nomes.pessoa(excluir.funcionario_id)}.` : ""} confirmLabel="Remover" loadingLabel="Removendo..." isLoading={salvando} />
   </section>;
 }
