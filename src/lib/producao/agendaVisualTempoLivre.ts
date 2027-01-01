@@ -64,6 +64,24 @@ export function fimAtividadeComIntervalo(inicio: number, minutos: number, limite
   return pausa.fim + Math.max(0, duracao - trabalhoAntes);
 }
 
+export type ParteAtividade = 'unica' | 'antes' | 'depois';
+export interface ParteAtividadeVisual {
+  inicio: number;
+  fim: number;
+  parte: ParteAtividade;
+}
+
+/** Splits the visual block at the break while keeping `minutos` as worked time. */
+export function partesAtividade(inicio: number, minutos: number, limites: LimitesTurnoVisual): ParteAtividadeVisual[] {
+  const fim = fimAtividadeComIntervalo(inicio, minutos, limites);
+  const pausa = limites.intervalo;
+  if (!pausa || fim <= pausa.inicio || inicio >= pausa.fim) return [{ inicio, fim, parte: 'unica' }];
+  const partes: ParteAtividadeVisual[] = [];
+  if (inicio < pausa.inicio) partes.push({ inicio, fim: pausa.inicio, parte: 'antes' });
+  if (fim > pausa.fim) partes.push({ inicio: pausa.fim, fim, parte: 'depois' });
+  return partes.length ? partes : [{ inicio, fim, parte: 'unica' }];
+}
+
 export function limitesDoTurno(config: ConfigProducao): LimitesTurnoVisual {
   const cal = calendarioDe(config);
   const inicio = minutosDeHora(cal.horaInicio) ?? 7 * 60;

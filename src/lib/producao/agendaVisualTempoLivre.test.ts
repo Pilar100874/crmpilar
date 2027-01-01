@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, podeAgendar } from './agendaVisualTempoLivre';
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar } from './agendaVisualTempoLivre';
 
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
 const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
@@ -30,6 +30,14 @@ describe('agenda visual do tempo livre', () => {
     const p = pessoa([{ id: 'a1', titulo: 'Limpeza', minutos: 180, hora_inicio: '10:00', data: '2026-01-05', funcionario_id: 'f1' }]);
     expect(montarLinhaDoTempo(p, config).blocos.find(b => b.id === 'atividade:a1')).toMatchObject({ inicio: 600, fim: 840, conflito: false });
     expect(podeAgendar(p, config, 600, 180, 'a1').ok).toBe(true);
+  });
+
+  it('divide a atividade antes e depois do intervalo, sem contar a pausa', () => {
+    const limites = limitesDoTurno(config);
+    expect(partesAtividade(600, 180, limites)).toEqual([
+      { inicio: 600, fim: 690, parte: 'antes' },
+      { inicio: 750, fim: 840, parte: 'depois' },
+    ]);
   });
 
   it('não deixa começar dentro do intervalo nem sobrepor outra atividade', () => {

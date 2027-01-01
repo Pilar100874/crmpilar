@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual, type BordaAtividade } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -77,7 +77,7 @@ function AlvoHorario({ id, alvo, aoClicar, children, className, testId, style }:
   </div>;
 }
 
-function AlcaTempoAtividade({ atividade, borda, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento }: { atividade: AtividadeRotinaProducao; borda: BordaAtividade; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean }) {
+function AlcaTempoAtividade({ atividade, borda, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento, sufixo = "" }: { atividade: AtividadeRotinaProducao; borda: BordaAtividade; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean; sufixo?: string }) {
   const inicio = borda === "inicio";
   return <button type="button"
     onPointerDown={e => { e.stopPropagation(); aoIniciar(e, atividade, "redimensionar", borda); }}
@@ -87,26 +87,29 @@ function AlcaTempoAtividade({ atividade, borda, aoIniciar, aoMover, aoTerminar, 
     onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
     aria-label={inicio ? `Arrastar início de ${atividade.titulo}` : `Arrastar duração de ${atividade.titulo}`}
     title={inicio ? "Arraste para mudar o início" : "Arraste para mudar a duração"}
-    data-testid={`redimensionar-${borda}-${atividade.id}`}
+    data-testid={`redimensionar-${borda}-${atividade.id}${sufixo}`}
     className={cn("absolute inset-y-0 z-20 flex w-2 cursor-col-resize items-center justify-center text-info/70 transition-colors hover:bg-info/30 focus-visible:bg-info/30 focus-visible:outline-none sm:w-3", inicio ? "left-0" : "right-0", emMovimento && "bg-info/40")}
     style={{ touchAction: "none" }}>
     <span className="h-3.5 w-0.5 rounded-full bg-current" />
   </button>;
 }
 
-function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento }: { atividade: AtividadeRotinaProducao; aoEditar: () => void; inicio?: number; fim?: number; compacto?: boolean; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean }) {
+function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento, parte = "unica" }: { atividade: AtividadeRotinaProducao; aoEditar: () => void; inicio?: number; fim?: number; compacto?: boolean; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean; parte?: ParteAtividade }) {
   const bloqueado = !!atividade.auxilio_id;
   const horario = inicio !== undefined && fim !== undefined ? `${horaDeMinutos(inicio)}–${horaDeMinutos(fim)} · ` : "";
   const comIntervalo = inicio !== undefined && fim !== undefined && fim - inicio > atividade.minutos;
+  const sufixo = parte === "unica" ? "" : `-${parte}`;
+  const minutosExibidos = parte === "unica" || inicio === undefined || fim === undefined ? atividade.minutos : Math.max(1, fim - inicio);
+  const textoIntervalo = parte === "antes" ? " · continua depois" : parte === "depois" ? " · continuação" : comIntervalo ? " · continua após o intervalo" : "";
   return <div
     onPointerDown={e => aoIniciar(e, atividade, "mover")} onPointerMove={aoMover} onPointerUp={aoTerminar} onPointerCancel={aoCancelar}
     onClick={() => !bloqueado && aoEditar()} onKeyDown={e => { if (!bloqueado && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoEditar(); } }}
-    role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}`}
+    role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}${sufixo}`}
     className={cn("group relative flex h-full min-h-[4.5rem] w-full min-w-0 cursor-grab flex-col justify-center overflow-hidden rounded-lg border border-info/30 border-l-4 border-l-info bg-info/5 text-foreground shadow-sm active:cursor-grabbing", compacto ? "px-1.5 py-1.5 text-[10px]" : "px-2.5 py-2 text-[11px]", bloqueado && "cursor-default border-warning/40 border-l-warning bg-warning/5", emMovimento && "z-30 ring-2 ring-info")}
-    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}${comIntervalo ? " · continua após o intervalo" : ""}`}>
+    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}${textoIntervalo}`}>
     <span className="flex min-w-0 items-start gap-1.5"><GripVertical className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-info", compacto && "hidden", bloqueado && "text-warning")} /><span className="min-w-0 flex-1 break-words font-semibold leading-tight text-foreground">{atividade.titulo}</span>{!bloqueado && <Pencil className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground", compacto && "hidden")} />}</span>
-    <span className={cn("mt-1 block break-words leading-tight text-muted-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{horario}{duracao(atividade.minutos)}{comIntervalo ? " · continua após o intervalo" : ""}{bloqueado ? " · auxiliar depois" : ""}</span>
-    {!bloqueado && <><AlcaTempoAtividade atividade={atividade} borda="inicio" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} /><AlcaTempoAtividade atividade={atividade} borda="fim" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} /></>}
+    <span className={cn("mt-1 block break-words leading-tight text-muted-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{horario}{duracao(minutosExibidos)}{textoIntervalo}{bloqueado ? " · auxiliar depois" : ""}</span>
+    {!bloqueado && <><AlcaTempoAtividade atividade={atividade} borda="inicio" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /><AlcaTempoAtividade atividade={atividade} borda="fim" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /></>}
   </div>;
 }
 
@@ -256,7 +259,11 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     const destino = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-agenda-timeline]") as HTMLElement | null;
     const funcionarioId = destino?.getAttribute("data-agenda-timeline") || atual.funcionarioId;
     const inicioLivre = Math.round((atual.inicioOriginal + deslocamento) / 15) * 15;
-    const inicio = Math.max(limites.inicio, Math.min(limites.fim - atual.minutosOriginal, inicioLivre));
+    const pausa = limites.intervalo;
+    let inicio = pausa && inicioLivre >= pausa.inicio && inicioLivre < pausa.fim ? pausa.fim : inicioLivre;
+    let inicioMaximo = Math.max(limites.inicio, limites.fim - atual.minutosOriginal);
+    while (inicioMaximo > limites.inicio && fimAtividadeComIntervalo(inicioMaximo, atual.minutosOriginal, limites) > limites.fim) inicioMaximo -= 15;
+    inicio = Math.max(limites.inicio, Math.min(inicioMaximo, inicio));
     atualizarInteracao({ ...atual, funcionarioId, inicio });
   };
 
@@ -406,7 +413,10 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                   <div className="flex min-w-0 items-center gap-1.5"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><ClipboardList className="h-3.5 w-3.5" /></span><h3 className="min-w-0 break-words text-xs font-semibold leading-tight">{nomes.pessoa(p.id)}</h3></div>
                   <p className="text-[10px] leading-tight text-muted-foreground">{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre(s)` : "Turno completo"}{p.minutosProducao ? ` · ${duracao(p.minutosProducao)} de produção` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1"><Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? "Tem espaço" : "Ocupado"}</Chip>{p.minutosLivres > 0 && <Button size="sm" variant="outline" className="h-7 px-1.5 text-[10px]" onClick={() => abrirNova(p)}><Plus className="mr-0.5 h-3 w-3" />Adicionar</Button>}</div>
-                  {mobile && !!linha.blocos.length && <div className="space-y-0.5 border-t border-border/60 pt-1 text-[9px] leading-tight text-muted-foreground" data-testid={`resumo-mobile-${p.id}`}>{blocos.map(b => <p key={`resumo-${b.id}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(b.inicio)}–{horaDeMinutos(b.fim)}</p>)}</div>}
+                  {mobile && !!linha.blocos.length && <div className="space-y-0.5 border-t border-border/60 pt-1 text-[9px] leading-tight text-muted-foreground" data-testid={`resumo-mobile-${p.id}`}>{blocos.flatMap(b => {
+                    const partes = b.tipo === "atividade" && b.atividade ? partesAtividade(b.inicio, b.atividade.minutos, limites) : [{ inicio: b.inicio, fim: b.fim, parte: "unica" as const }];
+                    return partes.map(parte => <p key={`resumo-${b.id}-${parte.parte}`} className="break-words">{b.tipo === "atividade" ? b.atividade?.titulo : b.tipo === "producao" ? `${b.titulo} · ${b.detalhe}` : "Intervalo"} · {horaDeMinutos(parte.inicio)}–{horaDeMinutos(parte.fim)}{parte.parte === "antes" ? " · continua depois" : parte.parte === "depois" ? " · continuação" : ""}</p>);
+                  })}</div>}
                 </div>
                 <div className="grid min-w-0 overflow-hidden rounded-md border border-border/70" style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))`, gridTemplateRows: "1.5rem minmax(4.5rem, auto)" }} data-agenda-timeline={p.id} data-testid={`agenda-timeline-${p.id}`}>
                   {horas.map(h => {
@@ -418,7 +428,12 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                     const inicioGrade = Math.max(0, Math.floor((b.inicio - limites.inicio) / 15));
                     const fimGrade = Math.min(totalSlots, Math.ceil((b.fim - limites.inicio) / 15));
                     const style = { gridColumn: `${inicioGrade + 1} / span ${Math.max(1, fimGrade - inicioGrade)}`, gridRow: 2 };
-                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "atividade" && b.atividade ? <BlocoAtividade atividade={b.atividade} inicio={b.inicio} fim={b.fim} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade.id} /> : b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} /> : <BlocoIntervalo bloco={b} compacto={mobile} />}</div>;
+                    if (b.tipo === "atividade" && b.atividade) return partesAtividade(b.inicio, b.atividade.minutos, limites).map(parte => {
+                      const parteInicio = Math.max(0, Math.floor((parte.inicio - limites.inicio) / 15));
+                      const parteFim = Math.min(totalSlots, Math.ceil((parte.fim - limites.inicio) / 15));
+                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch p-0.5" style={{ gridColumn: `${parteInicio + 1} / span ${Math.max(1, parteFim - parteInicio)}`, gridRow: 2 }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
+                    });
+                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} /> : <BlocoIntervalo bloco={b} compacto={mobile} />}</div>;
                   })}
                 </div>
               </div>
