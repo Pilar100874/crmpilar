@@ -72,7 +72,7 @@ function ServicoArrastavel({ servico, selecionado, aoSelecionar }: { servico: Se
 
 function AlvoHorario({ id, alvo, aoClicar, children, className, testId, style }: { id: string; alvo: Alvo; aoClicar: () => void; children?: React.ReactNode; className?: string; testId?: string; style?: React.CSSProperties }) {
   const { setNodeRef, isOver } = useDroppable({ id, data: alvo });
-  return <div ref={setNodeRef} onClick={aoClicar} data-testid={testId} style={style} className={cn("min-w-0 rounded-md border border-dashed border-border/70 bg-muted/20 transition-colors", isOver && "border-primary bg-primary/15 ring-1 ring-primary/40", className)}>
+  return <div ref={setNodeRef} onClick={aoClicar} data-testid={testId} style={style} className={cn("min-w-0 rounded-md border border-dashed border-border/70 bg-muted/10 transition-colors", isOver && "border-primary bg-primary/15 ring-1 ring-primary/40", className)}>
     {children}
   </div>;
 }
@@ -107,26 +107,27 @@ function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, ao
     role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}${sufixo}`}
     className={cn("group relative flex h-full min-h-[4.5rem] w-full min-w-0 cursor-grab flex-col justify-center overflow-hidden rounded-lg border border-info/30 border-l-4 border-l-info bg-info/5 text-foreground shadow-sm active:cursor-grabbing", compacto ? "px-1.5 py-1.5 text-[10px]" : "px-2.5 py-2 text-[11px]", bloqueado && "cursor-default border-warning/40 border-l-warning bg-warning/5", emMovimento && "z-30 ring-2 ring-info")}
     style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}${textoIntervalo}`}>
-    <span className="flex min-w-0 items-start gap-1.5"><GripVertical className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-info", compacto && "hidden", bloqueado && "text-warning")} /><span className="min-w-0 flex-1 break-words font-semibold leading-tight text-foreground">{atividade.titulo}</span>{!bloqueado && <Pencil className={cn("mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground", compacto && "hidden")} />}</span>
-    <span className={cn("mt-1 block break-words leading-tight text-muted-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{horario}{duracao(minutosExibidos)}{textoIntervalo}{bloqueado ? " · auxiliar depois" : ""}</span>
+    <span className="flex min-w-0 items-center gap-1.5"><GripVertical className={cn("h-3.5 w-3.5 shrink-0 text-info", compacto && "hidden", bloqueado && "text-warning")} /><span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-semibold leading-tight text-foreground">{atividade.titulo}</span>{!bloqueado && <Pencil className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", compacto && "hidden")} />}</span>
+    <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap leading-tight text-muted-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{horario}{duracao(minutosExibidos)}{!compacto ? textoIntervalo : ""}{bloqueado ? " · auxiliar depois" : ""}</span>
     {!bloqueado && <><AlcaTempoAtividade atividade={atividade} borda="inicio" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /><AlcaTempoAtividade atividade={atividade} borda="fim" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} sufixo={sufixo} /></>}
   </div>;
 }
 
 function BlocoProducao({ bloco, compacto = false }: { bloco: BlocoAgendaVisual; compacto?: boolean }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
-  return <div className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1.5 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${bloco.detalhe} · ${horario}`}>
-    <div className="flex min-w-0 items-center gap-1.5"><span className={cn("flex shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary", compacto ? "h-5 w-5" : "h-6 w-6")}><Factory className="h-3.5 w-3.5" /></span><span className="min-w-0 break-words text-[11px] font-bold leading-tight text-foreground">{bloco.titulo.replace("OP nº ", "OP ")}</span></div>
-    <span className="mt-1 block text-[10px] font-medium leading-tight text-muted-foreground">{horario}</span>
-    {!compacto && <span className="mt-1 block break-words text-[10px] leading-tight text-foreground/75">{bloco.detalhe}</span>}
+  const numero = bloco.titulo.replace("OP nº ", "");
+  return <div className={cn("relative flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-primary/30 border-l-4 border-l-primary bg-primary/5 text-foreground shadow-sm", compacto ? "px-1 py-1.5" : "px-2.5 py-2")} title={`${bloco.titulo} · ${bloco.detalhe} · ${horario}`}>
+    <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary"><Factory className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-bold leading-tight text-foreground", compacto ? "text-[10px]" : "text-[11px]")}>{compacto ? `OP${numero}` : `OP ${numero}`}</span></div>
+    <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
+    {!compacto && <span className="mt-1 block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] leading-tight text-foreground/75">{bloco.detalhe}</span>}
   </div>;
 }
 
 function BlocoIntervalo({ bloco, compacto = false }: { bloco: BlocoAgendaVisual; compacto?: boolean }) {
   const horario = `${horaDeMinutos(bloco.inicio)}–${horaDeMinutos(bloco.fim)}`;
   return <div className={cn("flex h-full min-h-[4.5rem] min-w-0 flex-col justify-center overflow-hidden rounded-lg border border-dashed border-warning/50 bg-warning/10 text-foreground shadow-sm", compacto ? "px-1.5 py-1.5" : "px-2.5 py-2")} title={`Intervalo do turno · ${horario}`}>
-    <div className="flex min-w-0 items-center gap-1.5"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning"><Clock className="h-3.5 w-3.5" /></span><span className="min-w-0 break-words text-[11px] font-semibold leading-tight">Intervalo</span></div>
-    <span className="mt-1 block text-[10px] font-medium leading-tight text-muted-foreground">{horario}</span>
+    <div className="flex min-w-0 items-center gap-1.5">{!compacto && <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning"><Clock className="h-3.5 w-3.5" /></span>}<span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold leading-tight", compacto ? "text-[10px]" : "text-[11px]")}>Intervalo</span></div>
+    <span className={cn("mt-1 block overflow-hidden text-ellipsis whitespace-nowrap font-medium leading-tight text-muted-foreground", compacto ? "text-[9px]" : "text-[10px]")}>{horario}</span>
   </div>;
 }
 
@@ -422,7 +423,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                   {horas.map(h => {
                     const inicioGrade = Math.max(0, Math.floor((h - limites.inicio) / 15));
                     const fimGrade = Math.min(totalSlots, Math.ceil((Math.min(h + 60, limites.fim) - limites.inicio) / 15));
-                    return <AlvoHorario key={h} id={`d:slot:${p.id}:${h}`} alvo={{ funcionarioId: p.id, inicio: h }} aoClicar={() => clicarHorario(p, h)} testId={`slot-${p.id}-${h}`} style={{ gridColumn: `${inicioGrade + 1} / span ${Math.max(1, fimGrade - inicioGrade)}`, gridRow: "1 / span 2" }} className="h-full min-h-[6rem] rounded-none border-0 border-r border-dashed border-border/70 last:border-r-0"><p className="px-0.5 pt-1 text-[9px] font-medium leading-none text-muted-foreground sm:px-1 sm:text-[10px]" title={horaDeMinutos(h)}>{mobile ? `${horaDeMinutos(h).slice(0, 2)}h` : horaDeMinutos(h)}</p></AlvoHorario>;
+                    return <AlvoHorario key={h} id={`d:slot:${p.id}:${h}`} alvo={{ funcionarioId: p.id, inicio: h }} aoClicar={() => clicarHorario(p, h)} testId={`slot-${p.id}-${h}`} style={{ gridColumn: `${inicioGrade + 1} / span ${Math.max(1, fimGrade - inicioGrade)}`, gridRow: "1 / span 2" }} className="h-full min-h-[6rem] rounded-none border-0 border-r border-dashed border-border/70 last:border-r-0"><p className="whitespace-nowrap px-0.5 pt-1 text-[9px] font-medium leading-none text-muted-foreground sm:px-1 sm:text-[10px]" title={horaDeMinutos(h)}>{mobile ? `${horaDeMinutos(h).slice(0, 2)}h` : horaDeMinutos(h)}</p></AlvoHorario>;
                   })}
                   {blocos.map(b => {
                     const inicioGrade = Math.max(0, Math.floor((b.inicio - limites.inicio) / 15));
@@ -433,7 +434,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                       const parteFim = Math.min(totalSlots, Math.ceil((parte.fim - limites.inicio) / 15));
                       return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch p-0.5" style={{ gridColumn: `${parteInicio + 1} / span ${Math.max(1, parteFim - parteInicio)}`, gridRow: 2 }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
-                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} /> : <BlocoIntervalo bloco={b} compacto={mobile} />}</div>;
+                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
                 </div>
               </div>
