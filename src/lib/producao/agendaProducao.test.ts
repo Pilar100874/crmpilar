@@ -94,6 +94,43 @@ describe('agenda de produção', () => {
 
 describe('ajudantes automáticos da produção', () => {
   const comApoio: FichaProducao = { ...ficha, unidade_id: 'u', funcionarios_extras: [{ id: 'apoio', quantidade: 1, servico: 'Embalar' }] };
+  const auxiliares = ['ajuda', 'reserva'].map(id => ({ id, nome: id, unidade_id: 'u', setor_produtivo: true, operador_maquina: false }));
+  it('mantém o mesmo apoio com o operador do início ao fim, inclusive no dia seguinte', () => {
+    const e = entrada({ fichas: { A: comApoio }, funcionarios: auxiliares });
+    const itens = agendaProducao(planejar(e), e).dias.flatMap(d => d.colaboradores.flatMap(c => c.itens));
+    expect(itens).toHaveLength(3);
+    expect(itens.map(i => i.apoios?.map(a => a.id))).toEqual([['ajuda'], ['ajuda'], ['ajuda']]);
+  });
+  it('troca o apoio quando o parceiro falta, sem deixar a equipe descoberta', () => {
+    const e = entrada({ fichas: { A: comApoio }, funcionarios: auxiliares, faltas: [{ funcionarioId: 'ajuda', data: '2026-01-06' }] });
+    const dias = agendaProducao(planejar(e), e).dias;
+    expect(dias.map(d => d.colaboradores.flatMap(c => c.itens).map(i => i.apoios?.[0].id))).toEqual([['ajuda', 'ajuda'], ['reserva']]);
+    expect(dias.flatMap(d => d.colaboradores.flatMap(c => c.itens)).every(i => i.faltamAjudantes === 0)).toBe(true);
+  });
+  it('concentra trabalhos consecutivos no apoio disponível em vez de alternar pessoas livres', () => {
+    const f = (m: string): FichaProducao => ({ ...comApoio, etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: m, maquina_id: m, capacidade_minuto: 1 }] }] });
+    const e = entrada({ funcionarios: auxiliares, fichas: { A: f('M1'), B: f('M2') }, maquinas: ['M1', 'M2'].map(id => ({ id, nome: id, limpezaMinutos: 0, limpezaQuando: 'fim_ordem' as const, operadores: [id] })), ordens: [ordem('o1', 120, '2026-01-05'), { ...ordem('o2', 120, '2026-01-05'), produtoId: 'B' }] });
+    const plano = planejar(e);
+    // The second machine starts only after the first job ends: one helper can cover both.
+    plano.ordens[1].etapas[0].fatias![0].inicio = 120;
+    const itens = agendaProducao(plano, e).dias[0].colaboradores.flatMap(c => c.itens);
+    expect(itens.map(i => i.apoios?.[0].id)).toEqual(['ajuda', 'ajuda']);
+  });
+  it('mantém cada parceria em máquinas simultâneas sem sobrepor o apoio', () => {
+    const f = (m: string): FichaProducao => ({ ...comApoio, etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: m, maquina_id: m, capacidade_minuto: 1 }] }] });
+    const e = entrada({ funcionarios: auxiliares, fichas: { A: f('M1'), B: f('M2') }, maquinas: ['M1', 'M2'].map(id => ({ id, nome: id, limpezaMinutos: 0, limpezaQuando: 'fim_ordem' as const, operadores: [id] })), ordens: [ordem('o1', 60, '2026-01-05'), { ...ordem('o2', 120, '2026-01-05'), produtoId: 'B' }, ordem('o3', 180, '2026-01-05')] });
+    const itens = agendaProducao(planejar(e), e).dias[0].colaboradores.flatMap(c => c.itens).sort((a, b) => a.numero - b.numero);
+    expect(itens.map(i => i.apoios?.[0].id)).toEqual(['ajuda', 'reserva', 'ajuda']);
+    expect(itens.every(i => i.faltamAjudantes === 0)).toBe(true);
+  });
+  it('o apoio acompanha o mesmo operador ao mudar de máquina antes de considerar a carga', () => {
+    const f = (m: string): FichaProducao => ({ ...comApoio, etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: m, maquina_id: m, capacidade_minuto: 1 }] }] });
+    const e = entrada({ funcionarios: auxiliares, fichas: { A: f('M1'), B: f('M2'), C: f('M3') }, maquinas: ['M1', 'M2', 'M3'].map(id => ({ id, nome: id, limpezaMinutos: 0, limpezaQuando: 'fim_ordem' as const, operadores: [id === 'M2' ? 'bia' : 'ana'] })), ordens: [ordem('o1', 60, '2026-01-05'), { ...ordem('o2', 120, '2026-01-05'), produtoId: 'B' }, { ...ordem('o3', 60, '2026-01-05'), produtoId: 'C' }] });
+    const plano = planejar(e);
+    plano.ordens.find(o => o.id === 'o3')!.etapas[0].fatias![0].inicio = 120;
+    const itens = agendaProducao(plano, e).dias[0].colaboradores.flatMap(c => c.itens).sort((a, b) => a.numero - b.numero);
+    expect(itens.map(i => [i.equipe[0], i.maquinaId, i.apoios?.[0].id])).toEqual([['ana', 'M1', 'ajuda'], ['bia', 'M2', 'reserva'], ['ana', 'M3', 'ajuda']]);
+  });
   it('escolhe ajudante da unidade, sem exigir habilitação de máquina, e mostra o serviço', () => {
     const e = entrada({ fichas: { A: comApoio }, ajudantes: [{ id: 'ajuda', nome: 'Ajudante', unidade_id: 'u' }, { id: 'outra', nome: 'Outra unidade', unidade_id: 'v' }] });
     const a = agendaProducao(planejar(e), e), item = a.dias[0].colaboradores[0].itens[0];

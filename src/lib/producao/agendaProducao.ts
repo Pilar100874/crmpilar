@@ -95,6 +95,8 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
   const pessoasApoio = e.funcionarios?.filter(p => p.setor_produtivo === true) ?? e.ajudantes ?? [];
   const idsApoio = new Set(pessoasApoio.map(p => p.id));
   const timeAnterior = new Map<string, string[]>();
+  // Keep helper/operator partnerships across items and days, without reserving idle people.
+  const apoiosPorOperador = new Map<string, Set<string>>(), apoiosPorMaquina = new Map<string, Set<string>>();
   const porDia = new Map<string, typeof itens>();
   for (const i of itens) porDia.set(i.dia, [...(porDia.get(i.dia) ?? []), i]);
   const dias: DiaAgenda[] = [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, doDia]) => {
@@ -123,22 +125,34 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
     for (const i of doDia) {
       i.apoios = []; i.faltamAjudantes = 0;
       const unidadeId = maquinas.get(i.maquinaId)?.unidadeId ?? e.fichas[i.produtoId]?.unidade_id;
+      const operador = i.equipe[0];
+      const parceiros = operador ? apoiosPorOperador.get(operador) : undefined;
+      const daMaquina = apoiosPorMaquina.get(i.maquinaId);
+      const registrarApoio = (id: string) => {
+        if (operador) { const ids = apoiosPorOperador.get(operador) ?? new Set<string>(); ids.add(id); apoiosPorOperador.set(operador, ids); }
+        const ids = apoiosPorMaquina.get(i.maquinaId) ?? new Set<string>(); ids.add(id); apoiosPorMaquina.set(i.maquinaId, ids);
+      };
       for (const servico of e.fichas[i.produtoId]?.funcionarios_extras ?? []) {
         const aptos = pessoasApoio.filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
-          // Only production-sector employees may help; people who do not operate machines are called before machine operators.
-          .sort((a, b) => Number(!!a.operador_maquina) - Number(!!b.operador_maquina) || (carga.get(a.id) ?? 0) - (carga.get(b.id) ?? 0) || a.id.localeCompare(b.id));
+          // Prefer non-operators, then keep the operator's helper and the machine's team.
+          // Reuse already employed available helpers instead of spreading short jobs across idle people.
+          .sort((a, b) => Number(!!a.operador_maquina) - Number(!!b.operador_maquina)
+            || Number(!!parceiros?.has(b.id)) - Number(!!parceiros?.has(a.id))
+            || Number(!!daMaquina?.has(b.id)) - Number(!!daMaquina?.has(a.id))
+            || (carga.get(b.id) ?? 0) - (carga.get(a.id) ?? 0) || a.id.localeCompare(b.id));
         const escolhidos = aptos.slice(0, servico.quantidade);
         i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidos.length);
         for (const a of escolhidos) {
           i.apoios.push({ id: a.id, servico: servico.servico });
           ocupado.set(a.id, [...(ocupado.get(a.id) ?? []), [i.inicio, i.fim]]);
           carga.set(a.id, (carga.get(a.id) ?? 0) + i.minutos);
+          registrarApoio(a.id);
         }
       }
       // An extra person the supervisor placed on the machine covers a helper the recipe asks for and nobody was free to do.
       i.faltamAjudantes = Math.max(0, i.faltamAjudantes - escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'extra').length);
       i.faltamPessoas += i.faltamAjudantes;
-      for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; }
+      for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; registrarApoio(x.funcionarioId); }
     }
     for (const [maquinaId, time] of times) if (time.length) timeAnterior.set(maquinaId, time);
     const grupos = new Map<string | null, ItemAgenda[]>();
