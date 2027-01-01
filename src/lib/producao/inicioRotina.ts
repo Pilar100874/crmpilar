@@ -6,7 +6,9 @@ import { pessoasDaProducao } from './rotinaDoDia';
 export interface InformacoesInicio { faltas: string[]; substitutos: Record<string, string>; paradas: string[]; /** Saved absences of the day (employee ids) and current stops (machine ids) the supervisor is taking back. */ desfazerFaltas?: string[]; desfazerParadas?: string[] }
 export function dadosDoInicio(d: DadosProducao, dia: string, i: InformacoesInicio): DadosProducao {
   const semFalta = new Set(i.desfazerFaltas ?? []), semParada = new Set(i.desfazerParadas ?? []);
-  d = { ...d, faltas: d.faltas.filter(f => f.data !== dia || !semFalta.has(f.funcionario_id)), paradas: d.paradas.filter(p => !semParada.has(p.maquina_id)) };
+  d = { ...d, faltas: d.faltas.filter(f => f.data !== dia || !semFalta.has(f.funcionario_id)), paradas: d.paradas.filter(p => !semParada.has(p.maquina_id)),
+    // A stop informed ahead for this day has not started yet, so taking it back drops it from the scheduled ones too.
+    paradasProgramadas: d.paradasProgramadas?.filter(p => !semParada.has(p.maquina_id) || p.inicio.slice(0, 10) > dia || (!!p.previsao_retorno && p.previsao_retorno.slice(0, 10) <= dia)) };
   return { ...d,
     faltas: [...d.faltas, ...i.faltas.filter(id => !d.faltas.some(f => f.data === dia && f.funcionario_id === id)).map(id => ({ id: `inicio-${id}`, data: dia, funcionario_id: id, motivo: 'Informada no início do dia' }))],
     escala: [...(d.escala ?? []).filter(e => e.data !== dia || !Object.values(i.substitutos).includes(e.funcionario_id)), ...Object.entries(i.substitutos).filter(([, id]) => !!id).map(([maquina_id, funcionario_id]) => ({ id: `inicio-${funcionario_id}`, data: dia, maquina_id, funcionario_id, papel: 'operador' as const }))],

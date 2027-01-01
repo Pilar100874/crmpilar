@@ -104,4 +104,36 @@ describe('abertura do dia', () => {
     expect(from).toHaveBeenCalledWith('producao_faltas'); expect(apagar).toHaveBeenCalledWith('id', ['f1']);
     expect(piloto).toHaveBeenCalledOnce(); expect(recarregar).toHaveBeenCalledOnce();
   });
+  it('antecipa um dia futuro: grava a falta avisada nesse dia e não libera nada', async () => {
+    const upsert = vi.fn(async () => ({ error: null }));
+    from.mockReturnValue({ upsert });
+    abrir(conferido());
+    expect(screen.getByTestId('antecipar-dias')).toBeInTheDocument();
+    expect(screen.queryByTestId('dia-antecipar-2026-01-05')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('dia-antecipar-2026-01-06'));
+    expect(await screen.findByText('Preparar o dia 06/01/2026')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'AnaPresente' })); continuar();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
+    expect(upsert).toHaveBeenCalledWith([{ funcionario_id: 'ana', data: '2026-01-06', motivo: 'Avisada com antecedência' }], expect.anything());
+    continuar(); continuar();
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir' }));
+    expect(await screen.findByText('Calendário da rotina')).toBeInTheDocument();
+    expect(liberar).not.toHaveBeenCalled();
+  });
+  it('no dia da execução mostra o que foi antecipado e deixa desfazer a parada avisada antes de começar', async () => {
+    const apagar = vi.fn(async () => ({ error: null }));
+    from.mockReturnValue({ delete: () => ({ in: apagar }) });
+    const d = { ...conferido(), paradasProgramadas: [{ id: 'p9', maquina_id: 'm1', motivo: 'manutencao', descricao: null, inicio: '2026-01-06T03:00:00+00:00', previsao_retorno: null }] } as DadosProducao;
+    abrir(d);
+    expect(screen.getByTestId('dia-antecipar-2026-01-06')).toHaveTextContent('1 parada(s)');
+    fireEvent.click(screen.getByTestId('dia-antecipar-2026-01-06'));
+    expect(await screen.findByTestId('inicio-ja-informado')).toHaveTextContent('1 máquina(s) parada(s)');
+    continuar();
+    fireEvent.click(screen.getByRole('button', { name: /Corte.*toque para desfazer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e reprocessar' }));
+    await waitFor(() => expect(apagar).toHaveBeenCalledWith('id', ['p9']));
+    expect(from).toHaveBeenCalledWith('producao_paradas'); expect(piloto).toHaveBeenCalledOnce();
+  });
 });
