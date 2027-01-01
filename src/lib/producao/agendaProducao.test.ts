@@ -126,3 +126,25 @@ describe('menos troca de funcionário', () => {
     expect(a.dias.map(d => [d.dia, d.colaboradores[0].id])).toEqual([['2026-01-05', 'bia'], ['2026-01-06', 'bia']]);
   });
 });
+
+
+describe('prioridade de pessoas na produção', () => {
+  const umaPessoa: FichaProducao = { ...ficha, etapas: [{ id: 'e', nome: 'Rebobinar', opcoes: [{ id: 'o', maquina_id: 'M1', capacidade_minuto: 1, operadores_necessarios: 1 }] }] };
+  it('coloca na máquina quem tem o maior conhecimento, mesmo que outra pessoa esteja mais folgada', () => {
+    const e = entrada({ fichas: { A: umaPessoa }, ordens: [ordem('o1', 120, '2026-01-05')], maquinas: [{ id: 'M1', nome: 'M1', limpezaMinutos: 0, limpezaQuando: 'fim_ordem', operadores: ['ana', 'bia', 'caio'], conhecimento: { ana: 1, bia: 5, caio: 3 } }] });
+    const item = agendaProducao(planejar(e), e).dias[0].colaboradores[0].itens[0];
+    expect(item.equipe[0]).toBe('bia');
+  });
+  it('aceita qualquer funcionário no apoio e chama primeiro quem não opera máquinas', () => {
+    const comApoio: FichaProducao = { ...umaPessoa, unidade_id: 'u', funcionarios_extras: [{ id: 'apoio', quantidade: 1, servico: 'Embalar' }] };
+    const funcionarios = [
+      { id: 'operador-apoio', nome: 'Operador de apoio', unidade_id: 'u', operador_maquina: true, setor_produtivo: true },
+      { id: 'nao-operador', nome: 'Auxiliar administrativo', unidade_id: 'u', operador_maquina: false, setor_produtivo: false },
+    ];
+    const e = entrada({ fichas: { A: comApoio }, ordens: [ordem('o1', 120, '2026-01-05')], maquinas: [{ id: 'M1', nome: 'M1', unidadeId: 'u', limpezaMinutos: 0, limpezaQuando: 'fim_ordem', operadores: ['ana'] }], funcionarios });
+    const item = agendaProducao(planejar(e), e).dias[0].colaboradores[0].itens[0];
+    expect(item.apoios).toEqual([{ id: 'nao-operador', servico: 'Embalar' }]);
+    const soOperador = { ...e, funcionarios: [funcionarios[0]] };
+    expect(agendaProducao(planejar(soOperador), soOperador).dias[0].colaboradores[0].itens[0].apoios).toEqual([{ id: 'operador-apoio', servico: 'Embalar' }]);
+  });
+});

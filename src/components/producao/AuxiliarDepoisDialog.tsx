@@ -10,7 +10,7 @@ import { mensagemErro, nomesDe, sb } from "@/components/producao/comum";
 import { dataBr } from "@/lib/estoque/contexto";
 import type { DadosProducao } from "@/lib/producao/dadosProducao";
 import type { EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
-import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
+import { pessoasParaApoio } from "@/lib/producao/rotinaDoDia";
 
 interface Props {
   item: EquipeIncompleta | null;
@@ -26,7 +26,7 @@ interface Props {
 /** Leaves the helper work of a service for later: the service runs without the helper now and the work stays as a pending task. */
 export function AuxiliarDepoisDialog({ item, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
-  const pessoas = useMemo(() => pessoasDaProducao(dados), [dados]);
+  const pessoas = useMemo(() => pessoasParaApoio(dados), [dados]);
   const [titulo, setTitulo] = useState(""), [pessoa, setPessoa] = useState(""), [quando, setQuando] = useState(dia), [minutos, setMinutos] = useState("60"), [salvando, setSalvando] = useState(false);
   useEffect(() => {
     if (!item) return;

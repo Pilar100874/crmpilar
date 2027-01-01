@@ -18,7 +18,7 @@ const paginado = async <T,>(buscar: (de: number, ate: number) => PromiseLike<{ d
  */
 export async function carregarDadosProducao(sb: any, estabelecimentoId: string, hoje: string): Promise<DadosProducao> {
   const e = (t: string) => sb.from(t).select('*').eq('estabelecimento_id', estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados, ajustesItens, servicosAvulsos, atividadesRotina, auxiliosAdiados] = await Promise.all([
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados, ajustesItens, servicosAvulsos, atividadesRotina, auxiliosAdiados, funcionarios] = await Promise.all([
     sb.from('producao_config').select('*').eq('estabelecimento_id', estabelecimentoId).maybeSingle(),
     sb.from('producao_maquinas').select('id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('operador_maquina', true).order('id').range(de, ate)),
@@ -38,13 +38,14 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     sb.from('producao_servicos_avulsos').select('id, nome, setor_id, duracao_padrao_minutos, descricao, ativo').eq('estabelecimento_id', estabelecimentoId).order('nome').limit(500),
     sb.from('producao_rotina_atividades').select('id, data, funcionario_id, servico_id, titulo, setor_id, minutos, observacao, hora_inicio').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('created_at').limit(1000),
     sb.from('producao_auxilios_adiados').select('id, data, ordem_id, maquina_id, etapa, titulo, funcionario_id, data_prevista, minutos, observacao, concluido_em').eq('estabelecimento_id', estabelecimentoId).or(`concluido_em.is.null,data.gte.${hoje}`).order('data_prevista').limit(500),
+    paginado<any>((de, ate) => sb.from('usuarios').select('id, nome, unidade_id, operador_maquina, setor_produtivo').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('id').range(de, ate)),
   ]);
   if (config.error) throw config.error;
   const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
   const materiaIds = [...new Set(produzidos.flatMap((p: any) => (p.ficha_producao ? lerFicha(p.ficha_producao).materiais.flatMap(g => g.opcoes.map(o => o.produto_id)) : [])))].filter(Boolean) as string[];
   const pedidoIds = [...new Set(listaOrdens.map(o => o.orcamento_id).filter(Boolean))] as string[];
   const [habilitados, materias, pedidos, saldosUnidade] = await Promise.all([
-    emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from('producao_maquina_usuarios').select('maquina_id, usuario_id').in('maquina_id', l)),
+    emLotes<any>(listaMaquinas.map(m => m.id), l => sb.from('producao_maquina_usuarios').select('maquina_id, usuario_id, grau_conhecimento').in('maquina_id', l)),
     emLotes<any>(materiaIds, l => sb.from('produtos').select('id, nome, codigo, unidade, estoque_saldo').in('id', l)),
     emLotes<any>(pedidoIds, l => sb.from('orcamentos').select('id, created_at, unidade_id, data_entrega_cliente, empresa_id, recebimento_palete, empresas:empresas!orcamentos_empresa_id_fkey(nome, nome_fantasia)').in('id', l)),
     emLotes<any>(produzidos.map((p: any) => p.id), l => sb.from('estoque_saldos_unidade').select('produto_id, unidade_id, saldo, estoque_minimo').in('produto_id', l).gt('estoque_minimo', 0)),
@@ -52,6 +53,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
   const regrasEnvio = await emLotes<any>([...new Set(pedidos.map(p => p.empresa_id).filter(Boolean))] as string[], l => sb.from('empresa_regras_envio').select('*').in('empresa_id', l).limit(1000));
   return {
     ajustesItens,
+    funcionarios,
     config: { ...CONFIG_PADRAO, ...(config.data ?? {}) }, maquinas: listaMaquinas,
     setores: ok<any[]>(setores).map(x => ({ id: x.id, nome: x.nome, unidade_id: x.unidade_id, encarregado_id: x.encarregado_id, encarregado_nome: x.encarregado?.nome ?? null, ativo: x.ativo })),
     habilitados: habilitados.filter(h => operadores.some(o => o.id === h.usuario_id)), operadores, ajudantes, unidades: ok(unidades), produzidos, materias, ordens: listaOrdens,

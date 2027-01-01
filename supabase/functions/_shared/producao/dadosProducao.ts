@@ -1,6 +1,6 @@
 import type { RegraEnvio, SetorProducao } from './tipos.ts';
 import { lerFicha, type FichaProducao } from './fichaProducao.ts';
-import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
+import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, PESO_CONHECIMENTO, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
 
 export interface ConfigProducao { /** The planner creates the orders by itself: for customer items and for minimum-stock replenishment. */ gerar_ordens_pedidos?: boolean; gerar_ordens_reposicao?: boolean; /** Effective stock percentage of the minimum that triggers replenishment. */ reposicao_limite_percentual?: number; prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; /** Extra days added after probable production finish when suggesting a delivery date to the seller. */ margem_entrega_dias?: number; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
 export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, margem_entrega_dias: 2, gerar_ordens_pedidos: true, gerar_ordens_reposicao: true, reposicao_limite_percentual: 50, piloto_automatico: true, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
@@ -32,9 +32,11 @@ export interface DadosProducao {
   /** Production sectors with their supervisor; every machine points to one through setor_id. */
   setores?: SetorProducao[];
   maquinas: { id: string; nome: string; em_manutencao: boolean; unidade_id: string | null; setor_id?: string | null; limpeza_minutos: number; limpeza_quando: 'fim_ordem' | 'troca_produto' | 'fim_dia' }[];
-  habilitados: { maquina_id: string; usuario_id: string }[];
+  habilitados: { maquina_id: string; usuario_id: string; grau_conhecimento?: string }[];
+  /** Every active employee, including people who are not production operators, for support assignments. */
+  funcionarios?: { id: string; nome: string; unidade_id: string | null; operador_maquina: boolean; setor_produtivo: boolean }[];
   operadores: { id: string; nome: string }[];
-  ajudantes?: { id: string; nome: string; unidade_id: string | null }[];
+  ajudantes?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean }[];
   unidades: { id: string; nome: string }[];
   produzidos: { id: string; nome: string; codigo: string | null; unidade: string | null; ficha_producao: unknown }[];
   materias: { id: string; nome: string; codigo: string | null; unidade: string | null; estoque_saldo: number | null }[];
@@ -125,9 +127,10 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
   ordens.splice(0, ordens.length, ...[2, 1, 0].flatMap(n => ordenar(ordens.filter(o => Math.min(2, Math.max(0, nivelDaOrdem(o))) === n))));
   const dia = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
   const entrada: EntradaPlano = {
+    funcionarios: d.funcionarios,
     ajudantes: d.ajudantes ?? [],
     hoje, calendario: calendarioDe(d.config), ordens, fichas: fichasDe(d),
-    maquinas: d.maquinas.map(m => ({ id: m.id, nome: m.nome, unidadeId: m.unidade_id, limpezaMinutos: m.limpeza_minutos, limpezaQuando: m.limpeza_quando, operadores: d.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id) })),
+    maquinas: d.maquinas.map(m => ({ id: m.id, nome: m.nome, unidadeId: m.unidade_id, limpezaMinutos: m.limpeza_minutos, limpezaQuando: m.limpeza_quando, operadores: d.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id), conhecimento: Object.fromEntries(d.habilitados.filter(h => h.maquina_id === m.id).map(h => [h.usuario_id, PESO_CONHECIMENTO[h.grau_conhecimento ?? 'iniciante'] ?? 0])) })),
     unidades: Object.fromEntries([...d.materias, ...d.produzidos].map(p => [p.id, p.unidade])),
     saldos: Object.fromEntries(d.materias.map(p => [p.id, Number(p.estoque_saldo) || 0])), compras: d.compras,
     paradas: [

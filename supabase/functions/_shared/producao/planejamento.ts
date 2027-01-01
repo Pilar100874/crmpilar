@@ -6,7 +6,8 @@ import { calcularProducao, materiasDaEsteira, grupoUnicoCiclado, converterQuanti
  */
 export interface CalendarioProducao { horaInicio: string; horaFim: string; intervaloMinutos: number; /** 0 = domingo … 6 = sábado */ diasSemana: number[] }
 export type LimpezaQuando = 'fim_ordem' | 'troca_produto' | 'fim_dia';
-export interface MaquinaPlano { unidadeId?: string | null; id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[] }
+export const PESO_CONHECIMENTO: Record<string, number> = { iniciante: 1, basico: 2, intermediario: 3, avancado: 4, instrutor: 5 };
+export interface MaquinaPlano { unidadeId?: string | null; id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[]; /** Knowledge level of each enabled operator, highest first when assigning the machine. */ conhecimento?: Record<string, number> }
 /** `retorno` is the first day the machine works again; null = no forecast. */
 export interface ParadaPlano { maquinaId: string; inicio: string; retorno: string | null }
 export interface FaltaPlano { funcionarioId: string; data: string }
@@ -18,7 +19,9 @@ export interface OrdemPlano { prioridadePedido?: boolean; /** Level set by the u
 /** Queue level: what the user chose, else customer orders (1) ahead of everything else (0). */
 export const nivelDaOrdem = (o: Pick<OrdemPlano, 'nivel' | 'prioridadePedido' | 'nivelAutomatico'>) => o.nivelAutomatico ?? o.nivel ?? (o.prioridadePedido ? 1 : 0);
 export interface EntradaPlano {
-  ajudantes?: { id: string; nome: string; unidade_id: string | null }[];
+  /** Every active employee can support a service; non-machine operators are preferred. */
+  funcionarios?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean; setor_produtivo?: boolean }[];
+  ajudantes?: { id: string; nome: string; unidade_id: string | null; operador_maquina?: boolean }[];
   hoje: string; calendario: CalendarioProducao; maquinas: MaquinaPlano[];
   /** In queue order: the first one is produced first. */
   ordens: OrdemPlano[];

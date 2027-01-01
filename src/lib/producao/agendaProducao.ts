@@ -104,10 +104,15 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       const fixos = escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'operador').map(x => x.funcionarioId);
       // Nobody is put on two machines at the same time: whoever is busy in this period is not called.
       const livre = (id: string) => !(ocupado.get(id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate);
-      const aptos = (maquinas.get(i.maquinaId)?.operadores ?? []).filter(id => !faltas.has(`${id}|${dia}`) && livre(id) && !lugar.has(id));
-      const time = [...fixos, ...(times.get(i.maquinaId) ?? []).filter(id => livre(id) && !lugar.has(id))];
+      const maquina = maquinas.get(i.maquinaId), conhecimento = maquina?.conhecimento ?? {};
+      const aptos = (maquina?.operadores ?? []).filter(id => !faltas.has(`${id}|${dia}`) && livre(id) && !lugar.has(id));
+      const anteriores = (times.get(i.maquinaId) ?? []).filter(id => livre(id) && !lugar.has(id));
       const antes = timeAnterior.get(i.maquinaId) ?? [];
-      for (const id of [...aptos].sort((a, b) => Number(antes.includes(b)) - Number(antes.includes(a)) || (carga.get(a) ?? 0) - (carga.get(b) ?? 0) || a.localeCompare(b))) { if (time.length >= i.pessoas) break; if (!time.includes(id)) time.push(id); }
+      // Manual placements stay fixed. Among available operators, the highest machine knowledge comes first;
+      // continuity and the lighter workload break ties, so experience wins without breaking a manual choice.
+      const candidatos = [...new Set([...anteriores, ...aptos])];
+      const time = [...fixos];
+      for (const id of candidatos.sort((a, b) => (conhecimento[b] ?? 0) - (conhecimento[a] ?? 0) || Number(antes.includes(b)) - Number(antes.includes(a)) || (carga.get(a) ?? 0) - (carga.get(b) ?? 0) || a.localeCompare(b))) { if (time.length >= i.pessoas) break; if (!time.includes(id)) time.push(id); }
       times.set(i.maquinaId, time);
       i.equipe = time.slice(0, Math.max(i.pessoas, fixos.length, 1)); i.manuais = fixos;
       i.faltamPessoas = Math.max(0, i.pessoas - i.equipe.length);
@@ -117,8 +122,9 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
       i.apoios = []; i.faltamAjudantes = 0;
       const unidadeId = maquinas.get(i.maquinaId)?.unidadeId ?? e.fichas[i.produtoId]?.unidade_id;
       for (const servico of e.fichas[i.produtoId]?.funcionarios_extras ?? []) {
-        const aptos = (e.ajudantes ?? []).filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
-          .sort((a, b) => (carga.get(a.id) ?? 0) - (carga.get(b.id) ?? 0) || a.id.localeCompare(b.id));
+        const aptos = (e.funcionarios ?? e.ajudantes ?? []).filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
+          // Any active employee may help; people who do not operate machines are called before machine operators.
+          .sort((a, b) => Number(!!a.operador_maquina) - Number(!!b.operador_maquina) || (carga.get(a.id) ?? 0) - (carga.get(b.id) ?? 0) || a.id.localeCompare(b.id));
         const escolhidos = aptos.slice(0, servico.quantidade);
         i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidos.length);
         for (const a of escolhidos) {
