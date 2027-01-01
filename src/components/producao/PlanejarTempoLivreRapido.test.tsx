@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { CONFIG_PADRAO, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { PlanejarTempoLivreRapido } from './PlanejarTempoLivreRapido';
@@ -49,7 +49,7 @@ describe('PlanejarTempoLivreRapido', () => {
     render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[p]} recarregar={vi.fn()} /></MemoryRouter>);
 
     fireEvent.click(screen.getByTestId('atividade-visual-a1'));
-    expect(screen.getByTestId('editor-atividade')).toBeInTheDocument();
+    expect(within(screen.getByTestId('agenda-visual-pessoa-f1')).getByTestId('editor-atividade')).toBeInTheDocument();
     expect(screen.getByLabelText('Início da atividade')).toHaveValue('09:00');
     expect(screen.getByLabelText('Duração da atividade')).toHaveValue(60);
     expect(screen.getByTestId('redimensionar-inicio-a1')).toBeInTheDocument();
