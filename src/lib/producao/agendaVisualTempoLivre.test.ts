@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { horaDeMinutos, montarLinhaDoTempo, podeAgendar } from './agendaVisualTempoLivre';
+import { calcularAjusteAtividade, horaDeMinutos, montarLinhaDoTempo, podeAgendar } from './agendaVisualTempoLivre';
 
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
 const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
@@ -25,5 +25,18 @@ describe('agenda visual do tempo livre', () => {
 
   it('não deixa uma atividade passar do fim do turno', () => {
     expect(podeAgendar(pessoa(), config, 990, 60).ok).toBe(false);
+  });
+
+  it('aumenta a duração arrastando a borda final em passos de 15 minutos', () => {
+    expect(calcularAjusteAtividade(540, 600, 'fim', 32)).toEqual({ inicio: 540, minutos: 90 });
+  });
+
+  it('ajusta o início arrastando a borda inicial sem mudar o fim', () => {
+    expect(calcularAjusteAtividade(540, 600, 'inicio', -16)).toEqual({ inicio: 525, minutos: 75 });
+    expect(calcularAjusteAtividade(540, 600, 'inicio', 16)).toEqual({ inicio: 555, minutos: 45 });
+  });
+
+  it('mantém uma duração mínima ao arrastar a borda para dentro', () => {
+    expect(calcularAjusteAtividade(540, 600, 'fim', -120)).toEqual({ inicio: 540, minutos: 15 });
   });
 });

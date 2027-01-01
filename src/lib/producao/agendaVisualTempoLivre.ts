@@ -38,6 +38,22 @@ export function horaDeMinutos(minutos: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
+export type BordaAtividade = 'inicio' | 'fim';
+export const PASSO_AJUSTE_ATIVIDADE = 15;
+
+/** Converts a horizontal drag on an activity edge into a snapped start/duration change. */
+export function calcularAjusteAtividade(inicioAtual: number, fimAtual: number, borda: BordaAtividade, deslocamentoMinutos: number): { inicio: number; minutos: number } {
+  const duracaoAtual = Math.max(1, Math.round(fimAtual - inicioAtual));
+  const deslocamento = Math.round((Number.isFinite(deslocamentoMinutos) ? deslocamentoMinutos : 0) / PASSO_AJUSTE_ATIVIDADE) * PASSO_AJUSTE_ATIVIDADE;
+  const minimo = Math.min(PASSO_AJUSTE_ATIVIDADE, duracaoAtual);
+  if (borda === 'inicio') {
+    const inicio = Math.min(fimAtual - minimo, inicioAtual + deslocamento);
+    return { inicio, minutos: fimAtual - inicio };
+  }
+  const fim = Math.max(inicioAtual + minimo, fimAtual + deslocamento);
+  return { inicio: inicioAtual, minutos: fim - inicioAtual };
+}
+
 export function limitesDoTurno(config: ConfigProducao): LimitesTurnoVisual {
   const cal = calendarioDe(config);
   const inicio = minutosDeHora(cal.horaInicio) ?? 7 * 60;

@@ -50,5 +50,7 @@ describe('PlanejarTempoLivreRapido', () => {
     expect(screen.getByTestId('editor-atividade')).toBeInTheDocument();
     expect(screen.getByLabelText('Início da atividade')).toHaveValue('09:00');
     expect(screen.getByLabelText('Duração da atividade')).toHaveValue(60);
+    expect(screen.getByTestId('redimensionar-inicio-a1')).toBeInTheDocument();
+    expect(screen.getByTestId('redimensionar-fim-a1')).toBeInTheDocument();
   });
 });

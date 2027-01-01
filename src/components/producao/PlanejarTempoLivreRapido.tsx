@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual, type BordaAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -52,15 +52,35 @@ function AlvoHorario({ id, alvo, aoClicar, children, className, testId }: { id: 
   </div>;
 }
 
+function AlcaTempoAtividade({ atividade, prefixo, borda, compacto }: { atividade: AtividadeRotinaProducao; prefixo: string; borda: BordaAtividade; compacto: boolean }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `${prefixo}:redimensionar:${atividade.id}:${borda}`,
+    data: { tipo: "redimensionar", atividade, borda, compacto },
+  });
+  const inicio = borda === "inicio";
+  return <button ref={setNodeRef} type="button" {...attributes} {...listeners}
+    onMouseDown={e => { e.stopPropagation(); listeners?.onMouseDown?.(e); }}
+    onTouchStart={e => { e.stopPropagation(); listeners?.onTouchStart?.(e); }}
+    onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+    aria-label={inicio ? `Arrastar início de ${atividade.titulo}` : `Arrastar duração de ${atividade.titulo}`}
+    title={inicio ? "Arraste para mudar o início" : "Arraste para mudar a duração"}
+    data-testid={`redimensionar-${borda}-${atividade.id}`}
+    className={cn("absolute inset-y-0 z-20 flex w-3 cursor-col-resize items-center justify-center text-info/70 transition-colors hover:bg-info/30 focus-visible:bg-info/30 focus-visible:outline-none", inicio ? "left-0" : "right-0", isDragging && "bg-info/40")}
+    style={{ touchAction: "none" }}>
+    <span className="h-3.5 w-0.5 rounded-full bg-current" />
+  </button>;
+}
+
 function BlocoAtividade({ atividade, prefixo, aoEditar, style, compacto = false }: { atividade: AtividadeRotinaProducao; prefixo: string; aoEditar: () => void; style?: React.CSSProperties; compacto?: boolean }) {
   const bloqueado = !!atividade.auxilio_id;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `${prefixo}:atividade:${atividade.id}`, disabled: bloqueado, data: { tipo: "atividade", atividade } });
   return <div ref={setNodeRef} {...attributes} {...listeners} onClick={() => !bloqueado && aoEditar()} onKeyDown={e => { if (!bloqueado && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoEditar(); } }}
     role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}`}
-    className={cn("group min-w-0 cursor-grab overflow-hidden rounded-md border border-info/40 bg-info/15 text-info shadow-sm active:cursor-grabbing", bloqueado && "cursor-default border-warning/40 bg-warning/10 text-warning", isDragging && "opacity-40", compacto ? "w-full p-1.5" : "relative z-10 h-7 w-full px-1.5 py-1 text-[10px]")}
+    className={cn("group relative min-w-0 cursor-grab overflow-hidden rounded-md border border-info/40 bg-info/15 text-info shadow-sm active:cursor-grabbing", bloqueado && "cursor-default border-warning/40 bg-warning/10 text-warning", isDragging && "opacity-40", compacto ? "w-full p-1.5" : "z-10 h-7 w-full px-1.5 py-1 text-[10px]")}
     style={{ ...style, touchAction: "manipulation" }}>
     <span className="flex min-w-0 items-center gap-1"><GripVertical className="h-3 w-3 shrink-0" /><span className="min-w-0 flex-1 truncate font-medium">{atividade.titulo}</span>{!bloqueado && <Pencil className="h-3 w-3 shrink-0 opacity-70" />}</span>
     <span className={cn("block truncate text-[10px] opacity-80", compacto && "mt-0.5")}>{duracao(atividade.minutos)}{bloqueado ? " · auxiliar depois" : ""}</span>
+    {!bloqueado && <><AlcaTempoAtividade atividade={atividade} prefixo={prefixo} borda="inicio" compacto={compacto} /><AlcaTempoAtividade atividade={atividade} prefixo={prefixo} borda="fim" compacto={compacto} /></>}
   </div>;
 }
 
@@ -151,10 +171,35 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     recarregar();
   };
 
+  const ajustarTempoPorArraste = async (atividade: AtividadeRotinaProducao, borda: BordaAtividade, deslocamentoMinutos: number) => {
+    const pessoa = pessoasVisuais.find(p => p.id === atividade.funcionario_id);
+    const bloco = pessoa ? linhas.get(pessoa.id)?.blocos.find(b => b.id === `atividade:${atividade.id}`) : null;
+    if (!pessoa || !bloco || atividade.auxilio_id || salvando) return;
+    const ajuste = calcularAjusteAtividade(bloco.inicio, bloco.fim, borda, deslocamentoMinutos);
+    if (ajuste.inicio === bloco.inicio && ajuste.minutos === bloco.fim - bloco.inicio) return;
+    const resultado = podeAgendar(pessoa, dados.config, ajuste.inicio, ajuste.minutos, atividade.id);
+    if (!resultado.ok) return erroEncaixe(resultado);
+    setSalvando(true);
+    const { error } = await sb.from("producao_rotina_atividades").update({ hora_inicio: horaDeMinutos(ajuste.inicio), minutos: ajuste.minutos }).eq("id", atividade.id);
+    setSalvando(false);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível ajustar o tempo da atividade"));
+    toast.success(`${atividade.titulo}: ${horaDeMinutos(ajuste.inicio)} às ${horaDeMinutos(ajuste.inicio + ajuste.minutos)}`);
+    recarregar();
+  };
+
   const aoTerminarArraste = (event: DragEndEvent) => {
     setArrastando("");
+    const origem = event.active.data.current as { tipo?: string; servicoId?: string; atividade?: AtividadeRotinaProducao; borda?: BordaAtividade; compacto?: boolean } | undefined;
+    if (origem?.tipo === "redimensionar" && origem.atividade && origem.borda) {
+      const elemento = document.querySelector(`[data-testid="atividade-visual-${origem.atividade.id}"]`) as HTMLElement | null;
+      const larguraAtividade = elemento?.getBoundingClientRect().width ?? 0;
+      const larguraReferencia = origem.compacto ? elemento?.parentElement?.parentElement?.getBoundingClientRect().width ?? larguraAtividade : larguraAtividade;
+      if (larguraAtividade <= 0 || larguraReferencia <= 0) return;
+      const minutosPorPixel = origem.compacto ? 60 / larguraReferencia : Math.max(1, origem.atividade.minutos) / larguraAtividade;
+      void ajustarTempoPorArraste(origem.atividade, origem.borda, event.delta.x * minutosPorPixel);
+      return;
+    }
     const alvo = event.over?.data.current as Alvo | undefined;
-    const origem = event.active.data.current as { tipo?: string; servicoId?: string; atividade?: AtividadeRotinaProducao } | undefined;
     if (!alvo || !origem) return;
     const pessoa = pessoasVisuais.find(p => p.id === alvo.funcionarioId);
     if (!pessoa) return;
@@ -226,7 +271,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Clock className="h-4 w-4" /></span>
-        <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">Agenda visual do tempo livre</h2><p className="text-xs text-muted-foreground">{pessoasVisuais.length} funcionário(s) · {duracao(totalMinutosLivres)} livre(s) · arraste uma atividade para um horário</p></div>
+        <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">Agenda visual do tempo livre</h2><p className="text-xs text-muted-foreground">{pessoasVisuais.length} funcionário(s) · {duracao(totalMinutosLivres)} livre(s) · arraste o cartão para mudar o horário e as bordas para ajustar o tempo</p></div>
       </div>
       <Button size="sm" variant="outline" className="h-8 text-xs" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
     </div>
@@ -247,7 +292,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     {modo === "ordem" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma <b>Nova Ordem</b> para produzir um item avulso. Assim que salvar, o planejamento encaixa automaticamente no turno livre.</p><Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button></div>}
 
     {modo === "agenda" && <>
-      <DndContext sensors={sensores} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.atividade?.titulo ?? (d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade")); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
+      <DndContext sensors={sensores} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.tipo === "redimensionar" ? `Ajustando ${d?.atividade?.titulo ?? "atividade"}` : d?.atividade?.titulo ?? (d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade")); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
       <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste um serviço para a agenda <span className="font-normal text-muted-foreground">ou toque nele e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{servicosAtivos.map(s => <ServicoArrastavel key={s.id} servico={s} selecionado={servicoEscolhido === s.id} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === s.id ? null : s.id)} />)}<ServicoArrastavel servico={null} selecionado={servicoEscolhido === "avulso"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "avulso" ? null : "avulso")} /></div>
