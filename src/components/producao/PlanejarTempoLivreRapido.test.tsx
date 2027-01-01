@@ -104,6 +104,30 @@ describe('PlanejarTempoLivreRapido', () => {
 });
 
  describe('consulta da OP na agenda', () => {
+  it('explica a falta de substitutos sem abrir seletores vazios ou gravar uma troca', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    upsertMock.mockClear(); updateMock.mockClear();
+    const d = dados();
+    d.maquinas = [{ id: 'm1', nome: 'Máquina 1', unidade_id: 'u1' }] as any;
+    d.habilitados = [{ maquina_id: 'm1', usuario_id: 'f1', grau_conhecimento: 'intermediario' }];
+    d.funcionarios = [
+      { id: 'f2', nome: 'Alexandre', unidade_id: 'u1', setor_produtivo: true },
+      { id: 'f3', nome: 'Bruno', unidade_id: 'u1', setor_produtivo: true },
+    ] as any;
+    const item = { ordemId: 'o1', numero: 15, produtoId: 'p1', maquinaId: 'm1', etapa: 'Produção', inicio: '09:00', fim: '11:00', parte: 1, equipe: ['f1'], apoios: [{ id: 'f2', servico: 'Embalar' }] } as any;
+    const cedido = { ...pessoa('f3', 0), atividades: [{ id: 'c1', data: '2026-12-29', funcionario_id: 'f3', titulo: 'Cedido para: Logística', hora_inicio: '07:00', minutos: 540, servico_id: null, setor_id: null, observacao: null }] };
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[{ ...pessoa('f1', 420), itensProducao: [{ item, responsavel: true }] }, cedido]} recarregar={vi.fn()} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:unica'));
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar operador: Angelo' }));
+    expect(screen.getByText(/Não há outro operador habilitado cadastrado/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Novo operador' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar troca do operador' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar auxiliar: Alexandre' }));
+    expect(screen.getByText(/Confira a opção Pertence ao setor produtivo/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Novo auxiliar' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar troca do auxiliar' })).toBeDisabled();
+    expect(upsertMock).not.toHaveBeenCalled(); expect(updateMock).not.toHaveBeenCalled();
+  });
   it('confirma a troca do operador e preserva seu colega em uma única gravação', async () => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     upsertMock.mockClear();
