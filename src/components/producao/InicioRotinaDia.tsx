@@ -146,8 +146,7 @@ export function InicioRotinaDia(props: Props) {
   </div>;
 
   const situacao = [null, null, pendencias.equipe.length, pendencias.tempoLivre.length, null] as const;
-  const livresDoDia = ocupacao.pessoas.filter(p => p.minutosLivres > 0);
-  const escolhas = (dados.escala ?? []).filter(e => e.data === dia), atividades = (dados.atividadesRotina ?? []).filter(a => a.data === dia && !a.auxilio_id);
+  const escolhas = (dados.escala ?? []).filter(e => e.data === dia);
   const confirmarDesfazer = async () => {
     const alvo = desfazer; setDesfazer(null);
     if (!alvo) return;
@@ -208,11 +207,7 @@ export function InicioRotinaDia(props: Props) {
 
     {passo === 3 && <div className="space-y-3" data-testid="inicio-tempo-livre"><h3 className="text-sm font-semibold">O que cada funcionário com tempo livre vai fazer?</h3><p className="text-xs text-muted-foreground">Defina um serviço avulso, adiante um estoque mínimo ou lance uma Nova Ordem. Sobras menores que 30 minutos não impedem a liberação.</p>
       {!pendencias.tempoLivre.length ? ok('Todo o tempo dos funcionários está planejado.') : <p className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs"><TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /><span className="min-w-0 break-words"><b className="font-semibold">{pendencias.tempoLivre.length} funcionário(s) sem atividade definida ({duracao(pendencias.minutosLivres)}):</b> {pendencias.tempoLivre.map(p => `${nomes.pessoa(p.id)} (${duracao(p.minutosLivres)})`).join(', ')}</span></p>}
-      {atividades.length > 0 && <div className="space-y-1.5" data-testid="inicio-atividades"><h4 className="text-xs font-semibold">Atividades já definidas neste dia</h4>{atividades.map(a => <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs">
-        <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.pessoa(a.funcionario_id)}</b> · {a.titulo} · {duracao(a.minutos)}</p>
-        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setDesfazer({ tabela: 'producao_rotina_atividades', id: a.id, nome: `atividade "${a.titulo}" de ${nomes.pessoa(a.funcionario_id)}` })}><Undo2 className="mr-1 h-3.5 w-3.5" />Desfazer</Button>
-      </div>)}</div>}
-      {!!livresDoDia.length && <PlanejarTempoLivreRapido dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} pessoasComTempoLivre={livresDoDia} totalMinutosLivres={ocupacao.totalMinutosLivres} recarregar={recarregar} />}
+      <PlanejarTempoLivreRapido dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} pessoas={ocupacao.pessoas} recarregar={recarregar} />
     </div>}
 
     {passo === ULTIMA && <div className="space-y-3" data-testid="inicio-liberar"><h3 className="text-sm font-semibold">{ehHoje ? 'Conferir e liberar a produção de hoje' : 'Conferir a preparação do dia'}</h3>

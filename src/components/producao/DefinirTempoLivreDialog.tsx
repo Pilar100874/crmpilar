@@ -26,11 +26,15 @@ interface Props {
   usuarioId: string | null;
   funcionarioId: string | null;
   minutosLivres: number;
+  /** Optional position chosen on the visual agenda. */
+  horaInicio?: string | null;
+  /** Opens the custom-activity form when the dropped card is “Outra atividade”. */
+  servicoInicial?: string;
   recarregar: () => void;
 }
 
 /** Lets the supervisor define what an employee with free shift time will do on a given day. */
-export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, recarregar }: Props) {
+export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, estabelecimentoId, usuarioId, funcionarioId, minutosLivres, horaInicio = null, servicoInicial, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
   const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
@@ -41,6 +45,7 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
   const [tituloLivre, setTituloLivre] = useState("");
   const [setorId, setSetorId] = useState("");
   const [minutos, setMinutos] = useState("60");
+  const [inicio, setInicio] = useState("");
   const [observacao, setObservacao] = useState("");
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
@@ -48,11 +53,13 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
   useEffect(() => {
     if (!aberto) return;
     const primeiro = servicosAtivos[0];
+    const inicial = servicoInicial === "avulso" ? null : servicosAtivos.find(s => s.id === servicoInicial) ?? primeiro;
     setAba("servico");
-    setServicoId(primeiro?.id ?? "avulso");
+    setServicoId(servicoInicial === "avulso" ? "avulso" : inicial?.id ?? "avulso");
     setTituloLivre("");
-    setSetorId(primeiro?.setor_id ?? "");
-    const sugerido = primeiro ? Math.min(primeiro.duracao_padrao_minutos, Math.max(15, minutosLivres)) : Math.max(15, Math.min(60, minutosLivres || 60));
+    setSetorId(inicial?.setor_id ?? "");
+    setInicio(horaInicio ?? dados.config.hora_inicio);
+    const sugerido = inicial ? Math.min(inicial.duracao_padrao_minutos, Math.max(15, minutosLivres)) : Math.max(15, Math.min(60, minutosLivres || 60));
     setMinutos(String(sugerido));
     setObservacao("");
     setQuantidades(Object.fromEntries(adiantaveis.map(a => [`${a.produtoId}:${a.unidadeId}`, String(a.sugerido)])));
@@ -83,6 +90,7 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
       titulo,
       setor_id: setorId || selecionado?.setor_id || null,
       minutos: min,
+      hora_inicio: inicio || null,
       observacao: observacao.trim() || null,
       criado_por: usuarioId,
     });
@@ -163,7 +171,11 @@ export function DefinirTempoLivreDialog({ aberto, aoFechar, dados, dia, hoje, es
               </div>
             )}
 
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="tl-inicio">Início</Label>
+                <Input id="tl-inicio" type="time" value={inicio} onChange={e => setInicio(e.target.value)} />
+              </div>
               <div className="space-y-1">
                 <Label htmlFor="tl-minutos">Duração (minutos)</Label>
                 <Input id="tl-minutos" type="number" min="1" max="1440" step="5" value={minutos} onChange={e => setMinutos(e.target.value)} />

@@ -1,0 +1,133 @@
+import { calendarioDe, type AtividadeRotinaProducao, type ConfigProducao } from './dadosProducao';
+import type { OcupacaoPessoaDia } from './tempoLivreRotina';
+
+export type TipoBlocoAgenda = 'producao' | 'atividade' | 'intervalo';
+
+export interface BlocoAgendaVisual {
+  id: string;
+  tipo: TipoBlocoAgenda;
+  inicio: number;
+  fim: number;
+  titulo: string;
+  detalhe: string;
+  atividade?: AtividadeRotinaProducao;
+  conflito?: boolean;
+}
+
+export interface LinhaAgendaVisual {
+  blocos: BlocoAgendaVisual[];
+  /** Activities that cannot fit in the shift and need the supervisor to choose a time. */
+  semHorario: AtividadeRotinaProducao[];
+}
+
+export interface LimitesTurnoVisual {
+  inicio: number;
+  fim: number;
+  intervalo: { inicio: number; fim: number } | null;
+}
+
+export function minutosDeHora(hora: string | null | undefined): number | null {
+  if (!hora || !/^\d{2}:\d{2}/.test(hora)) return null;
+  const [h, m] = hora.slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 24 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+export function horaDeMinutos(minutos: number): string {
+  const total = Math.max(0, Math.min(1440, Math.round(minutos)));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function limitesDoTurno(config: ConfigProducao): LimitesTurnoVisual {
+  const cal = calendarioDe(config);
+  const inicio = minutosDeHora(cal.horaInicio) ?? 7 * 60;
+  const fim = Math.max(inicio, minutosDeHora(cal.horaFim) ?? 17 * 60);
+  const pausa = Math.max(0, Math.round(cal.intervaloMinutos));
+  const trabalho = Math.max(0, fim - inicio - pausa);
+  const inicioIntervalo = pausa > 0 && trabalho > 0 ? inicio + Math.round(trabalho / 2) : null;
+  return {
+    inicio,
+    fim,
+    intervalo: inicioIntervalo === null ? null : { inicio: inicioIntervalo, fim: Math.min(fim, inicioIntervalo + pausa) },
+  };
+}
+
+export function horasDoTurno(config: ConfigProducao): number[] {
+  const { inicio, fim } = limitesDoTurno(config);
+  return Array.from({ length: Math.max(0, Math.ceil((fim - inicio) / 60)) }, (_, i) => inicio + i * 60).filter(h => h < fim);
+}
+
+function intervalosLivres(inicio: number, fim: number, ocupados: { inicio: number; fim: number }[]): { inicio: number; fim: number }[] {
+  let livres = [{ inicio, fim }];
+  for (const bloco of [...ocupados].sort((a, b) => a.inicio - b.inicio)) {
+    const proximos: { inicio: number; fim: number }[] = [];
+    for (const livre of livres) {
+      if (bloco.fim <= livre.inicio || bloco.inicio >= livre.fim) { proximos.push(livre); continue; }
+      if (bloco.inicio > livre.inicio) proximos.push({ inicio: livre.inicio, fim: Math.min(livre.fim, bloco.inicio) });
+      if (bloco.fim < livre.fim) proximos.push({ inicio: Math.max(livre.inicio, bloco.fim), fim: livre.fim });
+    }
+    livres = proximos.filter(x => x.fim > x.inicio);
+  }
+  return livres;
+}
+
+/** Builds the visual day for one person, putting legacy activities without a saved time into free gaps. */
+export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProducao, nomeMaquina: (id: string) => string = id => id): LinhaAgendaVisual {
+  const limites = limitesDoTurno(config);
+  const producao: BlocoAgendaVisual[] = pessoa.itensProducao.map(({ item }, i) => ({
+    id: `producao:${item.ordemId}:${item.etapa}:${item.parte}:${i}`,
+    tipo: 'producao',
+    inicio: minutosDeHora(item.inicio) ?? limites.inicio,
+    fim: minutosDeHora(item.fim) ?? limites.inicio,
+    titulo: `OP nº ${item.numero}`,
+    detalhe: `${nomeMaquina(item.maquinaId)} · ${item.etapa}`,
+  }));
+  const intervalo: BlocoAgendaVisual[] = limites.intervalo ? [{ id: 'intervalo', tipo: 'intervalo', inicio: limites.intervalo.inicio, fim: limites.intervalo.fim, titulo: 'Intervalo', detalhe: '' }] : [];
+  const ocupados = [...producao, ...intervalo];
+  const atividades: BlocoAgendaVisual[] = [];
+  const semHorario: AtividadeRotinaProducao[] = [];
+
+  for (const atividade of pessoa.atividades) {
+    const minutos = Math.max(1, Math.round(Number(atividade.minutos) || 0));
+    const explicito = minutosDeHora(atividade.hora_inicio);
+    if (explicito !== null) {
+      const fim = explicito + minutos;
+      if (explicito < limites.inicio || fim > limites.fim) { semHorario.push(atividade); continue; }
+      const bloco: BlocoAgendaVisual = {
+        id: `atividade:${atividade.id}`, tipo: 'atividade', inicio: explicito, fim,
+        titulo: atividade.titulo, detalhe: `${minutos} min`, atividade,
+        conflito: ocupados.some(x => explicito < x.fim && fim > x.inicio),
+      };
+      atividades.push(bloco); ocupados.push(bloco); continue;
+    }
+    const livre = intervalosLivres(limites.inicio, limites.fim, ocupados).find(x => x.fim - x.inicio >= minutos);
+    if (!livre) { semHorario.push(atividade); continue; }
+    const bloco: BlocoAgendaVisual = {
+      id: `atividade:${atividade.id}`, tipo: 'atividade', inicio: livre.inicio, fim: livre.inicio + minutos,
+      titulo: atividade.titulo, detalhe: `${minutos} min`, atividade,
+    };
+    atividades.push(bloco); ocupados.push(bloco);
+  }
+  return { blocos: [...producao, ...intervalo, ...atividades].sort((a, b) => a.inicio - b.inicio || a.tipo.localeCompare(b.tipo)), semHorario };
+}
+
+export type ResultadoEncaixe = { ok: true } | { ok: false; motivo: string; sugestao: string | null };
+
+/** Checks a new position without writing anything, including the shift break and work done in other sectors. */
+export function podeAgendar(pessoa: OcupacaoPessoaDia, config: ConfigProducao, inicio: number | null, minutos: number, ignorarAtividadeId?: string): ResultadoEncaixe {
+  const limites = limitesDoTurno(config);
+  if (pessoa.capacidade <= 0) return { ok: false, motivo: 'Não há turno de trabalho configurado para este dia.', sugestao: null };
+  if (inicio === null || !Number.isFinite(inicio) || !Number.isFinite(minutos) || minutos <= 0) return { ok: false, motivo: 'Informe um horário e uma duração válidos.', sugestao: null };
+  const fim = inicio + Math.round(minutos);
+  if (inicio < limites.inicio || fim > limites.fim) return { ok: false, motivo: `A atividade precisa ficar entre ${horaDeMinutos(limites.inicio)} e ${horaDeMinutos(limites.fim)}.`, sugestao: null };
+  const linha = montarLinhaDoTempo(pessoa, config);
+  const ocupados = linha.blocos.filter(b => b.id !== `atividade:${ignorarAtividadeId ?? ''}`);
+  const conflita = (de: number, ate: number) => ocupados.some(b => de < b.fim && ate > b.inicio);
+  if (!conflita(inicio, fim)) return { ok: true };
+  let sugestao: string | null = null;
+  const primeiro = Math.max(limites.inicio, Math.ceil(inicio / 15) * 15);
+  for (let de = primeiro; de + minutos <= limites.fim; de += 15) {
+    if (!conflita(de, de + minutos)) { sugestao = horaDeMinutos(de); break; }
+  }
+  return { ok: false, motivo: 'Esse horário cruza com produção, intervalo ou outra atividade.', sugestao };
+}

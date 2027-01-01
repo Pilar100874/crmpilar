@@ -1310,6 +1310,13 @@
       "when": 1798749491170,
       "tag": "0186_producao_encarregado_mesma_unidade",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1798818865279,
+      "tag": "0187_producao_rotina_atividades_horario",
+      "breakpoints": true
     }
   ]
 }

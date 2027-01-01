@@ -28028,6 +28028,7 @@ export type Database = {
           data: string
           estabelecimento_id: string
           funcionario_id: string
+          hora_inicio: string | null
           id: string
           minutos: number
           observacao: string | null
@@ -28042,6 +28043,7 @@ export type Database = {
           data: string
           estabelecimento_id: string
           funcionario_id: string
+          hora_inicio?: string | null
           id?: string
           minutos: number
           observacao?: string | null
@@ -28055,6 +28057,7 @@ export type Database = {
           data?: string
           estabelecimento_id?: string
           funcionario_id?: string
+          hora_inicio?: string | null
           id?: string
           minutos?: number
           observacao?: string | null

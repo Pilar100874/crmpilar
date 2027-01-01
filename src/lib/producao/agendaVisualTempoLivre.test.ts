@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG_PADRAO } from './dadosProducao';
+import { horaDeMinutos, montarLinhaDoTempo, podeAgendar } from './agendaVisualTempoLivre';
+
+const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
+const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
+const pessoa = (atividades: any[] = []) => ({ id: 'f1', itensProducao: [{ item, responsavel: true }], minutosProducao: 120, atividades, minutosAvulsos: atividades.reduce((s, a) => s + a.minutos, 0), capacidade: 540, minutosLivres: 420 - atividades.reduce((s, a) => s + a.minutos, 0), livreAPartirDe: '09:00' });
+
+describe('agenda visual do tempo livre', () => {
+  it('encaixa uma atividade antiga sem horário no primeiro espaço livre', () => {
+    const linha = montarLinhaDoTempo(pessoa([{ id: 'a1', titulo: 'Limpeza', minutos: 60, data: '2026-01-05', funcionario_id: 'f1' }]), config);
+    expect(linha.blocos.find(b => b.id === 'atividade:a1')).toMatchObject({ inicio: 540, fim: 600 });
+    expect(horaDeMinutos(540)).toBe('09:00');
+  });
+
+  it('não permite arrastar uma atividade para cima da produção e sugere o próximo horário', () => {
+    const resultado = podeAgendar(pessoa(), config, 420, 60);
+    expect(resultado).toMatchObject({ ok: false, sugestao: '09:00' });
+  });
+
+  it('permite salvar no mesmo lugar ao editar, ignorando a própria atividade no conflito', () => {
+    const p = pessoa([{ id: 'a1', titulo: 'Limpeza', minutos: 60, hora_inicio: '09:00', data: '2026-01-05', funcionario_id: 'f1' }]);
+    expect(podeAgendar(p, config, 540, 60, 'a1').ok).toBe(true);
+  });
+
+  it('não deixa uma atividade passar do fim do turno', () => {
+    expect(podeAgendar(pessoa(), config, 990, 60).ok).toBe(false);
+  });
+});

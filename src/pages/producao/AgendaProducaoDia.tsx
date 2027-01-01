@@ -10,7 +10,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/components/producao/comum";
 import { AuxiliarDepoisDialog } from "@/components/producao/AuxiliarDepoisDialog";
 import { CompletarEquipeDialog } from "@/components/producao/CompletarEquipeDialog";
-import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { PlanejarTempoLivreRapido } from "@/components/producao/PlanejarTempoLivreRapido";
@@ -21,7 +20,7 @@ import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
 import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
-import { hojeIso, montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
+import { hojeIso, montarEntrada, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
 import { liberacaoDeHoje, pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
 import { planejar } from "@/lib/producao/planejamento";
 import { ocupacaoDoSetor, ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
@@ -71,8 +70,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const navegar = useNavigate();
-  const [definindo, setDefinindo] = useState<{ funcionarioId: string; minutosLivres: number } | null>(null);
-  const [excluirAtividade, setExcluirAtividade] = useState<AtividadeRotinaProducao | null>(null);
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null);
   const [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
   const [excluirAuxilio, setExcluirAuxilio] = useState<AuxilioAdiadoProducao | null>(null);
@@ -106,15 +103,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const diasPendentes = useMemo(() => new Set(base && data ? dias.slice(0, 21).filter(d => !pendenciasDaLiberacao(cicloDoDia(base.agenda, base.e, d, data.requisicoes), data.config, d, data.atividadesRotina ?? [], data.auxiliosAdiados ?? []).liberavel) : []), [base, data, dias]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
-  const removerAtividade = async () => {
-    if (!excluirAtividade) return;
-    const { error } = await sb.from("producao_rotina_atividades").delete().eq("id", excluirAtividade.id);
-    if (error) return toast.error(mensagemErro(error, "Não foi possível remover a atividade"));
-    toast.success("Atividade removida da rotina");
-    setExcluirAtividade(null);
-    recarregar();
-  };
-
   // Helper services left for later that concern the day on screen: created for it, scheduled for it, or overdue.
   const auxilios = useMemo(() => (data?.auxiliosAdiados ?? []).filter(a => !a.concluido_em && (a.data === dia || a.data_prevista === dia || a.data_prevista < hoje)), [data?.auxiliosAdiados, dia, hoje]);
   const concluirAuxilio = async (a: AuxilioAdiadoProducao) => {
@@ -257,73 +245,16 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         </TabsContent>
 
         <TabsContent value="pessoas" className="space-y-3">
-          {ocupacao && ocupacao.comTempoLivre > 0 && (
-            <PlanejarTempoLivreRapido
-              dados={data}
-              dia={dia}
-              hoje={hoje}
-              estabelecimentoId={estabelecimentoId}
-              usuarioId={usuarioId ?? null}
-              pessoasComTempoLivre={ocupacao.pessoas.filter(p => p.minutosLivres > 0)}
-              totalMinutosLivres={ocupacao.totalMinutosLivres}
-              recarregar={recarregar}
-            />
-          )}
-          <div className="grid gap-2 lg:grid-cols-2">{(ocupacao?.pessoas ?? []).map(p => {
-            const pctProd = p.capacidade ? Math.min(100, (p.minutosProducao / p.capacidade) * 100) : 0;
-            const pctAvulso = p.capacidade ? Math.min(100 - pctProd, (p.minutosAvulsos / p.capacidade) * 100) : 0;
-            return <section key={p.id} className="min-w-0 space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-pessoa">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><UserRound className="h-4 w-4" /></span>
-                <div className="min-w-0 flex-1 basis-32">
-                  <h2 className="break-words text-sm font-semibold">{nomes.pessoa(p.id)}</h2>
-                  {p.minutosLivres > 0 && (
-                    <p className="text-[11px] font-medium text-warning">
-                      {p.livreAPartirDe ? `Livre a partir das ${p.livreAPartirDe}` : "Livre o dia todo"}
-                    </p>
-                  )}
-                </div>
-                <Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre` : "Turno completo"}</Chip>
-                {p.minutosLivres > 0 && (
-                  <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" data-testid="definir-tempo-livre" onClick={() => setDefinindo({ funcionarioId: p.id, minutosLivres: p.minutosLivres })}>
-                    <Plus className="mr-1 h-3.5 w-3.5" />Definir atividade
-                  </Button>
-                )}
-              </div>
-              {p.capacidade > 0 && (
-                <div className="space-y-1 text-[11px] text-muted-foreground">
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`Produção ${duracao(p.minutosProducao)}, Avulsos ${duracao(p.minutosAvulsos)}, Livre ${duracao(p.minutosLivres)}`}>
-                    {pctProd > 0 && <span className="bg-primary" style={{ width: `${pctProd}%` }} />}
-                    {pctAvulso > 0 && <span className="bg-info" style={{ width: `${pctAvulso}%` }} />}
-                  </div>
-                  <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" />Produção: <b className="font-medium text-foreground">{p.minutosProducao ? duracao(p.minutosProducao) : "—"}</b></span>
-                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-info" />Avulsos: <b className="font-medium text-foreground">{p.minutosAvulsos ? duracao(p.minutosAvulsos) : "—"}</b></span>
-                    <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-muted-foreground/30" />Livre: <b className="font-medium text-foreground">{p.minutosLivres ? duracao(p.minutosLivres) : "0 min"}</b></span>
-                  </p>
-                </div>
-              )}
-              <ul className="space-y-1.5">
-                {p.itensProducao.map(({ item: i, responsavel, servico }) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
-                  <span className="shrink-0 font-semibold tabular-nums">{i.inicio} – {i.fim}</span>
-                  <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(i.maquinaId)}</b> · {nomes.produto(i.produtoId)} (OP nº {i.numero})</span>
-                  <Chip tom={responsavel ? "bom" : "neutro"}>{servico ? `Ajudante · ${servico}` : responsavel ? "Responsável" : "Operador"}</Chip>
-                </li>)}
-                {p.atividades.map(a => {
-                  const setorNome = data.setores?.find(s => s.id === a.setor_id)?.nome;
-                  return <li key={a.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-xs" data-testid="agenda-atividade-avulsa">
-                    <span className="shrink-0 font-semibold tabular-nums text-primary">{duracao(a.minutos)}</span>
-                    <span className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{a.titulo}</b>{setorNome ? ` · ${setorNome}` : ""}{a.observacao ? ` — ${a.observacao}` : ""}</span>
-                    <Chip tom={a.auxilio_id ? "aviso" : "neutro"}>{a.auxilio_id ? "Auxílio deixado para depois" : "Serviço avulso"}</Chip>
-                    {!a.auxilio_id && <button type="button" onClick={() => setExcluirAtividade(a)} aria-label={`Remover ${a.titulo}`} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>}
-                  </li>;
-                })}
-              </ul>
-              {!p.itensProducao.length && !p.atividades.length && <p className="text-xs text-muted-foreground">Sem produção agendada neste dia.</p>}
-            </section>;
-          })}</div>
-          {!(ocupacao?.pessoas.length) && <EstadoVazio icone={Users} titulo="Nenhuma pessoa escalada neste dia">Vincule os operadores habilitados no cadastro de cada máquina para o sistema montar as equipes.</EstadoVazio>}
-          
+          {ocupacao && <PlanejarTempoLivreRapido
+            dados={data}
+            dia={dia}
+            hoje={hoje}
+            estabelecimentoId={estabelecimentoId}
+            usuarioId={usuarioId ?? null}
+            pessoas={ocupacao.pessoas}
+            setorId={setor === "todos" ? null : setor}
+            recarregar={recarregar}
+          />}
           {!!ciclo.ausentes.length && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="agenda-ausentes"><Titulo><UserX className="mr-1 inline h-4 w-4 text-warning" />Faltas informadas neste dia ({ciclo.ausentes.length})</Titulo><p className="break-words text-sm">{ciclo.ausentes.map(nomes.pessoa).join(", ")}</p></section>}
         </TabsContent>
 
@@ -349,20 +280,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       {agenda.semAgenda.map(o => <p key={o.id} className="break-words text-sm">OP nº {o.numero} · {nomes.produto(o.produtoId)} · prazo {dataBr(o.dataNecessaria)} — <span className="text-destructive">{BLOQUEIO[o.bloqueio!]}</span></p>)}
     </section>}
     </Tabs>
-    {dia && (
-      <DefinirTempoLivreDialog
-        aberto={!!definindo}
-        aoFechar={() => setDefinindo(null)}
-        dados={data}
-        dia={dia}
-        hoje={hoje}
-        estabelecimentoId={estabelecimentoId}
-        usuarioId={usuarioId ?? null}
-        funcionarioId={definindo?.funcionarioId ?? null}
-        minutosLivres={definindo?.minutosLivres ?? 0}
-        recarregar={recarregar}
-      />
-    )}
     {dia && <CompletarEquipeDialog item={completando} aoFechar={() => setCompletando(null)} dados={data} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} livres={livresGeral} recarregar={recarregar} />}
     {dia && <AuxiliarDepoisDialog item={adiando} aoFechar={() => setAdiando(null)} dados={data} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />}
     <DeleteConfirmDialog
@@ -371,13 +288,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       title="Cancelar o adiamento?"
       description={excluirAuxilio ? `"${excluirAuxilio.titulo}" deixa de ficar agendado para depois. Se o serviço ainda estiver sem ajudante, o dia ${dataBr(excluirAuxilio.data)} volta a ficar travado.` : ""}
       onConfirm={removerAuxilio}
-    />
-    <DeleteConfirmDialog
-      open={!!excluirAtividade}
-      onOpenChange={open => !open && setExcluirAtividade(null)}
-      title="Remover atividade da rotina?"
-      description={excluirAtividade ? `A atividade "${excluirAtividade.titulo}" será removida do dia ${dataBr(excluirAtividade.data)}.` : ""}
-      onConfirm={removerAtividade}
     />
   </div>;
 

@@ -16,6 +16,8 @@ export interface ServicoAvulsoProducao {
 }
 export interface AtividadeRotinaProducao {
   id: string; data: string; funcionario_id: string; servico_id: string | null; titulo: string; setor_id: string | null; minutos: number; observacao: string | null;
+  /** Start time in the visual day routine; old rows may not have one yet. */
+  hora_inicio?: string | null;
   /** Set when the row is not a saved activity but the time reserved by a deferred helper service. */
   auxilio_id?: string;
 }

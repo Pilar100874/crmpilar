@@ -1,16 +1,22 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Boxes, Check, ClipboardList, Clock, ExternalLink, Factory, Plus, Sparkles } from "lucide-react";
+import { DndContext, DragEndEvent, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import { Boxes, Check, ClipboardList, Clock, ExternalLink, Factory, GripVertical, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Chip, duracao, mensagemErro, nomesDe, numero, sb } from "@/components/producao/comum";
+import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { qtd } from "@/lib/estoque/contexto";
-import { fichasDe, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
+import { horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual } from "@/lib/producao/agendaVisualTempoLivre";
+import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
+import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -19,68 +25,178 @@ interface Props {
   hoje: string;
   estabelecimentoId: string;
   usuarioId: string | null;
-  pessoasComTempoLivre: OcupacaoPessoaDia[];
-  totalMinutosLivres: number;
+  /** Everyone available in the selected sector (or in the whole production when no sector is selected). */
+  pessoas: OcupacaoPessoaDia[];
+  setorId?: string | null;
   recarregar: () => void;
 }
 
-/** One-click fast planner for assigning free shift time to one or several employees at once. */
-export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, usuarioId, pessoasComTempoLivre, totalMinutosLivres, recarregar }: Props) {
+type Alvo = { funcionarioId: string; inicio: number };
+type Edicao = { id: string; titulo: string; funcionarioId: string; horaInicio: string; minutos: string; observacao: string };
+
+function ServicoArrastavel({ servico, selecionado, aoSelecionar }: { servico: ServicoAvulsoProducao | null; selecionado: boolean; aoSelecionar: () => void }) {
+  const id = servico?.id ?? "avulso";
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `servico:${id}`, data: { tipo: "servico", servicoId: id } });
+  return <button ref={setNodeRef} type="button" {...attributes} {...listeners} onClick={aoSelecionar} aria-pressed={selecionado} data-testid={`servico-arrastavel-${id}`}
+    className={cn("flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors", selecionado ? "border-primary bg-primary/10 text-primary" : "bg-background hover:border-primary/50 hover:bg-primary/5", isDragging && "opacity-40")} style={{ touchAction: "manipulation" }}>
+    <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />
+    <span className="min-w-0 flex-1"><span className="block break-words font-medium">{servico?.nome ?? "Outra atividade"}</span><span className="block text-[11px] text-muted-foreground">{servico ? duracao(servico.duracao_padrao_minutos) : "Digite o nome e o tempo"}</span></span>
+    {selecionado && <Check className="h-3.5 w-3.5 shrink-0" />}
+  </button>;
+}
+
+function AlvoHorario({ id, alvo, aoClicar, children, className, testId }: { id: string; alvo: Alvo; aoClicar: () => void; children?: React.ReactNode; className?: string; testId?: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id, data: alvo });
+  return <div ref={setNodeRef} onClick={aoClicar} data-testid={testId} className={cn("min-w-0 rounded-md border border-dashed border-border/70 bg-muted/20 transition-colors", isOver && "border-primary bg-primary/15 ring-1 ring-primary/40", className)}>
+    {children}
+  </div>;
+}
+
+function BlocoAtividade({ atividade, prefixo, aoEditar, style, compacto = false }: { atividade: AtividadeRotinaProducao; prefixo: string; aoEditar: () => void; style?: React.CSSProperties; compacto?: boolean }) {
+  const bloqueado = !!atividade.auxilio_id;
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `${prefixo}:atividade:${atividade.id}`, disabled: bloqueado, data: { tipo: "atividade", atividade } });
+  return <div ref={setNodeRef} {...attributes} {...listeners} onClick={() => !bloqueado && aoEditar()} onKeyDown={e => { if (!bloqueado && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoEditar(); } }}
+    role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}`}
+    className={cn("group min-w-0 cursor-grab overflow-hidden rounded-md border border-info/40 bg-info/15 text-info shadow-sm active:cursor-grabbing", bloqueado && "cursor-default border-warning/40 bg-warning/10 text-warning", isDragging && "opacity-40", compacto ? "w-full p-1.5" : "relative z-10 h-7 w-full px-1.5 py-1 text-[10px]")}
+    style={{ ...style, touchAction: "manipulation" }}>
+    <span className="flex min-w-0 items-center gap-1"><GripVertical className="h-3 w-3 shrink-0" /><span className="min-w-0 flex-1 truncate font-medium">{atividade.titulo}</span>{!bloqueado && <Pencil className="h-3 w-3 shrink-0 opacity-70" />}</span>
+    <span className={cn("block truncate text-[10px] opacity-80", compacto && "mt-0.5")}>{duracao(atividade.minutos)}{bloqueado ? " · auxiliar depois" : ""}</span>
+  </div>;
+}
+
+function BlocoProducao({ bloco, style, compacto = false }: { bloco: BlocoAgendaVisual; style?: React.CSSProperties; compacto?: boolean }) {
+  return <div className={cn("min-w-0 overflow-hidden rounded-md border border-primary/30 bg-primary/15 text-primary", compacto ? "w-full p-1.5" : "relative h-7 w-full px-1.5 py-1 text-[10px]")} style={style} title={`${bloco.titulo} · ${bloco.detalhe}`}>
+    <span className="block truncate font-medium">{bloco.titulo}</span><span className="block truncate text-[10px] opacity-80">{bloco.detalhe}</span>
+  </div>;
+}
+
+function BlocoIntervalo({ bloco, style, compacto = false }: { bloco: BlocoAgendaVisual; style?: React.CSSProperties; compacto?: boolean }) {
+  return <div className={cn("min-w-0 overflow-hidden rounded-md border border-warning/30 bg-warning/10 text-warning", compacto ? "w-full p-1.5" : "relative h-7 w-full px-1.5 py-1 text-[10px]")} style={style} title="Intervalo do turno"><span className="block truncate text-[10px] font-medium">Intervalo</span></div>;
+}
+
+/** Visual, drag-and-drop day planner for every available employee in the selected production sector. */
+export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, usuarioId, pessoas, setorId = null, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
+  const mobile = useIsMobile();
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
   const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
   const fichas = useMemo(() => fichasDe(dados), [dados]);
-
-  const [modo, setModo] = useState<"servico" | "minimo" | "ordem">("servico");
-  const [selecionados, setSelecionados] = useState<string[]>([]);
-  const [servicoId, setServicoId] = useState<string>(() => servicosAtivos[0]?.id ?? "avulso");
-  const [tituloLivre, setTituloLivre] = useState("");
-  const [usarTempoTodo, setUsarTempoTodo] = useState(true);
-  const [minutos, setMinutos] = useState("60");
+  const [modo, setModo] = useState<"agenda" | "minimo" | "ordem">("agenda");
+  const [servicoEscolhido, setServicoEscolhido] = useState<string | null>(null);
+  const [nova, setNova] = useState<{ funcionarioId: string; horaInicio: string; servicoInicial?: string } | null>(null);
+  const [edicao, setEdicao] = useState<Edicao | null>(null);
+  const [excluir, setExcluir] = useState<AtividadeRotinaProducao | null>(null);
   const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
+  const [arrastando, setArrastando] = useState("");
+  const sensores = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+  );
 
-  const validos = selecionados.filter(id => pessoasComTempoLivre.some(p => p.id === id));
-  const alternarPessoa = (id: string) => setSelecionados(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
-  const selecionarTodos = () => setSelecionados(validos.length === pessoasComTempoLivre.length ? [] : pessoasComTempoLivre.map(p => p.id));
+  const pessoasVisuais = useMemo(() => {
+    // In the opening wizard, also show production people who are not linked to a machine yet.
+    if (setorId) return pessoas;
+    const existentes = new Set(pessoas.map(p => p.id));
+    const ausentes = new Set(dados.faltas.filter(f => f.data === dia).map(f => f.funcionario_id));
+    const capacidade = pessoas[0]?.capacidade ?? capacidadeTurnoDia(dados.config, dia);
+    const extras = pessoasDaProducao(dados).filter(p => !existentes.has(p.id) && !ausentes.has(p.id)).map(p => ({
+      id: p.id, itensProducao: [], minutosProducao: 0, atividades: [], minutosAvulsos: 0, capacidade, minutosLivres: capacidade, livreAPartirDe: null,
+    }));
+    return [...pessoas, ...extras];
+  }, [pessoas, dados, dia, setorId]);
+  const totalMinutosLivres = pessoasVisuais.reduce((s, p) => s + p.minutosLivres, 0);
+  const horas = useMemo(() => horasDoTurno(dados.config), [dados.config]);
+  const limites = useMemo(() => limitesDoTurno(dados.config), [dados.config]);
+  const linhas = useMemo(() => new Map(pessoasVisuais.map(p => [p.id, montarLinhaDoTempo(p, dados.config, nomes.maquina)])), [pessoasVisuais, dados.config, nomes]);
 
-  const escolherServico = (id: string) => {
-    setServicoId(id);
-    const s = servicosAtivos.find(x => x.id === id);
-    if (s) { setMinutos(String(s.duracao_padrao_minutos)); setUsarTempoTodo(false); }
+  const erroEncaixe = (resultado: ReturnType<typeof podeAgendar>) => {
+    if (resultado.ok || !("motivo" in resultado)) return;
+    toast.error(`${resultado.motivo}${resultado.sugestao ? ` Próximo horário livre: ${resultado.sugestao}.` : ""}`);
+  };
+  const abrirNova = (pessoa: OcupacaoPessoaDia, inicio?: number, servicoInicial?: string) => setNova({ funcionarioId: pessoa.id, horaInicio: horaDeMinutos(inicio ?? minutosDeHora(pessoa.livreAPartirDe) ?? limites.inicio), servicoInicial });
+  const clicarHorario = (pessoa: OcupacaoPessoaDia, inicio: number) => {
+    if (!servicoEscolhido) return;
+    if (servicoEscolhido === "avulso") return abrirNova(pessoa, inicio, "avulso");
+    void criarServico(servicoEscolhido, pessoa, inicio);
   };
 
-  const aplicarServico = async () => {
-    if (!validos.length) return toast.error("Selecione ao menos um funcionário com tempo livre");
-    const s = servicosAtivos.find(x => x.id === servicoId);
-    const titulo = s ? s.nome : tituloLivre.trim();
-    if (!titulo) return toast.error("Escolha um serviço cadastrado ou digite o nome da atividade");
-    const fixo = Math.round(Number(minutos));
-    if (!usarTempoTodo && (!Number.isFinite(fixo) || fixo <= 0 || fixo > 1440)) {
-      return toast.error("Informe uma duração entre 1 e 1440 minutos");
-    }
+  const criarServico = async (servicoId: string, pessoa: OcupacaoPessoaDia, inicio: number) => {
+    const servico = servicosAtivos.find(s => s.id === servicoId);
+    if (!servico || salvando) return;
+    const resultado = podeAgendar(pessoa, dados.config, inicio, servico.duracao_padrao_minutos);
+    if (!resultado.ok) return erroEncaixe(resultado);
     setSalvando(true);
-    const linhas = validos.map(fid => {
-      const pessoa = pessoasComTempoLivre.find(p => p.id === fid)!;
-      return {
-        estabelecimento_id: estabelecimentoId,
-        data: dia,
-        funcionario_id: fid,
-        servico_id: s?.id ?? null,
-        titulo,
-        setor_id: s?.setor_id ?? null,
-        minutos: usarTempoTodo ? Math.max(1, pessoa.minutosLivres) : fixo,
-        observacao: null,
-        criado_por: usuarioId,
-      };
+    const { error } = await sb.from("producao_rotina_atividades").insert({
+      estabelecimento_id: estabelecimentoId, data: dia, funcionario_id: pessoa.id, servico_id: servico.id, titulo: servico.nome,
+      setor_id: servico.setor_id ?? setorId, minutos: servico.duracao_padrao_minutos, hora_inicio: horaDeMinutos(inicio), observacao: null, criado_por: usuarioId,
     });
-    const { error } = await sb.from("producao_rotina_atividades").insert(linhas);
     setSalvando(false);
-    if (error) return toast.error(mensagemErro(error, "Não foi possível salvar na rotina"));
-    toast.success(`"${titulo}" definido para ${linhas.length} funcionário(s)`);
-    setSelecionados([]);
-    setTituloLivre("");
+    if (error) return toast.error(mensagemErro(error, "Não foi possível salvar a atividade na rotina"));
+    toast.success(`${servico.nome} definido para ${nomes.pessoa(pessoa.id)} às ${horaDeMinutos(inicio)}`);
+    setServicoEscolhido(null);
     recarregar();
+  };
+
+  const moverAtividade = async (atividade: AtividadeRotinaProducao, alvo: Alvo) => {
+    const pessoa = pessoasVisuais.find(p => p.id === alvo.funcionarioId);
+    if (!pessoa || atividade.auxilio_id || salvando) return;
+    const resultado = podeAgendar(pessoa, dados.config, alvo.inicio, atividade.minutos, atividade.id);
+    if (!resultado.ok) return erroEncaixe(resultado);
+    setSalvando(true);
+    const { error } = await sb.from("producao_rotina_atividades").update({ funcionario_id: alvo.funcionarioId, hora_inicio: horaDeMinutos(alvo.inicio) }).eq("id", atividade.id);
+    setSalvando(false);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível mover a atividade"));
+    toast.success(`${atividade.titulo} movido para ${nomes.pessoa(alvo.funcionarioId)} às ${horaDeMinutos(alvo.inicio)}`);
+    recarregar();
+  };
+
+  const aoTerminarArraste = (event: DragEndEvent) => {
+    setArrastando("");
+    const alvo = event.over?.data.current as Alvo | undefined;
+    const origem = event.active.data.current as { tipo?: string; servicoId?: string; atividade?: AtividadeRotinaProducao } | undefined;
+    if (!alvo || !origem) return;
+    const pessoa = pessoasVisuais.find(p => p.id === alvo.funcionarioId);
+    if (!pessoa) return;
+    if (origem.tipo === "servico" && origem.servicoId) {
+      if (origem.servicoId === "avulso") abrirNova(pessoa, alvo.inicio, "avulso");
+      else void criarServico(origem.servicoId, pessoa, alvo.inicio);
+    }
+    if (origem.tipo === "atividade" && origem.atividade) void moverAtividade(origem.atividade, alvo);
+  };
+
+  const abrirEdicao = (atividade: AtividadeRotinaProducao) => {
+    if (atividade.auxilio_id) return;
+    const pessoa = pessoasVisuais.find(p => p.id === atividade.funcionario_id);
+    const bloco = pessoa ? linhas.get(pessoa.id)?.blocos.find(b => b.id === `atividade:${atividade.id}`) : null;
+    setEdicao({ id: atividade.id, titulo: atividade.titulo, funcionarioId: atividade.funcionario_id, horaInicio: horaDeMinutos(bloco?.inicio ?? minutosDeHora(atividade.hora_inicio) ?? limites.inicio), minutos: String(atividade.minutos), observacao: atividade.observacao ?? "" });
+  };
+
+  const salvarEdicao = async () => {
+    if (!edicao || salvando) return;
+    const pessoa = pessoasVisuais.find(p => p.id === edicao.funcionarioId);
+    const inicio = minutosDeHora(edicao.horaInicio), minutos = Math.round(Number(edicao.minutos));
+    if (!pessoa || !edicao.titulo.trim()) return toast.error("Informe o nome e o funcionário da atividade");
+    if (!Number.isFinite(minutos) || minutos <= 0 || minutos > 1440) return toast.error("Informe uma duração entre 1 e 1440 minutos");
+    const resultado = podeAgendar(pessoa, dados.config, inicio, minutos, edicao.id);
+    if (!resultado.ok) return erroEncaixe(resultado);
+    setSalvando(true);
+    const { error } = await sb.from("producao_rotina_atividades").update({ titulo: edicao.titulo.trim(), funcionario_id: edicao.funcionarioId, hora_inicio: horaDeMinutos(inicio!), minutos, observacao: edicao.observacao.trim() || null }).eq("id", edicao.id);
+    setSalvando(false);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível salvar os ajustes"));
+    toast.success("Atividade ajustada na agenda");
+    setEdicao(null);
+    recarregar();
+  };
+
+  const removerAtividade = async () => {
+    if (!excluir || salvando) return;
+    setSalvando(true);
+    const { error } = await sb.from("producao_rotina_atividades").delete().eq("id", excluir.id);
+    setSalvando(false);
+    if (error) return toast.error(mensagemErro(error, "Não foi possível remover a atividade"));
+    toast.success("Atividade removida da rotina");
+    setExcluir(null); setEdicao(null); recarregar();
   };
 
   const adiantar = async (item: EstoqueMinimoAdiantavel) => {
@@ -100,122 +216,73 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     recarregar();
   };
 
-  return (
-    <section className="space-y-3 rounded-xl border border-primary/30 bg-card p-3 shadow-sm" data-testid="planejar-tempo-livre-rapido">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Sparkles className="h-4 w-4" /></span>
-          <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-foreground">Planejamento rápido do tempo livre ({duracao(totalMinutosLivres)})</h2>
-            <p className="text-xs text-muted-foreground">{pessoasComTempoLivre.length} funcionário(s) com folga no turno — escolha abaixo o que eles vão fazer.</p>
-          </div>
-        </div>
-        <Button size="sm" variant="outline" className="h-8 text-xs" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
+  const blocoCompacto = (bloco: BlocoAgendaVisual, prefixo: string) => {
+    if (bloco.tipo === "atividade" && bloco.atividade) return <BlocoAtividade key={bloco.id} atividade={bloco.atividade} prefixo={prefixo} aoEditar={() => abrirEdicao(bloco.atividade!)} compacto />;
+    if (bloco.tipo === "producao") return <BlocoProducao key={bloco.id} bloco={bloco} compacto />;
+    return <BlocoIntervalo key={bloco.id} bloco={bloco} compacto />;
+  };
+
+  return <section className="min-w-0 space-y-3 rounded-xl border border-primary/30 bg-card p-3 shadow-sm" data-testid="planejar-tempo-livre-rapido">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Clock className="h-4 w-4" /></span>
+        <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">Agenda visual do tempo livre</h2><p className="text-xs text-muted-foreground">{pessoasVisuais.length} funcionário(s) · {duracao(totalMinutosLivres)} livre(s) · arraste uma atividade para um horário</p></div>
+      </div>
+      <Button size="sm" variant="outline" className="h-8 text-xs" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
+    </div>
+
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+      <button type="button" onClick={() => setModo("agenda")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "agenda" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><ClipboardList className="h-4 w-4 shrink-0" />1. Serviços e horários</button>
+      <button type="button" onClick={() => setModo("minimo")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "minimo" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><Boxes className="h-4 w-4 shrink-0" />2. Adiantar estoque mínimo ({adiantaveis.length})</button>
+      <button type="button" onClick={() => setModo("ordem")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "ordem" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><Factory className="h-4 w-4 shrink-0" />3. Lançar Nova Ordem</button>
+    </div>
+
+    {modo === "minimo" && <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
+      {!adiantaveis.length ? <p className="py-2 text-center text-xs text-muted-foreground">Todos os produtos abaixo do estoque mínimo já possuem ordem ou atingiram o limite automático.</p> : <div className="grid gap-2 sm:grid-cols-2">{adiantaveis.map(item => {
+        const chave = `${item.produtoId}:${item.unidadeId}`, un = dados.produzidos.find(p => p.id === item.produtoId)?.unidade ?? "un";
+        return <div key={chave} className="space-y-1.5 rounded-lg border bg-background p-2.5"><div className="flex items-start justify-between gap-1.5"><div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold">{nomes.produto(item.produtoId)}</p><p className="text-[11px] text-muted-foreground">{nomes.unidade(item.unidadeId)} · {item.detalhe}</p></div><Chip tom="aviso">{item.percentualAtual}%</Chip></div><div className="flex items-center gap-1.5"><Input className="h-8 w-24 text-xs" inputMode="decimal" aria-label={`Quantidade de ${nomes.produto(item.produtoId)}`} value={quantidades[chave] ?? String(item.sugerido)} onChange={e => setQuantidades(q => ({ ...q, [chave]: e.target.value }))} /><Button size="sm" className="h-8 flex-1 text-xs" disabled={salvando} onClick={() => adiantar(item)}><Plus className="mr-1 h-3.5 w-3.5" />Adiantar ({qtd(numero(quantidades[chave] ?? String(item.sugerido)) || item.sugerido)} {un})</Button></div></div>;
+      })}</div>}
+    </div>}
+
+    {modo === "ordem" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma <b>Nova Ordem</b> para produzir um item avulso. Assim que salvar, o planejamento encaixa automaticamente no turno livre.</p><Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button></div>}
+
+    {modo === "agenda" && <>
+      <DndContext sensors={sensores} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.atividade?.titulo ?? (d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade")); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
+      <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste um serviço para a agenda <span className="font-normal text-muted-foreground">ou toque nele e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">{servicosAtivos.map(s => <ServicoArrastavel key={s.id} servico={s} selecionado={servicoEscolhido === s.id} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === s.id ? null : s.id)} />)}<ServicoArrastavel servico={null} selecionado={servicoEscolhido === "avulso"} aoSelecionar={() => setServicoEscolhido(servicoEscolhido === "avulso" ? null : "avulso")} /></div>
+        {!servicosAtivos.length && <p className="text-[11px] text-muted-foreground">Nenhum serviço cadastrado ainda. Use “Outra atividade” para digitar uma agora.</p>}
       </div>
 
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-        <button type="button" onClick={() => setModo("servico")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors", modo === "servico" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 text-foreground hover:bg-muted/60")}>
-          <ClipboardList className="h-4 w-4 shrink-0" /><span>1. Serviço avulso (limpeza, organização...)</span>
-        </button>
-        <button type="button" onClick={() => setModo("minimo")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors", modo === "minimo" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 text-foreground hover:bg-muted/60")}>
-          <Boxes className="h-4 w-4 shrink-0" /><span>2. Adiantar estoque mínimo ({adiantaveis.length})</span>
-        </button>
-        <button type="button" onClick={() => setModo("ordem")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors", modo === "ordem" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 text-foreground hover:bg-muted/60")}>
-          <Factory className="h-4 w-4 shrink-0" /><span>3. Lançar Nova Ordem (item avulso)</span>
-        </button>
-      </div>
-
-      {modo === "servico" && (
-        <div className="space-y-2.5 rounded-lg border bg-muted/20 p-2.5">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-xs font-medium text-foreground">Quem vai fazer?</span>
-              <button type="button" onClick={selecionarTodos} className="text-xs font-medium text-primary hover:underline">
-                {validos.length === pessoasComTempoLivre.length ? "Desmarcar todos" : "Selecionar todos"}
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {pessoasComTempoLivre.map(p => {
-                const ativo = validos.includes(p.id);
-                return (
-                  <button key={p.id} type="button" aria-pressed={ativo} onClick={() => alternarPessoa(p.id)} data-testid="chip-pessoa-livre"
-                    className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors", ativo ? "border-primary bg-primary text-primary-foreground" : "bg-background text-foreground hover:border-primary/50")}>
-                    {ativo && <Check className="h-3 w-3 shrink-0" />}
-                    <span className="font-medium">{nomes.pessoa(p.id)}</span>
-                    <span className={cn("text-[11px]", ativo ? "opacity-90" : "text-muted-foreground")}>{duracao(p.minutosLivres)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="min-w-0 space-y-1.5">
-              <Select value={servicoId} onValueChange={escolherServico}>
-                <SelectTrigger className="h-9 bg-background text-xs" aria-label="Serviço avulso"><SelectValue placeholder="Escolha o serviço..." /></SelectTrigger>
-                <SelectContent>
-                  {servicosAtivos.map(s => <SelectItem key={s.id} value={s.id}>{s.nome} ({duracao(s.duracao_padrao_minutos)})</SelectItem>)}
-                  <SelectItem value="avulso">Digitar serviço agora...</SelectItem>
-                </SelectContent>
-              </Select>
-              {servicoId === "avulso" && (
-                <Input className="h-8 bg-background text-xs" placeholder="Ex.: Limpeza do setor de rebobinagem" value={tituloLivre} onChange={e => setTituloLivre(e.target.value)} />
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button type="button" onClick={() => setUsarTempoTodo(true)} className={cn("h-9 rounded-md border px-2.5 text-xs font-medium", usarTempoTodo ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground")}>Todo o tempo livre</button>
-              <div className="flex items-center gap-1">
-                <Input type="number" min="1" max="1440" step="15" aria-label="Duração em minutos" className={cn("h-9 w-20 bg-background text-xs", !usarTempoTodo && "border-primary")} value={minutos} onFocus={() => setUsarTempoTodo(false)} onChange={e => { setUsarTempoTodo(false); setMinutos(e.target.value); }} />
-                <span className="text-xs text-muted-foreground">min</span>
-              </div>
-            </div>
-
-            <Button size="sm" className="h-9" disabled={salvando || !validos.length} onClick={aplicarServico} data-testid="aplicar-tempo-livre">
-              <Clock className="mr-1 h-4 w-4" />{salvando ? "Salvando..." : validos.length > 1 ? `Aplicar para ${validos.length}` : "Aplicar na rotina"}
-            </Button>
-          </div>
+      {edicao && <div className="space-y-2 rounded-lg border border-info/40 bg-info/5 p-2.5" data-testid="editor-atividade">
+        <div className="flex items-center gap-2"><Pencil className="h-4 w-4 shrink-0 text-info" /><p className="min-w-0 flex-1 text-xs font-semibold">Ajustar atividade</p><Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Fechar edição" onClick={() => setEdicao(null)}><X className="h-3.5 w-3.5" /></Button></div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <Input aria-label="Nome da atividade" className="h-8 bg-background text-xs" value={edicao.titulo} onChange={e => setEdicao({ ...edicao, titulo: e.target.value })} />
+          <Select value={edicao.funcionarioId} onValueChange={v => setEdicao({ ...edicao, funcionarioId: v })}><SelectTrigger aria-label="Funcionário da atividade" className="h-8 bg-background text-xs"><SelectValue /></SelectTrigger><SelectContent>{pessoasVisuais.map(p => <SelectItem key={p.id} value={p.id}>{nomes.pessoa(p.id)}</SelectItem>)}</SelectContent></Select>
+          <Input type="time" aria-label="Início da atividade" className="h-8 bg-background text-xs" value={edicao.horaInicio} onChange={e => setEdicao({ ...edicao, horaInicio: e.target.value })} />
+          <div className="flex items-center gap-1"><Input type="number" min="1" max="1440" step="15" aria-label="Duração da atividade" className="h-8 bg-background text-xs" value={edicao.minutos} onChange={e => setEdicao({ ...edicao, minutos: e.target.value })} /><span className="text-xs text-muted-foreground">min</span></div>
         </div>
-      )}
+        <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" className="h-8 text-xs text-destructive" onClick={() => { const a = pessoasVisuais.flatMap(p => p.atividades).find(x => x.id === edicao.id); if (a) setExcluir(a); }}><Trash2 className="mr-1 h-3.5 w-3.5" />Remover</Button><Button size="sm" className="h-8 text-xs" disabled={salvando} onClick={salvarEdicao}><Check className="mr-1 h-3.5 w-3.5" />Salvar ajustes</Button></div>
+      </div>}
 
-      {modo === "minimo" && (
-        <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
-          {!adiantaveis.length ? (
-            <p className="py-2 text-center text-xs text-muted-foreground">Todos os produtos abaixo do estoque mínimo já possuem ordem ou atingiram o limite automático.</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {adiantaveis.map(item => {
-                const chave = `${item.produtoId}:${item.unidadeId}`;
-                const un = dados.produzidos.find(p => p.id === item.produtoId)?.unidade ?? "un";
-                return (
-                  <div key={chave} className="space-y-1.5 rounded-lg border bg-background p-2.5">
-                    <div className="flex items-start justify-between gap-1.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="break-words text-xs font-semibold">{nomes.produto(item.produtoId)}</p>
-                        <p className="text-[11px] text-muted-foreground">{nomes.unidade(item.unidadeId)} · {item.detalhe}</p>
-                      </div>
-                      <Chip tom="aviso">{item.percentualAtual}%</Chip>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Input className="h-8 w-24 text-xs" inputMode="decimal" aria-label={`Quantidade de ${nomes.produto(item.produtoId)}`} value={quantidades[chave] ?? String(item.sugerido)} onChange={e => setQuantidades(q => ({ ...q, [chave]: e.target.value }))} />
-                      <Button size="sm" className="h-8 flex-1 text-xs" disabled={salvando} onClick={() => adiantar(item)}>
-                        <Plus className="mr-1 h-3.5 w-3.5" />Adiantar ({qtd(numero(quantidades[chave] ?? String(item.sugerido)) || item.sugerido)} {un})
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-primary/60" />Produção</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-info/60" />Atividade avulsa</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-warning/60" />Intervalo</span><span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm border border-dashed border-border" />Espaço para arrastar</span></div>
+        <div className="space-y-2" data-testid="agenda-visual-pessoas">
+          {pessoasVisuais.map(p => {
+            const linha = linhas.get(p.id)!, prefixo = mobile ? "m" : "d";
+            return <section key={p.id} className="min-w-0 rounded-lg border bg-background p-2" data-testid={`agenda-visual-pessoa-${p.id}`}>
+              <div className="mb-2 flex flex-wrap items-center gap-2"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><ClipboardList className="h-3.5 w-3.5" /></span><div className="min-w-0 flex-1 basis-32"><h3 className="break-words text-xs font-semibold">{nomes.pessoa(p.id)}</h3><p className="text-[11px] text-muted-foreground">{p.minutosLivres > 0 ? `${duracao(p.minutosLivres)} livre(s)` : "Turno completo"}{p.minutosProducao ? ` · ${duracao(p.minutosProducao)} de produção` : ""}</p></div><Chip tom={p.minutosLivres > 0 ? "aviso" : "bom"}>{p.minutosLivres > 0 ? "Tem espaço" : "Ocupado"}</Chip>{p.minutosLivres > 0 && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => abrirNova(p)}><Plus className="mr-1 h-3 w-3" />Adicionar</Button>}</div>
+              {mobile ? <div className="grid grid-cols-2 gap-1.5">{horas.map(h => <AlvoHorario key={h} id={`m:slot:${p.id}:${h}`} alvo={{ funcionarioId: p.id, inicio: h }} aoClicar={() => clicarHorario(p, h)} testId={`slot-${p.id}-${h}`} className="min-h-14 p-1.5"><p className="mb-1 text-[10px] font-semibold text-muted-foreground">{horaDeMinutos(h)}</p><div className="space-y-1">{linha.blocos.filter(b => b.inicio >= h && b.inicio < h + 60).map(b => blocoCompacto(b, prefixo))}</div></AlvoHorario>)}</div>
+                : <div className="relative min-w-0"><div className="grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, horas.length)}, minmax(0, 1fr))` }}>{horas.map(h => <AlvoHorario key={h} id={`d:slot:${p.id}:${h}`} alvo={{ funcionarioId: p.id, inicio: h }} aoClicar={() => clicarHorario(p, h)} testId={`slot-${p.id}-${h}`} className="h-20 rounded-none border-y-0 border-l-0 first:rounded-l-md last:rounded-r-md last:border-r-0"><p className="p-1 text-[10px] font-medium text-muted-foreground">{horaDeMinutos(h)}</p></AlvoHorario>)}</div><div className="pointer-events-none absolute inset-x-0 bottom-1 top-7">{linha.blocos.map(b => { const left = ((b.inicio - limites.inicio) / Math.max(1, limites.fim - limites.inicio)) * 100, width = ((b.fim - b.inicio) / Math.max(1, limites.fim - limites.inicio)) * 100; const style = { left: `${Math.max(0, left)}%`, width: `${Math.max(1.5, width)}%`, top: b.tipo === "atividade" ? 34 : 0 }; return <div key={b.id} className="pointer-events-auto absolute" style={{ left: style.left, width: style.width, top: style.top }}>{b.tipo === "atividade" && b.atividade ? <BlocoAtividade atividade={b.atividade} prefixo={prefixo} aoEditar={() => abrirEdicao(b.atividade!)} /> : b.tipo === "producao" ? <BlocoProducao bloco={b} /> : <BlocoIntervalo bloco={b} />}</div>; })}</div></div>}
+              {!!linha.semHorario.length && <div className="mt-2 rounded-md border border-warning/40 bg-warning/5 p-2 text-[11px]"><p className="font-medium text-warning">Horário a revisar</p>{linha.semHorario.map(a => <button key={a.id} type="button" className="mt-1 flex w-full items-center gap-1 text-left" onClick={() => abrirEdicao(a)}><Pencil className="h-3 w-3 shrink-0" />{a.titulo} · {duracao(a.minutos)}</button>)}</div>}
+            </section>;
+          })}
+          {!pessoasVisuais.length && <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">Nenhum funcionário disponível neste dia.</p>}
         </div>
-      )}
+        <DragOverlay dropAnimation={null}>{arrastando ? <div className="flex items-center gap-2 rounded-lg border border-info/50 bg-info/15 px-3 py-2 text-xs font-medium text-info shadow-lg"><GripVertical className="h-4 w-4" />{arrastando}</div> : null}</DragOverlay>
+      </DndContext>
+    </>}
 
-      {modo === "ordem" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3">
-          <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma <b>Nova Ordem</b> para produzir um item avulso (amostra, uso interno ou estoque extra). Assim que salvar, o planejamento encaixa automaticamente no turno livre.</p>
-          <Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button>
-        </div>
-      )}
-    </section>
-  );
+    <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} recarregar={() => { setNova(null); recarregar(); }} />
+    <DeleteConfirmDialog open={!!excluir} onOpenChange={open => !open && setExcluir(null)} onConfirm={removerAtividade} title="Remover atividade da rotina?" description={excluir ? `A atividade “${excluir.titulo}” será removida da agenda de ${nomes.pessoa(excluir.funcionario_id)}.` : ""} confirmLabel="Remover" loadingLabel="Removendo..." isLoading={salvando} />
+  </section>;
 }

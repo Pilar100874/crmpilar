@@ -4,70 +4,51 @@ import { MemoryRouter } from 'react-router-dom';
 import { CONFIG_PADRAO, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { PlanejarTempoLivreRapido } from './PlanejarTempoLivreRapido';
 
-const { insertMock } = vi.hoisted(() => ({
+const { insertMock, updateMock } = vi.hoisted(() => ({
   insertMock: vi.fn(() => Promise.resolve({ error: null })),
+  updateMock: vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) })),
 }));
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    from: vi.fn(() => ({ insert: insertMock })),
+    from: vi.fn(() => ({ insert: insertMock, update: updateMock })),
     auth: { getUser: vi.fn(() => Promise.resolve({ data: { user: null } })) },
   },
 }));
 
 const dados = (): DadosProducao => ({
-  config: { ...CONFIG_PADRAO },
-  maquinas: [],
-  habilitados: [],
-  operadores: [{ id: 'f1', nome: 'Angelo' }, { id: 'f2', nome: 'Alexandre' }],
-  unidades: [{ id: 'u1', nome: 'Matriz' }],
-  produzidos: [],
-  materias: [],
-  ordens: [],
-  pedidos: [],
-  compras: [],
-  paradas: [],
-  faltas: [],
-  horasExtras: [],
-  requisicoes: [],
-  saldosUnidade: [],
-  servicosAvulsos: [
-    { id: 's1', nome: 'Limpeza do setor de rebobinagem', setor_id: 'set1', duracao_padrao_minutos: 60, descricao: null, ativo: true },
-  ],
+  config: { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] },
+  maquinas: [], habilitados: [], operadores: [{ id: 'f1', nome: 'Angelo' }, { id: 'f2', nome: 'Alexandre' }], unidades: [{ id: 'u1', nome: 'Matriz' }],
+  produzidos: [], materias: [], ordens: [], pedidos: [], compras: [], paradas: [], faltas: [], horasExtras: [], requisicoes: [], saldosUnidade: [],
+  servicosAvulsos: [{ id: 's1', nome: 'Limpeza do setor de rebobinagem', setor_id: 'set1', duracao_padrao_minutos: 60, descricao: null, ativo: true }],
 });
+const pessoa = (id: string, livres: number) => ({ id, itensProducao: [], minutosProducao: 540 - livres, atividades: [], minutosAvulsos: 0, capacidade: 540, minutosLivres: livres, livreAPartirDe: null });
 
 describe('PlanejarTempoLivreRapido', () => {
-  it('permite selecionar vários funcionários e aplicar um serviço cadastrado de uma só vez usando todo o tempo livre', async () => {
+  it('mostra todos os funcionários e permite escolher um serviço e tocar no horário para adicionar', async () => {
     insertMock.mockClear();
     const recarregar = vi.fn();
-    render(
-      <MemoryRouter>
-        <PlanejarTempoLivreRapido
-          dados={dados()}
-          dia="2026-12-29"
-          hoje="2026-12-29"
-          estabelecimentoId="est1"
-          usuarioId="u1"
-          pessoasComTempoLivre={[
-            { id: 'f1', itensProducao: [], minutosProducao: 284, atividades: [], minutosAvulsos: 0, capacidade: 540, minutosLivres: 256, livreAPartirDe: '12:44' },
-            { id: 'f2', itensProducao: [], minutosProducao: 337, atividades: [], minutosAvulsos: 0, capacidade: 540, minutosLivres: 203, livreAPartirDe: '13:37' },
-          ]}
-          totalMinutosLivres={459}
-          recarregar={recarregar}
-        />
-      </MemoryRouter>,
-    );
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={dados()} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[pessoa('f1', 256), pessoa('f2', 0)]} recarregar={recarregar} /></MemoryRouter>);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar todos' }));
-    const aplicar = screen.getByTestId('aplicar-tempo-livre');
-    expect(aplicar).toHaveTextContent('Aplicar para 2');
-    fireEvent.click(aplicar);
+    expect(screen.getByTestId('agenda-visual-pessoa-f1')).toBeInTheDocument();
+    expect(screen.getByTestId('agenda-visual-pessoa-f2')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('servico-arrastavel-s1'));
+    fireEvent.click(screen.getByTestId('slot-f1-420'));
 
     await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
-    expect(insertMock).toHaveBeenCalledWith([
-      expect.objectContaining({ funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza do setor de rebobinagem', minutos: 256, data: '2026-12-29' }),
-      expect.objectContaining({ funcionario_id: 'f2', servico_id: 's1', titulo: 'Limpeza do setor de rebobinagem', minutos: 203, data: '2026-12-29' }),
-    ]);
+    expect(insertMock).toHaveBeenCalledWith(expect.objectContaining({ funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza do setor de rebobinagem', minutos: 60, hora_inicio: '07:00', data: '2026-12-29' }));
     expect(recarregar).toHaveBeenCalled();
+  });
+
+  it('abre o ajuste de uma atividade já posicionada para alterar horário e duração', async () => {
+    const d = dados();
+    d.atividadesRotina = [{ id: 'a1', data: '2026-12-29', funcionario_id: 'f1', servico_id: 's1', titulo: 'Limpeza', setor_id: 'set1', minutos: 60, hora_inicio: '09:00', observacao: null }];
+    const p = { ...pessoa('f1', 480), atividades: d.atividadesRotina, minutosAvulsos: 60 };
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[p]} recarregar={vi.fn()} /></MemoryRouter>);
+
+    fireEvent.click(screen.getByTestId('atividade-visual-a1'));
+    expect(screen.getByTestId('editor-atividade')).toBeInTheDocument();
+    expect(screen.getByLabelText('Início da atividade')).toHaveValue('09:00');
+    expect(screen.getByLabelText('Duração da atividade')).toHaveValue(60);
   });
 });

@@ -36,7 +36,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     sb.from('producao_dias_aprovados').select('id, data, aprovado_em, aprovado_por, itens, automatico, assinatura, conferido_em, aprovador:usuarios!producao_dias_aprovados_aprovado_por_fkey(nome)').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(100),
     paginado<any>((de, ate) => e('producao_ajustes_itens').order('item_id').range(de, ate)),
     sb.from('producao_servicos_avulsos').select('id, nome, setor_id, duracao_padrao_minutos, descricao, ativo').eq('estabelecimento_id', estabelecimentoId).order('nome').limit(500),
-    sb.from('producao_rotina_atividades').select('id, data, funcionario_id, servico_id, titulo, setor_id, minutos, observacao').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('created_at').limit(1000),
+    sb.from('producao_rotina_atividades').select('id, data, funcionario_id, servico_id, titulo, setor_id, minutos, observacao, hora_inicio').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('created_at').limit(1000),
     sb.from('producao_auxilios_adiados').select('id, data, ordem_id, maquina_id, etapa, titulo, funcionario_id, data_prevista, minutos, observacao, concluido_em').eq('estabelecimento_id', estabelecimentoId).or(`concluido_em.is.null,data.gte.${hoje}`).order('data_prevista').limit(500),
   ]);
   if (config.error) throw config.error;
