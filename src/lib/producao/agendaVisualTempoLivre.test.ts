@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO } from './dadosProducao';
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar, rotuloPapelNaOp } from './agendaVisualTempoLivre';
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, limitesDoTurno, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp } from './agendaVisualTempoLivre';
 
 const config = { ...CONFIG_PADRAO, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5] };
 const item = { ordemId: 'o1', numero: 10, etapa: 'Produção', parte: 1, inicio: '07:00', fim: '09:00', maquinaId: 'm1' } as any;
 const pessoa = (atividades: any[] = []) => ({ id: 'f1', itensProducao: [{ item, responsavel: true }], minutosProducao: 120, atividades, minutosAvulsos: atividades.reduce((s, a) => s + a.minutos, 0), capacidade: 540, minutosLivres: 420 - atividades.reduce((s, a) => s + a.minutos, 0), livreAPartirDe: '09:00' });
 
 describe('agenda visual do tempo livre', () => {
+  it('posiciona OPs consecutivas pelo minuto exato sem arredondar para o mesmo espaço', () => {
+    const limites = limitesDoTurno(config);
+    const primeira = posicaoBlocoNoTurno(420, 547, limites);
+    const proxima = posicaoBlocoNoTurno(547, 603, limites);
+    expect(primeira.esquerda + primeira.largura).toBeCloseTo(proxima.esquerda, 10);
+    expect(primeira.largura).toBeCloseTo(127 / 600 * 100, 10);
+    expect(proxima.largura).toBeCloseTo(56 / 600 * 100, 10);
+  });
+  it('mantém uma OP curta na sua duração real e limita blocos às bordas do turno', () => {
+    const limites = limitesDoTurno(config);
+    expect(posicaoBlocoNoTurno(547, 548, limites).largura).toBeCloseTo(1 / 600 * 100, 10);
+    expect(posicaoBlocoNoTurno(400, 1050, limites)).toEqual({ esquerda: 0, largura: 100 });
+  });
   it('identifica também o segundo membro da equipe como operador, não auxiliar', () => {
     const p = { ...pessoa(), itensProducao: [{ item: { ...item, equipe: ['responsavel', 'f1'] }, responsavel: false }] };
     expect(montarLinhaDoTempo(p, config).blocos.find(b => b.tipo === 'producao')?.papel).toBe('operador');

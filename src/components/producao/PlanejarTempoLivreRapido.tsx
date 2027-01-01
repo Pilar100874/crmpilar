@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -437,15 +437,13 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
                     return <AlvoHorario key={h} id={`d:slot:${p.id}:${h}`} alvo={{ funcionarioId: p.id, inicio: h }} aoClicar={() => clicarHorario(p, h)} testId={`slot-${p.id}-${h}`} style={{ gridColumn: `${inicioGrade + 1} / span ${Math.max(1, fimGrade - inicioGrade)}`, gridRow: "1 / span 2" }} className="h-full min-h-[6rem] rounded-none border-0 border-r border-dashed border-border/70 last:border-r-0"><p className="whitespace-nowrap px-0.5 pt-1 text-[9px] font-medium leading-none text-muted-foreground sm:px-1 sm:text-[10px]" title={horaDeMinutos(h)}>{mobile ? `${horaDeMinutos(h).slice(0, 2)}h` : horaDeMinutos(h)}</p></AlvoHorario>;
                   })}
                   {blocos.map(b => {
-                    const inicioGrade = Math.max(0, Math.floor((b.inicio - limites.inicio) / 15));
-                    const fimGrade = Math.min(totalSlots, Math.ceil((b.fim - limites.inicio) / 15));
-                    const style = { gridColumn: `${inicioGrade + 1} / span ${Math.max(1, fimGrade - inicioGrade)}`, gridRow: 2 };
+                    const posicao = posicaoBlocoNoTurno(b.inicio, b.fim, limites);
+                    const style = { gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicao.esquerda}%`, width: `${posicao.largura}%` };
                     if (b.tipo === "atividade" && b.atividade) return partesAtividade(b.inicio, b.atividade.minutos, limites).map(parte => {
-                      const parteInicio = Math.max(0, Math.floor((parte.inicio - limites.inicio) / 15));
-                      const parteFim = Math.min(totalSlots, Math.ceil((parte.fim - limites.inicio) / 15));
-                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch p-0.5" style={{ gridColumn: `${parteInicio + 1} / span ${Math.max(1, parteFim - parteInicio)}`, gridRow: 2 }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
+                      const posicaoParte = posicaoBlocoNoTurno(parte.inicio, parte.fim, limites);
+                      return <div key={`${b.id}-${parte.parte}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={{ gridColumn: "1 / -1", gridRow: 2, marginLeft: `${posicaoParte.esquerda}%`, width: `${posicaoParte.largura}%` }}><BlocoAtividade atividade={b.atividade!} inicio={parte.inicio} fim={parte.fim} parte={parte.parte} aoEditar={() => abrirEdicao(b.atividade!)} compacto={mobile} aoIniciar={iniciarInteracao} aoMover={moverInteracao} aoTerminar={terminarInteracao} aoCancelar={cancelarInteracao} emMovimento={interacao?.atividade.id === b.atividade!.id} /></div>;
                     });
-                    return <div key={b.id} className="z-10 min-w-0 self-stretch p-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
+                    return <div key={b.id} data-testid={`posicao-${b.tipo}-${b.id}`} className="z-10 min-w-0 self-stretch overflow-hidden py-0.5" style={style}>{b.tipo === "producao" ? <BlocoProducao bloco={b} compacto={mobile || b.fim - b.inicio < 90} operadorCadastrado={operadorCadastrado} /> : <BlocoIntervalo bloco={b} compacto={mobile || b.fim - b.inicio < 90} />}</div>;
                   })}
                 </div>
               </div>

@@ -34,6 +34,15 @@ export interface LimitesTurnoVisual {
   intervalo: { inicio: number; fim: number } | null;
 }
 
+/** Exact proportional bounds: rounding each edge to a slot makes adjacent orders overlap. */
+export function posicaoBlocoNoTurno(inicio: number, fim: number, limites: LimitesTurnoVisual): { esquerda: number; largura: number } {
+  const duracao = limites.fim - limites.inicio;
+  if (duracao <= 0) return { esquerda: 0, largura: 0 };
+  const de = Math.max(limites.inicio, Math.min(limites.fim, inicio));
+  const ate = Math.max(de, Math.min(limites.fim, fim));
+  return { esquerda: (de - limites.inicio) / duracao * 100, largura: (ate - de) / duracao * 100 };
+}
+
 export function minutosDeHora(hora: string | null | undefined): number | null {
   if (!hora || !/^\d{2}:\d{2}/.test(hora)) return null;
   const [h, m] = hora.slice(0, 5).split(':').map(Number);
