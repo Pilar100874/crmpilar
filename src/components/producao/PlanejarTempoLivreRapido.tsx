@@ -18,6 +18,7 @@ import { calcularAjusteAtividade, destinoDaCessao, fimAtividadeComIntervalo, hor
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
+import { candidatosTrocaAuxiliar } from "@/lib/producao/trocaAuxiliar";
 
 interface Props {
   dados: DadosProducao;
@@ -156,6 +157,8 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const [nova, setNova] = useState<{ funcionarioId: string; horaInicio: string; servicoInicial?: string } | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [opSelecionada, setOpSelecionada] = useState<(BlocoAgendaVisual & { funcionarioOrigemId: string }) | null>(null);
+  const [trocaAuxiliar, setTrocaAuxiliar] = useState<{ anterior: string; novo: string } | null>(null);
+  useEffect(() => { setTrocaAuxiliar(null); }, [opSelecionada]);
   const painelOpRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setOpSelecionada(null); }, [dia]);
   useEffect(() => { if (opSelecionada) painelOpRef.current?.scrollIntoView({ block: "nearest" }); }, [opSelecionada]);
@@ -193,6 +196,21 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   const destinoAtual = setorDaAtividade(setorDestino, servicoAtual?.setor_id, setorVisual, setores);
   const itemOp = opSelecionada?.itemProducao;
   const ordemOp = dados.ordens.find(o => o.id === itemOp?.ordemId);
+  const candidatosAuxiliar = itemOp && trocaAuxiliar ? candidatosTrocaAuxiliar(dados, pessoasVisuais, itemOp, dia, trocaAuxiliar.anterior) : [];
+  const salvarAuxiliar = async () => {
+    if (!itemOp || !trocaAuxiliar || !candidatosAuxiliar.some(p => p.id === trocaAuxiliar.novo)) return toast.error("Escolha um auxiliar disponível do setor produtivo");
+    const anterior = (dados.escala ?? []).find(e => e.data === dia && e.maquina_id === itemOp.maquinaId && e.funcionario_id === trocaAuxiliar.anterior && e.papel === "extra");
+    const registro = { estabelecimento_id: estabelecimentoId, data: dia, maquina_id: itemOp.maquinaId, funcionario_id: trocaAuxiliar.novo, papel: "extra" };
+    setSalvando(true);
+    try {
+      const consulta = sb.from("producao_escala_dia");
+      const { error } = anterior ? await consulta.update(registro).eq("id", anterior.id) : await consulta.upsert(registro, { onConflict: "funcionario_id,data" });
+      if (error) throw error;
+      toast.success("Auxiliar alterado para as OPs desta máquina no dia");
+      setTrocaAuxiliar(null); setOpSelecionada(null); recarregar();
+    } catch (error) { toast.error(mensagemErro(error, "Não foi possível trocar o auxiliar")); }
+    finally { setSalvando(false); }
+  };
 
   const erroEncaixe = (resultado: ReturnType<typeof podeAgendar>) => {
     if (resultado.ok || !("motivo" in resultado)) return;
@@ -479,7 +497,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
       </div>}
               </div>
       {itemOp && opSelecionada?.funcionarioOrigemId === p.id && <div id="detalhes-op-agenda" ref={painelOpRef} className="mt-2 min-w-0 space-y-3 rounded-xl border border-primary/40 bg-background p-3" role="region" aria-label={`Detalhes da OP nº ${itemOp.numero}`} data-testid="detalhes-op-agenda">
-        <div className="flex items-start gap-2"><Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">OP nº {itemOp.numero} · {nomes.produto(itemOp.produtoId)}</h3><p className="text-xs text-muted-foreground">Consulta da produção planejada para {dataBr(dia)}. Nenhum lançamento será alterado.</p></div><Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Fechar detalhes da OP" onClick={() => setOpSelecionada(null)}><X className="h-4 w-4" /></Button></div>
+        <div className="flex items-start gap-2"><Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">OP nº {itemOp.numero} · {nomes.produto(itemOp.produtoId)}</h3><p className="text-xs text-muted-foreground">Produção planejada para {dataBr(dia)}. A troca de auxiliar só é aplicada ao confirmar.</p></div><Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Fechar detalhes da OP" onClick={() => setOpSelecionada(null)}><X className="h-4 w-4" /></Button></div>
         <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
           <div className="min-w-0"><dt className="text-muted-foreground">Motivo da produção</dt><dd className="break-words font-medium">{ordemOp ? nomes.motivo(ordemOp) : "Dados da ordem não disponíveis"}{ordemOp?.motivo_detalhe && ` · ${ordemOp.motivo_detalhe}`}</dd></div>
           <div><dt className="text-muted-foreground">Quantidade da ordem / já produzida</dt><dd className="font-medium">{ordemOp ? `${qtd(ordemOp.quantidade)} / ${qtd(ordemOp.quantidade_produzida ?? 0)}` : "Não informada"}</dd></div>
@@ -490,6 +508,16 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
           <div className="min-w-0"><dt className="text-muted-foreground">Operadores</dt><dd className="break-words font-medium">{itemOp.equipe?.length ? itemOp.equipe.map(id => nomes.pessoa(id)).join(", ") : "A definir"}</dd></div>
           <div className="min-w-0"><dt className="text-muted-foreground">Auxiliares</dt><dd className="break-words font-medium">{itemOp.apoios?.length ? itemOp.apoios.map(a => `${nomes.pessoa(a.id)} — ${a.servico}`).join(", ") : "Nenhum escalado"}</dd></div>
         </dl>
+        {!!itemOp.apoios?.length && dia >= hoje && <div className="space-y-2 border-t pt-2" data-testid="troca-auxiliar-op">
+          <h4 className="text-xs font-semibold">Ajustar auxiliares</h4>
+          {itemOp.apoios.map(a => <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{nomes.pessoa(a.id)} · {a.servico}</span><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setTrocaAuxiliar({ anterior: a.id, novo: "" })}>Trocar auxiliar: {nomes.pessoa(a.id)}</Button></div>)}
+          {trocaAuxiliar && <div className="space-y-2 rounded-lg border bg-muted/30 p-2">
+            <p className="text-xs text-muted-foreground">A escolha vale para todas as OPs desta máquina em {dataBr(dia)}. O auxiliar anterior deixa esta vaga; a rotina e o tempo livre serão recalculados.</p>
+            <Select value={trocaAuxiliar.novo} onValueChange={novo => setTrocaAuxiliar({ ...trocaAuxiliar, novo })}><SelectTrigger aria-label="Novo auxiliar" className="h-8 bg-background text-xs"><SelectValue placeholder="Escolha o auxiliar" /></SelectTrigger><SelectContent>{candidatosAuxiliar.map(p => <SelectItem key={p.id} value={p.id}>{p.nome}{p.operador ? " · operador como auxiliar" : " · auxiliar"}</SelectItem>)}</SelectContent></Select>
+            {!candidatosAuxiliar.length && <p className="text-xs text-muted-foreground">Não há outro auxiliar disponível da mesma unidade para os horários desta máquina.</p>}
+            <div className="flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setTrocaAuxiliar(null)}>Cancelar troca</Button><Button size="sm" disabled={!trocaAuxiliar.novo || salvando} onClick={salvarAuxiliar}>{salvando ? "Salvando..." : "Confirmar troca do auxiliar"}</Button></div>
+          </div>}
+        </div>}
         {!!ordemOp?.observacoes && <p className="break-words text-xs"><b>Observações: </b>{ordemOp.observacoes}</p>}
         <div className="space-y-1.5 border-t pt-2"><h4 className="text-xs font-semibold">Insumos deste dia e etapa</h4>{itemOp.materiais?.length ? itemOp.materiais.map(m => <div key={m.produtoId} className="min-w-0 rounded-lg bg-muted/40 p-2 text-xs"><p className="break-words font-medium">{nomes.produto(m.produtoId)}</p><p className="text-muted-foreground">Necessário: {qtd(m.necessario)} {m.unidade} · disponível na sequência: {qtd(m.disponivel)} {m.unidade} · {m.sobra < 0 ? "falta" : "sobra"}: {qtd(Math.abs(m.sobra))} {m.unidade}</p></div>) : <p className="text-xs text-muted-foreground">Nenhum insumo informado neste item.</p>}</div>
       </div>}

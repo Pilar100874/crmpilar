@@ -4,14 +4,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { CONFIG_PADRAO, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { PlanejarTempoLivreRapido } from './PlanejarTempoLivreRapido';
 
-const { insertMock, updateMock } = vi.hoisted(() => ({
+const { insertMock, updateMock, upsertMock } = vi.hoisted(() => ({
   insertMock: vi.fn(() => Promise.resolve({ error: null })),
+  upsertMock: vi.fn(() => Promise.resolve({ error: null })),
   updateMock: vi.fn(() => ({ eq: vi.fn(() => Promise.resolve({ error: null })) })),
 }));
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
-    from: vi.fn(() => ({ insert: insertMock, update: updateMock })),
+    from: vi.fn(() => ({ insert: insertMock, update: updateMock, upsert: upsertMock })),
     auth: { getUser: vi.fn(() => Promise.resolve({ data: { user: null } })) },
   },
 }));
@@ -103,6 +104,24 @@ describe('PlanejarTempoLivreRapido', () => {
 });
 
  describe('consulta da OP na agenda', () => {
+  it('permite escolher e confirmar outro auxiliar pela OP sem trocar o operador', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    upsertMock.mockClear();
+    const d = dados();
+    d.maquinas = [{ id: 'm1', nome: 'Máquina 1', unidade_id: 'u1' }] as any;
+    d.funcionarios = [{ id: 'f2', nome: 'Alexandre', unidade_id: 'u1', setor_produtivo: true }, { id: 'f3', nome: 'Bruno', unidade_id: 'u1', setor_produtivo: true }] as any;
+    const item = { ordemId: 'o1', numero: 15, produtoId: 'p1', maquinaId: 'm1', etapa: 'Produção', inicio: '09:00', fim: '11:00', parte: 1, equipe: ['f1'], apoios: [{ id: 'f2', servico: 'Embalar' }] } as any;
+    const recarregar = vi.fn();
+    render(<MemoryRouter><PlanejarTempoLivreRapido dados={d} dia="2026-12-29" hoje="2026-12-29" estabelecimentoId="est1" usuarioId="u1" pessoas={[{ ...pessoa('f1', 420), itensProducao: [{ item, responsavel: true }] }, pessoa('f3', 540)]} recarregar={recarregar} /></MemoryRouter>);
+    fireEvent.click(screen.getByTestId('op-visual-producao:o1:Produção:1:0:unica'));
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar auxiliar: Alexandre' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Novo auxiliar' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Bruno · auxiliar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar troca do auxiliar' }));
+    await waitFor(() => expect(upsertMock).toHaveBeenCalledWith({ estabelecimento_id: 'est1', data: '2026-12-29', maquina_id: 'm1', funcionario_id: 'f3', papel: 'extra' }, { onConflict: 'funcionario_id,data' }));
+    expect(recarregar).toHaveBeenCalled();
+    expect(screen.queryByTestId('detalhes-op-agenda')).not.toBeInTheDocument();
+  });
   it('abre o item correto antes e depois do intervalo sem gravar alterações', () => {
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     insertMock.mockClear(); updateMock.mockClear();

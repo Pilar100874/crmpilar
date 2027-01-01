@@ -308,3 +308,8 @@
 ## Detalhes da OP na agenda visual
 - [x] Adicionar botão nas OPs para abrir os dados do item selecionado sem alterar a rotina.
 - [x] Abertura, troca entre OPs, teclado e fechamento conferidos em 1280 e 390 com dados simulados, sem gravações. 329 testes passaram.
+
+## Troca de auxiliar pela OP
+- [x] Permitir escolher outro auxiliar nos detalhes expandidos da OP, com abrangência explícita de máquina/dia.
+- [x] Priorizar o apoio escolhido sem duplicar equipe e respeitar disponibilidade.
+- [x] 312 testes passaram; troca e confirmação conferidas em computador e celular com gravações simuladas, sem alterar dados reais.

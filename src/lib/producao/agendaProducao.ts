@@ -132,7 +132,19 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
         if (operador) { const ids = apoiosPorOperador.get(operador) ?? new Set<string>(); ids.add(id); apoiosPorOperador.set(operador, ids); }
         const ids = apoiosPorMaquina.get(i.maquinaId) ?? new Set<string>(); ids.add(id); apoiosPorMaquina.set(i.maquinaId, ids);
       };
+      const manuaisApoio = escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'extra'
+        && pessoasApoio.some(p => p.id === x.funcionarioId && (!unidadeId || p.unidade_id === unidadeId))
+        && !(ocupado.get(x.funcionarioId) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate));
+      const colocarApoio = (id: string, servico: string, extra = false) => {
+        i.apoios!.push({ id, servico, ...(extra ? { extra: true } : {}) });
+        ocupado.set(id, [...(ocupado.get(id) ?? []), [i.inicio, i.fim]]);
+        carga.set(id, (carga.get(id) ?? 0) + i.minutos);
+        registrarApoio(id);
+        if (extra) i.manuais = [...(i.manuais ?? []), id];
+      };
       for (const servico of e.fichas[i.produtoId]?.funcionarios_extras ?? []) {
+        const escolhidosManualmente = manuaisApoio.splice(0, servico.quantidade);
+        for (const x of escolhidosManualmente) colocarApoio(x.funcionarioId, servico.servico, true);
         const aptos = pessoasApoio.filter(a => !lugar.has(a.id) && (!unidadeId || a.unidade_id === unidadeId) && !faltas.has(`${a.id}|${dia}`) && !(ocupado.get(a.id) ?? []).some(([de, ate]) => de < i.fim && i.inicio < ate))
           // Prefer non-operators, then keep the operator's helper and the machine's team.
           // Reuse already employed available helpers instead of spreading short jobs across idle people.
@@ -140,19 +152,15 @@ export function agendaProducao(plano: Plano, e: EntradaPlano): AgendaProducao {
             || Number(!!parceiros?.has(b.id)) - Number(!!parceiros?.has(a.id))
             || Number(!!daMaquina?.has(b.id)) - Number(!!daMaquina?.has(a.id))
             || (carga.get(b.id) ?? 0) - (carga.get(a.id) ?? 0) || a.id.localeCompare(b.id));
-        const escolhidos = aptos.slice(0, servico.quantidade);
-        i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidos.length);
+        const escolhidos = aptos.slice(0, servico.quantidade - escolhidosManualmente.length);
+        i.faltamAjudantes += Math.max(0, servico.quantidade - escolhidosManualmente.length - escolhidos.length);
         for (const a of escolhidos) {
-          i.apoios.push({ id: a.id, servico: servico.servico });
-          ocupado.set(a.id, [...(ocupado.get(a.id) ?? []), [i.inicio, i.fim]]);
-          carga.set(a.id, (carga.get(a.id) ?? 0) + i.minutos);
-          registrarApoio(a.id);
+          colocarApoio(a.id, servico.servico);
         }
       }
-      // An extra person the supervisor placed on the machine covers a helper the recipe asks for and nobody was free to do.
-      i.faltamAjudantes = Math.max(0, i.faltamAjudantes - escala.filter(x => x.maquinaId === i.maquinaId && x.papel === 'extra').length);
+      // Only placements beyond the recipe count are additional helpers.
       i.faltamPessoas += i.faltamAjudantes;
-      for (const x of escala) if (x.maquinaId === i.maquinaId && x.papel === 'extra') { i.apoios.push({ id: x.funcionarioId, servico: 'Pessoa extra', extra: true }); i.manuais = [...(i.manuais ?? []), x.funcionarioId]; registrarApoio(x.funcionarioId); }
+      for (const x of manuaisApoio) colocarApoio(x.funcionarioId, 'Pessoa extra', true);
     }
     for (const [maquinaId, time] of times) if (time.length) timeAnterior.set(maquinaId, time);
     const grupos = new Map<string | null, ItemAgenda[]>();

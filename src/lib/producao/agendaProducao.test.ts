@@ -95,6 +95,12 @@ describe('agenda de produção', () => {
 describe('ajudantes automáticos da produção', () => {
   const comApoio: FichaProducao = { ...ficha, unidade_id: 'u', funcionarios_extras: [{ id: 'apoio', quantidade: 1, servico: 'Embalar' }] };
   const auxiliares = ['ajuda', 'reserva'].map(id => ({ id, nome: id, unidade_id: 'u', setor_produtivo: true, operador_maquina: false }));
+  it('o auxiliar escolhido substitui a sugestão sem adicionar outra pessoa à vaga', () => {
+    const e = entrada({ fichas: { A: comApoio }, funcionarios: auxiliares, escala: [{ data: '2026-01-05', funcionarioId: 'reserva', maquinaId: 'M1', papel: 'extra' }] });
+    const itens = agendaProducao(planejar(e), e).dias[0].colaboradores.flatMap(c => c.itens);
+    expect(itens.every(i => i.apoios?.length === 1 && i.apoios[0].id === 'reserva' && i.apoios[0].servico === 'Embalar')).toBe(true);
+    expect(itens.every(i => i.faltamAjudantes === 0)).toBe(true);
+  });
   it('mantém o mesmo apoio com o operador do início ao fim, inclusive no dia seguinte', () => {
     const e = entrada({ fichas: { A: comApoio }, funcionarios: auxiliares });
     const itens = agendaProducao(planejar(e), e).dias.flatMap(d => d.colaboradores.flatMap(c => c.itens));
