@@ -54,6 +54,16 @@ export function calcularAjusteAtividade(inicioAtual: number, fimAtual: number, b
   return { inicio: inicioAtual, minutos: fim - inicioAtual };
 }
 
+/** Returns the wall-clock end, keeping the activity's minutes as worked time across the shift break. */
+export function fimAtividadeComIntervalo(inicio: number, minutos: number, limites: LimitesTurnoVisual): number {
+  const duracao = Math.max(0, Math.round(minutos));
+  const pausa = limites.intervalo;
+  if (!pausa || inicio >= pausa.fim || inicio + duracao <= pausa.inicio) return inicio + duracao;
+  if (inicio >= pausa.inicio) return pausa.fim + duracao;
+  const trabalhoAntes = Math.max(0, pausa.inicio - inicio);
+  return pausa.fim + Math.max(0, duracao - trabalhoAntes);
+}
+
 export function limitesDoTurno(config: ConfigProducao): LimitesTurnoVisual {
   const cal = calendarioDe(config);
   const inicio = minutosDeHora(cal.horaInicio) ?? 7 * 60;
@@ -107,12 +117,12 @@ export function montarLinhaDoTempo(pessoa: OcupacaoPessoaDia, config: ConfigProd
     const minutos = Math.max(1, Math.round(Number(atividade.minutos) || 0));
     const explicito = minutosDeHora(atividade.hora_inicio);
     if (explicito !== null) {
-      const fim = explicito + minutos;
+      const fim = fimAtividadeComIntervalo(explicito, minutos, limites);
       if (explicito < limites.inicio || fim > limites.fim) { semHorario.push(atividade); continue; }
       const bloco: BlocoAgendaVisual = {
         id: `atividade:${atividade.id}`, tipo: 'atividade', inicio: explicito, fim,
         titulo: atividade.titulo, detalhe: `${minutos} min`, atividade,
-        conflito: ocupados.some(x => explicito < x.fim && fim > x.inicio),
+        conflito: ocupados.some(x => x.tipo !== 'intervalo' && explicito < x.fim && fim > x.inicio),
       };
       atividades.push(bloco); ocupados.push(bloco); continue;
     }
@@ -134,16 +144,21 @@ export function podeAgendar(pessoa: OcupacaoPessoaDia, config: ConfigProducao, i
   const limites = limitesDoTurno(config);
   if (pessoa.capacidade <= 0) return { ok: false, motivo: 'Não há turno de trabalho configurado para este dia.', sugestao: null };
   if (inicio === null || !Number.isFinite(inicio) || !Number.isFinite(minutos) || minutos <= 0) return { ok: false, motivo: 'Informe um horário e uma duração válidos.', sugestao: null };
-  const fim = inicio + Math.round(minutos);
+  const intervalo = limites.intervalo;
+  if (intervalo && inicio >= intervalo.inicio && inicio < intervalo.fim) return { ok: false, motivo: 'O início não pode ficar dentro do intervalo.', sugestao: horaDeMinutos(intervalo.fim) };
+  const fim = fimAtividadeComIntervalo(inicio, minutos, limites);
   if (inicio < limites.inicio || fim > limites.fim) return { ok: false, motivo: `A atividade precisa ficar entre ${horaDeMinutos(limites.inicio)} e ${horaDeMinutos(limites.fim)}.`, sugestao: null };
   const linha = montarLinhaDoTempo(pessoa, config);
-  const ocupados = linha.blocos.filter(b => b.id !== `atividade:${ignorarAtividadeId ?? ''}`);
+  const ocupados = linha.blocos.filter(b => b.id !== `atividade:${ignorarAtividadeId ?? ''}` && b.tipo !== 'intervalo');
   const conflita = (de: number, ate: number) => ocupados.some(b => de < b.fim && ate > b.inicio);
   if (!conflita(inicio, fim)) return { ok: true };
   let sugestao: string | null = null;
   const primeiro = Math.max(limites.inicio, Math.ceil(inicio / 15) * 15);
-  for (let de = primeiro; de + minutos <= limites.fim; de += 15) {
-    if (!conflita(de, de + minutos)) { sugestao = horaDeMinutos(de); break; }
+  for (let de = primeiro; de < limites.fim; de += 15) {
+    if (intervalo && de >= intervalo.inicio && de < intervalo.fim) continue;
+    const ate = fimAtividadeComIntervalo(de, minutos, limites);
+    if (ate > limites.fim) break;
+    if (!conflita(de, ate)) { sugestao = horaDeMinutos(de); break; }
   }
-  return { ok: false, motivo: 'Esse horário cruza com produção, intervalo ou outra atividade.', sugestao };
+  return { ok: false, motivo: 'Esse horário cruza com produção ou outra atividade.', sugestao };
 }

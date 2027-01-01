@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
 import { somarDias } from "@/lib/producao/planejamento";
-import { calcularAjusteAtividade, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual, type BordaAtividade } from "@/lib/producao/agendaVisualTempoLivre";
+import { calcularAjusteAtividade, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, podeAgendar, type BlocoAgendaVisual, type BordaAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
@@ -97,14 +97,15 @@ function AlcaTempoAtividade({ atividade, borda, aoIniciar, aoMover, aoTerminar, 
 function BlocoAtividade({ atividade, aoEditar, inicio, fim, compacto = false, aoIniciar, aoMover, aoTerminar, aoCancelar, emMovimento }: { atividade: AtividadeRotinaProducao; aoEditar: () => void; inicio?: number; fim?: number; compacto?: boolean; aoIniciar: AoIniciarInteracao; aoMover: AoMoverInteracao; aoTerminar: AoMoverInteracao; aoCancelar: AoMoverInteracao; emMovimento: boolean }) {
   const bloqueado = !!atividade.auxilio_id;
   const horario = inicio !== undefined && fim !== undefined ? `${horaDeMinutos(inicio)}–${horaDeMinutos(fim)} · ` : "";
+  const comIntervalo = inicio !== undefined && fim !== undefined && fim - inicio > atividade.minutos;
   return <div
     onPointerDown={e => aoIniciar(e, atividade, "mover")} onPointerMove={aoMover} onPointerUp={aoTerminar} onPointerCancel={aoCancelar}
     onClick={() => !bloqueado && aoEditar()} onKeyDown={e => { if (!bloqueado && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); aoEditar(); } }}
     role="button" tabIndex={bloqueado ? -1 : 0} aria-label={bloqueado ? `${atividade.titulo}, serviço do auxiliar` : `Editar ${atividade.titulo}`} data-testid={`atividade-visual-${atividade.id}`}
     className={cn("group relative flex h-full min-h-16 w-full min-w-0 cursor-grab flex-col justify-center overflow-hidden rounded-md border border-info/40 bg-info/15 text-info shadow-sm active:cursor-grabbing", compacto ? "px-1 py-1 text-[10px]" : "px-2 py-1.5 text-[11px]", bloqueado && "cursor-default border-warning/40 bg-warning/10 text-warning", emMovimento && "z-30 ring-2 ring-info")}
-    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}`}>
+    style={{ touchAction: "none" }} title={`${atividade.titulo} · ${horario}${duracao(atividade.minutos)}${comIntervalo ? " · continua após o intervalo" : ""}`}>
     <span className="flex min-w-0 items-start gap-1"><GripVertical className={cn("mt-0.5 h-3 w-3 shrink-0", compacto && "hidden")} /><span className="min-w-0 flex-1 break-words font-semibold leading-tight">{atividade.titulo}</span>{!bloqueado && <Pencil className={cn("mt-0.5 h-3 w-3 shrink-0 opacity-70", compacto && "hidden")} />}</span>
-    <span className={cn("mt-1 block break-words leading-tight opacity-80", compacto ? "text-[9px]" : "text-[10px]")}>{horario}{duracao(atividade.minutos)}{bloqueado ? " · auxiliar depois" : ""}</span>
+    <span className={cn("mt-1 block break-words leading-tight opacity-80", compacto ? "text-[9px]" : "text-[10px]")}>{horario}{duracao(atividade.minutos)}{comIntervalo ? " · continua após o intervalo" : ""}{bloqueado ? " · auxiliar depois" : ""}</span>
     {!bloqueado && <><AlcaTempoAtividade atividade={atividade} borda="inicio" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} /><AlcaTempoAtividade atividade={atividade} borda="fim" aoIniciar={aoIniciar} aoMover={aoMover} aoTerminar={aoTerminar} aoCancelar={aoCancelar} emMovimento={emMovimento} /></>}
   </div>;
 }
@@ -203,8 +204,8 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     const pessoa = pessoasVisuais.find(p => p.id === atividade.funcionario_id);
     const bloco = pessoa ? linhas.get(pessoa.id)?.blocos.find(b => b.id === `atividade:${atividade.id}`) : null;
     if (!pessoa || !bloco || atividade.auxilio_id || salvando) return;
-    const ajuste = calcularAjusteAtividade(bloco.inicio, bloco.fim, borda, deslocamentoMinutos);
-    if (ajuste.inicio === bloco.inicio && ajuste.minutos === bloco.fim - bloco.inicio) return;
+    const ajuste = calcularAjusteAtividade(bloco.inicio, bloco.inicio + Math.max(1, Math.round(atividade.minutos)), borda, deslocamentoMinutos);
+    if (ajuste.inicio === bloco.inicio && ajuste.minutos === Math.max(1, Math.round(atividade.minutos))) return;
     const resultado = podeAgendar(pessoa, dados.config, ajuste.inicio, ajuste.minutos, atividade.id);
     if (!resultado.ok) return erroEncaixe(resultado);
     setSalvando(true);
@@ -231,7 +232,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     if (!bloco || larguraTimeline <= 0) return;
     elemento.setPointerCapture?.(e.pointerId);
     ignorarCliqueRef.current = false;
-    const inicio = bloco.inicio, minutos = bloco.fim - bloco.inicio;
+    const inicio = bloco.inicio, minutos = Math.max(1, Math.round(atividade.minutos));
     atualizarInteracao({ tipo, atividade, borda, pointerId: e.pointerId, xInicial: e.clientX, yInicial: e.clientY, larguraTimeline, inicioOriginal: inicio, minutosOriginal: minutos, inicio, minutos, funcionarioId: atividade.funcionario_id });
   };
 
@@ -388,7 +389,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
               blocos = blocos.filter(b => b.id !== id);
               if (interacao.funcionarioId === p.id) {
                 const original = linhas.get(interacao.atividade.funcionario_id)?.blocos.find(b => b.id === id);
-                if (original) blocos = [...blocos, { ...original, inicio: interacao.inicio, fim: interacao.inicio + interacao.minutos, atividade: { ...interacao.atividade, funcionario_id: interacao.funcionarioId, hora_inicio: horaDeMinutos(interacao.inicio), minutos: interacao.minutos } }];
+                if (original) blocos = [...blocos, { ...original, inicio: interacao.inicio, fim: fimAtividadeComIntervalo(interacao.inicio, interacao.minutos, limites), atividade: { ...interacao.atividade, funcionario_id: interacao.funcionarioId, hora_inicio: horaDeMinutos(interacao.inicio), minutos: interacao.minutos } }];
               }
               blocos = [...blocos].sort((a, b) => a.inicio - b.inicio || a.tipo.localeCompare(b.tipo));
             }
