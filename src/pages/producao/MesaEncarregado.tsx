@@ -33,7 +33,7 @@ const ABAS = [
   ["ocorrencias", "Paradas e faltas futuras", "Registrar paradas, manutenções programadas e ausências futuras", Wrench],
   ["config", "Configurações", "Turno, prazos, geração de ordens e limpeza das máquinas", Settings],
 ] as const;
-const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha", "historico"];
+const VISOES_DO_DIA = ["maquinas", "pessoas", "materias", "conferencia", "ficha", "historico", "equipe"];
 /** Old tab names (links, bookmarks, buttons inside the panels) and where each one lives now. */
 const ABAS_ANTIGAS: Record<string, { aba: string; ver?: string; ordensVer?: string }> = {
   acompanhar: { aba: "rotina" }, previsoes: { aba: "materias" }, fila: { aba: "producao" },

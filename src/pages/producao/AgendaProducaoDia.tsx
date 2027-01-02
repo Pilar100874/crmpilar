@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Lock, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
@@ -41,15 +41,14 @@ const SITUACAO: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" |
 };
 const BLOQUEIO = { sem_ficha: "Produto sem ficha de produção", sem_materia: "Sem matéria-prima e sem compra que cubra", sem_maquina: "Nenhuma máquina disponível" } as const;
 const VISOES = [
-  ["maquinas", "Sequência por máquina", Cog],
-  ["pessoas", "Pessoas envolvidas", Users],
-  ["materias", "Matérias-primas", Boxes],
-  ["conferencia", "Conferir matéria-prima", PackageSearch],
-  ["ficha", "Ficha completa", FileText],
-  ["historico", "Histórico de ordens", Factory],
-  ["equipe", "Trocar equipe e acompanhar", UserRound],
+  ["maquinas", "Produção", Cog],
+  ["pessoas", "Equipe", Users],
+  ["materias", "Matéria-prima", Boxes],
+  ["historico", "Ordens", Factory],
 ] as const;
-const VISOES_SEM_DIA = new Set(["conferencia", "ficha", "historico", "equipe"]);
+/** Old bookmarks and buttons land in the combined view that now contains the same tools. */
+const VISOES_ANTIGAS: Record<string, string> = { conferencia: "materias", ficha: "historico", equipe: "pessoas" };
+const VISOES_SEM_DIA = new Set(["historico"]);
 const DIAS_NA_BARRA = 7;
 
 /** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
@@ -75,6 +74,8 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
   const [excluirAuxilio, setExcluirAuxilio] = useState<AuxilioAdiadoProducao | null>(null);
   const [gerenciarDias, setGerenciarDias] = useState(false);
+  const [fichaAberta, setFichaAberta] = useState(params.get("ver") === "ficha");
+  const [equipeAberta, setEquipeAberta] = useState(params.get("ver") === "equipe");
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
@@ -96,7 +97,12 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const primeiroDiaAtivo = useMemo(() => (data ? dias.find(d => rotinaAtivaNoDia(data, d).ativa) ?? dias[0] : dias[0]), [dias, data]);
   const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : primeiroDiaAtivo;
   const statusDiaAtual = useMemo(() => (data && dia ? rotinaAtivaNoDia(data, dia) : { ativa: true, motivo: "normal" as const, observacao: null }), [data, dia]);
-  const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
+  const verParam = params.get("ver") ?? "";
+  const visao = VISOES.some(v => v[0] === verParam) ? verParam : VISOES_ANTIGAS[verParam] ?? "maquinas";
+  useEffect(() => {
+    if (verParam === "ficha") setFichaAberta(true);
+    if (verParam === "equipe") setEquipeAberta(true);
+  }, [verParam]);
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   // The release gate always looks at the whole day, whatever sector is being shown.
   const cicloGeral = useMemo(() => (!doSetor ? ciclo : base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes) : null), [doSetor, ciclo, base, data, dia]);
@@ -149,11 +155,14 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
     <Tabs value={visao} onValueChange={v => mudar("ver", v)}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} className="gap-1.5 text-xs sm:text-sm"><Icone className="h-3.5 w-3.5 shrink-0" />{rotulo}{id === "conferencia" && !!aConferir && <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}{id === "pessoas" && !!ocupacao?.comTempoLivre && <span className="rounded-full bg-warning/20 px-1.5 text-[11px] font-semibold text-warning">{ocupacao.comTempoLivre} livre(s)</span>}</TabsTrigger>)}</TabsList>
-    <TabsContent value="conferencia"><MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} /></TabsContent>
-    <TabsContent value="ficha"><FichaSequenciaProducao dados={data} hoje={hoje} /></TabsContent>
-    <TabsContent value="historico"><OrdensProducao embedded rotina /></TabsContent>
-    <TabsContent value="equipe">{visao === "equipe" && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</TabsContent>
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-border/60 bg-muted/40 p-1.5 sm:grid-cols-4" aria-label="Visões da rotina do dia">{VISOES.map(([id, rotulo, Icone]) => <TabsTrigger key={id} value={id} data-testid={`agenda-visao-${id}`} className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-xs font-semibold text-muted-foreground shadow-none transition-colors hover:bg-background/70 hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-sm sm:text-sm"><Icone className="h-4 w-4 shrink-0" /><span className="min-w-0 truncate">{rotulo}</span>{id === "materias" && !!aConferir && <span className="shrink-0 rounded-full bg-destructive/15 px-1.5 text-[11px] font-semibold text-destructive">{aConferir}</span>}{id === "pessoas" && !!ocupacao?.comTempoLivre && <span className="shrink-0 rounded-full bg-warning/20 px-1.5 text-[11px] font-semibold text-warning">{ocupacao.comTempoLivre}</span>}</TabsTrigger>)}</TabsList>
+    <TabsContent value="historico" className="space-y-3">
+      <OrdensProducao embedded rotina />
+      <details open={fichaAberta} onToggle={e => setFichaAberta(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-ficha-completa">
+        <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><FileText className="h-4 w-4 shrink-0 text-primary" />Ficha completa da sequência</summary>
+        <div className="border-t p-3">{fichaAberta && <FichaSequenciaProducao dados={data} hoje={hoje} />}</div>
+      </details>
+    </TabsContent>
 
     {usaDia && (!dias.length ? <EstadoVazio icone={CalendarDays} titulo={setor === "todos" ? "Nenhuma agenda para mostrar" : "Este setor não tem nada agendado"} acao={setor === "todos" ? <Button size="sm" asChild><Link to="/producao/encarregado?aba=ordens&novo=1">Nova ordem de produção</Link></Button> : <Button size="sm" variant="outline" onClick={() => mudar("setor", null)}>Ver todos os setores</Button>}>Quando houver ordens de produção abertas, o sistema monta a agenda sozinho: a sequência de cada máquina, quem trabalha e a matéria-prima necessária.</EstadoVazio>
     : ciclo && <>
@@ -286,6 +295,10 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
             recarregar={recarregar}
           />}
           {!!ciclo.ausentes.length && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="agenda-ausentes"><Titulo><UserX className="mr-1 inline h-4 w-4 text-warning" />Faltas informadas neste dia ({ciclo.ausentes.length})</Titulo><p className="break-words text-sm">{ciclo.ausentes.map(nomes.pessoa).join(", ")}</p></section>}
+          <details open={equipeAberta} onToggle={e => setEquipeAberta(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-trocar-equipe">
+            <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><UserRound className="h-4 w-4 shrink-0 text-primary" />Ajustar escala e acompanhar apontamentos</summary>
+            <div className="border-t p-3">{equipeAberta && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</div>
+          </details>
         </TabsContent>
 
         <TabsContent value="materias" className="space-y-3">
@@ -301,7 +314,11 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
               <p className="break-words text-xs text-muted-foreground">Em {m.unidade} · usada na(s) OP nº {m.ordens.join(", ")}</p>
               {m.chegadas.map((c, n) => <p key={n} className="flex items-center gap-1 text-xs text-success"><Truck className="h-3.5 w-3.5 shrink-0" />Compra{c.numero ? ` nº ${c.numero}` : ""} prevista para este dia: {qtd(c.quantidade)} {m.unidade}</p>)}
             </section>; })}</div>
-          {!!ciclo.materiais.length && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" onClick={() => mudar("ver", "conferencia")}><PackageSearch className="mr-1 h-4 w-4" />Solicitar e conferir matéria-prima</Button>{!!semMaterial && <Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=materias"><TriangleAlert className="mr-1 h-4 w-4" />Ver matéria-prima faltante</Link></Button>}</div>}
+          {!!semMaterial && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=materias"><TriangleAlert className="mr-1 h-4 w-4" />Ver matéria-prima faltante</Link></Button></div>}
+          <section className="space-y-2 border-t pt-3" data-testid="agenda-conferencia-materia">
+            <Titulo><PackageSearch className="mr-1 inline h-4 w-4 text-primary" />Solicitar e conferir matéria-prima</Titulo>
+            <MateriaPrimaProducao dados={data} hoje={hoje} recarregar={recarregar} />
+          </section>
         </TabsContent>
       </>}
     </>)}
