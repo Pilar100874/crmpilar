@@ -28,8 +28,8 @@ import { ocupacaoDoSetor, ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivre
 import { cn } from "@/lib/utils";
 
 const FASES: Record<TipoFase, { rotulo: string; cor: string }> = {
-  preparacao: { rotulo: "Preparação da máquina", cor: "bg-warning" },
-  troca_material: { rotulo: "Troca de matéria-prima", cor: "bg-info" },
+  preparacao: { rotulo: "Preparação", cor: "bg-warning" },
+  troca_material: { rotulo: "Troca de material", cor: "bg-info" },
   producao: { rotulo: "Produção", cor: "bg-primary" },
   limpeza: { rotulo: "Limpeza", cor: "bg-success" },
 };
@@ -183,9 +183,9 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       ) : <>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="agenda-resumo">
-        <Indicador icone={ClipboardList} rotulo="Serviços no dia" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} de máquina`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
-        <Indicador icone={Cog} rotulo="Máquinas rodando" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", "maquinas")} />
-        <Indicador icone={Users} rotulo="Pessoas envolvidas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
+        <Indicador icone={ClipboardList} rotulo="Serviços" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} no total`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
+        <Indicador icone={Cog} rotulo="Máquinas no dia" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", "maquinas")} />
+        <Indicador icone={Users} rotulo="Pessoas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
       {pendencias && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
@@ -193,31 +193,31 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
           <div className="flex flex-wrap items-start gap-2">
             <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", diaPronto ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{diaPronto ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
             <div className="min-w-0 flex-1 basis-56">
-              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção de hoje liberada" : "Tudo ajustado: falta concluir a abertura do dia") : "Tudo ajustado para este dia") : dia === hoje ? "Produção de hoje bloqueada: faltam ajustes" : "Ajustes pendentes para liberar este dia"}</h2>
+              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção liberada" : "Tudo pronto para liberar") : "Dia pronto para produzir") : dia === hoje ? "Antes de liberar: complete os ajustes" : "Prepare este dia com antecedência"}</h2>
               <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
-                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}; a sequência já aparece na TV da produção.` : "A produção de hoje só é liberada, e só vai para a TV, quando você concluir a abertura do dia.") : "Equipes completas e tempo dos funcionários planejado. O dia será liberado na abertura do próprio dia."
-                : dia === hoje ? (liberacaoHoje ? "A sequência liberada antes continua na TV, mas só será atualizada com o novo planejamento depois que você resolver os itens abaixo." : "A sequência só vai para a TV da produção depois que você resolver os itens abaixo e concluir a abertura do dia.") : "Resolva com antecedência: este dia só será liberado para a produção quando os itens abaixo estiverem ajustados."}</p>
+                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. A sequência está na TV.` : "Conclua a abertura para enviar a sequência à TV.") : "Equipes e atividades conferidas. A liberação acontece na abertura do próprio dia."
+                : dia === hoje ? "Resolva os itens abaixo para liberar a produção." : "Resolva os itens abaixo. Você ainda poderá alterar tudo no dia."}</p>
             </div>
-            {dia === hoje && !liberacaoHoje && <Button size="sm" className="h-8 shrink-0" onClick={abrirAbertura} data-testid="liberacao-fazer-abertura"><CircleCheck className="mr-1 h-3.5 w-3.5" />Fazer a abertura do dia</Button>}
+            {dia === hoje && !liberacaoHoje && <Button size="sm" className="h-8 shrink-0" onClick={abrirAbertura} data-testid="liberacao-fazer-abertura"><CircleCheck className="mr-1 h-3.5 w-3.5" />Fazer a abertura</Button>}
           </div>
-          <ul className="space-y-1.5">
-            <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-equipe">
-              {pendencias.equipe.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}
-              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">1. Equipes das máquinas</b> — {pendencias.equipe.length ? `${pendencias.equipe.length} serviço(s) com gente faltando` : "todas completas"}</p>
+          {(!pendencias.liberavel || auxilios.length > 0) && <ul className="space-y-1.5">
+            {!pendencias.liberavel && <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-equipe">
+              <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />
+              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">1. Equipes</b> — {pendencias.equipe.length ? `${pendencias.equipe.length} serviço(s) com gente faltando` : "todas completas"}</p>
               {pendencias.equipe.length > 0 && <div className="w-full space-y-1">{pendencias.equipe.map(x => <div key={`${x.ordemId}-${x.maquinaId}-${x.etapa}-${x.inicio}`} className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs">
                 <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{nomes.maquina(x.maquinaId)}</b> · OP nº {x.numero} · {x.inicio} – {x.fim} · <span className="font-semibold text-destructive">faltam {x.faltam} pessoa(s)</span></p>
                 <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setCompletando(x)} data-testid="liberacao-completar-equipe"><UserRound className="mr-1 h-3.5 w-3.5" />Completar equipe</Button>
                 {x.faltamAjudantes > 0 && <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => setAdiando(x)} data-testid="liberacao-auxiliar-depois"><CalendarClock className="mr-1 h-3.5 w-3.5" />Auxiliar faz depois</Button>}
               </div>)}</div>}
-            </li>
-            <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-tempo-livre">
-              {pendencias.tempoLivre.length ? <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" /> : <CircleCheck className="h-4 w-4 shrink-0 text-success" />}
-              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">2. Tempo livre dos funcionários</b> — {pendencias.tempoLivre.length ? `${pendencias.tempoLivre.length} funcionário(s) sem atividade definida (${duracao(pendencias.minutosLivres)})` : "todo planejado"}</p>
-              {pendencias.tempoLivre.length > 0 && (visao !== "pessoas" || setor !== "todos") && <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.set("ver", "pessoas"); n.delete("setor"); return n; }, { replace: true })} data-testid="ir-planejar-tempo-livre">Planejar tempo livre</Button>}
-            </li>
+            </li>}
+            {!pendencias.liberavel && <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-tempo-livre">
+              <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />
+              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">2. Tempo livre</b> — {pendencias.tempoLivre.length ? `${pendencias.tempoLivre.length} funcionário(s) sem atividade (${duracao(pendencias.minutosLivres)})` : "todo planejado"}</p>
+              {pendencias.tempoLivre.length > 0 && (visao !== "pessoas" || setor !== "todos") && <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.set("ver", "pessoas"); n.delete("setor"); return n; }, { replace: true })} data-testid="ir-planejar-tempo-livre">Definir atividades</Button>}
+            </li>}
             {auxilios.length > 0 && <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-auxilios">
               <CalendarClock className="h-4 w-4 shrink-0 text-warning" />
-              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">Serviços do auxiliar para depois</b> — {auxilios.length} pendente(s); não travam a liberação</p>
+              <p className="min-w-0 flex-1 basis-48"><b className="font-semibold">Auxiliar faz depois</b> — {auxilios.length} pendente(s)</p>
               <div className="w-full space-y-1">{auxilios.map(a => <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5 text-xs" data-testid="auxilio-pendente">
                 <p className="min-w-0 flex-1 basis-40 break-words"><b className="font-medium">{a.titulo}</b> · {nomes.maquina(a.maquina_id)} · {nomes.pessoa(a.funcionario_id)} · {a.data_prevista === hoje ? "hoje" : dataBr(a.data_prevista)} · {duracao(a.minutos)}{a.data !== a.data_prevista ? ` · serviço de ${dataBr(a.data)}` : ""}</p>
                 {a.data_prevista < hoje && <Chip tom="ruim">Atrasado</Chip>}
@@ -225,17 +225,17 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
                 <button type="button" onClick={() => setExcluirAuxilio(a)} aria-label={`Cancelar adiamento de ${a.titulo}`} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>)}</div>
             </li>}
-          </ul>
+          </ul>}
         </section>
       )}
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-tempos">
-        <Titulo lado={!!ciclo.trocasBobina && <Chip>{ciclo.trocasBobina} troca(s) de bobina durante a produção</Chip>}><Clock className="mr-1 inline h-4 w-4 text-primary" />Para onde vai o tempo do dia</Titulo>
+        <Titulo lado={!!ciclo.trocasBobina && <Chip>{ciclo.trocasBobina} troca(s) de bobina</Chip>}><Clock className="mr-1 inline h-4 w-4 text-primary" />Tempo de trabalho do dia</Titulo>
         <BarraCiclo partes={partesDoDia} legenda />
       </section>
 
 
         <TabsContent value="maquinas" className="space-y-3">
-          {!ciclo.maquinas.length && <EstadoVazio icone={CalendarDays} titulo="Nenhuma máquina com produção agendada neste dia" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" onClick={() => mudar("ver", "pessoas")}>Ver pessoas com tempo livre</Button><Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button></div>}>Você pode definir serviços avulsos, adiantar estoque mínimo ou lançar uma Nova Ordem na aba Pessoas envolvidas.</EstadoVazio>}
+          {!ciclo.maquinas.length && <EstadoVazio icone={CalendarDays} titulo="Nenhuma máquina com produção agendada neste dia" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" onClick={() => mudar("ver", "pessoas")}>Ver pessoas com tempo livre</Button><Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button></div>}>Defina atividades na aba Equipe ou lance uma Nova Ordem.</EstadoVazio>}
           {ciclo.maquinas.map(m => { const s = nomes.setor(m.maquinaId), uso = m.capacidade ? Math.min(100, ((m.minutos + m.limpezaFimDia) / m.capacidade) * 100) : 100;
             return <section key={m.maquinaId} className="min-w-0 rounded-xl border bg-card shadow-sm" data-testid="agenda-maquina">
               <header className="space-y-2 border-b p-3">
@@ -244,7 +244,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
                   <div className="min-w-0 flex-1 basis-40"><h2 className="break-words text-sm font-semibold sm:text-base">{nomes.maquina(m.maquinaId)}</h2><p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><Layers className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{s ? `${s.nome} · ${s.encarregado_nome ? `Encarregado: ${s.encarregado_nome}` : "sem encarregado"}` : "Sem setor"}</span></p></div>
                   <Chip>{m.itens.length} serviço(s)</Chip>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><Progress value={uso} className="h-2 min-w-24 flex-1 basis-40" /><span data-testid="agenda-ocupacao">Ocupada {duracao(m.minutos + m.limpezaFimDia)}{m.capacidade ? ` de ${duracao(m.capacidade)}` : " em dia de folga"}</span></div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><Progress value={uso} className="h-2 min-w-24 flex-1 basis-40" /><span data-testid="agenda-ocupacao">Ocupação: {duracao(m.minutos + m.limpezaFimDia)}{m.capacidade ? ` de ${duracao(m.capacidade)}` : " em dia de folga"}</span></div>
               </header>
               <ol className="divide-y">{m.itens.map((i, n) => <li key={`${i.ordemId}-${i.etapa}-${i.parte}`} className="flex min-w-0 gap-2.5 p-3 sm:gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-label={`Serviço ${n + 1} da máquina`}>{n + 1}</span>
@@ -321,26 +321,25 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     return <article className="min-w-0 flex-1 space-y-2" data-testid="agenda-servico">
       <div className="flex flex-wrap items-start gap-1.5">
         <p className="min-w-0 flex-1 basis-40 break-words text-sm font-semibold">{nomes!.produto(i.produtoId)}</p>
-        <Chip>OP nº {i.numero}</Chip><Chip>{i.fila}º da fila</Chip><Chip tom={emProducao ? "bom" : "neutro"}>{emProducao ? "Em produção" : "Agendado"}</Chip>
+        <Chip>OP nº {i.numero}</Chip><Chip tom={emProducao ? "bom" : "neutro"}>{emProducao ? "Em produção" : "Agendado"}</Chip>
       </div>
       <SeloMotivo ordem={o} dados={data!} />
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
-        <div className="rounded-lg bg-success px-3 py-2 text-success-foreground">
-          <p className="text-[11px] font-medium uppercase tracking-wide opacity-90">{i.dia === hoje ? "Produzir hoje" : "Produzir no dia"}</p>
-          <p className="break-words text-xl font-bold leading-tight" data-testid="agenda-quantidade">{i.quantidade > 0 ? `${qtd(i.quantidade)} ${un}` : i.fases.every(f => f.tipo === "limpeza") ? "Só limpeza" : "Só preparação"}</p>
-          <p className="text-xs opacity-90">de {qtd(i.total)} que faltam{i.partes > 1 ? ` · dia ${i.parte} de ${i.partes}` : ""}</p>
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
+        <div className="rounded-lg bg-success/10 px-3 py-2 text-success">
+          <p className="text-[11px] font-medium">{i.dia === hoje ? "Produzir hoje" : "Produzir neste dia"}</p>
+          <p className="break-words text-lg font-bold leading-tight" data-testid="agenda-quantidade">{i.quantidade > 0 ? `${qtd(i.quantidade)} ${un}` : i.fases.every(f => f.tipo === "limpeza") ? "Só limpeza" : "Só preparação"}</p>
+          <p className="text-[11px] opacity-80">de {qtd(i.total)} que faltam{i.partes > 1 ? ` · dia ${i.parte} de ${i.partes}` : ""}</p>
         </div>
-        <div className="min-w-0 space-y-1.5 rounded-lg border bg-background p-2.5">
-          <p className="flex flex-wrap items-center gap-x-2 text-xs"><Clock className="h-3.5 w-3.5 shrink-0 text-primary" /><b className="font-semibold tabular-nums" data-testid="agenda-horario">{i.inicio} – {i.fim}</b><span className="text-muted-foreground">{duracao(i.minutos)} · etapa {i.etapa}</span></p>
-          <BarraCiclo partes={i.fases} />
-          <ul className="space-y-0.5">{i.fases.map(fase)}</ul>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background px-2.5 py-2 text-xs">
+          <p className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 shrink-0 text-primary" /><b className="font-semibold tabular-nums" data-testid="agenda-horario">{i.inicio} – {i.fim}</b></p>
+          <span className="text-muted-foreground">{duracao(i.minutos)} · {i.etapa}</span>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-x-3 gap-y-1 text-xs sm:grid-cols-2">
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><Users className="h-3.5 w-3.5" />Equipe ({i.equipe.length + (i.apoios?.length ?? 0) + i.faltamPessoas})</span><span className="block break-words font-medium">{i.equipe.length ? i.equipe.map((id, n) => `${nomes!.pessoa(id)}${n ? "" : " (responsável)"}`).join(", ") : "A definir"}</span></p>
         <p className="min-w-0"><span className="flex items-center gap-1 text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Prazo da ordem</span><span className="block font-medium">{dataBr(i.dataNecessaria)}</span></p>
       </div>
-      {!!i.apoios?.length && <p className="break-words text-xs"><b>Ajudantes: </b>{i.apoios.map(a => `${nomes!.pessoa(a.id)} — ${a.servico}`).join(', ')}</p>}
+      {!!i.apoios?.length && <p className="break-words text-xs"><b>Auxiliares: </b>{i.apoios.map(a => `${nomes!.pessoa(a.id)} — ${a.servico}`).join(', ')}</p>}
       {(i.faltamPessoas > 0 || i.atrasoDias > 0 || semMat) && <div className="flex flex-wrap gap-1">
         {i.faltamPessoas > 0 && (pendencias?.equipeAdiada.some(x => x.ordemId === i.ordemId && x.maquinaId === i.maquinaId && x.etapa === i.etapa)
           ? <Chip tom="aviso">Sem {i.faltamPessoas} ajudante(s): auxiliar faz depois</Chip>
@@ -349,11 +348,15 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         {i.atrasoDias > 0 && <Chip tom="aviso">Termina {i.atrasoDias} dia(s) depois do prazo</Chip>}
         {semMat && <Chip tom="ruim">Matéria-prima não cobre este dia</Chip>}
       </div>}
+      <details className="rounded-lg border bg-muted/30 text-xs" data-testid="agenda-etapas">
+        <summary className="cursor-pointer px-2.5 py-2 font-medium">Ver tempos e etapas</summary>
+        <div className="space-y-1.5 border-t px-2.5 py-2"><BarraCiclo partes={i.fases} /><ul className="space-y-0.5">{i.fases.map(fase)}</ul></div>
+      </details>
       {!!i.materiais.length && <details className="rounded-lg border bg-muted/30 text-xs" data-testid="agenda-materiais">
-        <summary className="cursor-pointer px-2.5 py-2 font-medium">Matérias-primas deste serviço ({i.materiais.length})</summary>
+        <summary className="cursor-pointer px-2.5 py-2 font-medium">Matérias-primas ({i.materiais.length})</summary>
         <div className="space-y-1.5 border-t px-2.5 py-2">{i.materiais.map(m => <div key={m.produtoId} className="min-w-0">
           <p className="break-words font-medium">{nomes!.produto(m.produtoId)}</p>
-          <p className="flex flex-wrap gap-x-3 text-muted-foreground"><span>Necessário {qtd(m.necessario)} {m.unidade}</span><span>Ao chegar {qtd(Math.max(0, m.disponivel))}</span><span className={m.sobra < -1e-9 ? "font-semibold text-destructive" : "text-success"}>{m.sobra < -1e-9 ? `Falta ${qtd(-m.sobra)}` : `Sobra ${qtd(m.sobra)} para o próximo`}</span></p>
+          <p className="flex flex-wrap gap-x-3 text-muted-foreground"><span>Necessário {qtd(m.necessario)} {m.unidade}</span><span>Disponível {qtd(Math.max(0, m.disponivel))}</span><span className={m.sobra < -1e-9 ? "font-semibold text-destructive" : "text-success"}>{m.sobra < -1e-9 ? `Falta ${qtd(-m.sobra)}` : `Sobra ${qtd(m.sobra)}`}</span></p>
         </div>)}</div>
       </details>}
     </article>;

@@ -142,7 +142,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
           <span className="min-w-0"><span className="block text-[10px] font-semibold uppercase tracking-wide">{d === hoje ? "Hoje" : SEMANA[new Date(d + "T00:00:00Z").getUTCDay()]}</span><span className="block font-cardTitle text-xl font-bold leading-tight">{d.slice(8, 10)}<span className="ml-1 text-[10px] font-normal text-muted-foreground">/{d.slice(5, 7)}</span></span></span>{(dados.diasAprovados ?? []).some(a => a.data === d) && <Check className="h-3.5 w-3.5 shrink-0" />}
         </button>)}
       </div>
-      <p className="text-[11px] leading-relaxed text-muted-foreground">{ehHoje ? "Planejamento e liberação automáticos. Informe faltas ou máquinas paradas para o sistema replanejar." : "Planejamento futuro: ajuste faltas, férias, manutenção, horas extras e equipe. A liberação é automática no próprio dia."}</p>
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{ehHoje ? "Informe faltas ou paradas; o sistema recalcula a produção." : "Prepare o dia com antecedência; a liberação acontece no próprio dia."}</p>
       {ocorrencias && <div className="grid grid-cols-3 gap-2" data-testid="ocorrencias-resumo" aria-label="Resumo das ocorrências">
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5"><UserX className="hidden h-4 w-4 shrink-0 text-warning sm:block" /><div className="min-w-0"><p className="truncate text-[10px] text-muted-foreground sm:text-xs">Faltas futuras</p><p className="font-cardTitle text-lg font-bold leading-tight">{dados.faltas.filter(f => f.data > hoje).length}</p></div></div>
         <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border/70 bg-card p-2.5"><Wrench className="hidden h-4 w-4 shrink-0 text-destructive sm:block" /><div className="min-w-0"><p className="truncate text-[10px] text-muted-foreground sm:text-xs">Máquinas paradas</p><p className="font-cardTitle text-lg font-bold leading-tight">{dados.paradas.length}</p></div></div>
@@ -172,7 +172,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
       <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Chip tom={dados.faltas.some(f => f.data > hoje) ? "aviso" : "neutro"}>{dados.faltas.filter(f => f.data > hoje).length} agendada(s)</Chip>}><CalendarClock className="mr-1 inline h-4 w-4" />Faltas futuras</Titulo>
-        <p className="text-xs text-muted-foreground">Férias, atestado, folga ou consulta já avisada: lance agora e o planejamento desses dias já conta sem a pessoa.</p>
+        <p className="text-xs text-muted-foreground">Registre férias, atestados ou folgas já avisadas.</p>
         <div className="grid gap-2 rounded-lg bg-muted/30 p-2.5 sm:grid-cols-2">
           <div className="min-w-0 space-y-1 sm:col-span-2"><Label htmlFor="rf-func">Funcionário</Label>
             <Select value={futura.funcionario} onValueChange={v => setFutura({ ...futura, funcionario: v })}><SelectTrigger id="rf-func" className="h-8"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{pessoas.map(p => <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>)}</SelectContent></Select></div>
@@ -189,7 +189,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
       {!ocorrencias && <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo lado={<Button size="sm" variant="outline" className="h-7" onClick={() => irAba("horas")}>Simular antes</Button>}><Clock className="mr-1 inline h-4 w-4" />Horas extras de hoje ou futuras</Titulo>
-        <p className="text-xs text-muted-foreground">Lance a hora extra já combinada. Para ver antes quais prazos ela recupera e quanto custa, use "Simular antes".</p>
+        <p className="text-xs text-muted-foreground">Lance horas já combinadas ou use Simular antes para ver prazo e custo.</p>
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="min-w-0 space-y-1 sm:col-span-2"><Label htmlFor="rh-maq">Máquina</Label>
             <Select value={extra.maquina} onValueChange={v => setExtra({ ...extra, maquina: v })}><SelectTrigger id="rh-maq" className="h-8"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todas as máquinas</SelectItem>{dados.maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select></div>
@@ -208,7 +208,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
     {passo === 1 && <div className={ocorrencias ? "contents" : "grid gap-3 lg:grid-cols-2"}>
       <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5">
         <Titulo><Wrench className="mr-1 inline h-4 w-4" />Informar máquina parada ou programar manutenção</Titulo>
-        <p className="text-xs text-muted-foreground">Para hoje, a máquina para agora e as ordens passam para as máquinas alternativas. Com data futura, a manutenção fica programada e o planejamento já desvia a produção naquele período.</p>
+        <p className="text-xs text-muted-foreground">Hoje, a produção vai para outra máquina quando possível. Em data futura, a manutenção já entra no planejamento.</p>
         <div className="grid gap-2 rounded-lg bg-muted/30 p-2.5 sm:grid-cols-2">
           <div className="min-w-0 space-y-1"><Label htmlFor="rp-maq">Máquina</Label>
             <Select value={parada.maquina} onValueChange={v => setParada({ ...parada, maquina: v })}><SelectTrigger id="rp-maq" className="h-8"><SelectValue placeholder="Selecione" /></SelectTrigger><SelectContent>{dados.maquinas.map(m => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}</SelectContent></Select></div>
@@ -239,7 +239,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
     {passo === 2 && <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2.5 text-sm">
-        <p className="min-w-0 flex-1 basis-56">Esta é a sequência que o sistema montou para <strong>{ehHoje ? "hoje" : dataBr(dia)}</strong>, já considerando faltas, máquinas paradas e horas extras. Troque uma pessoa de máquina ou inclua alguém a mais se precisar: a sua escolha vale mais que a sugestão.</p>
+        <p className="min-w-0 flex-1 basis-56">Sequência calculada para <strong>{ehHoje ? "hoje" : dataBr(dia)}</strong>. Para ajustar, troque uma pessoa ou inclua apoio.</p>
         <Button size="sm" variant="outline" onClick={() => irAba("producao")}>Mudar a ordem dos pedidos</Button>
       </div>
       {!!pendencias.length && <div className="space-y-1 rounded-xl border border-warning/50 bg-warning/5 p-2.5 text-sm" data-testid="rotina-pendencias">
@@ -298,7 +298,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
 
       {aprovacao && <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5" data-testid="rotina-fechamento">
         <Titulo lado={<Button size="sm" asChild><Link to={`/producao/apontamento?data=${dia}`}><ClipboardPen className="mr-1 h-4 w-4" />Apontar produção e perda</Link></Button>}>Apontamentos do dia</Titulo>
-        <p className="text-xs text-muted-foreground">No fim de cada serviço, aponte o que foi produzido, a perda e quem trabalhou. Aqui você vê a meta liberada contra o que já foi apontado; o documento de metas em PDF leva o mesmo acompanhamento para o supervisor.</p>
+        <p className="text-xs text-muted-foreground">Ao fim de cada serviço, informe o produzido, a perda e quem trabalhou.</p>
         {!fechamento.length ? <Vazio>A sequência aprovada não tinha itens.</Vazio> : fechamento.map(l => <div key={l.ordemId + l.maquinaId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-2" data-testid="rotina-fechamento-linha">
           <p className="min-w-0 flex-1 basis-52 text-sm"><strong>OP nº {l.numero}</strong> · {nomes.produto(l.produtoId)}<span className="block text-xs text-muted-foreground">{nomes.maquina(l.maquinaId)}</span></p>
           <p className="text-sm">Meta <strong>{qtd(l.planejado)}</strong> · produzido <strong>{qtd(l.boa)}</strong>{l.perda > 0 && <span className="text-destructive"> · perda {qtd(l.perda)}</span>}</p>

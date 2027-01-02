@@ -40,7 +40,7 @@ describe('abertura do dia', () => {
     abrir(conferido());
     expect(screen.getByText('Calendário da rotina')).toBeInTheDocument();
     expect(screen.queryByTestId('abertura-pendente')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Informar faltas/paradas e reprocessar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revisar faltas e paradas' })).toBeInTheDocument();
   });
   it('registra faltas e reprocessa antes de conferir as equipes', async () => {
     const recarregar = abrir();
@@ -48,7 +48,7 @@ describe('abertura do dia', () => {
     continuar();
     expect(screen.getByTestId('inicio-impacto')).toHaveTextContent('1 nova(s) falta(s)');
     expect(from).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar e recalcular' }));
     expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
     expect(from).toHaveBeenCalledWith('producao_faltas'); expect(piloto).toHaveBeenCalledOnce(); expect(recarregar).toHaveBeenCalledOnce();
     expect(liberar).not.toHaveBeenCalled();
@@ -57,7 +57,7 @@ describe('abertura do dia', () => {
     const recarregar = abrir(ocupada());
     await screen.findByTestId('inicio-rotina');
     continuar();
-    fireEvent.click(screen.getByRole('button', { name: 'Sem novidades: continuar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar sem mudanças' }));
     continuar(); continuar();
     expect(from).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Liberar produção de hoje' }));
@@ -69,7 +69,7 @@ describe('abertura do dia', () => {
     abrir();
     await screen.findByTestId('inicio-rotina');
     continuar();
-    fireEvent.click(screen.getByRole('button', { name: 'Sem novidades: continuar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar sem mudanças' }));
     continuar(); continuar();
     expect(screen.getByTestId('inicio-situacao')).toHaveTextContent('Ainda há ajustes pendentes');
     expect(screen.getByRole('button', { name: 'Liberar produção de hoje' })).toBeDisabled();
@@ -85,8 +85,8 @@ describe('abertura do dia', () => {
   it('permanece na etapa se não conseguir registrar, sem acionar o replanejamento', async () => {
     from.mockReturnValue({ upsert: async () => ({ error: new Error('Falha de teste') }) }); abrir();
     fireEvent.click(await screen.findByRole('button', { name: 'AnaPresente' })); continuar();
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar e reprocessar' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar e recalcular' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar e recalcular' })).toBeEnabled());
     expect(screen.queryByTestId('inicio-equipes')).not.toBeInTheDocument(); expect(piloto).not.toHaveBeenCalled();
   });
   it('volta atrás em uma falta já informada: confirma, apaga a falta e reprocessa', async () => {
@@ -97,9 +97,9 @@ describe('abertura do dia', () => {
     expect(screen.getByRole('button', { name: /Ana.*Falta será desfeita/ })).toHaveAttribute('aria-pressed', 'false');
     continuar();
     expect(screen.getByTestId('inicio-impacto')).toHaveTextContent('1 falta(s) desfeita(s)');
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar e recalcular' }));
     expect(apagar).not.toHaveBeenCalled(); expect(piloto).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e reprocessar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e recalcular' }));
     expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
     expect(from).toHaveBeenCalledWith('producao_faltas'); expect(apagar).toHaveBeenCalledWith('id', ['f1']);
     expect(piloto).toHaveBeenCalledOnce(); expect(recarregar).toHaveBeenCalledOnce();
@@ -113,7 +113,7 @@ describe('abertura do dia', () => {
     fireEvent.click(screen.getByTestId('dia-antecipar-2026-01-06'));
     expect(await screen.findByText('Preparar o dia 06/01/2026')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'AnaPresente' })); continuar();
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar e recalcular' }));
     expect(await screen.findByTestId('inicio-equipes')).toBeInTheDocument();
     expect(upsert).toHaveBeenCalledWith([{ funcionario_id: 'ana', data: '2026-01-06', motivo: 'Avisada com antecedência' }], expect.anything());
     continuar(); continuar();
@@ -128,11 +128,11 @@ describe('abertura do dia', () => {
     abrir(d);
     expect(screen.getByTestId('dia-antecipar-2026-01-06')).toHaveTextContent('1 parada(s)');
     fireEvent.click(screen.getByTestId('dia-antecipar-2026-01-06'));
-    expect(await screen.findByTestId('inicio-ja-informado')).toHaveTextContent('1 máquina(s) parada(s)');
+    expect(await screen.findByTestId('inicio-ja-informado')).toHaveTextContent('1 parada(s)');
     continuar();
     fireEvent.click(screen.getByRole('button', { name: /Corte.*toque para desfazer/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Registrar e reprocessar' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e reprocessar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar e recalcular' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Desfazer e recalcular' }));
     await waitFor(() => expect(apagar).toHaveBeenCalledWith('id', ['p9']));
     expect(from).toHaveBeenCalledWith('producao_paradas'); expect(piloto).toHaveBeenCalledOnce();
   });
@@ -150,8 +150,8 @@ describe('abertura do dia', () => {
     // O dia visto como pronto fica registrado para o sistema perceber mudanças depois.
     expect(from).toHaveBeenCalledWith('producao_dias_preparados');
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ data: AMANHA, retrato: { faltas: [], paradas: [], itens: {} } }), expect.anything());
-    fireEvent.click(screen.getByRole('button', { name: 'Voltar ao passo a passo: quem faltou neste dia' }));
-    expect(await screen.findByText('Quem já avisou que vai faltar neste dia?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar faltas e paradas' }));
+    expect(await screen.findByText('Quem vai faltar?')).toBeInTheDocument();
   });
   it('dia que estava pronto e mudou (máquina parada depois) fica com alerta e volta obrigatoriamente ao passo a passo', async () => {
     const d = { ...amanhaPronto(), diasPreparados: [{ data: AMANHA, retrato: { faltas: [], paradas: [], itens: {} }, preparado_em: `${HOJE}T10:00:00Z` }],
