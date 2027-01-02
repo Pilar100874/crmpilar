@@ -318,3 +318,7 @@
 - [x] Permitir escolher e confirmar outro operador pelos detalhes expandidos, com abrangência de máquina/dia explícita.
 - [x] Filtrar operadores habilitados e disponíveis, priorizar conhecimento e preservar os demais membros da equipe.
 - [x] 317 testes passaram; escolher, cancelar e confirmar conferidos em computador e celular com gravações simuladas, sem alterar dados reais.
+
+## Proteção de qualidade na divisão de OPs
+- [x] Opção por produto na ficha, preservada na leitura e respeitada no planejamento e piloto automático.
+- [x] Motivo do bloqueio em O que produzir e nos detalhes expandidos da OP; 332 testes passaram, opção conferida em computador/celular sem alterar produtos reais.

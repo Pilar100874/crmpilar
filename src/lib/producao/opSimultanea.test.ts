@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO, montarEntrada, type DadosProducao, type OrdemProducao } from './dadosProducao';
-import { maquinasSimultaneas, planejar } from './planejamento';
+import { maquinasSimultaneas, MOTIVO_QUALIDADE_MAQUINA, planejar } from './planejamento';
+import { lerFicha } from './fichaProducao';
 import { agendaProducao } from './agendaProducao';
 
 const HOJE = '2026-01-05';
@@ -19,6 +20,22 @@ const dados = (prazo: string, maquinasFicha = ['M1', 'M2']): DadosProducao => ({
 const plano = (d: DadosProducao) => { const e = montarEntrada(d, HOJE); return { e, o: planejar(e).ordens[0] }; };
 
 describe('OP em mais de uma máquina ao mesmo tempo', () => {
+  it('preserva o bloqueio de qualidade ao reler a ficha e impede dividir mesmo para antecipar', () => {
+    const d = dados('2026-06-30');
+    d.produzidos[0].ficha_producao = lerFicha({ ...(d.produzidos[0].ficha_producao as object), nao_dividir_entre_maquinas: true });
+    expect(lerFicha(d.produzidos[0].ficha_producao).nao_dividir_entre_maquinas).toBe(true);
+    const o = plano(d).o;
+    expect(maquinasSimultaneas(o)).toEqual([]);
+    expect(o.motivoNaoDistribuida).toBe(MOTIVO_QUALIDADE_MAQUINA);
+    expect(o.fim).toBe(plano(dados('2026-06-30', ['M1'])).o.fim);
+  });
+  it('desmarcar o bloqueio permite novamente antecipar por divisão', () => {
+    const d = dados('2026-06-30');
+    d.produzidos[0].ficha_producao = lerFicha({ ...(d.produzidos[0].ficha_producao as object), nao_dividir_entre_maquinas: false });
+    const o = plano(d).o;
+    expect(maquinasSimultaneas(o)).toHaveLength(2);
+    expect(o.motivoNaoDistribuida).toBeUndefined();
+  });
   it('se cabe no turno a OP roda em uma máquina só, mesmo com entrega vencida', () => {
     const d = dados('2026-01-04'); d.ordens = [ordem('2026-01-04', 400)];
     const { o } = plano(d);

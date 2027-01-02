@@ -13,7 +13,7 @@ import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
 import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
-import { somarDias } from "@/lib/producao/planejamento";
+import { MOTIVO_QUALIDADE_MAQUINA, somarDias } from "@/lib/producao/planejamento";
 import { calcularAjusteAtividade, destinoDaCessao, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
 import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
@@ -512,6 +512,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
               </div>
       {itemOp && opSelecionada?.funcionarioOrigemId === p.id && <div id="detalhes-op-agenda" ref={painelOpRef} className="mt-2 min-w-0 space-y-3 rounded-xl border border-primary/40 bg-background p-3" role="region" aria-label={`Detalhes da OP nº ${itemOp.numero}`} data-testid="detalhes-op-agenda">
         <div className="flex items-start gap-2"><Eye className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><div className="min-w-0 flex-1"><h3 className="text-sm font-semibold">OP nº {itemOp.numero} · {nomes.produto(itemOp.produtoId)}</h3><p className="text-xs text-muted-foreground">Produção planejada para {dataBr(dia)}. As trocas da equipe só são aplicadas ao confirmar.</p></div><Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label="Fechar detalhes da OP" onClick={() => setOpSelecionada(null)}><X className="h-4 w-4" /></Button></div>
+        {fichasDe(dados)[itemOp.produtoId]?.nao_dividir_entre_maquinas && <p className="rounded-lg border bg-muted/30 p-2 text-xs text-muted-foreground" data-testid="op-motivo-qualidade">{MOTIVO_QUALIDADE_MAQUINA}</p>}
         <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
           <div className="min-w-0"><dt className="text-muted-foreground">Motivo da produção</dt><dd className="break-words font-medium">{ordemOp ? nomes.motivo(ordemOp) : "Dados da ordem não disponíveis"}{ordemOp?.motivo_detalhe && ` · ${ordemOp.motivo_detalhe}`}</dd></div>
           <div><dt className="text-muted-foreground">Quantidade da ordem / já produzida</dt><dd className="font-medium">{ordemOp ? `${qtd(ordemOp.quantidade)} / ${qtd(ordemOp.quantidade_produzida ?? 0)}` : "Não informada"}</dd></div>

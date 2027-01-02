@@ -288,6 +288,10 @@ export function FichaProducaoEditor({ ficha, onChange, materias: materiasCadastr
         ? <div className="space-y-0.5 min-w-0"><Label className={rotuloCompacto}>Unidade do produto</Label><p aria-label="Unidade do produto acabado (do cadastro)" className="flex h-8 items-center rounded-md border bg-muted/30 px-2 text-sm font-medium">{(unidadeDoProdutoAtual || '').trim()}</p></div>
         : <Unidade label="Unidade do produto acabado" valor={ficha.unidade_produto} onChange={v => onChange({ ...ficha, unidade_produto: v })} />}
       </div>
+      <div className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3">
+        <Checkbox id="ficha-nao-dividir-maquinas" checked={ficha.nao_dividir_entre_maquinas === true} onCheckedChange={v => onChange({ ...ficha, nao_dividir_entre_maquinas: v === true })} />
+        <div className="min-w-0 space-y-1"><Label htmlFor="ficha-nao-dividir-maquinas">Não dividir a OP entre máquinas (preservar qualidade)</Label><p className="text-xs text-muted-foreground">Mantém cada etapa da OP em uma máquina, mesmo quando a divisão anteciparia o término. O PCP mostra esse motivo. Não impede as etapas diferentes da ficha nem o remanejamento por indisponibilidade.</p></div>
+      </div>
     </div>
     <section hidden={!visivel(1)} className="rounded-xl border bg-card p-3 sm:p-4 space-y-3">
       <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-3">

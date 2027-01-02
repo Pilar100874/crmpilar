@@ -42,7 +42,8 @@ export interface EtapaPlanejada { etapaId: string; nome: string; maquinaId: stri
 export interface MaterialPlanejado { grupoId: string; grupo: string; produtoId: string; quantidade: number; unidade: string; /** Raw material it replaces, when a substitute was chosen. */ substitutoDe?: string; /** Day the quantity is available; null = no stock nor purchase covers it. */ disponivelEm: string | null;
   /** Stock left for this order after the earlier ones in the queue took theirs, and what it leaves for the next (negative = missing). */ saldoAntes?: number; saldoDepois?: number }
 export type BloqueioOrdem = 'sem_ficha' | 'sem_materia' | 'sem_maquina';
-export interface OrdemPlanejada { id: string; numero: number; produtoId: string; dataNecessaria: string; inicio: string | null; fim: string | null; atrasoDias: number; bloqueio: BloqueioOrdem | null; etapas: EtapaPlanejada[]; materiais: MaterialPlanejado[]; remanejada: boolean }
+export interface OrdemPlanejada { id: string; numero: number; produtoId: string; dataNecessaria: string; inicio: string | null; fim: string | null; atrasoDias: number; bloqueio: BloqueioOrdem | null; etapas: EtapaPlanejada[]; materiais: MaterialPlanejado[]; remanejada: boolean; motivoNaoDistribuida?: string }
+export const MOTIVO_QUALIDADE_MAQUINA = 'Divisão entre máquinas bloqueada na ficha do produto para evitar mudança de qualidade.';
 export type AlertaPlano =
   | { tipo: 'materia_prima'; ordemId: string; produtoId: string; ate: string | null }
   | { tipo: 'funcionario'; ordemId: string; maquinaId: string; datas: string[] }
@@ -119,6 +120,7 @@ export function planejar(e: EntradaPlano): Plano {
     const r: OrdemPlanejada = { id: ordem.id, numero: ordem.numero, produtoId: ordem.produtoId, dataNecessaria: ordem.dataNecessaria, inicio: null, fim: null, atrasoDias: 0, bloqueio: null, etapas: [], materiais: [], remanejada: false };
     plano.ordens.push(r);
     const f = e.fichas[ordem.produtoId];
+    if (f?.nao_dividir_entre_maquinas) r.motivoNaoDistribuida = MOTIVO_QUALIDADE_MAQUINA;
     if (!f || !f.etapas.length || !calcularProducao(f, ordem.quantidade)) { r.bloqueio = 'sem_ficha'; plano.alertas.push({ tipo: 'sem_ficha', ordemId: r.id }); continue; }
 
     // Raw materials: registered option first; a substitute only when it is on hand and the machines accept it.
@@ -203,7 +205,7 @@ export function planejar(e: EntradaPlano): Plano {
     let feito = tentar(false);
     // Split only steps that cannot finish in their first available day, regardless of delivery date.
     // Accept the split only if the complete order ends earlier (including its time within the day).
-    if (!('bloqueada' in feito) && feito.etapas.some(etapa => etapa.fim > etapa.inicio)) {
+    if (!f.nao_dividir_entre_maquinas && !('bloqueada' in feito) && feito.etapas.some(etapa => etapa.fim > etapa.inicio)) {
       const dividido = tentar(true);
       if (!('bloqueada' in dividido) && (dividido.termino.dia < feito.termino.dia || (dividido.termino.dia === feito.termino.dia && dividido.termino.min < feito.termino.min - 1e-9))) feito = dividido;
     }

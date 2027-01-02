@@ -14,6 +14,18 @@ function Tela() {
   return <FichaProducaoEditor ficha={ficha} onChange={setFicha} materias={[]} maquinas={[]} unidadeDoProdutoAtual="un" camposProcesso={<input aria-label="Observações do processo" />} />;
 }
 describe('navegação da ficha de produção', () => {
+  it('permite marcar e desmarcar a proteção de qualidade e preserva ao navegar', async () => {
+    await act(async () => { render(<Tela />); });
+    const opcao = screen.getByRole('checkbox', { name: 'Não dividir a OP entre máquinas (preservar qualidade)' });
+    expect(opcao).not.toBeChecked();
+    fireEvent.click(opcao);
+    expect(opcao).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo: Materiais' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(opcao).toBeChecked();
+    fireEvent.click(opcao);
+    expect(opcao).not.toBeChecked();
+  });
   it('mantém o Simulador separado das cinco etapas de criação', async () => {
     await act(async () => { render(<Tela />); });
     const etapas = screen.getByRole('navigation', { name: 'Etapas da ficha de produção' });
