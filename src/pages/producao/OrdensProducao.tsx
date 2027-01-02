@@ -132,13 +132,13 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
   return (
     <div className="min-w-0 space-y-3" data-testid="ordens-producao">
       {!unified && <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">{rotina ? "Histórico de ordens" : "Ordens de produção"}</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>
+        {rotina ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">Progresso, previsão e situação de todas as ordens.</p> : <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="h-4 w-4" /></span><div className="min-w-0"><h2 className="text-base font-semibold">Ordens de produção</h2><p className="text-xs text-muted-foreground">Criação, progresso e controle das ordens.</p></div></div>}
         <div className="flex flex-wrap items-center gap-1.5">
           <Dialog><DialogTrigger asChild><Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs"><Info className="h-3.5 w-3.5" />Ajuda e legenda</Button></DialogTrigger>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg"><DialogHeader><DialogTitle>Ordens de produção: ajuda e legenda</DialogTitle><DialogDescription>Entenda os sinais e o caminho de cada ordem.</DialogDescription></DialogHeader>
               <div className="space-y-4 text-sm">
                 <section className="space-y-2"><h3 className="font-semibold">Situações</h3>{Object.entries(STATUS_VISUAL).map(([id, st]) => <div key={id} className="flex items-start gap-2"><Chip tom={st.tom}>{st.rotulo}</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">{id === "aberta" ? "Ordem criada, ainda não iniciada." : id === "em_producao" ? "Produção em andamento." : id === "concluida" ? "Ordem finalizada." : "Ordem cancelada."}</p></div>)}<div className="flex items-start gap-2"><Chip tom="ruim">Previsão vencida</Chip><p className="min-w-0 flex-1 text-xs text-muted-foreground">Ordem aberta ou em produção com previsão anterior a hoje.</p></div></section>
-                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova Ordem em O que produzir e siga as etapas: produto, motivo e entrega.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida no Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, conclua no Apontamento para registrar a entrada no estoque.</li></ol></section>
+                <section className="space-y-2 border-t pt-3"><h3 className="font-semibold">Como usar</h3><ol className="list-inside list-decimal space-y-2 text-xs text-muted-foreground"><li>Use Nova Ordem em O que produzir e siga as etapas: produto, motivo e entrega.</li><li>Veja a previsão e ajuste a sequência em O que produzir.</li><li>Registre a quantidade produzida em Rotina do Dia → Apontamento ou na Rotina do Setor.</li><li>Com tudo produzido, use Concluir ordem no Apontamento para registrar a entrada no estoque.</li></ol></section>
                 <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">A barra indica a quantidade produzida em relação à planejada. Perda mostra a quantidade registrada como perda; 100% produzido não substitui a conclusão da ordem.</p>
               </div>
             </DialogContent>
@@ -246,7 +246,7 @@ export default function OrdensProducao({ embedded = false, unified = false, roti
                     <SelectContent>{STATUS.filter(([v]) => v !== "concluida" || o.status === "concluida").map(([v, t]) => <SelectItem key={v} value={v}>{t}</SelectItem>)}</SelectContent>
                   </Select>
                 </label>
-                {emAndamento(o) && <Button size="sm" variant="outline" className="h-8 gap-1.5 bg-background text-xs" asChild><Link to="/producao/apontamento"><PlayCircle className="h-3.5 w-3.5" />Apontar e concluir</Link></Button>}
+                {emAndamento(o) && <Button size="sm" variant="outline" className="h-8 gap-1.5 bg-background text-xs" asChild><Link to={`/producao/encarregado?aba=rotina&ver=historico&op=${o.id}`}><PlayCircle className="h-3.5 w-3.5" />Apontar</Link></Button>}
               </div>
             </CardContent>
           </Card>

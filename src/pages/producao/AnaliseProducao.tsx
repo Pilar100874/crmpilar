@@ -96,7 +96,7 @@ export default function AnaliseProducao() {
     {!valido && <Vazio>Escolha um período de até um ano, com a data final depois da inicial.</Vazio>}
     {valido && isLoading && <Carregando />}
     {valido && isError && <ErroCarga>Não foi possível carregar a análise deste período.</ErroCarga>}
-    {dados && total && !dados.producao.length && <EstadoVazio icone={ChartColumn} titulo="Nenhum apontamento neste período" acao={<Button size="sm" asChild><Link to="/producao/apontamento">Fazer o apontamento</Link></Button>}>A análise é montada com os apontamentos diários. Amplie o período, limpe os filtros ou comece a apontar a produção.</EstadoVazio>}
+    {dados && total && !dados.producao.length && <EstadoVazio icone={ChartColumn} titulo="Nenhum apontamento neste período" acao={<Button size="sm" asChild><Link to="/producao/encarregado?aba=rotina&ver=historico">Fazer o apontamento</Link></Button>}>A análise é montada com os apontamentos diários. Amplie o período, limpe os filtros ou comece a apontar a produção.</EstadoVazio>}
 
     {dados && total && !!dados.producao.length && <>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1" data-testid="analise-resumo">

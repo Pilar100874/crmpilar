@@ -163,7 +163,7 @@ export default function SetorProducao() {
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 flex-1 text-xs text-muted-foreground">Produzido {qtd(o.quantidade_produzida)} de {qtd(o.quantidade)} · perda {qtd(o.quantidade_perda)}</p>
                   {Number(o.quantidade_produzida) > 0 && <Button size="sm" variant="outline" onClick={() => setConcluir(o)}><CheckCircle2 className="mr-1 h-3.5 w-3.5" />Concluir ordem</Button>}</div>
               </div>)}
-              <p className="text-xs text-muted-foreground">Bobinas em máquina e apontamento de outros dias ficam em <Link className="underline" to="/producao/apontamento?aba=bobinas">Apontamento da Produção</Link>.</p>
+              <p className="text-xs text-muted-foreground">Bobinas em máquina e apontamento de outros dias ficam em <Link className="underline" to="/producao/encarregado?aba=rotina&ver=historico&bobinas=1">Rotina do Dia → Apontamento</Link>.</p>
             </CardContent></Card>
           </div>
         </div>

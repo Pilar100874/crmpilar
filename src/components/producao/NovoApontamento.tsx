@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { qtd } from "@/lib/estoque/contexto";
-import { consumoTeorico, metaDoApontamento, MOTIVOS_PERDA, ordensDaMaquina, pendentesParaIniciar } from "@/lib/producao/chaoDeFabrica";
+import { consumoTeorico, metaDoApontamento, MOTIVOS_PERDA, ordensDaMaquina, pendenciaApontamento, pendentesParaIniciar } from "@/lib/producao/chaoDeFabrica";
 import { calendarioDe, fichasDe, restante, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { minutosDoTurno } from "@/lib/producao/planejamento";
 import type { Bobina } from "./BobinasProducao";
@@ -42,11 +42,8 @@ export function NovoApontamento({ dados, dia, bobinas, recarregar, maquinaId, la
 
   const escolherOrdem = (id: string) => { const o = dados.ordens.find(x => x.id === id), fi = o ? fichas[o.produto_id] : undefined; setF({ ...f, ordem: id, bobinas: {}, maquina: maquinaId ?? o?.maquina_id ?? fi?.etapas[0]?.opcoes.find(x => dados.maquinas.some(m => m.id === x.maquina_id))?.maquina_id ?? "" }); };
   const salvar = async () => {
-    if (!ordem) return toast.error("Escolha a ordem de produção");
-    if (!f.maquina) return toast.error("Escolha a máquina");
-    if (!(boa + perda > 0)) return toast.error("Informe a quantidade produzida ou a perda");
-    if (perda > 0 && !f.motivo) return toast.error("Informe o motivo da perda");
-    if (pendentes.length) return toast.error("Confira as matérias-primas no local antes de iniciar a produção");
+    const erro = pendenciaApontamento({ temOrdem: !!ordem, maquinaId: f.maquina, boa, perda, motivoPerda: f.motivo, materiasPendentes: pendentes.length });
+    if (erro || !ordem) return toast.error(erro ?? "Escolha a ordem de produção");
     setSalvando(true);
     const { error } = await sb.from("producao_apontamentos").insert({ ordem_id: ordem.id, maquina_id: f.maquina, data: dia, quantidade_boa: boa, quantidade_perda: perda, motivo_perda: perda > 0 ? f.motivo : null, minutos_trabalhados: minutos > 0 ? minutos : null, meta_quantidade: meta, operadores: f.pessoas, observacoes: f.obs.trim() || null });
     let erroUso = null;
@@ -56,7 +53,7 @@ export function NovoApontamento({ dados, dia, bobinas, recarregar, maquinaId, la
     }
     setSalvando(false);
     if (error) return toast.error(mensagemErro(error, "Não foi possível salvar o apontamento"));
-    if (erroUso) toast.error("O apontamento foi salvo, mas o uso da bobina não. Lance o uso na aba Bobinas."); else toast.success("Apontamento salvo");
+    if (erroUso) toast.error("O apontamento foi salvo, mas o uso da bobina não. Lance o uso em Bobinas em máquina."); else toast.success("Apontamento salvo");
     setF({ ...vazio, maquina: maquinaId ?? "", pessoas: f.pessoas }); setPasso(0); recarregar();
   };
 

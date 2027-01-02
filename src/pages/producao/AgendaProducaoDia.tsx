@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Lock, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, ClipboardPen, History, Lock, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -8,6 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/components/producao/comum";
+import { ApontamentoOrdens } from "@/components/producao/ApontamentoOrdens";
 import { AuxiliarDepoisDialog } from "@/components/producao/AuxiliarDepoisDialog";
 import { CompletarEquipeDialog } from "@/components/producao/CompletarEquipeDialog";
 import { DiasRotinaDialog } from "@/components/producao/DiasRotinaDialog";
@@ -42,7 +43,7 @@ const VISOES = [
   ["maquinas", "Produção", Cog],
   ["pessoas", "Equipe", Users],
   ["materias", "Matéria-prima", Boxes],
-  ["historico", "Ordens", Factory],
+  ["historico", "Apontamento", ClipboardPen],
 ] as const;
 /** Old bookmarks and buttons land in the combined view that now contains the same tools. */
 const VISOES_ANTIGAS: Record<string, string> = { conferencia: "materias", ficha: "historico", equipe: "historico" };
@@ -62,13 +63,14 @@ function BarraCiclo({ partes }: { partes: { tipo: TipoFase; minutos: number }[] 
 
 /** Production agenda as a screen of its own: one day at a time, with the whole cycle of machines, cleaning, people and raw materials. */
 export default function AgendaProducaoDia({ embedded = false }: { embedded?: boolean }) {
-  const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar } = useDadosProducao();
+  const { data, isLoading, isError, estabelecimentoId, usuarioId, recarregar, recarregarAposProducao } = useDadosProducao();
   const [params, setParams] = useSearchParams(), hoje = hojeIso();
   const navegar = useNavigate();
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null);
   const [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
   const [excluirAuxilio, setExcluirAuxilio] = useState<AuxilioAdiadoProducao | null>(null);
   const [gerenciarDias, setGerenciarDias] = useState(false);
+  const [historicoAberto, setHistoricoAberto] = useState(!!params.get("situacao") || !!params.get("busca"));
   const [fichaAberta, setFichaAberta] = useState(params.get("ver") === "ficha");
   const [acompanhamentoAberto, setAcompanhamentoAberto] = useState(params.get("ver") === "equipe");
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
@@ -98,6 +100,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     if (verParam === "ficha") setFichaAberta(true);
     if (verParam === "equipe") setAcompanhamentoAberto(true);
   }, [verParam]);
+  const itensDoPlano = useCallback((d: string) => base?.agenda.dias.find(x => x.dia === d)?.colaboradores.flatMap(c => c.itens) ?? [], [base]);
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   // The release gate always looks at the whole day, whatever sector is being shown.
   const cicloGeral = useMemo(() => (!doSetor ? ciclo : base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes) : null), [doSetor, ciclo, base, data, dia]);
@@ -153,13 +156,17 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
           </Select>}
         </div>
     <TabsContent value="historico" className="space-y-3">
-      <OrdensProducao embedded rotina />
+      <ApontamentoOrdens dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} recarregar={recarregar} recarregarAposProducao={recarregarAposProducao} itensDoPlano={itensDoPlano} maquinasDoSetor={doSetor} />
+      <details open={historicoAberto} onToggle={e => setHistoricoAberto(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-historico-ordens">
+        <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><History className="h-4 w-4 shrink-0 text-primary" />Histórico de ordens</summary>
+        <div className="border-t p-3">{historicoAberto && <OrdensProducao embedded rotina />}</div>
+      </details>
       <details open={fichaAberta} onToggle={e => setFichaAberta(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-ficha-completa">
         <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><FileText className="h-4 w-4 shrink-0 text-primary" />Ficha completa da sequência</summary>
         <div className="border-t p-3">{fichaAberta && <FichaSequenciaProducao dados={data} hoje={hoje} />}</div>
       </details>
       <details open={acompanhamentoAberto} onToggle={e => setAcompanhamentoAberto(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-trocar-equipe">
-        <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><UserRound className="h-4 w-4 shrink-0 text-primary" />Ajustar escala e acompanhar apontamentos</summary>
+        <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><UserRound className="h-4 w-4 shrink-0 text-primary" />Ajustar escala e acompanhar metas</summary>
         <div className="border-t p-3">{acompanhamentoAberto && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</div>
       </details>
     </TabsContent>

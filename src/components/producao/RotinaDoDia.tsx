@@ -297,7 +297,7 @@ export function RotinaDoDia({ dados, hoje, estabelecimentoId, usuarioId, recarre
       </CardContent></Card>
 
       {aprovacao && <Card className={CARTAO_ROTINA}><CardContent className="space-y-3 p-3 [&>div:first-child]:-mx-3 [&>div:first-child]:-mt-3 [&>div:first-child]:border-b [&>div:first-child]:border-border/50 [&>div:first-child]:bg-muted/30 [&>div:first-child]:px-3 [&>div:first-child]:py-2.5" data-testid="rotina-fechamento">
-        <Titulo lado={<Button size="sm" asChild><Link to={`/producao/apontamento?data=${dia}`}><ClipboardPen className="mr-1 h-4 w-4" />Apontar produção e perda</Link></Button>}>Apontamentos do dia</Titulo>
+        <Titulo lado={<Button size="sm" asChild><Link to={`/producao/encarregado?aba=rotina&ver=historico&data=${dia}`}><ClipboardPen className="mr-1 h-4 w-4" />Apontar produção e perda</Link></Button>}>Apontamentos do dia</Titulo>
         <p className="text-xs text-muted-foreground">Ao fim de cada serviço, informe o produzido, a perda e quem trabalhou.</p>
         {!fechamento.length ? <Vazio>A sequência aprovada não tinha itens.</Vazio> : fechamento.map(l => <div key={l.ordemId + l.maquinaId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border p-2" data-testid="rotina-fechamento-linha">
           <p className="min-w-0 flex-1 basis-52 text-sm"><strong>OP nº {l.numero}</strong> · {nomes.produto(l.produtoId)}<span className="block text-xs text-muted-foreground">{nomes.maquina(l.maquinaId)}</span></p>

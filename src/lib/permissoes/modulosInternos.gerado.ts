@@ -246,16 +246,6 @@ export const MODULOS_INTERNOS_GERADOS: Record<string, ModuloInternoGerado[]> = {
       "label": "Ajuste de Imagem em Lote"
     }
   ],
-  "Apontamento da Produção": [
-    {
-      "id": "dia",
-      "label": "Apontamento do dia"
-    },
-    {
-      "id": "bobinas",
-      "label": "Bobinas em máquina{!!bobinas.filter(b => !b.retirada_em).length && }"
-    }
-  ],
   "Produção Rotina do Setor": [
     {
       "id": "hoje",

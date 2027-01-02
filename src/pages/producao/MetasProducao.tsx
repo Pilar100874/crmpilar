@@ -40,13 +40,13 @@ export default function MetasProducao() {
       </div>} />
     <ComoUsar id="metas" passos={[
       { titulo: "De onde vem a meta", texto: "Da capacidade da máquina na ficha do produto, multiplicada pelas horas trabalhadas no apontamento." },
-      { titulo: "De onde vem o produzido", texto: "Dos apontamentos do dia, feitos no Apontamento ou na Rotina do Setor." },
+      { titulo: "De onde vem o produzido", texto: "Dos apontamentos do dia, feitos em Rotina do Dia → Apontamento ou na Rotina do Setor." },
       { titulo: "Como ler as cores", texto: "Verde: bateu a meta. Amarelo: acima de 80%. Vermelho: abaixo de 80%." },
       { titulo: "Para ver um período", texto: "Use a Análise da Produção para comparar semanas, setores e máquinas." },
     ]} />
     {isLoading && <Carregando />}
     {isError && <ErroCarga>Não foi possível carregar os apontamentos deste dia.</ErroCarga>}
-    {apontamentos && !resumo.length && <EstadoVazio icone={Target} titulo="Nenhum apontamento neste dia" acao={<Button size="sm" asChild><Link to="/producao/apontamento">Fazer o apontamento do dia</Link></Button>}>As metas aparecem aqui assim que a produção do dia for apontada.</EstadoVazio>}
+    {apontamentos && !resumo.length && <EstadoVazio icone={Target} titulo="Nenhum apontamento neste dia" acao={<Button size="sm" asChild><Link to="/producao/encarregado?aba=rotina&ver=historico">Fazer o apontamento do dia</Link></Button>}>As metas aparecem aqui assim que a produção do dia for apontada.</EstadoVazio>}
     {!!resumo.length && <>
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="metas-resumo">
         <Indicador icone={Target} rotulo="Meta do dia" valor={qtd(total.meta)} tom="primario" />

@@ -197,7 +197,6 @@ export const menuItems: MenuItem[] = [
     icon: LucideIcons.Factory,
     subItems: [
       { id: "Mesa do Encarregado", title: "Mesa do Encarregado", url: "/producao/encarregado", icon: LucideIcons.ClipboardList },
-      { id: "Apontamento da Produção", title: "Apontamento da Produção", url: "/producao/apontamento", icon: LucideIcons.ClipboardPen },
       { id: "Metas de Produção", title: "Metas de Produção", url: "/producao/metas", icon: LucideIcons.Target },
       { id: "Análise da Produção", title: "Análise da Produção", url: "/producao/analise", icon: LucideIcons.ChartColumn },
       { id: "Produção Modo TV", title: "Produção — Modo TV", url: "/producao/tv", icon: LucideIcons.Tv },

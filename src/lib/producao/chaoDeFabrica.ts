@@ -45,6 +45,16 @@ export function requisicoesDaOrdem(o: OrdemPlanejada, antecedenciaHoras: number,
 /** Production only starts when every requested raw material was checked at the machine. */
 export const pendentesParaIniciar = <T extends { status: string }>(requisicoes: T[]) => requisicoes.filter(r => r.status === 'solicitada' || r.status === 'entregue');
 
+/** What still stops a production note from being saved, in the order the form is filled; shared by every note form. */
+export function pendenciaApontamento(a: { temOrdem: boolean; maquinaId: string; boa: number; perda: number; motivoPerda: string; materiasPendentes: number }): string | null {
+  if (!a.temOrdem) return 'Escolha a ordem de produção';
+  if (!a.maquinaId) return 'Escolha a máquina';
+  if (a.materiasPendentes > 0) return 'Confira as matérias-primas no local antes de iniciar a produção';
+  if (!(a.boa + a.perda > 0) || a.boa < 0 || a.perda < 0) return 'Informe a quantidade produzida ou a perda';
+  if (a.perda > 0 && !a.motivoPerda) return 'Informe o motivo da perda';
+  return null;
+}
+
 /** Day goal of a note: what the machine should make of that product in the minutes worked. */
 export function metaDoApontamento(f: FichaProducao | undefined, maquinaId: string, minutos: number): number | null {
   const capacidades = (f?.etapas ?? []).flatMap(e => e.opcoes.filter(o => o.maquina_id === maquinaId).map(o => o.capacidade_minuto));
