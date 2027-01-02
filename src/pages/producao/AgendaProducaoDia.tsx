@@ -33,7 +33,6 @@ const FASES: Record<TipoFase, { rotulo: string; cor: string }> = {
   producao: { rotulo: "Produção", cor: "bg-primary" },
   limpeza: { rotulo: "Limpeza", cor: "bg-success" },
 };
-const ORDEM_FASES = Object.keys(FASES) as TipoFase[];
 const SITUACAO: Record<SituacaoMateria, { rotulo: string; tom: "bom" | "aviso" | "ruim" | "neutro" }> = {
   conferida: { rotulo: "Conferida na máquina", tom: "bom" }, entregue: { rotulo: "Entregue, falta conferir", tom: "aviso" },
   solicitada: { rotulo: "Solicitada ao estoque", tom: "aviso" }, nao_solicitada: { rotulo: "Ainda não solicitada", tom: "neutro" }, sem_saldo: { rotulo: "Saldo não cobre o dia", tom: "ruim" },
@@ -50,17 +49,14 @@ const VISOES_ANTIGAS: Record<string, string> = { conferencia: "materias", ficha:
 const VISOES_SEM_DIA = new Set(["historico"]);
 const DIAS_PARA_CONSULTA = 7;
 
-/** Coloured bar of where the minutes of a piece of work go, with the legend underneath when asked. */
-function BarraCiclo({ partes, legenda }: { partes: { tipo: TipoFase; minutos: number }[]; legenda?: boolean }) {
+/** Coloured bar of where the minutes of a piece of work go. */
+function BarraCiclo({ partes }: { partes: { tipo: TipoFase; minutos: number }[] }) {
   const total = partes.reduce((s, p) => s + p.minutos, 0);
   if (!total) return null;
   return <div className="min-w-0 space-y-1.5" data-testid="barra-ciclo">
     <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={partes.map(p => `${FASES[p.tipo].rotulo} ${duracao(p.minutos)}`).join(", ")}>
       {partes.filter(p => p.minutos > 0).map((p, i) => <span key={`${p.tipo}-${i}`} className={FASES[p.tipo].cor} style={{ width: `${(p.minutos / total) * 100}%` }} />)}
     </div>
-    {legenda && <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {ORDEM_FASES.map(t => { const min = partes.filter(p => p.tipo === t).reduce((s, p) => s + p.minutos, 0); return <span key={t} className="inline-flex items-center gap-1"><span className={cn("h-2 w-2 rounded-full", FASES[t].cor)} />{FASES[t].rotulo}: <b className="font-medium text-foreground">{min ? duracao(min) : "—"}</b></span>; })}
-    </div>}
   </div>;
 }
 
@@ -140,13 +136,13 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const ordem = (id: string) => data.ordens.find(o => o.id === id)!;
   const unidade = (id: string) => data.produzidos.find(p => p.id === id)?.unidade ?? "un";
   const semMaterial = ciclo?.materiais.filter(m => m.situacao === "sem_saldo").length ?? 0, equipeIncompleta = ciclo?.itens.filter(i => i.faltamPessoas > 0).length ?? 0;
-  const partesDoDia = ciclo ? ORDEM_FASES.map(tipo => ({ tipo, minutos: ciclo.tempos[tipo] })) : [];
   const limpezaDoDia = ciclo ? ciclo.tempos.limpeza + ciclo.maquinas.reduce((s, m) => s + m.limpezaFimDia, 0) : 0;
   const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
   const usaDia = !VISOES_SEM_DIA.has(visao);
   const liberacaoHoje = liberacaoDeHoje(data, hoje);
   // Today is only settled once the daily opening was done; future days only need their adjustments.
   const diaPronto = !!pendencias?.liberavel && (dia !== hoje || !!liberacaoHoje);
+  const liberacaoCompacta = diaPronto && dia !== hoje;
   const abrirAbertura = () => setParams(p => { const n = new URLSearchParams(p); n.set("abertura", "1"); n.delete("dia"); return n; }, { replace: true });
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
@@ -189,14 +185,16 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
       </div>
       {pendencias && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
-        <section className={cn("space-y-2 rounded-xl border-2 p-3", diaPronto ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel} data-liberado={diaPronto}>
-          <div className="flex flex-wrap items-start gap-2">
-            <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", diaPronto ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{diaPronto ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
+        <section className={cn("rounded-xl border", diaPronto ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5", liberacaoCompacta ? "space-y-1.5 px-2.5 py-2" : "space-y-2 border-2 p-3")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel} data-liberado={diaPronto}>
+          <div className={cn("flex flex-wrap gap-2", liberacaoCompacta ? "items-center" : "items-start")}>
+            {liberacaoCompacta
+              ? <CircleCheck className="h-4 w-4 shrink-0 text-success" />
+              : <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", diaPronto ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{diaPronto ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>}
             <div className="min-w-0 flex-1 basis-56">
-              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção liberada" : "Tudo pronto para liberar") : "Dia pronto para produzir") : dia === hoje ? "Antes de liberar: complete os ajustes" : "Prepare este dia com antecedência"}</h2>
-              <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
+              <h2 className={cn("text-sm font-semibold", liberacaoCompacta ? "text-success" : "sm:text-base")}>{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção liberada" : "Tudo pronto para liberar") : "Dia pronto para produzir") : dia === hoje ? "Antes de liberar: complete os ajustes" : "Prepare este dia com antecedência"}</h2>
+              {!liberacaoCompacta && <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
                 ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. A sequência está na TV.` : "Conclua a abertura para enviar a sequência à TV.") : "Equipes e atividades conferidas. A liberação acontece na abertura do próprio dia."
-                : dia === hoje ? "Resolva os itens abaixo para liberar a produção." : "Resolva os itens abaixo. Você ainda poderá alterar tudo no dia."}</p>
+                : dia === hoje ? "Resolva os itens abaixo para liberar a produção." : "Resolva os itens abaixo. Você ainda poderá alterar tudo no dia."}</p>}
             </div>
             {dia === hoje && !liberacaoHoje && <Button size="sm" className="h-8 shrink-0" onClick={abrirAbertura} data-testid="liberacao-fazer-abertura"><CircleCheck className="mr-1 h-3.5 w-3.5" />Fazer a abertura</Button>}
           </div>
@@ -228,11 +226,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
           </ul>}
         </section>
       )}
-      <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" data-testid="agenda-tempos">
-        <Titulo lado={!!ciclo.trocasBobina && <Chip>{ciclo.trocasBobina} troca(s) de bobina</Chip>}><Clock className="mr-1 inline h-4 w-4 text-primary" />Tempo de trabalho do dia</Titulo>
-        <BarraCiclo partes={partesDoDia} legenda />
-      </section>
-
 
         <TabsContent value="maquinas" className="space-y-3">
           {!ciclo.maquinas.length && <EstadoVazio icone={CalendarDays} titulo="Nenhuma máquina com produção agendada neste dia" acao={<div className="flex flex-wrap justify-center gap-2"><Button size="sm" onClick={() => mudar("ver", "pessoas")}>Ver pessoas com tempo livre</Button><Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button></div>}>Defina atividades na aba Equipe ou lance uma Nova Ordem.</EstadoVazio>}
