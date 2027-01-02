@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { closestCenter, DndContext, DragEndEvent, DragOverlay, MouseSensor, pointerWithin, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection } from "@dnd-kit/core";
-import { Boxes, Check, ClipboardList, Clock, ExternalLink, Eye, Factory, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ClipboardList, Clock, ExternalLink, Eye, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Chip, duracao, mensagemErro, nomesDe, numero, sb } from "@/components/producao/comum";
+import { Chip, duracao, mensagemErro, nomesDe, sb } from "@/components/producao/comum";
 import { DefinirTempoLivreDialog } from "@/components/producao/DefinirTempoLivreDialog";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { fichasDe, type AtividadeRotinaProducao, type DadosProducao, type ServicoAvulsoProducao } from "@/lib/producao/dadosProducao";
-import { PRAZO_REPOSICAO_DIAS } from "@/lib/producao/geracaoAutomatica";
-import { MOTIVO_QUALIDADE_MAQUINA, somarDias } from "@/lib/producao/planejamento";
+import { MOTIVO_QUALIDADE_MAQUINA } from "@/lib/producao/planejamento";
 import { calcularAjusteAtividade, destinoDaCessao, fimAtividadeComIntervalo, horaDeMinutos, horasDoTurno, limitesDoTurno, minutosDeHora, montarLinhaDoTempo, partesAtividade, podeAgendar, posicaoBlocoNoTurno, rotuloPapelNaOp, type BlocoAgendaVisual, type BordaAtividade, type ParteAtividade } from "@/lib/producao/agendaVisualTempoLivre";
-import { capacidadeTurnoDia, estoquesMinimosAdiantaveis, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type EstoqueMinimoAdiantavel, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
+import { capacidadeTurnoDia, pessoasDaRotinaPorSetor, setorDaAtividade, setoresDaPessoaNaRotina, type OcupacaoPessoaDia } from "@/lib/producao/tempoLivreRotina";
 import { pessoasDaProducao } from "@/lib/producao/rotinaDoDia";
 import { cn } from "@/lib/utils";
 import { candidatosTrocaAuxiliar, candidatosTrocaOperador, registrosTrocaOperador } from "@/lib/producao/trocaAuxiliar";
@@ -147,9 +146,6 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   ]), [dados]);
   const mobile = useIsMobile();
   const servicosAtivos = useMemo(() => (dados.servicosAvulsos ?? []).filter(s => s.ativo), [dados.servicosAvulsos]);
-  const adiantaveis = useMemo(() => estoquesMinimosAdiantaveis(dados), [dados]);
-  const fichas = useMemo(() => fichasDe(dados), [dados]);
-  const [modo, setModo] = useState<"agenda" | "minimo" | "ordem">("agenda");
   const [servicoEscolhido, setServicoEscolhido] = useState<string | null>(null);
   const [setorVisual, setSetorVisual] = useState(setorId ?? "todos");
   const [setorDestino, setSetorDestino] = useState(setorId ?? "");
@@ -164,7 +160,6 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
   useEffect(() => { setOpSelecionada(null); }, [dia]);
   useEffect(() => { if (opSelecionada) painelOpRef.current?.scrollIntoView({ block: "nearest" }); }, [opSelecionada]);
   const [excluir, setExcluir] = useState<AtividadeRotinaProducao | null>(null);
-  const [quantidades, setQuantidades] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
   const [arrastando, setArrastando] = useState("");
   const [interacao, setInteracao] = useState<InteracaoAtividade | null>(null);
@@ -394,48 +389,16 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
     setExcluir(null); setEdicao(null); recarregar();
   };
 
-  const adiantar = async (item: EstoqueMinimoAdiantavel) => {
-    const chave = `${item.produtoId}:${item.unidadeId}`;
-    const quantidade = numero(quantidades[chave] ?? String(item.sugerido));
-    if (!(quantidade > 0)) return toast.error("Informe uma quantidade maior que zero");
-    setSalvando(true);
-    const prazo = somarDias(hoje, PRAZO_REPOSICAO_DIAS);
-    const { error } = await sb.from("producao_ordens").insert({
-      estabelecimento_id: estabelecimentoId, produto_id: item.produtoId, quantidade, data_prevista: prazo, data_necessaria: prazo,
-      motivo: "reposicao_estoque", motivo_detalhe: `${item.detalhe} · adiantado na rotina do dia`, reposicao_unidade_id: item.unidadeId,
-      unidade_id: fichas[item.produtoId]?.unidade_id ?? null, observacoes: "Reposição de estoque mínimo adiantada para ocupar tempo livre na Rotina do Dia", usuario_id: usuarioId,
-    });
-    setSalvando(false);
-    if (error) return toast.error(mensagemErro(error, "Não foi possível criar a ordem de reposição"));
-    toast.success(`Ordem criada para ${nomes.produto(item.produtoId)} — recalculando a rotina`);
-    recarregar();
-  };
-
   return <section className="min-w-0 space-y-3 rounded-xl border border-primary/30 bg-card p-3 shadow-sm" data-testid="planejar-tempo-livre-rapido">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Clock className="h-4 w-4" /></span>
-        <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">Tempo livre da equipe</h2><p className="text-xs text-muted-foreground">{pessoasVisuais.length} pessoa(s) · {duracao(totalMinutosLivres)} livre(s) · arraste ou toque para definir os horários</p></div>
+        <div className="min-w-0"><h2 className="text-sm font-semibold text-foreground">Tempo livre da equipe</h2><p className="text-xs text-muted-foreground">{pessoasVisuais.length} pessoa(s) · {duracao(totalMinutosLivres)} livre(s)</p></div>
       </div>
       <Button size="sm" variant="outline" className="h-8 text-xs" asChild><Link to="/producao/servicos">Cadastrar serviços<ExternalLink className="ml-1 h-3.5 w-3.5" /></Link></Button>
     </div>
 
-    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-      <button type="button" onClick={() => setModo("agenda")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "agenda" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><ClipboardList className="h-4 w-4 shrink-0" />Atividades e horários</button>
-      <button type="button" onClick={() => setModo("minimo")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "minimo" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><Boxes className="h-4 w-4 shrink-0" />Adiantar estoque ({adiantaveis.length})</button>
-      <button type="button" onClick={() => setModo("ordem")} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium", modo === "ordem" ? "border-primary bg-primary/10 text-primary" : "bg-muted/30 hover:bg-muted/60")}><Factory className="h-4 w-4 shrink-0" />Nova Ordem</button>
-    </div>
-
-    {modo === "minimo" && <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
-      {!adiantaveis.length ? <p className="py-2 text-center text-xs text-muted-foreground">Todos os produtos abaixo do estoque mínimo já possuem ordem ou atingiram o limite automático.</p> : <div className="grid gap-2 sm:grid-cols-2">{adiantaveis.map(item => {
-        const chave = `${item.produtoId}:${item.unidadeId}`, un = dados.produzidos.find(p => p.id === item.produtoId)?.unidade ?? "un";
-        return <div key={chave} className="space-y-1.5 rounded-lg border bg-background p-2.5"><div className="flex items-start justify-between gap-1.5"><div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold">{nomes.produto(item.produtoId)}</p><p className="text-[11px] text-muted-foreground">{nomes.unidade(item.unidadeId)} · {item.detalhe}</p></div><Chip tom="aviso">{item.percentualAtual}%</Chip></div><div className="flex items-center gap-1.5"><Input className="h-8 w-24 text-xs" inputMode="decimal" aria-label={`Quantidade de ${nomes.produto(item.produtoId)}`} value={quantidades[chave] ?? String(item.sugerido)} onChange={e => setQuantidades(q => ({ ...q, [chave]: e.target.value }))} /><Button size="sm" className="h-8 flex-1 text-xs" disabled={salvando} onClick={() => adiantar(item)}><Plus className="mr-1 h-3.5 w-3.5" />Adiantar ({qtd(numero(quantidades[chave] ?? String(item.sugerido)) || item.sugerido)} {un})</Button></div></div>;
-      })}</div>}
-    </div>}
-
-    {modo === "ordem" && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3"><p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Crie uma ordem avulsa; o sistema encaixa a produção no tempo livre.</p><Button size="sm" asChild><Link to="/producao/encarregado?aba=producao&novo=1"><Plus className="mr-1 h-4 w-4" />Abrir Nova Ordem</Link></Button></div>}
-
-    {modo === "agenda" && <>
+    <>
       <DndContext sensors={sensores} collisionDetection={detectarDestinoAgenda} onDragStart={e => { const d = e.active.data.current as any; setArrastando(d?.servicoId === "ceder" ? "Ceder funcionário" : d?.servicoId === "avulso" ? "Outra atividade" : servicosAtivos.find(s => s.id === d?.servicoId)?.nome ?? "Atividade"); }} onDragCancel={() => setArrastando("")} onDragEnd={aoTerminarArraste}>
       <div className="space-y-2 rounded-lg border bg-muted/20 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1"><p className="text-xs font-medium">Arraste uma atividade para a agenda <span className="font-normal text-muted-foreground">ou toque nela e depois no horário</span></p>{servicoEscolhido && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setServicoEscolhido(null)}><X className="mr-1 h-3 w-3" />Limpar seleção</Button>}</div>
@@ -554,7 +517,7 @@ export function PlanejarTempoLivreRapido({ dados, dia, hoje, estabelecimentoId, 
         </div>
         <DragOverlay dropAnimation={null} className="pointer-events-none" style={{ touchAction: "none" }}>{arrastando ? <div className="flex items-center gap-2 rounded-lg border border-info/50 bg-info/15 px-3 py-2 text-xs font-medium text-info shadow-lg"><GripVertical className="h-4 w-4" />{arrastando}</div> : null}</DragOverlay>
       </DndContext>
-    </>}
+    </>
 
     <DefinirTempoLivreDialog aberto={!!nova} aoFechar={() => setNova(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} funcionarioId={nova?.funcionarioId ?? null} minutosLivres={pessoasVisuais.find(p => p.id === nova?.funcionarioId)?.minutosLivres ?? 0} horaInicio={nova?.horaInicio ?? null} servicoInicial={nova?.servicoInicial} setorInicial={destinoAtual} pessoa={pessoasVisuais.find(p => p.id === nova?.funcionarioId)} recarregar={() => { setNova(null); recarregar(); }} />
     <DeleteConfirmDialog open={!!excluir} onOpenChange={open => !open && setExcluir(null)} onConfirm={removerAtividade} title="Remover atividade da rotina?" description={excluir ? `A atividade “${excluir.titulo}” será removida da agenda de ${nomes.pessoa(excluir.funcionario_id)}.` : ""} confirmLabel="Remover" loadingLabel="Removendo..." isLoading={salvando} />
