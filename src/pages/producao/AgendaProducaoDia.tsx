@@ -45,7 +45,7 @@ const VISOES = [
   ["historico", "Ordens", Factory],
 ] as const;
 /** Old bookmarks and buttons land in the combined view that now contains the same tools. */
-const VISOES_ANTIGAS: Record<string, string> = { conferencia: "materias", ficha: "historico", equipe: "pessoas" };
+const VISOES_ANTIGAS: Record<string, string> = { conferencia: "materias", ficha: "historico", equipe: "historico" };
 const VISOES_SEM_DIA = new Set(["historico"]);
 const DIAS_PARA_CONSULTA = 7;
 
@@ -70,7 +70,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const [excluirAuxilio, setExcluirAuxilio] = useState<AuxilioAdiadoProducao | null>(null);
   const [gerenciarDias, setGerenciarDias] = useState(false);
   const [fichaAberta, setFichaAberta] = useState(params.get("ver") === "ficha");
-  const [equipeAberta, setEquipeAberta] = useState(params.get("ver") === "equipe");
+  const [acompanhamentoAberto, setAcompanhamentoAberto] = useState(params.get("ver") === "equipe");
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
@@ -96,7 +96,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const visao = VISOES.some(v => v[0] === verParam) ? verParam : VISOES_ANTIGAS[verParam] ?? "maquinas";
   useEffect(() => {
     if (verParam === "ficha") setFichaAberta(true);
-    if (verParam === "equipe") setEquipeAberta(true);
+    if (verParam === "equipe") setAcompanhamentoAberto(true);
   }, [verParam]);
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   // The release gate always looks at the whole day, whatever sector is being shown.
@@ -157,6 +157,10 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
       <details open={fichaAberta} onToggle={e => setFichaAberta(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-ficha-completa">
         <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><FileText className="h-4 w-4 shrink-0 text-primary" />Ficha completa da sequência</summary>
         <div className="border-t p-3">{fichaAberta && <FichaSequenciaProducao dados={data} hoje={hoje} />}</div>
+      </details>
+      <details open={acompanhamentoAberto} onToggle={e => setAcompanhamentoAberto(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-trocar-equipe">
+        <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><UserRound className="h-4 w-4 shrink-0 text-primary" />Ajustar escala e acompanhar apontamentos</summary>
+        <div className="border-t p-3">{acompanhamentoAberto && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</div>
       </details>
     </TabsContent>
 
@@ -253,10 +257,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
             recarregar={recarregar}
           />}
           {!!ciclo.ausentes.length && <section className="space-y-1 rounded-xl border border-warning/40 bg-warning/5 p-3" data-testid="agenda-ausentes"><Titulo><UserX className="mr-1 inline h-4 w-4 text-warning" />Faltas informadas neste dia ({ciclo.ausentes.length})</Titulo><p className="break-words text-sm">{ciclo.ausentes.map(nomes.pessoa).join(", ")}</p></section>}
-          <details open={equipeAberta} onToggle={e => setEquipeAberta(e.currentTarget.open)} className="rounded-xl border bg-card" data-testid="agenda-trocar-equipe">
-            <summary className="flex cursor-pointer items-center gap-2 p-3 text-sm font-semibold"><UserRound className="h-4 w-4 shrink-0 text-primary" />Ajustar escala e acompanhar apontamentos</summary>
-            <div className="border-t p-3">{equipeAberta && <RotinaDoDia modo="acompanhamento" dados={data} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId} recarregar={recarregar} irAba={aba => navegar(`/producao/encarregado?aba=${aba}`)} />}</div>
-          </details>
         </TabsContent>
 
         <TabsContent value="materias" className="space-y-3">
