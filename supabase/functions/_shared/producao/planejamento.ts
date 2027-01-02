@@ -4,7 +4,7 @@ import { calcularProducao, materiasDaEsteira, grupoUnicoCiclado, converterQuanti
  * Finite-capacity production plan. Pure: the same input always yields the same plan, so the supervisor can
  * simulate a change (priority, stop, absence, overtime) and compare it with the current plan before approving.
  */
-export interface CalendarioProducao { horaInicio: string; horaFim: string; intervaloMinutos: number; /** 0 = domingo … 6 = sábado */ diasSemana: number[] }
+export interface CalendarioProducao { horaInicio: string; horaFim: string; intervaloMinutos: number; /** 0 = domingo … 6 = sábado */ diasSemana: number[]; /** Specific dates with production routine disabled (e.g. holidays, shutdowns). */ diasDesativados?: string[]; /** Specific non-working dates explicitly enabled for a regular shift (e.g. working Saturday). */ diasHabilitados?: string[] }
 export type LimpezaQuando = 'fim_ordem' | 'troca_produto' | 'fim_dia';
 export const PESO_CONHECIMENTO: Record<string, number> = { iniciante: 1, basico: 2, intermediario: 3, avancado: 4, instrutor: 5 };
 export interface MaquinaPlano { unidadeId?: string | null; id: string; nome: string; limpezaMinutos: number; limpezaQuando: LimpezaQuando; /** Usuários habilitados a operar a máquina. */ operadores: string[]; /** Knowledge level of each enabled operator, highest first when assigning the machine. */ conhecimento?: Record<string, number> }
@@ -56,6 +56,12 @@ const DIA = 86400000;
 export const somarDias = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * DIA).toISOString().slice(0, 10);
 export const diasEntre = (de: string, ate: string) => Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / DIA);
 export const diaDaSemana = (iso: string) => new Date(iso + 'T00:00:00Z').getUTCDay();
+/** True when the regular shift runs on `data`, honoring explicit per-date overrides before the weekly schedule. */
+export function diaDeTrabalho(c: CalendarioProducao, data: string): boolean {
+  if (c.diasDesativados?.includes(data)) return false;
+  if (c.diasHabilitados?.includes(data)) return true;
+  return c.diasSemana.includes(diaDaSemana(data));
+}
 const minutosDe = (h: string) => { const [a, b] = h.split(':').map(Number); return a * 60 + (b || 0); };
 export const minutosDoTurno = (c: CalendarioProducao) => Math.max(0, minutosDe(c.horaFim) - minutosDe(c.horaInicio) - c.intervaloMinutos);
 /** An order counts as late when it ends after the needed date or cannot be produced at all. */
@@ -84,9 +90,10 @@ export function planejar(e: EntradaPlano): Plano {
   };
   const capacidade = (m: MaquinaPlano, dia: number, operadores: number): { min: number; motivo?: 'operador' } => {
     const data = datas[dia];
+    if (e.calendario.diasDesativados?.includes(data)) return { min: 0 };
     if (e.paradas.some(p => p.maquinaId === m.id && p.inicio <= data && (!p.retorno || data < p.retorno))) return { min: 0 };
     const extra = e.horasExtras.reduce((s, h) => s + (h.data === data && (!h.maquinaId || h.maquinaId === m.id) ? h.minutos : 0), 0);
-    const base = (e.calendario.diasSemana.includes(diaDaSemana(data)) ? turno : 0) + extra;
+    const base = (diaDeTrabalho(e.calendario, data) ? turno : 0) + extra;
     if (base <= 0) return { min: 0 };
     const equipe = equipeDoDia(m, data);
     if (equipe.exige && equipe.pessoas < operadores) return { min: 0, motivo: 'operador' };
@@ -344,7 +351,9 @@ export function sugerirHorasExtras(e: EntradaPlano, opcoes: { maxPorDiaMinutos: 
     const limite = diasEntre(e.hoje, atrasada.fim!);
     let escolhido: HoraExtraPlano | null = null;
     for (let d = 0; d <= limite && !escolhido; d++) {
-      const data = somarDias(e.hoje, d), util = e.calendario.diasSemana.includes(diaDaSemana(data));
+      const data = somarDias(e.hoje, d);
+      if (e.calendario.diasDesativados?.includes(data)) continue;
+      const util = diaDeTrabalho(e.calendario, data);
       if (!util && !(opcoes.incluirSabado && diaDaSemana(data) === 6)) continue;
       const teto = util ? opcoes.maxPorDiaMinutos : turno;
       const ja = [...e.horasExtras, ...extras].reduce((s, h) => s + (h.data === data && (!h.maquinaId || h.maquinaId === etapa.maquinaId) ? h.minutos : 0), 0);

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleCheck, Clock, Lock, RefreshCw, TriangleAlert, Undo2, UserRound, Users, UserX, Wrench, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, CalendarOff, Check, CircleCheck, Clock, Lock, RefreshCw, TriangleAlert, Undo2, UserRound, Users, UserX, Wrench, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { DeleteConfirmDialog } from '@/components/ui/delete-confirm-dialog';
 import { dataBr } from '@/lib/estoque/contexto';
-import { montarEntrada, type DadosProducao } from '@/lib/producao/dadosProducao';
+import { montarEntrada, rotinaAtivaNoDia, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { agendaProducao, cicloDoDia } from '@/lib/producao/agendaProducao';
 import { planejar } from '@/lib/producao/planejamento';
 import { diasDoQuadro } from '@/lib/producao/chaoDeFabrica';
@@ -20,6 +20,7 @@ import { rodarPilotoAutomatico } from '@/hooks/useProducao';
 import { cn } from '@/lib/utils';
 import { AuxiliarDepoisDialog } from './AuxiliarDepoisDialog';
 import { CompletarEquipeDialog } from './CompletarEquipeDialog';
+import { DiasRotinaDialog } from './DiasRotinaDialog';
 import { duracao, mensagemErro, nomesDe, sb } from './comum';
 import { PlanejarTempoLivreRapido } from './PlanejarTempoLivreRapido';
 import { RotinaDoDia } from './RotinaDoDia';
@@ -35,10 +36,10 @@ function DiasDaRotina({ preparo, hoje, atual, liberadoHoje, aoEscolher }: { prep
   return <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6" data-testid="dias-antecipar">{preparo.map(p => {
     const informado = [p.faltas && `${p.faltas} falta(s)`, p.paradas && `${p.paradas} parada(s)`, p.atividades && `${p.atividades} atividade(s)`].filter(Boolean).join(' · ');
     const liberado = p.dia === hoje && liberadoHoje;
-    return <button key={p.dia} type="button" aria-pressed={p.dia === atual} onClick={() => aoEscolher(p.dia)} data-testid={`dia-antecipar-${p.dia}`} className={cn('flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 text-left text-xs transition-colors hover:border-primary/50', p.dia === atual ? 'border-primary bg-primary/10' : 'bg-background')}>
-      <span className="flex min-w-0 items-center justify-between gap-1"><b className="min-w-0 break-words font-semibold capitalize">{p.dia === hoje ? 'Hoje' : new Date(`${p.dia}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} · {dataBr(p.dia).slice(0, 5)}</b>{p.pronto || liberado ? <CircleCheck className="h-3.5 w-3.5 shrink-0 text-success" /> : <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" />}</span>
-      <span className={cn('break-words font-medium', p.pronto || liberado ? 'text-success' : 'text-warning')}>{liberado ? 'Liberado' : p.pronto ? 'Pronto' : `${p.pendencias} ajuste(s) pendente(s)`}</span>
-      <span className="break-words text-[11px] text-muted-foreground">{informado || 'Nada informado ainda'}</span>
+    return <button key={p.dia} type="button" disabled={p.desativado} aria-pressed={p.dia === atual} onClick={() => aoEscolher(p.dia)} data-testid={`dia-antecipar-${p.dia}`} data-desativado={p.desativado ? 'true' : 'false'} className={cn('flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 text-left text-xs transition-colors', p.desativado ? 'cursor-not-allowed border-dashed bg-muted/40 text-muted-foreground opacity-65' : p.dia === atual ? 'border-primary bg-primary/10' : 'bg-background hover:border-primary/50')}>
+      <span className="flex min-w-0 items-center justify-between gap-1"><b className="min-w-0 break-words font-semibold capitalize">{p.dia === hoje ? 'Hoje' : new Date(`${p.dia}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} · {dataBr(p.dia).slice(0, 5)}</b>{p.desativado ? <CalendarOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : p.pronto || liberado ? <CircleCheck className="h-3.5 w-3.5 shrink-0 text-success" /> : <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" />}</span>
+      <span className={cn('break-words font-medium', p.desativado ? 'text-muted-foreground' : p.pronto || liberado ? 'text-success' : 'text-warning')}>{p.desativado ? 'Desativada' : liberado ? 'Liberado' : p.pronto ? 'Pronto' : `${p.pendencias} ajuste(s) pendente(s)`}</span>
+      <span className="break-words text-[11px] text-muted-foreground">{p.desativado ? (p.motivoDesativado || 'Sem produção') : (informado || 'Nada informado ainda')}</span>
     </button>;
   })}</div>;
 }
@@ -59,6 +60,7 @@ export function InicioRotinaDia(props: Props) {
   const [confirmando, setConfirmando] = useState(false);
   const [resumo, setResumo] = useState(''), [salvando, setSalvando] = useState(false);
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null), [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
+  const [gerenciarDias, setGerenciarDias] = useState(false);
   const nomes = nomesDe(dados), pessoas = pessoasDaProducao(dados);
   const info = useMemo(() => ({ faltas, substitutos: {}, paradas, desfazerFaltas: semFaltas, desfazerParadas: semParadas }), [faltas, paradas, semFaltas, semParadas]);
   const calcular = (d: DadosProducao, quando: string) => { const entrada = montarEntrada(d, hoje), plano = planejar(entrada); return { plano, ciclo: cicloDoDia(agendaProducao(plano, entrada), entrada, quando, d.requisicoes) }; };
@@ -69,15 +71,16 @@ export function InicioRotinaDia(props: Props) {
   const mudancas = mudancasDoInicio(base.plano, novo.plano, base.ciclo.itens, novo.ciclo.itens);
   const ausentes = new Set(simulados.faltas.filter(f => f.data === dia).map(f => f.funcionario_id));
   // What is still open on the saved data: the same gate the release and the TV read.
-  const pendencias = useMemo(() => pendenciasDaLiberacao(base.ciclo, dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []), [base, dados, dia]);
-  const ocupacao = useMemo(() => ocupacaoPessoasNoDia(base.ciclo, dados.config, dia, dados.atividadesRotina ?? []), [base, dados, dia]);
+  const statusDia = useMemo(() => rotinaAtivaNoDia(dados, dia), [dados, dia]);
+  const pendencias = useMemo(() => pendenciasDaLiberacao(base.ciclo, dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? [], dados.diasCalendario), [base, dados, dia]);
+  const ocupacao = useMemo(() => ocupacaoPessoasNoDia(base.ciclo, dados.config, dia, dados.atividadesRotina ?? [], dados.diasCalendario), [base, dados, dia]);
   const livres = useMemo(() => new Map(ocupacao.pessoas.map(p => [p.id, p.minutosLivres] as [string, number])), [ocupacao]);
   const servicosHoje = useMemo(() => (ehHoje ? base.ciclo.itens.length : calcular(dados, hoje).ciclo.itens.length), [dados, hoje, ehHoje, base]); // eslint-disable-line react-hooks/exhaustive-deps
   const liberacao = liberacaoDeHoje(dados, hoje), pendenteHoje = aberturaPendente(dados, hoje, servicosHoje);
   const aprovadaAMao = (dados.diasAprovados ?? []).some(a => a.data === hoje && !a.automatico);
   const chave = `${estabelecimentoId}:${hoje}`;
   // Next work days (plus the chosen one) with what was already informed ahead for each.
-  const preparo = useMemo(() => { const lista = diasDoQuadro(hoje, dados.config.dias_semana, 6); return preparoDosDias(dados, hoje, lista.includes(dia) ? lista : [...lista, dia].sort()); }, [dados, hoje, dia]);
+  const preparo = useMemo(() => { const lista = diasDoQuadro(hoje, dados.config.dias_semana, 6, dados.diasCalendario); return preparoDosDias(dados, hoje, lista.includes(dia) ? lista : [...lista, dia].sort()); }, [dados, hoje, dia]);
   const doDia = preparo.find(p => p.dia === dia);
   /** A stop informed ahead that covers the chosen day and has not started yet. */
   const programada = (maquinaId: string) => (dados.paradasProgramadas ?? []).find(p => p.maquina_id === maquinaId && p.inicio.slice(0, 10) <= dia && (!p.previsao_retorno || p.previsao_retorno.slice(0, 10) > dia));
@@ -163,7 +166,10 @@ export function InicioRotinaDia(props: Props) {
           <h2 className="font-cardTitle text-sm font-semibold sm:text-base">Rotina do Dia</h2>
           <p className="text-xs text-muted-foreground">{liberacao?.conferido_em ? `Abertura de hoje concluída às ${new Date(liberacao.conferido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ` : ''}Se surgir uma falta ou máquina parada, refaça o passo a passo para reprocessar as ordens.</p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => abrir(false)} data-testid="abrir-inicio-rotina" className="h-8 shrink-0 gap-1.5 text-xs"><RefreshCw className="h-3.5 w-3.5" />Informar faltas/paradas e reprocessar</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setGerenciarDias(true)} data-testid="inicio-gerenciar-dias" className="h-8 shrink-0 gap-1.5 text-xs"><CalendarOff className="h-3.5 w-3.5" />Desativar / habilitar dia</Button>
+          <Button size="sm" variant="outline" onClick={() => abrir(false)} data-testid="abrir-inicio-rotina" className="h-8 shrink-0 gap-1.5 text-xs"><RefreshCw className="h-3.5 w-3.5" />Informar faltas/paradas e reprocessar</Button>
+        </div>
       </div>}
     <div className="min-w-0 space-y-2 rounded-xl border border-border/70 bg-card p-3" data-testid="antecipar-dias">
       <div className="min-w-0">
@@ -174,6 +180,7 @@ export function InicioRotinaDia(props: Props) {
     </div>
     {resumo && <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs" role="status"><p className="min-w-0 flex-1">{resumo}</p><button type="button" onClick={() => setResumo('')} aria-label="Fechar aviso" className="shrink-0 text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button></div>}
     {props.children}
+    <DiasRotinaDialog open={gerenciarDias} onOpenChange={setGerenciarDias} dados={dados} hoje={hoje} dataInicial={dia} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />
   </div>;
 
   const situacao = [null, null, pendencias.equipe.length, pendencias.tempoLivre.length, null] as const;
@@ -196,11 +203,13 @@ export function InicioRotinaDia(props: Props) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input type="date" aria-label="Dia de preparação" min={hoje} value={dia} className="h-8 w-36 rounded-full" onChange={e => setParams(p => { const n = new URLSearchParams(p); n.set('dia', e.target.value || hoje); return n; }, { replace: true })} />
+        <Button variant="outline" size="sm" onClick={() => setGerenciarDias(true)} className="gap-1.5"><CalendarOff className="h-3.5 w-3.5" />Desativar / habilitar dia</Button>
         <Button variant="outline" size="sm" onClick={() => irAba('ocorrencias')}>Paradas e faltas futuras</Button>
         <Button variant="ghost" size="sm" disabled={salvando} onClick={fechar} data-testid="fechar-inicio-rotina">{pendenteHoje && ehHoje ? 'Ver o calendário sem liberar' : 'Fechar'}</Button>
       </div>
     </div>
     <DiasDaRotina preparo={preparo} hoje={hoje} atual={dia} liberadoHoje={!!liberacao} aoEscolher={abrirDia} />
+    {!statusDia.ativa && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/40 p-3 text-xs" data-testid="inicio-dia-desativado"><CalendarOff className="h-4 w-4 shrink-0 text-muted-foreground" /><p className="min-w-0 flex-1">Rotina de produção desativada em <b>{dataBr(dia)}</b> ({statusDia.observacao || (statusDia.motivo === 'fim_de_semana' ? 'fim de semana' : 'desativada manualmente')}).</p><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setGerenciarDias(true)}>Habilitar esta data</Button></div>}
     {doDia && doDia.faltas + doDia.paradas + doDia.atividades > 0 && <p className="flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 p-2.5 text-xs" data-testid="inicio-ja-informado"><CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" /><span className="min-w-0 break-words"><b className="font-semibold">{ehHoje ? 'Já informado para hoje' : 'Já informado para este dia'}:</b> {doDia.faltas} falta(s), {doDia.paradas} máquina(s) parada(s) e {doDia.atividades} atividade(s) de tempo livre. {ehHoje ? 'Confira em cada etapa e altere o que tiver mudado.' : 'Tudo poderá ser alterado de novo na abertura do dia.'}</span></p>}
     <ol className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1 sm:grid-cols-3 lg:grid-cols-5" aria-label="Etapas da abertura do dia">{ETAPAS.map(([titulo, Icone], i) => <li key={titulo} className="min-w-0">
       <button type="button" disabled={salvando || (i > 1 && marcou)} onClick={() => setPasso(i)} aria-current={i === passo ? 'step' : undefined} className={cn('flex min-h-10 w-full min-w-0 items-center gap-2 rounded-md p-2 text-left text-xs disabled:opacity-60', i === passo ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground hover:bg-background')}>
@@ -265,5 +274,6 @@ export function InicioRotinaDia(props: Props) {
     <DeleteConfirmDialog open={confirmando} onOpenChange={a => !a && setConfirmando(false)} onConfirm={() => registrar(true)} title="Voltar atrás no que foi informado?" confirmLabel="Desfazer e reprocessar" loadingLabel="Reprocessando..."
       description={[semFaltas.length ? `Falta desfeita: ${semFaltas.map(nomes.pessoa).join(', ')} (volta como presente em ${dataBr(dia)}).` : '', semParadas.length ? `Parada desfeita: ${semParadas.map(nomes.maquina).join(', ')} (volta a funcionar).` : '', 'As ordens serão reprocessadas com essas mudanças.'].filter(Boolean).join(' ')} />
     <AuxiliarDepoisDialog item={adiando} aoFechar={() => setAdiando(null)} dados={dados} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />
+    <DiasRotinaDialog open={gerenciarDias} onOpenChange={setGerenciarDias} dados={dados} hoje={hoje} dataInicial={dia} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />
   </section>;
 }

@@ -18,7 +18,7 @@ const paginado = async <T,>(buscar: (de: number, ate: number) => PromiseLike<{ d
  */
 export async function carregarDadosProducao(sb: any, estabelecimentoId: string, hoje: string): Promise<DadosProducao> {
   const e = (t: string) => sb.from(t).select('*').eq('estabelecimento_id', estabelecimentoId);
-  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados, ajustesItens, servicosAvulsos, atividadesRotina, auxiliosAdiados, funcionarios] = await Promise.all([
+  const [config, maquinas, operadores, unidades, ordens, paradas, faltas, horasExtras, requisicoes, compras, produzidos, setores, ajudantes, escala, diasAprovados, ajustesItens, servicosAvulsos, atividadesRotina, auxiliosAdiados, funcionarios, diasCalendario] = await Promise.all([
     sb.from('producao_config').select('*').eq('estabelecimento_id', estabelecimentoId).maybeSingle(),
     sb.from('producao_maquinas').select('id, nome, em_manutencao, unidade_id, setor_id, limpeza_minutos, limpeza_quando').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).order('nome'),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('operador_maquina', true).order('id').range(de, ate)),
@@ -39,6 +39,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     sb.from('producao_rotina_atividades').select('id, data, funcionario_id, servico_id, titulo, setor_id, minutos, observacao, hora_inicio').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('created_at').limit(1000),
     sb.from('producao_auxilios_adiados').select('id, data, ordem_id, maquina_id, etapa, titulo, funcionario_id, data_prevista, minutos, observacao, concluido_em').eq('estabelecimento_id', estabelecimentoId).or(`concluido_em.is.null,data.gte.${hoje}`).order('data_prevista').limit(500),
     paginado<any>((de, ate) => sb.from('usuarios').select('id, nome, unidade_id, operador_maquina, setor_produtivo').eq('estabelecimento_id', estabelecimentoId).eq('ativo', true).eq('setor_produtivo', true).order('id').range(de, ate)),
+    sb.from('producao_dias_calendario').select('id, data, ativo, motivo').eq('estabelecimento_id', estabelecimentoId).gte('data', hoje).order('data').limit(500),
   ]);
   if (config.error) throw config.error;
   const listaMaquinas = ok<any[]>(maquinas), listaOrdens = ok<any[]>(ordens);
@@ -67,6 +68,7 @@ export async function carregarDadosProducao(sb: any, estabelecimentoId: string, 
     // A deferred helper service reserves its time on the helper's day, so free-time checks count it like any activity.
     atividadesRotina: [...ok<any[]>(atividadesRotina), ...ok<any[]>(auxiliosAdiados).filter(a => a.data_prevista >= hoje).map(a => ({ id: `auxilio:${a.id}`, data: a.data_prevista, funcionario_id: a.funcionario_id, servico_id: null, titulo: a.titulo, setor_id: null, minutos: a.minutos, observacao: a.observacao, auxilio_id: a.id }))],
     auxiliosAdiados: ok(auxiliosAdiados),
+    diasCalendario: ok(diasCalendario),
   };
 }
 

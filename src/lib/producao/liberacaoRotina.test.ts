@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG_PADRAO } from './dadosProducao';
+import { CONFIG_PADRAO, rotinaAtivaNoDia } from './dadosProducao';
 import { aberturaPendente, liberacaoConferida, liberacaoDeHoje, pendenciasDaLiberacao } from './liberacaoRotina';
 
 // 2026-01-05 é segunda-feira; turno 07:00-17:00 menos 60 min = 540 min.
@@ -66,5 +66,18 @@ describe('abertura do dia', () => {
     expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-04', 0)).toBe(false); // domingo sem serviço
     expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-04', 2)).toBe(true);
     expect(aberturaPendente({ config, diasAprovados: [dia({ automatico: true, conferido_em: '2026-01-05T10:00:00Z' })] }, '2026-01-05', 3)).toBe(false);
+  });
+  it('fim de semana vem desativado por padrão, mas pode ser habilitado; dia útil desativado não exige abertura nem trava', () => {
+    // 2026-01-03 é sábado; 2026-01-05 é segunda-feira.
+    expect(rotinaAtivaNoDia({ config }, '2026-01-03')).toMatchObject({ ativa: false, motivo: 'fim_de_semana' });
+    expect(aberturaPendente({ config, diasAprovados: [] }, '2026-01-03', 0)).toBe(false);
+    const sabadoAtivo = [{ id: 'c1', data: '2026-01-03', ativo: true, motivo: 'Turno extra' }];
+    expect(rotinaAtivaNoDia({ config, diasCalendario: sabadoAtivo }, '2026-01-03')).toMatchObject({ ativa: true, motivo: 'habilitada_usuario' });
+    expect(aberturaPendente({ config, diasAprovados: [], diasCalendario: sabadoAtivo }, '2026-01-03', 0)).toBe(true);
+    const segundaDesativada = [{ id: 'c2', data: '2026-01-05', ativo: false, motivo: 'Feriado' }];
+    expect(rotinaAtivaNoDia({ config, diasCalendario: segundaDesativada }, '2026-01-05')).toMatchObject({ ativa: false, motivo: 'desativada_usuario', observacao: 'Feriado' });
+    expect(aberturaPendente({ config, diasAprovados: [], diasCalendario: segundaDesativada }, '2026-01-05', 2)).toBe(false);
+    const p = pendenciasDaLiberacao({ itens: [item(1)], pessoas: [{ id: 'ana', minutos: 0, itens: [] }], livres: ['bruno'], ausentes: [] }, config, '2026-01-05', [], [], segundaDesativada);
+    expect(p).toMatchObject({ liberavel: true, equipe: [], tempoLivre: [], minutosLivres: 0 });
   });
 });

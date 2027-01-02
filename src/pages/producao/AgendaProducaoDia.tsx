@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarClock, CalendarDays, CircleCheck, Lock, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Lock, ChevronLeft, ChevronRight, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Chip, duracao, mensagemErro, nomesDe, sb, SeloMotivo, Titulo } from "@/components/producao/comum";
 import { AuxiliarDepoisDialog } from "@/components/producao/AuxiliarDepoisDialog";
 import { CompletarEquipeDialog } from "@/components/producao/CompletarEquipeDialog";
+import { DiasRotinaDialog } from "@/components/producao/DiasRotinaDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { PlanejarTempoLivreRapido } from "@/components/producao/PlanejarTempoLivreRapido";
@@ -20,9 +21,9 @@ import { useDadosProducao } from "@/hooks/useProducao";
 import { dataBr, qtd } from "@/lib/estoque/contexto";
 import { agendaProducao, cicloDoDia, type FaseCiclo, type ItemAgenda, type TipoFase } from "@/lib/producao/agendaProducao";
 import type { SituacaoMateria } from "@/lib/producao/chaoDeFabrica";
-import { hojeIso, montarEntrada, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
+import { hojeIso, montarEntrada, rotinaAtivaNoDia, type AuxilioAdiadoProducao } from "@/lib/producao/dadosProducao";
 import { liberacaoDeHoje, pendenciasDaLiberacao, type EquipeIncompleta } from "@/lib/producao/liberacaoRotina";
-import { planejar } from "@/lib/producao/planejamento";
+import { planejar, somarDias } from "@/lib/producao/planejamento";
 import { ocupacaoDoSetor, ocupacaoPessoasNoDia } from "@/lib/producao/tempoLivreRotina";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +74,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const [completando, setCompletando] = useState<EquipeIncompleta | null>(null);
   const [adiando, setAdiando] = useState<EquipeIncompleta | null>(null);
   const [excluirAuxilio, setExcluirAuxilio] = useState<AuxilioAdiadoProducao | null>(null);
+  const [gerenciarDias, setGerenciarDias] = useState(false);
   const nomes = useMemo(() => (data ? nomesDe(data) : null), [data]);
   const base = useMemo(() => { if (!data) return null; const e = montarEntrada(data, hoje), plano = planejar(e); return { e, plano, agenda: agendaProducao(plano, e) }; }, [data, hoje]);
   const setores = (data?.setores ?? []).filter(s => data!.maquinas.some(m => m.setor_id === s.id));
@@ -83,24 +85,27 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     [data?.atividadesRotina, setor],
   );
   const dias = useMemo(() => {
-    if (!base) return [];
+    if (!base || !data) return [];
     const datas = new Set(base.agenda.dias.filter(d => !doSetor || d.colaboradores.some(c => c.itens.some(i => doSetor.has(i.maquinaId)))).map(d => d.dia));
-    // Include today and any date with saved routine activities so completely idle days stay manageable.
-    datas.add(hoje);
+    // Include today and the next calendar days (including weekends) so disabled weekend tabs show deactivated.
+    for (let i = 0; i < DIAS_NA_BARRA; i++) datas.add(somarDias(hoje, i));
     for (const a of atividadesVisiveis) datas.add(a.data);
+    for (const exc of data.diasCalendario ?? []) if (exc.data >= hoje) datas.add(exc.data);
     return [...datas].sort((a, b) => a.localeCompare(b));
-  }, [base, doSetor, hoje, atividadesVisiveis]);
-  const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : dias[0];
+  }, [base, data, doSetor, hoje, atividadesVisiveis]);
+  const primeiroDiaAtivo = useMemo(() => (data ? dias.find(d => rotinaAtivaNoDia(data, d).ativa) ?? dias[0] : dias[0]), [dias, data]);
+  const dia = dias.includes(params.get("dia") ?? "") ? params.get("dia")! : primeiroDiaAtivo;
+  const statusDiaAtual = useMemo(() => (data && dia ? rotinaAtivaNoDia(data, dia) : { ativa: true, motivo: "normal" as const, observacao: null }), [data, dia]);
   const visao = VISOES.some(v => v[0] === params.get("ver")) ? params.get("ver")! : "maquinas";
   const ciclo = useMemo(() => (base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes, doSetor) : null), [base, data, dia, doSetor]);
   // The release gate always looks at the whole day, whatever sector is being shown.
   const cicloGeral = useMemo(() => (!doSetor ? ciclo : base && data && dia ? cicloDoDia(base.agenda, base.e, dia, data.requisicoes) : null), [doSetor, ciclo, base, data, dia]);
-  const pendencias = useMemo(() => (cicloGeral && data && dia ? pendenciasDaLiberacao(cicloGeral, data.config, dia, data.atividadesRotina ?? [], data.auxiliosAdiados ?? []) : null), [cicloGeral, data, dia]);
+  const pendencias = useMemo(() => (cicloGeral && data && dia ? pendenciasDaLiberacao(cicloGeral, data.config, dia, data.atividadesRotina ?? [], data.auxiliosAdiados ?? [], data.diasCalendario) : null), [cicloGeral, data, dia]);
   // People's minutes always come from the whole day; a chosen sector only narrows who is listed.
-  const ocupacaoGeral = useMemo(() => (cicloGeral && data && dia ? ocupacaoPessoasNoDia(cicloGeral, data.config, dia, data.atividadesRotina ?? []) : null), [cicloGeral, data, dia]);
-  const ocupacao = useMemo(() => (!ocupacaoGeral || !doSetor || !ciclo || !data || !dia ? ocupacaoGeral : ocupacaoDoSetor(ocupacaoGeral, ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis).pessoas.map(p => p.id))), [ocupacaoGeral, doSetor, ciclo, data, dia, atividadesVisiveis]);
+  const ocupacaoGeral = useMemo(() => (cicloGeral && data && dia ? ocupacaoPessoasNoDia(cicloGeral, data.config, dia, data.atividadesRotina ?? [], data.diasCalendario) : null), [cicloGeral, data, dia]);
+  const ocupacao = useMemo(() => (!ocupacaoGeral || !doSetor || !ciclo || !data || !dia ? ocupacaoGeral : ocupacaoDoSetor(ocupacaoGeral, ocupacaoPessoasNoDia(ciclo, data.config, dia, atividadesVisiveis, data.diasCalendario).pessoas.map(p => p.id))), [ocupacaoGeral, doSetor, ciclo, data, dia, atividadesVisiveis]);
   const livresGeral = useMemo(() => new Map((ocupacaoGeral?.pessoas ?? []).map(p => [p.id, p.minutosLivres] as [string, number])), [ocupacaoGeral]);
-  const diasPendentes = useMemo(() => new Set(base && data ? dias.slice(0, 21).filter(d => !pendenciasDaLiberacao(cicloDoDia(base.agenda, base.e, d, data.requisicoes), data.config, d, data.atividadesRotina ?? [], data.auxiliosAdiados ?? []).liberavel) : []), [base, data, dias]);
+  const diasPendentes = useMemo(() => new Set(base && data ? dias.slice(0, 21).filter(d => rotinaAtivaNoDia(data, d).ativa && !pendenciasDaLiberacao(cicloDoDia(base.agenda, base.e, d, data.requisicoes), data.config, d, data.atividadesRotina ?? [], data.auxiliosAdiados ?? [], data.diasCalendario).liberavel) : []), [base, data, dias]);
   const problemas = useMemo(() => new Set(base ? base.agenda.dias.filter(d => d.colaboradores.some(c => c.itens.some(i => (!doSetor || doSetor.has(i.maquinaId)) && (i.faltamPessoas > 0 || i.materiais.some(m => m.sobra < -1e-9))))).map(d => d.dia) : []), [base, doSetor]);
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   // Helper services left for later that concern the day on screen: created for it, scheduled for it, or overdue.
@@ -128,6 +133,8 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   if (isLoading || !estabelecimentoId) return <Carregando />;
   if (isError || !data || !base || !nomes) return <div className="p-3 sm:p-6"><ErroCarga aoTentar={recarregar} /></div>;
   const { agenda } = base, posicao = dias.indexOf(dia), inicioBarra = Math.max(0, Math.min(posicao - 3, dias.length - DIAS_NA_BARRA));
+  const anteriorAtivo = dias.slice(0, Math.max(0, posicao)).reverse().find(d => rotinaAtivaNoDia(data, d).ativa);
+  const proximoAtivo = dias.slice(posicao + 1).find(d => rotinaAtivaNoDia(data, d).ativa);
   const ordem = (id: string) => data.ordens.find(o => o.id === id)!;
   const unidade = (id: string) => data.produzidos.find(p => p.id === id)?.unidade ?? "un";
   const semMaterial = ciclo?.materiais.filter(m => m.situacao === "sem_saldo").length ?? 0, equipeIncompleta = ciclo?.itens.filter(i => i.faltamPessoas > 0).length ?? 0;
@@ -152,20 +159,43 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     : ciclo && <>
       <section className="space-y-2 rounded-xl border bg-card p-3 shadow-sm" aria-label="Dia da agenda" data-testid="agenda-dias">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Dia anterior" disabled={posicao <= 0} onClick={() => mudar("dia", dias[posicao - 1])}><ChevronLeft className="h-4 w-4" /></Button>
-          <p className="min-w-0 flex-1 basis-40 text-center" data-testid="agenda-dia-atual"><span className="block text-base font-semibold leading-tight sm:text-lg">{dia === hoje ? "Hoje · " : ""}{SEMANA[new Date(dia + "T00:00:00Z").getUTCDay()]}, {dataBr(dia)}</span><span className="block text-xs text-muted-foreground">{ciclo.itens.length ? `Dia ${posicao + 1} de ${dias.length} na agenda` : "Sem produção agendada neste dia"}</span></p>
-          <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Próximo dia" disabled={posicao >= dias.length - 1} onClick={() => mudar("dia", dias[posicao + 1])}><ChevronRight className="h-4 w-4" /></Button>
+          <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Dia anterior" disabled={!anteriorAtivo} onClick={() => anteriorAtivo && mudar("dia", anteriorAtivo)}><ChevronLeft className="h-4 w-4" /></Button>
+          <p className="min-w-0 flex-1 basis-40 text-center" data-testid="agenda-dia-atual"><span className="block text-base font-semibold leading-tight sm:text-lg">{dia === hoje ? "Hoje · " : ""}{SEMANA[new Date(dia + "T00:00:00Z").getUTCDay()]}, {dataBr(dia)}</span><span className="block text-xs text-muted-foreground">{!statusDiaAtual.ativa ? (statusDiaAtual.observacao || (statusDiaAtual.motivo === "fim_de_semana" ? "Fim de semana · rotina desativada" : "Rotina de produção desativada")) : ciclo.itens.length ? `Dia ${posicao + 1} de ${dias.length} na agenda` : "Sem produção agendada neste dia"}</span></p>
+          <Button size="icon" variant="outline" className="h-9 w-9 shrink-0" aria-label="Próximo dia" disabled={!proximoAtivo} onClick={() => proximoAtivo && mudar("dia", proximoAtivo)}><ChevronRight className="h-4 w-4" /></Button>
           {!!setores.length && <Select value={setor} onValueChange={v => mudar("setor", v === "todos" ? null : v)}>
             <SelectTrigger className="h-9 w-full sm:w-56" aria-label="Setor" data-testid="agenda-setor"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="todos">Todos os setores</SelectItem>{setores.map(s => <SelectItem key={s.id} value={s.id}>{s.nome}</SelectItem>)}</SelectContent>
           </Select>}
+          <Button size="sm" variant="outline" className="h-9 shrink-0 gap-1.5 text-xs" onClick={() => setGerenciarDias(true)} data-testid="agenda-gerenciar-dias"><CalendarOff className="h-3.5 w-3.5" />Desativar / habilitar dia</Button>
         </div>
-        <div className="grid grid-cols-4 gap-1 sm:grid-cols-7">{dias.slice(inicioBarra, inicioBarra + DIAS_NA_BARRA).map(d => <button key={d} type="button" aria-pressed={d === dia} onClick={() => mudar("dia", d)} data-testid="agenda-dia-botao"
-          className={cn("relative min-w-0 rounded-lg border px-1 py-1.5 text-center text-xs transition-colors", d === dia ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/40 hover:bg-muted/50")}>
-          <span className="block truncate font-medium">{d === hoje ? "Hoje" : SEMANA[new Date(d + "T00:00:00Z").getUTCDay()].slice(0, 3)}</span><span className="block truncate opacity-80">{dataBr(d).slice(0, 5)}</span>
-          {problemas.has(d) ? <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" title="Dia com falta de material ou de gente" /> : diasPendentes.has(d) && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-warning" title="Dia com ajustes pendentes para liberar a produção" data-testid="agenda-dia-pendente" />}
-        </button>)}</div>
+        <div className="grid grid-cols-4 gap-1 sm:grid-cols-7">{dias.slice(inicioBarra, inicioBarra + DIAS_NA_BARRA).map(d => {
+          const st = rotinaAtivaNoDia(data, d), desativada = !st.ativa;
+          return <button key={d} type="button" disabled={desativada} aria-pressed={d === dia} onClick={() => mudar("dia", d)} data-testid="agenda-dia-botao" data-desativado={desativada ? "true" : "false"}
+            title={desativada ? (st.observacao || (st.motivo === "fim_de_semana" ? "Fim de semana sem trabalho habilitado" : "Rotina desativada nesta data")) : undefined}
+            className={cn("relative min-w-0 rounded-lg border px-1 py-1.5 text-center text-xs transition-colors",
+              desativada ? "cursor-not-allowed border-dashed bg-muted/40 text-muted-foreground opacity-65"
+                : d === dia ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/40 hover:bg-muted/50")}>
+            <span className="block truncate font-medium">{d === hoje ? "Hoje" : SEMANA[new Date(d + "T00:00:00Z").getUTCDay()].slice(0, 3)}</span>
+            <span className="block truncate opacity-80">{dataBr(d).slice(0, 5)}</span>
+            {desativada && <span className="block truncate text-[10px] font-medium opacity-80">Desativada</span>}
+            {!desativada && (problemas.has(d) ? <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" title="Dia com falta de material ou de gente" /> : diasPendentes.has(d) && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-warning" title="Dia com ajustes pendentes para liberar a produção" data-testid="agenda-dia-pendente" />)}
+          </button>;
+        })}</div>
       </section>
+
+      {!statusDiaAtual.ativa ? (
+        <section className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed bg-muted/30 p-4" data-testid="agenda-dia-desativado">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><CalendarOff className="h-5 w-5" /></span>
+          <div className="min-w-0 flex-1 basis-56">
+            <h2 className="text-sm font-semibold sm:text-base">Rotina de produção desativada em {dataBr(dia)}</h2>
+            <p className="text-xs text-muted-foreground">{statusDiaAtual.observacao || (statusDiaAtual.motivo === "fim_de_semana" ? "Esta data cai em fim de semana e não foi habilitada para trabalho." : "A rotina de produção foi desativada manualmente nesta data.")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setGerenciarDias(true)} data-testid="habilitar-dia-desativado"><CalendarCheck className="mr-1.5 h-3.5 w-3.5" />Habilitar rotina nesta data</Button>
+            {proximoAtivo && <Button size="sm" variant="outline" onClick={() => mudar("dia", proximoAtivo)}>Ir para {dataBr(proximoAtivo)}</Button>}
+          </div>
+        </section>
+      ) : <>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="agenda-resumo">
         <Indicador icone={ClipboardList} rotulo="Serviços no dia" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} de máquina`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
@@ -273,6 +303,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
             </section>; })}</div>
           {!!ciclo.materiais.length && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" className="flex-1 basis-48" onClick={() => mudar("ver", "conferencia")}><PackageSearch className="mr-1 h-4 w-4" />Solicitar e conferir matéria-prima</Button>{!!semMaterial && <Button size="sm" variant="outline" className="flex-1 basis-48" asChild><Link to="/producao/encarregado?aba=materias"><TriangleAlert className="mr-1 h-4 w-4" />Ver matéria-prima faltante</Link></Button>}</div>}
         </TabsContent>
+      </>}
     </>)}
 
     {usaDia && !!agenda.semAgenda.length && <section className="space-y-1.5 rounded-xl border border-destructive/40 bg-destructive/5 p-3" data-testid="agenda-sem-data">
@@ -282,6 +313,7 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
     </Tabs>
     {dia && <CompletarEquipeDialog item={completando} aoFechar={() => setCompletando(null)} dados={data} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} livres={livresGeral} recarregar={recarregar} />}
     {dia && <AuxiliarDepoisDialog item={adiando} aoFechar={() => setAdiando(null)} dados={data} dia={dia} hoje={hoje} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />}
+    <DiasRotinaDialog open={gerenciarDias} onOpenChange={setGerenciarDias} dados={data} hoje={hoje} dataInicial={dia} estabelecimentoId={estabelecimentoId} usuarioId={usuarioId ?? null} recarregar={recarregar} />
     <DeleteConfirmDialog
       open={!!excluirAuxilio}
       onOpenChange={open => !open && setExcluirAuxilio(null)}

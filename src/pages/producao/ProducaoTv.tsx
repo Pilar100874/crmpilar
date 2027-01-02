@@ -44,7 +44,7 @@ export default function ProducaoTv() {
   } });
   const nomes = useMemo(() => (dados ? nomesDe(dados) : null), [dados]);
   const plano = useMemo(() => (dados ? planejar(montarEntrada(dados, hoje)) : null), [dados, hoje]);
-  const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4), [hoje, dados]);
+  const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4, dados?.diasCalendario), [hoje, dados]);
   const quadro = useMemo(() => (plano && dados ? quadroProducao(plano.ordens, dados.requisicoes, dias) : {}), [plano, dados, dias]);
   const metas = useMemo(() => new Map(resumoPorMaquina(apontamentos.map(a => ({ maquinaId: a.maquina_id, boa: Number(a.quantidade_boa), perda: Number(a.quantidade_perda), meta: a.meta_quantidade == null ? null : Number(a.meta_quantidade), operadores: a.operadores ?? [], motivoPerda: a.motivo_perda }))).map(r => [r.maquinaId, r])), [apontamentos]);
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { agendaProducao, cicloDoDia } from "@/lib/producao/agendaProducao";
-import { montarEntrada, type DadosProducao } from "@/lib/producao/dadosProducao";
+import { montarEntrada, rotinaAtivaNoDia, type DadosProducao } from "@/lib/producao/dadosProducao";
 import { ordensAGerar } from "@/lib/producao/geracaoOrdens";
 import { planejar } from "@/lib/producao/planejamento";
 import { pendenciasDaLiberacao } from "@/lib/producao/liberacaoRotina";
@@ -29,6 +29,7 @@ export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje
   const liberado = useRef("");
   useEffect(() => {
     if (!dados || !estabelecimentoId || pendentes) return;
+    if (!rotinaAtivaNoDia(dados, hoje).ativa) return;
     // The first release of a day belongs to the supervisor's daily opening; here it is only kept up to date.
     const atual = (dados.diasAprovados ?? []).find(a => a.data === hoje);
     if (!atual || !atual.automatico || !atual.conferido_em) return;
@@ -36,7 +37,7 @@ export function usePlanejamentoAutomatico(dados: DadosProducao | undefined, hoje
     const assinatura = assinaturaDoDia(dados, hoje, ciclo);
     if (atual.assinatura === assinatura) return;
     // Nothing is released again while a team is short or someone still has unassigned shift time.
-    if (!pendenciasDaLiberacao(ciclo, dados.config, hoje, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []).liberavel) return;
+    if (!pendenciasDaLiberacao(ciclo, dados.config, hoje, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? [], dados.diasCalendario).liberavel) return;
     if (liberado.current === assinatura) return;
     liberado.current = assinatura;
     void gravarLiberacaoDoDia(dados, hoje, estabelecimentoId).then(r => { if (!r.erro) recarregar(); });

@@ -1,5 +1,5 @@
 import { agendaProducao, cicloDoDia, type CicloDia } from './agendaProducao';
-import { montarEntrada, type AtividadeRotinaProducao, type AuxilioAdiadoProducao, type ConfigProducao, type DadosProducao } from './dadosProducao';
+import { montarEntrada, rotinaAtivaNoDia, type AtividadeRotinaProducao, type AuxilioAdiadoProducao, type ConfigProducao, type DadosProducao, type DiaCalendarioProducao } from './dadosProducao';
 import { diaDaSemana, planejar } from './planejamento';
 import { ocupacaoPessoasNoDia, type OcupacaoPessoaDia } from './tempoLivreRotina';
 
@@ -31,7 +31,11 @@ export function pendenciasDaLiberacao(
   dia: string,
   atividades: AtividadeRotinaProducao[] = [],
   adiados: AuxilioAdiadoProducao[] = [],
+  diasCalendario?: DiaCalendarioProducao[],
 ): PendenciasLiberacao {
+  if (diasCalendario?.some(d => d.data === dia && !d.ativo)) {
+    return { equipe: [], equipeAdiada: [], tempoLivre: [], minutosLivres: 0, liberavel: true };
+  }
   const equipe: EquipeIncompleta[] = [], equipeAdiada: PendenciasLiberacao['equipeAdiada'] = [];
   for (const i of ciclo.itens) {
     if (!(i.faltamPessoas > 0)) continue;
@@ -42,14 +46,14 @@ export function pendenciasDaLiberacao(
     else if (x.faltam > x.faltamAjudantes) equipe.push({ ...x, faltam: x.faltam - x.faltamAjudantes, faltamAjudantes: 0 });
     else equipeAdiada.push({ ...x, auxilio });
   }
-  const tempoLivre = ocupacaoPessoasNoDia(ciclo, config, dia, atividades).pessoas.filter(p => p.minutosLivres >= TOLERANCIA_TEMPO_LIVRE_MIN);
+  const tempoLivre = ocupacaoPessoasNoDia(ciclo, config, dia, atividades, diasCalendario).pessoas.filter(p => p.minutosLivres >= TOLERANCIA_TEMPO_LIVRE_MIN);
   return { equipe, equipeAdiada, tempoLivre, minutosLivres: tempoLivre.reduce((s, p) => s + p.minutosLivres, 0), liberavel: !equipe.length && !tempoLivre.length };
 }
 
 /** Same check straight from the production data, for screens that do not hold the day's cycle. */
 export function pendenciasDoDia(dados: DadosProducao, hoje: string, dia: string): PendenciasLiberacao {
   const e = montarEntrada(dados, hoje);
-  return pendenciasDaLiberacao(cicloDoDia(agendaProducao(planejar(e), e), e, dia, dados.requisicoes), dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? []);
+  return pendenciasDaLiberacao(cicloDoDia(agendaProducao(planejar(e), e), e, dia, dados.requisicoes), dados.config, dia, dados.atividadesRotina ?? [], dados.auxiliosAdiados ?? [], dados.diasCalendario);
 }
 
 type Liberacao = NonNullable<DadosProducao['diasAprovados']>[number];
@@ -64,5 +68,12 @@ export const liberacaoDeHoje = (dados: Pick<DadosProducao, 'diasAprovados'>, hoj
 };
 
 /** The daily opening is owed on work days and on any day with planned services, until it is done. */
-export const aberturaPendente = (dados: Pick<DadosProducao, 'diasAprovados' | 'config'>, hoje: string, servicosNoDia: number): boolean =>
-  !liberacaoDeHoje(dados, hoje) && (servicosNoDia > 0 || dados.config.dias_semana.includes(diaDaSemana(hoje)));
+export const aberturaPendente = (
+  dados: Pick<DadosProducao, 'diasAprovados' | 'config'> & Partial<Pick<DadosProducao, 'diasCalendario' | 'horasExtras'>>,
+  hoje: string,
+  servicosNoDia: number,
+): boolean => {
+  const status = rotinaAtivaNoDia(dados, hoje);
+  if (status.motivo === 'desativada_usuario') return false;
+  return !liberacaoDeHoje(dados, hoje) && (servicosNoDia > 0 || status.ativa);
+};

@@ -29,4 +29,12 @@ describe('preparação antecipada dos dias', () => {
     expect(sem.paradasProgramadas).toEqual([]);
     expect(preparoDosDias(sem, HOJE, [AMANHA])[0].paradas).toBe(0);
   });
+  it('marca finais de semana não habilitados e datas desativadas pelo usuário como desativados e sem pendências', () => {
+    // 2026-01-03 é sábado; 2026-01-06 é terça-feira desativada manualmente.
+    const d = { ...dados(), diasCalendario: [{ id: 'c1', data: AMANHA, ativo: false, motivo: 'Feriado municipal' }] } as DadosProducao;
+    const [sabado, segunda, terca] = preparoDosDias(d, '2026-01-03', ['2026-01-03', HOJE, AMANHA]);
+    expect(sabado).toMatchObject({ desativado: true, pendencias: 0, pronto: true, motivoDesativado: 'Fim de semana' });
+    expect(segunda).toMatchObject({ desativado: false, pendencias: 1, pronto: false });
+    expect(terca).toMatchObject({ desativado: true, pendencias: 0, pronto: true, motivoDesativado: 'Feriado municipal' });
+  });
 });

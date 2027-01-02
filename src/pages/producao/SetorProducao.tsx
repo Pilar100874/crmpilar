@@ -59,7 +59,7 @@ export default function SetorProducao() {
 
   const nomes = useMemo(() => (dados ? nomesDe(dados) : null), [dados]);
   const plano = useMemo(() => (dados ? planejar(montarEntrada(dados, hoje)) : null), [dados, hoje]);
-  const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4), [hoje, dados]);
+  const dias = useMemo(() => diasDoQuadro(hoje, dados?.config.dias_semana ?? [1, 2, 3, 4, 5], 4, dados?.diasCalendario), [hoje, dados]);
   const quadro = useMemo(() => (plano && dados ? quadroProducao(plano.ordens, dados.requisicoes, dias)[maquinaId] ?? {} : {}), [plano, dados, dias, maquinaId]);
 
   if (isLoading || !estabelecimentoId) return <Carregando />;

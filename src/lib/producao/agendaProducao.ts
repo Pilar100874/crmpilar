@@ -1,5 +1,5 @@
 import type { SituacaoMateria } from './chaoDeFabrica';
-import { diaDaSemana, minutosDoTurno, nivelDaOrdem, type CalendarioProducao, type EntradaPlano, type OrdemPlanejada, type Plano } from './planejamento';
+import { diaDeTrabalho, minutosDoTurno, nivelDaOrdem, type CalendarioProducao, type EntradaPlano, type OrdemPlanejada, type Plano } from './planejamento';
 
 /**
  * Production agenda: the plan read day by day and person by person, with the clock time of each piece, how much
@@ -46,7 +46,7 @@ const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '
  * configuration only stores its length); overtime runs after the shift, and a day off has no break.
  */
 export function horarioDoDia(c: CalendarioProducao, data: string, minutosUsados: number, fim = false): string {
-  const turno = c.diasSemana.includes(diaDaSemana(data)) ? minutosDoTurno(c) : 0, meio = turno / 2;
+  const turno = diaDeTrabalho(c, data) ? minutosDoTurno(c) : 0, meio = turno / 2;
   const passouPausa = turno > 0 && (fim ? minutosUsados > meio + 1e-9 : minutosUsados >= meio - 1e-9);
   return hhmm(minutosDe(c.horaInicio) + minutosUsados + (passouPausa ? c.intervaloMinutos : 0));
 }
@@ -213,7 +213,7 @@ const PESO_SITUACAO: Record<SituacaoMateria, number> = { sem_saldo: 0, nao_solic
 export function cicloDoDia(agenda: AgendaProducao, e: EntradaPlano, dia: string, requisicoes: { ordem_id: string; produto_id: string; status: string }[] = [], maquinas?: Set<string>): CicloDia {
   const itens = (agenda.dias.find(d => d.dia === dia)?.colaboradores.flatMap(c => c.itens) ?? []).filter(i => !maquinas || maquinas.has(i.maquinaId))
     .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fila - b.fila);
-  const turno = e.calendario.diasSemana.includes(diaDaSemana(dia)) ? minutosDoTurno(e.calendario) : 0;
+  const turno = diaDeTrabalho(e.calendario, dia) ? minutosDoTurno(e.calendario) : 0;
   const porMaquina = new Map<string, ItemAgenda[]>(), porPessoa = new Map<string, PessoaDoDia>(), porMateria = new Map<string, MateriaDoDia & { fila: number }>();
   const tempos: Record<TipoFase, number> = { preparacao: 0, troca_material: 0, producao: 0, limpeza: 0 };
   let trocasBobina = 0;

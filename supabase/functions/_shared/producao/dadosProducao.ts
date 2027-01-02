@@ -1,6 +1,6 @@
 import type { RegraEnvio, SetorProducao } from './tipos.ts';
 import { lerFicha, type FichaProducao } from './fichaProducao.ts';
-import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, PESO_CONHECIMENTO, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana } from './planejamento.ts';
+import { juntarReposicaoAosPedidos, nivelDaOrdem, planejar, sugerirAgrupamentos, PESO_CONHECIMENTO, type CalendarioProducao, type EntradaPlano, type OrdemPlano, type Plano, somarDias, diaDaSemana, diaDeTrabalho } from './planejamento.ts';
 
 export interface ConfigProducao { /** The planner creates the orders by itself: for customer items and for minimum-stock replenishment. */ gerar_ordens_pedidos?: boolean; gerar_ordens_reposicao?: boolean; /** Effective stock percentage of the minimum that triggers replenishment. */ reposicao_limite_percentual?: number; prazo_padrao_dias?: number; prazo_dias_trabalho?: boolean; /** Extra days added after probable production finish when suggesting a delivery date to the seller. */ margem_entrega_dias?: number; piloto_automatico: boolean; hora_inicio: string; hora_fim: string; intervalo_minutos: number; dias_semana: number[]; antecedencia_materia_horas: number; max_hora_extra_dia_minutos: number; /** R$ per person-hour and overtime surcharges (%), on working days and on days off. */ custo_hora_operador?: number; adicional_hora_extra_pct?: number; adicional_folga_pct?: number; piloto_ultima_execucao?: string | null }
 export const CONFIG_PADRAO: ConfigProducao = { prazo_padrao_dias: 10, prazo_dias_trabalho: false, margem_entrega_dias: 2, gerar_ordens_pedidos: true, gerar_ordens_reposicao: true, reposicao_limite_percentual: 50, piloto_automatico: true, hora_inicio: '07:00', hora_fim: '17:00', intervalo_minutos: 60, dias_semana: [1, 2, 3, 4, 5], antecedencia_materia_horas: 24, max_hora_extra_dia_minutos: 120, custo_hora_operador: 0, adicional_hora_extra_pct: 50, adicional_folga_pct: 100 };
@@ -26,6 +26,8 @@ export interface AuxilioAdiadoProducao {
   id: string; data: string; ordem_id: string; maquina_id: string; etapa: string; titulo: string;
   funcionario_id: string; data_prevista: string; minutos: number; observacao: string | null; concluido_em: string | null;
 }
+/** Explicit per-date override: disables production on a regular day or enables a weekend/day off. */
+export interface DiaCalendarioProducao { id: string; data: string; ativo: boolean; motivo: string | null }
 export interface DadosProducao {
   config: ConfigProducao;
   ajustesItens?: { item_id: string; data_producao: string; quantidade: number | null }[];
@@ -68,23 +70,45 @@ export interface DadosProducao {
   atividadesRotina?: AtividadeRotinaProducao[];
   /** Helper services left for later: still open ones and those of today onwards. */
   auxiliosAdiados?: AuxilioAdiadoProducao[];
+  /** Per-date overrides that disable or enable the production routine on specific dates. */
+  diasCalendario?: DiaCalendarioProducao[];
 }
 
 export const hojeIso = () => new Date().toLocaleDateString('en-CA');
-export const calendarioDe = (c: ConfigProducao): CalendarioProducao => ({ horaInicio: c.hora_inicio.slice(0, 5), horaFim: c.hora_fim.slice(0, 5), intervaloMinutos: c.intervalo_minutos, diasSemana: c.dias_semana });
+export const calendarioDe = (c: ConfigProducao, diasCalendario?: DiaCalendarioProducao[]): CalendarioProducao => ({
+  horaInicio: c.hora_inicio.slice(0, 5), horaFim: c.hora_fim.slice(0, 5), intervaloMinutos: c.intervalo_minutos, diasSemana: c.dias_semana,
+  diasDesativados: diasCalendario?.filter(d => !d.ativo).map(d => d.data),
+  diasHabilitados: diasCalendario?.filter(d => d.ativo).map(d => d.data),
+});
+/**
+ * Whether the production routine is active on `dia`:
+ * - Explicit per-date overrides always win (disabled by user or enabled by user).
+ * - Otherwise regular days in `dias_semana` are active; weekends/days off stay disabled unless approved overtime exists on that date.
+ */
+export function rotinaAtivaNoDia(
+  dados: Pick<DadosProducao, 'config'> & Partial<Pick<DadosProducao, 'diasCalendario' | 'horasExtras'>>,
+  dia: string,
+): { ativa: boolean; motivo: 'desativada_usuario' | 'fim_de_semana' | 'habilitada_usuario' | 'hora_extra' | 'normal'; observacao: string | null } {
+  const exc = (dados.diasCalendario ?? []).find(d => d.data === dia);
+  if (exc) return { ativa: exc.ativo, motivo: exc.ativo ? 'habilitada_usuario' : 'desativada_usuario', observacao: exc.motivo ?? null };
+  if (dados.config.dias_semana.includes(diaDaSemana(dia))) return { ativa: true, motivo: 'normal', observacao: null };
+  if ((dados.horasExtras ?? []).some(h => h.data === dia && h.minutos > 0)) return { ativa: true, motivo: 'hora_extra', observacao: null };
+  return { ativa: false, motivo: 'fim_de_semana', observacao: null };
+}
 export const restante = (o: Pick<OrdemProducao, 'quantidade' | 'quantidade_produzida'>) => Math.max(0, Number(o.quantidade) - Number(o.quantidade_produzida));
 export function fichasDe(d: DadosProducao): Record<string, FichaProducao> {
   return Object.fromEntries(d.produzidos.filter(p => p.ficha_producao).map(p => [p.id, lerFicha(p.ficha_producao)]));
 }
 
 /** Adds `dias` using the production deadline counting mode (calendar or working days). */
-export function somarPrazo(c: ConfigProducao, inicio: string, dias: number): string {
+export function somarPrazo(c: ConfigProducao, inicio: string, dias: number, diasCalendario?: DiaCalendarioProducao[]): string {
   const n = Math.max(0, Math.round(dias));
   const base = inicio.slice(0, 10);
   if (n === 0) return base;
   if (!c.prazo_dias_trabalho || !c.dias_semana.length) return somarDias(base, n);
+  const cal = calendarioDe(c, diasCalendario);
   let data = base, contados = 0;
-  while (contados < n) { data = somarDias(data, 1); if (c.dias_semana.includes(diaDaSemana(data))) contados++; }
+  while (contados < n) { data = somarDias(data, 1); if (diaDeTrabalho(cal, data)) contados++; }
   return data;
 }
 /** Deadline stays anchored to creation, never to a forecast refreshed by autopilot. */
@@ -129,7 +153,7 @@ export function montarEntrada(d: DadosProducao, hoje: string, fila?: { id: strin
   const entrada: EntradaPlano = {
     funcionarios: d.funcionarios,
     ajudantes: d.ajudantes ?? [],
-    hoje, calendario: calendarioDe(d.config), ordens, fichas: fichasDe(d),
+    hoje, calendario: calendarioDe(d.config, d.diasCalendario), ordens, fichas: fichasDe(d),
     maquinas: d.maquinas.map(m => ({ id: m.id, nome: m.nome, unidadeId: m.unidade_id, limpezaMinutos: m.limpeza_minutos, limpezaQuando: m.limpeza_quando, operadores: d.habilitados.filter(h => h.maquina_id === m.id).map(h => h.usuario_id), conhecimento: Object.fromEntries(d.habilitados.filter(h => h.maquina_id === m.id).map(h => [h.usuario_id, PESO_CONHECIMENTO[h.grau_conhecimento ?? 'iniciante'] ?? 0])) })),
     unidades: Object.fromEntries([...d.materias, ...d.produzidos].map(p => [p.id, p.unidade])),
     saldos: Object.fromEntries(d.materias.map(p => [p.id, Number(p.estoque_saldo) || 0])), compras: d.compras,

@@ -27288,6 +27288,52 @@ export type Database = {
           },
         ]
       }
+      producao_dias_calendario: {
+        Row: {
+          ativo: boolean
+          atualizado_por: string | null
+          data: string
+          estabelecimento_id: string
+          id: string
+          motivo: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo: boolean
+          atualizado_por?: string | null
+          data: string
+          estabelecimento_id: string
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          atualizado_por?: string | null
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          motivo?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_dias_calendario_atualizado_por_fkey"
+            columns: ["atualizado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_dias_calendario_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_escala_dia: {
         Row: {
           created_at: string

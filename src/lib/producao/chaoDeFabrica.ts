@@ -70,9 +70,16 @@ export const MOTIVOS_PARADA: { id: string; rotulo: string }[] = [
 export type SituacaoMateria = 'conferida' | 'entregue' | 'solicitada' | 'nao_solicitada' | 'sem_saldo';
 export interface ItemQuadro { ordemId: string; numero: number; produtoId: string; etapa: string; inicio: string; fim: string; atrasoDias: number; materiais: { produtoId: string; quantidade: number; unidade: string; situacao: SituacaoMateria; ate: string | null }[] }
 /** Working days shown on the shop-floor board: today plus the next ones the shift works. */
-export function diasDoQuadro(hoje: string, diasSemana: number[], quantidade: number): string[] {
+/** Working days shown on the shop-floor board: today plus the next ones the shift works. */
+export function diasDoQuadro(hoje: string, diasSemana: number[], quantidade: number, diasCalendario?: { data: string; ativo: boolean }[]): string[] {
   const dias = [hoje];
-  for (let i = 1; dias.length < quantidade && i < 60; i++) { const d = somarDias(hoje, i); if (diasSemana.includes(new Date(d + 'T00:00:00Z').getUTCDay())) dias.push(d); }
+  const desativados = new Set(diasCalendario?.filter(x => !x.ativo).map(x => x.data));
+  const habilitados = new Set(diasCalendario?.filter(x => x.ativo).map(x => x.data));
+  for (let i = 1; dias.length < quantidade && i < 60; i++) {
+    const d = somarDias(hoje, i);
+    if (desativados.has(d)) continue;
+    if (habilitados.has(d) || diasSemana.includes(new Date(d + 'T00:00:00Z').getUTCDay())) dias.push(d);
+  }
   return dias;
 }
 /**

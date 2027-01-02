@@ -1,5 +1,5 @@
-import { diaDaSemana, minutosDoTurno } from './planejamento';
-import { calendarioDe, fichasDe, pedidoPrioritario, restante, type AtividadeRotinaProducao, type ConfigProducao, type DadosProducao, type OrdemProducao } from './dadosProducao';
+import { diaDeTrabalho, minutosDoTurno } from './planejamento';
+import { calendarioDe, fichasDe, pedidoPrioritario, restante, type AtividadeRotinaProducao, type ConfigProducao, type DadosProducao, type DiaCalendarioProducao, type OrdemProducao } from './dadosProducao';
 import type { CicloDia, PessoaDoDia } from './agendaProducao';
 import { necessidadesDePedidos } from './necessidadesPedidos';
 import { sugerirReposicao, type SugestaoReposicao } from '../../../supabase/functions/_shared/producao/reposicao';
@@ -46,9 +46,9 @@ export function setorDaAtividade(escolhido: string | null | undefined, doServico
 }
 
 /** Regular shift capacity in minutes on `dia` (0 on days off). */
-export function capacidadeTurnoDia(config: ConfigProducao, dia: string): number {
-  const cal = calendarioDe(config);
-  return cal.diasSemana.includes(diaDaSemana(dia)) ? minutosDoTurno(cal) : 0;
+export function capacidadeTurnoDia(config: ConfigProducao, dia: string, diasCalendario?: DiaCalendarioProducao[]): number {
+  const cal = calendarioDe(config, diasCalendario);
+  return diaDeTrabalho(cal, dia) ? minutosDoTurno(cal) : 0;
 }
 
 /**
@@ -60,8 +60,9 @@ export function ocupacaoPessoasNoDia(
   config: ConfigProducao,
   dia: string,
   atividades: AtividadeRotinaProducao[] = [],
+  diasCalendario?: DiaCalendarioProducao[],
 ): ResumoTempoLivreDia {
-  const capacidade = capacidadeTurnoDia(config, dia);
+  const capacidade = capacidadeTurnoDia(config, dia, diasCalendario);
   const ausentes = new Set(ciclo.ausentes);
   const porPessoa = new Map(ciclo.pessoas.map(p => [p.id, p]));
   const atividadesDia = atividades.filter(a => a.data === dia && !ausentes.has(a.funcionario_id));
