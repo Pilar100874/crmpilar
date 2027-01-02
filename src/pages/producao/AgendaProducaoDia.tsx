@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Lock, ClipboardList, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
+import { Boxes, CalendarCheck, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Lock, Clock, Cog, ExternalLink, Factory, FileText, Layers, PackageSearch, Plus, Sparkles, Trash2, TriangleAlert, Truck, UserRound, UserX, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmDialog } from "@/components/ui/delete-confirm-dialog";
@@ -14,7 +14,7 @@ import { DiasRotinaDialog } from "@/components/producao/DiasRotinaDialog";
 import { FichaSequenciaProducao } from "@/components/producao/FichaSequenciaProducao";
 import { MateriaPrimaProducao } from "@/components/producao/MateriaPrimaProducao";
 import { PlanejarTempoLivreRapido } from "@/components/producao/PlanejarTempoLivreRapido";
-import { Carregando, ErroCarga, EstadoVazio, Indicador } from "@/components/producao/visual";
+import { Carregando, ErroCarga, EstadoVazio } from "@/components/producao/visual";
 import OrdensProducao from "./OrdensProducao";
 import { RotinaDoDia } from "@/components/producao/RotinaDoDia";
 import { useDadosProducao } from "@/hooks/useProducao";
@@ -135,14 +135,12 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
   const proximoAtivo = dias.slice(dias.indexOf(dia) + 1).find(d => rotinaAtivaNoDia(data, d).ativa);
   const ordem = (id: string) => data.ordens.find(o => o.id === id)!;
   const unidade = (id: string) => data.produzidos.find(p => p.id === id)?.unidade ?? "un";
-  const semMaterial = ciclo?.materiais.filter(m => m.situacao === "sem_saldo").length ?? 0, equipeIncompleta = ciclo?.itens.filter(i => i.faltamPessoas > 0).length ?? 0;
-  const limpezaDoDia = ciclo ? ciclo.tempos.limpeza + ciclo.maquinas.reduce((s, m) => s + m.limpezaFimDia, 0) : 0;
+  const semMaterial = ciclo?.materiais.filter(m => m.situacao === "sem_saldo").length ?? 0;
   const aConferir = data.requisicoes.filter(q => q.status !== "conferida").length;
   const usaDia = !VISOES_SEM_DIA.has(visao);
   const liberacaoHoje = liberacaoDeHoje(data, hoje);
   // Today is only settled once the daily opening was done; future days only need their adjustments.
   const diaPronto = !!pendencias?.liberavel && (dia !== hoje || !!liberacaoHoje);
-  const liberacaoCompacta = diaPronto && dia !== hoje;
   const abrirAbertura = () => setParams(p => { const n = new URLSearchParams(p); n.set("abertura", "1"); n.delete("dia"); return n; }, { replace: true });
 
   return <div className="min-w-0 space-y-3" data-testid="agenda-producao-tela">
@@ -178,26 +176,18 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
         </section>
       ) : <>
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="agenda-resumo">
-        <Indicador icone={ClipboardList} rotulo="Serviços" valor={ciclo.itens.length} detalhe={`${duracao(ciclo.itens.reduce((s, i) => s + i.minutos, 0))} no total`} tom="primario" aoClicar={() => mudar("ver", "maquinas")} />
-        <Indicador icone={Cog} rotulo="Máquinas no dia" valor={ciclo.maquinas.length} detalhe={ciclo.paradas.length ? `${ciclo.paradas.length} parada(s) neste dia` : `limpeza: ${limpezaDoDia ? duracao(limpezaDoDia) : "nenhuma"}`} tom={ciclo.paradas.length ? "ruim" : "neutro"} aoClicar={() => mudar("ver", "maquinas")} />
-        <Indicador icone={Users} rotulo="Pessoas" valor={ciclo.pessoas.length} detalhe={equipeIncompleta ? `${equipeIncompleta} serviço(s) com equipe incompleta` : ocupacao?.comTempoLivre ? `${ocupacao.comTempoLivre} com tempo livre (${duracao(ocupacao.totalMinutosLivres)})` : ciclo.ausentes.length ? `${ciclo.ausentes.length} falta(s) informada(s)` : "equipes completas"} tom={equipeIncompleta ? "aviso" : "bom"} aoClicar={() => mudar("ver", "pessoas")} testId="agenda-ind-pessoas" />
-        <Indicador icone={Boxes} rotulo="Matérias-primas" valor={ciclo.materiais.length} detalhe={semMaterial ? `${semMaterial} não cobre(m) o dia` : "saldo cobre o dia"} tom={semMaterial ? "ruim" : "bom"} aoClicar={() => mudar("ver", "materias")} testId="agenda-ind-materias" />
-      </div>
-      {pendencias && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
-        <section className={cn("rounded-xl border", diaPronto ? "border-success/40 bg-success/5" : "border-destructive/50 bg-destructive/5", liberacaoCompacta ? "space-y-1.5 px-2.5 py-2" : "space-y-2 border-2 p-3")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel} data-liberado={diaPronto}>
-          <div className={cn("flex flex-wrap gap-2", liberacaoCompacta ? "items-center" : "items-start")}>
-            {liberacaoCompacta
-              ? <CircleCheck className="h-4 w-4 shrink-0 text-success" />
-              : <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", diaPronto ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>{diaPronto ? <CircleCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>}
+      {pendencias && (!diaPronto || auxilios.length > 0) && (cicloGeral!.itens.length > 0 || !pendencias.liberavel) && (
+        <section className={cn("space-y-2 rounded-xl border p-3", diaPronto ? "border-warning/50 bg-warning/5" : "border-destructive/50 bg-destructive/5")} data-testid="agenda-liberacao" data-liberavel={pendencias.liberavel} data-liberado={diaPronto}>
+          {!diaPronto && <div className="flex flex-wrap items-start gap-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-destructive/15 text-destructive"><Lock className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1 basis-56">
-              <h2 className={cn("text-sm font-semibold", liberacaoCompacta ? "text-success" : "sm:text-base")}>{pendencias.liberavel ? (dia === hoje ? (liberacaoHoje ? "Produção liberada" : "Tudo pronto para liberar") : "Dia pronto para produzir") : dia === hoje ? "Antes de liberar: complete os ajustes" : "Prepare este dia com antecedência"}</h2>
-              {!liberacaoCompacta && <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
-                ? dia === hoje ? (liberacaoHoje ? `Liberada às ${new Date(liberacaoHoje.aprovado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. A sequência está na TV.` : "Conclua a abertura para enviar a sequência à TV.") : "Equipes e atividades conferidas. A liberação acontece na abertura do próprio dia."
-                : dia === hoje ? "Resolva os itens abaixo para liberar a produção." : "Resolva os itens abaixo. Você ainda poderá alterar tudo no dia."}</p>}
+              <h2 className="text-sm font-semibold sm:text-base">{pendencias.liberavel ? "Tudo pronto para liberar" : dia === hoje ? "Antes de liberar: complete os ajustes" : "Prepare este dia com antecedência"}</h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">{pendencias.liberavel
+                ? "Conclua a abertura para enviar a sequência à TV."
+                : dia === hoje ? "Resolva os itens abaixo para liberar a produção." : "Resolva os itens abaixo. Você ainda poderá alterar tudo no dia."}</p>
             </div>
             {dia === hoje && !liberacaoHoje && <Button size="sm" className="h-8 shrink-0" onClick={abrirAbertura} data-testid="liberacao-fazer-abertura"><CircleCheck className="mr-1 h-3.5 w-3.5" />Fazer a abertura</Button>}
-          </div>
+          </div>}
           {(!pendencias.liberavel || auxilios.length > 0) && <ul className="space-y-1.5">
             {!pendencias.liberavel && <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-2.5 py-2 text-sm" data-testid="liberacao-equipe">
               <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />
