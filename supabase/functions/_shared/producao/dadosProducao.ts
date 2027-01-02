@@ -72,6 +72,8 @@ export interface DadosProducao {
   auxiliosAdiados?: AuxilioAdiadoProducao[];
   /** Per-date overrides that disable or enable the production routine on specific dates. */
   diasCalendario?: DiaCalendarioProducao[];
+  /** Snapshot of each day the supervisor left ready, compared with the live plan to tell when that day changed. */
+  diasPreparados?: { data: string; retrato: unknown; preparado_em: string }[];
 }
 
 export const hojeIso = () => new Date().toLocaleDateString('en-CA');

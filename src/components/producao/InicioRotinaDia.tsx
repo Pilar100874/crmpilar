@@ -11,7 +11,7 @@ import { agendaProducao, cicloDoDia } from '@/lib/producao/agendaProducao';
 import { planejar } from '@/lib/producao/planejamento';
 import { diasDoQuadro } from '@/lib/producao/chaoDeFabrica';
 import { dadosDoInicio, mudancasDoInicio } from '@/lib/producao/inicioRotina';
-import { preparoDosDias, type PreparoDoDia } from '@/lib/producao/preparacaoDias';
+import { preparoDosDias, type MudancasDoDia, type PreparoDoDia } from '@/lib/producao/preparacaoDias';
 import { aberturaPendente, liberacaoDeHoje, pendenciasDaLiberacao, type EquipeIncompleta } from '@/lib/producao/liberacaoRotina';
 import { pessoasDaProducao } from '@/lib/producao/rotinaDoDia';
 import { ocupacaoPessoasNoDia } from '@/lib/producao/tempoLivreRotina';
@@ -36,9 +36,9 @@ function DiasDaRotina({ preparo, hoje, atual, liberadoHoje, aoEscolher }: { prep
   return <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6" data-testid="dias-antecipar">{preparo.map(p => {
     const informado = [p.faltas && `${p.faltas} falta(s)`, p.paradas && `${p.paradas} parada(s)`, p.atividades && `${p.atividades} atividade(s)`].filter(Boolean).join(' · ');
     const liberado = p.dia === hoje && liberadoHoje;
-    return <button key={p.dia} type="button" disabled={p.desativado} aria-pressed={p.dia === atual} onClick={() => aoEscolher(p.dia)} data-testid={`dia-antecipar-${p.dia}`} data-desativado={p.desativado ? 'true' : 'false'} className={cn('flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 text-left text-xs transition-colors', p.desativado ? 'cursor-not-allowed border-dashed bg-muted/40 text-muted-foreground opacity-65' : p.dia === atual ? 'border-primary bg-primary/10' : 'bg-background hover:border-primary/50')}>
-      <span className="flex min-w-0 items-center justify-between gap-1"><b className="min-w-0 break-words font-semibold capitalize">{p.dia === hoje ? 'Hoje' : new Date(`${p.dia}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} · {dataBr(p.dia).slice(0, 5)}</b>{p.desativado ? <CalendarOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : p.pronto || liberado ? <CircleCheck className="h-3.5 w-3.5 shrink-0 text-success" /> : <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" />}</span>
-      <span className={cn('break-words font-medium', p.desativado ? 'text-muted-foreground' : p.pronto || liberado ? 'text-success' : 'text-warning')}>{p.desativado ? 'Desativada' : liberado ? 'Liberado' : p.pronto ? 'Pronto' : `${p.pendencias} ajuste(s) pendente(s)`}</span>
+    return <button key={p.dia} type="button" disabled={p.desativado} aria-pressed={p.dia === atual} onClick={() => aoEscolher(p.dia)} data-testid={`dia-antecipar-${p.dia}`} data-desativado={p.desativado ? 'true' : 'false'} data-situacao={p.desativado ? 'desativado' : p.mudou ? 'mudou' : p.pronto || liberado ? 'pronto' : 'pendente'} className={cn('flex min-w-0 flex-col gap-0.5 rounded-lg border p-2 text-left text-xs transition-colors', p.desativado ? 'cursor-not-allowed border-dashed bg-muted/40 text-muted-foreground opacity-65' : p.mudou ? 'border-destructive/60 bg-destructive/5' : p.dia === atual ? 'border-primary bg-primary/10' : 'bg-background hover:border-primary/50')}>
+      <span className="flex min-w-0 items-center justify-between gap-1"><b className="min-w-0 break-words font-semibold capitalize">{p.dia === hoje ? 'Hoje' : new Date(`${p.dia}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} · {dataBr(p.dia).slice(0, 5)}</b>{p.desativado ? <CalendarOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : p.mudou ? <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-destructive" /> : p.pronto || liberado ? <CircleCheck className="h-3.5 w-3.5 shrink-0 text-success" /> : <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-warning" />}</span>
+      <span className={cn('break-words font-medium', p.desativado ? 'text-muted-foreground' : p.mudou ? 'text-destructive' : p.pronto || liberado ? 'text-success' : 'text-warning')}>{p.desativado ? 'Desativada' : p.mudou ? 'Mudou: conferir de novo' : liberado ? 'Liberado' : p.pronto ? 'Pronto' : `${p.pendencias} ajuste(s) pendente(s)`}</span>
       <span className="break-words text-[11px] text-muted-foreground">{p.desativado ? (p.motivoDesativado || 'Sem produção') : (informado || 'Nada informado ainda')}</span>
     </button>;
   })}</div>;
@@ -82,18 +82,44 @@ export function InicioRotinaDia(props: Props) {
   // Next work days (plus the chosen one) with what was already informed ahead for each.
   const preparo = useMemo(() => { const lista = diasDoQuadro(hoje, dados.config.dias_semana, 6, dados.diasCalendario); return preparoDosDias(dados, hoje, lista.includes(dia) ? lista : [...lista, dia].sort()); }, [dados, hoje, dia]);
   const doDia = preparo.find(p => p.dia === dia);
+  const chaveDia = `${estabelecimentoId}:${hoje}:${dia}`;
   /** A stop informed ahead that covers the chosen day and has not started yet. */
   const programada = (maquinaId: string) => (dados.paradasProgramadas ?? []).find(p => p.maquina_id === maquinaId && p.inicio.slice(0, 10) <= dia && (!p.previsao_retorno || p.previsao_retorno.slice(0, 10) > dia));
 
   const definirAbertura = (abrir: boolean, paraHoje = false) => setParams(p => { const n = new URLSearchParams(p); if (abrir) n.set('abertura', '1'); else n.delete('abertura'); if (paraHoje) n.delete('dia'); return n; }, { replace: true });
   // While today is not released the guide opens by itself, unless the supervisor already chose to do it later.
   useEffect(() => { if (pendenteHoje && !aberto && !adiadas.has(chave)) definirAbertura(true, true); }, [pendenteHoje, chave]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A day that was ready and whose plan changed since then goes back to the guide: it has to be checked again.
+  const mudouDia = !!doDia?.mudou;
+  useEffect(() => { if (mudouDia && !aberto && !adiadas.has(chaveDia)) definirAbertura(true); }, [mudouDia, chaveDia]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const alternar = (ids: string[], id: string) => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
   const limpar = () => { setFaltas([]); setParadas([]); setSemFaltas([]); setSemParadas([]); };
-  const fechar = () => { if (pendenteHoje) adiadas.add(chave); definirAbertura(false); };
+  const fechar = () => { if (pendenteHoje) adiadas.add(chave); if (mudouDia) adiadas.add(chaveDia); definirAbertura(false); };
   const abrir = (paraHoje: boolean) => { adiadas.delete(chave); setPasso(0); limpar(); definirAbertura(true, paraHoje); };
-  const abrirDia = (d: string) => { setPasso(0); limpar(); setResumo(''); setParams(p => { const n = new URLSearchParams(p); n.set('abertura', '1'); if (d === hoje) n.delete('dia'); else n.set('dia', d); return n; }, { replace: true }); };
+  /** Saves how the day looks now, so a later change in its plan is noticed and sends the supervisor back to the guide. */
+  const gravarRetrato = async (d: string) => {
+    const retrato = preparo.find(p => p.dia === d)?.retrato;
+    if (!retrato) return null;
+    const { error } = await sb.from('producao_dias_preparados').upsert({ estabelecimento_id: estabelecimentoId, data: d, retrato, preparado_por: usuarioId ?? null, preparado_em: new Date().toISOString() }, { onConflict: 'estabelecimento_id,data' });
+    return error ?? null;
+  };
+  /** A ready day opens straight on its calendar ("Para onde vai o tempo do dia"); any other day, or an explicit request, opens the guide. */
+  const abrirDia = (d: string, passoAPasso = false) => {
+    const p = preparo.find(x => x.dia === d), pronto = !passoAPasso && !!p?.pronto && (d !== hoje || !!liberacao);
+    setPasso(0); limpar(); setResumo('');
+    if (pronto && !p!.preparado && d > hoje) void gravarRetrato(d).then(erro => { if (!erro) recarregar(); });
+    setParams(q => { const n = new URLSearchParams(q); if (pronto) n.delete('abertura'); else n.set('abertura', '1'); if (d === hoje) n.delete('dia'); else n.set('dia', d); return n; }, { replace: true });
+  };
+  const op = (id: string) => { const o = dados.ordens.find(x => x.id === id); return o ? `OP nº ${o.numero}` : 'nova necessidade'; };
+  const textoMudanca = (m: MudancasDoDia) => [
+    m.paradas.length ? `máquina parada ou liberada (${m.paradas.map(nomes.maquina).join(', ')})` : '',
+    m.faltas ? 'faltas informadas' : '',
+    m.entraram.length ? `entrou no dia: ${[...new Set(m.entraram.map(op))].join(', ')}` : '',
+    m.sairam.length ? `saiu do dia: ${[...new Set(m.sairam.map(op))].join(', ')}` : '',
+    m.tempo.length ? `tempo de produção diferente: ${[...new Set(m.tempo.map(op))].join(', ')}` : '',
+  ].filter(Boolean).join(' · ');
+  const alterados = preparo.filter(p => p.mudou);
 
   const registrar = async (confirmado = false) => {
     if (salvando) return;
@@ -136,7 +162,15 @@ export function InicioRotinaDia(props: Props) {
   };
   const liberar = async () => {
     if (salvando) return;
-    if (!ehHoje) { setResumo(pendencias.liberavel ? `Dia ${dataBr(dia)} preparado com antecedência. Na abertura desse dia tudo aparece para conferir e ainda pode ser alterado.` : `Preparação de ${dataBr(dia)} salva, mas ainda há ajustes pendentes de equipe ou tempo livre. Você pode completar depois ou na abertura do dia.`); definirAbertura(false); return; }
+    if (!ehHoje) {
+      if (pendencias.liberavel) {
+        setSalvando(true);
+        const erro = await gravarRetrato(dia);
+        setSalvando(false);
+        if (erro) return void toast.error(mensagemErro(erro, 'Não foi possível salvar a preparação do dia. Tente novamente.'));
+        await recarregar();
+      }
+      setResumo(pendencias.liberavel ? `Dia ${dataBr(dia)} preparado com antecedência. Na abertura desse dia tudo aparece para conferir e ainda pode ser alterado.` : `Preparação de ${dataBr(dia)} salva, mas ainda há ajustes pendentes de equipe ou tempo livre. Você pode completar depois ou na abertura do dia.`); definirAbertura(false); return; }
     if (aprovadaAMao) { definirAbertura(false); return; }
     if (!pendencias.liberavel) return;
     setSalvando(true);
@@ -161,6 +195,16 @@ export function InicioRotinaDia(props: Props) {
         </div>
         <Button size="sm" onClick={() => abrir(true)} data-testid="abrir-inicio-rotina" className="h-8 shrink-0 gap-1.5 text-xs"><CircleCheck className="h-3.5 w-3.5" />Fazer a abertura do dia</Button>
       </div>
+      : !ehHoje && doDia && !doDia.desativado ? <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-3', doDia.mudou ? 'border-destructive/50 bg-destructive/5' : doDia.pronto ? 'border-success/40 bg-success/5' : 'border-warning/50 bg-warning/5')} data-testid="dia-escolhido" data-situacao={doDia.mudou ? 'mudou' : doDia.pronto ? 'pronto' : 'pendente'}>
+        <div className="min-w-0 flex-1 basis-56">
+          <h2 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold sm:text-base">{doDia.pronto ? <CircleCheck className="h-4 w-4 shrink-0 text-success" /> : <TriangleAlert className={cn('h-4 w-4 shrink-0', doDia.mudou ? 'text-destructive' : 'text-warning')} />}{dataBr(dia)} · {doDia.mudou ? 'o planejamento mudou' : doDia.pronto ? 'dia pronto' : `${doDia.pendencias} ajuste(s) pendente(s)`}</h2>
+          <p className="text-xs text-muted-foreground">{doDia.mudou ? `Mudou desde que o dia ficou pronto: ${textoMudanca(doDia.mudou)}. Refaça o passo a passo para conferir.` : doDia.pronto ? 'Nada a ajustar: abaixo está para onde vai o tempo do dia. Se alguém avisar falta ou uma máquina for parar, volte ao passo a passo.' : 'Faça o passo a passo para deixar este dia pronto com antecedência.'}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setGerenciarDias(true)} data-testid="inicio-gerenciar-dias" className="h-8 shrink-0 gap-1.5 text-xs"><CalendarOff className="h-3.5 w-3.5" />Desativar / habilitar dia</Button>
+          <Button size="sm" variant={doDia.pronto ? 'outline' : 'default'} onClick={() => abrirDia(dia, true)} data-testid="voltar-passo-a-passo" className="h-8 shrink-0 gap-1.5 text-xs"><ArrowLeft className="h-3.5 w-3.5" />Voltar ao passo a passo: quem faltou neste dia</Button>
+        </div>
+      </div>
       : <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-card p-3">
         <div className="min-w-0">
           <h2 className="font-cardTitle text-sm font-semibold sm:text-base">Rotina do Dia</h2>
@@ -176,7 +220,8 @@ export function InicioRotinaDia(props: Props) {
         <h3 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold"><CalendarClock className="h-4 w-4 shrink-0 text-primary" />Antecipar os próximos dias</h3>
         <p className="text-xs text-muted-foreground">Toque em um dia para já informar a falta avisada, a máquina que vai parar e as atividades de quem terá tempo livre. No dia, a abertura mostra o que foi preparado e você ainda pode mudar tudo.</p>
       </div>
-      <DiasDaRotina preparo={preparo.filter(p => p.dia > hoje)} hoje={hoje} liberadoHoje={!!liberacao} aoEscolher={abrirDia} />
+      {alterados.length > 0 && <div className="space-y-1 rounded-lg border border-destructive/50 bg-destructive/5 p-2.5 text-xs" role="alert" data-testid="dias-alterados"><p className="flex items-center gap-1.5 font-semibold text-destructive"><TriangleAlert className="h-3.5 w-3.5 shrink-0" />{alterados.length} dia(s) que já estavam prontos mudaram e precisam ser conferidos de novo</p>{alterados.map(p => <p key={p.dia} className="min-w-0 break-words"><b className="font-medium">{dataBr(p.dia)}:</b> {textoMudanca(p.mudou!)}</p>)}</div>}
+      <DiasDaRotina preparo={preparo.filter(p => p.dia > hoje)} hoje={hoje} atual={ehHoje ? undefined : dia} liberadoHoje={!!liberacao} aoEscolher={d => abrirDia(d)} />
     </div>
     {resumo && <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs" role="status"><p className="min-w-0 flex-1">{resumo}</p><button type="button" onClick={() => setResumo('')} aria-label="Fechar aviso" className="shrink-0 text-muted-foreground hover:text-foreground"><X className="h-3.5 w-3.5" /></button></div>}
     {props.children}
@@ -205,10 +250,11 @@ export function InicioRotinaDia(props: Props) {
         <Input type="date" aria-label="Dia de preparação" min={hoje} value={dia} className="h-8 w-36 rounded-full" onChange={e => setParams(p => { const n = new URLSearchParams(p); n.set('dia', e.target.value || hoje); return n; }, { replace: true })} />
         <Button variant="outline" size="sm" onClick={() => setGerenciarDias(true)} className="gap-1.5"><CalendarOff className="h-3.5 w-3.5" />Desativar / habilitar dia</Button>
         <Button variant="outline" size="sm" onClick={() => irAba('ocorrencias')}>Paradas e faltas futuras</Button>
-        <Button variant="ghost" size="sm" disabled={salvando} onClick={fechar} data-testid="fechar-inicio-rotina">{pendenteHoje && ehHoje ? 'Ver o calendário sem liberar' : 'Fechar'}</Button>
+        <Button variant="ghost" size="sm" disabled={salvando} onClick={fechar} data-testid="fechar-inicio-rotina">{pendenteHoje && ehHoje ? 'Ver o calendário sem liberar' : mudouDia ? 'Ver o calendário sem conferir' : 'Fechar'}</Button>
       </div>
     </div>
-    <DiasDaRotina preparo={preparo} hoje={hoje} atual={dia} liberadoHoje={!!liberacao} aoEscolher={abrirDia} />
+    <DiasDaRotina preparo={preparo} hoje={hoje} atual={dia} liberadoHoje={!!liberacao} aoEscolher={d => abrirDia(d, d === dia)} />
+    {doDia?.mudou && <p className="flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/5 p-2.5 text-xs" role="alert" data-testid="inicio-dia-mudou"><TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" /><span className="min-w-0 break-words"><b className="font-semibold">O planejamento deste dia mudou desde que ele ficou pronto:</b> {textoMudanca(doDia.mudou)}. Passe pelas etapas e conclua para confirmar o dia de novo.</span></p>}
     {!statusDia.ativa && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-muted/40 p-3 text-xs" data-testid="inicio-dia-desativado"><CalendarOff className="h-4 w-4 shrink-0 text-muted-foreground" /><p className="min-w-0 flex-1">Rotina de produção desativada em <b>{dataBr(dia)}</b> ({statusDia.observacao || (statusDia.motivo === 'fim_de_semana' ? 'fim de semana' : 'desativada manualmente')}).</p><Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setGerenciarDias(true)}>Habilitar esta data</Button></div>}
     {doDia && doDia.faltas + doDia.paradas + doDia.atividades > 0 && <p className="flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 p-2.5 text-xs" data-testid="inicio-ja-informado"><CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-info" /><span className="min-w-0 break-words"><b className="font-semibold">{ehHoje ? 'Já informado para hoje' : 'Já informado para este dia'}:</b> {doDia.faltas} falta(s), {doDia.paradas} máquina(s) parada(s) e {doDia.atividades} atividade(s) de tempo livre. {ehHoje ? 'Confira em cada etapa e altere o que tiver mudado.' : 'Tudo poderá ser alterado de novo na abertura do dia.'}</span></p>}
     <ol className="grid grid-cols-2 gap-1 rounded-lg bg-muted/60 p-1 sm:grid-cols-3 lg:grid-cols-5" aria-label="Etapas da abertura do dia">{ETAPAS.map(([titulo, Icone], i) => <li key={titulo} className="min-w-0">

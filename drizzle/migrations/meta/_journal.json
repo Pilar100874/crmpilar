@@ -1324,6 +1324,13 @@
       "when": 1798904156247,
       "tag": "0188_producao_dias_calendario",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798904812131,
+      "tag": "0189_producao_dias_preparados",
+      "breakpoints": true
     }
   ]
 }

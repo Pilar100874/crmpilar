@@ -27334,6 +27334,49 @@ export type Database = {
           },
         ]
       }
+      producao_dias_preparados: {
+        Row: {
+          data: string
+          estabelecimento_id: string
+          id: string
+          preparado_em: string
+          preparado_por: string | null
+          retrato: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          data: string
+          estabelecimento_id: string
+          id?: string
+          preparado_em?: string
+          preparado_por?: string | null
+          retrato: NonNullable<Json>
+        }
+        Update: {
+          data?: string
+          estabelecimento_id?: string
+          id?: string
+          preparado_em?: string
+          preparado_por?: string | null
+          retrato?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "producao_dias_preparados_estabelecimento_id_fkey"
+            columns: ["estabelecimento_id"]
+            isOneToOne: false
+            referencedRelation: "estabelecimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "producao_dias_preparados_preparado_por_fkey"
+            columns: ["preparado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       producao_escala_dia: {
         Row: {
           created_at: string

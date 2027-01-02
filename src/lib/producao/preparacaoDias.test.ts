@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG_PADRAO, type DadosProducao } from './dadosProducao';
 import { dadosDoInicio } from './inicioRotina';
-import { preparoDosDias } from './preparacaoDias';
+import { mudancasDoRetrato, preparoDosDias, retratoDoDia } from './preparacaoDias';
 
 // 2026-01-05 é segunda-feira; 06 e 07 são os dias seguintes de trabalho.
 const HOJE = '2026-01-05', AMANHA = '2026-01-06', DEPOIS = '2026-01-07';
@@ -36,5 +36,25 @@ describe('preparação antecipada dos dias', () => {
     expect(sabado).toMatchObject({ desativado: true, pendencias: 0, pronto: true, motivoDesativado: 'Fim de semana' });
     expect(segunda).toMatchObject({ desativado: false, pendencias: 1, pronto: false });
     expect(terca).toMatchObject({ desativado: true, pendencias: 0, pronto: true, motivoDesativado: 'Feriado municipal' });
+  });
+  it('compara o dia pronto com o plano atual: ignora variação de poucos minutos e aponta o que mudou', () => {
+    const item = (ordemId: string, maquinaId: string, minutos: number) => ({ ordemId, maquinaId, minutos }) as any;
+    const salvo = retratoDoDia({ faltas: [] }, AMANHA, { itens: [item('o1', 'm1', 240), item('o2', 'm1', 120)], paradas: [] });
+    expect(mudancasDoRetrato(salvo, retratoDoDia({ faltas: [] }, AMANHA, { itens: [item('o1', 'm1', 130), item('o1', 'm1', 120), item('o2', 'm1', 115)], paradas: [] }))).toBeNull();
+    // A produção apontada na véspera encurta a OP 1, a máquina m2 para e a OP 3 entra no dia no lugar da OP 2.
+    const atual = retratoDoDia({ faltas: [{ id: 'f', funcionario_id: 'ana', data: AMANHA, motivo: null }] }, AMANHA, { itens: [item('o1', 'm1', 120), item('o3', 'm1', 200)], paradas: ['m2'] });
+    expect(mudancasDoRetrato(salvo, atual)).toEqual({ faltas: true, paradas: ['m2'], entraram: ['o3'], sairam: ['o2'], tempo: ['o1'] });
+  });
+  it('dia que estava pronto deixa de estar quando uma máquina para depois da preparação, e volta a ficar pronto ao confirmar de novo', () => {
+    const ocupada = { ...dados(), atividadesRotina: [{ id: 'a1', data: AMANHA, funcionario_id: 'ana', servico_id: null, titulo: 'Limpeza', setor_id: null, minutos: 1440, observacao: null }] } as DadosProducao;
+    const [antes] = preparoDosDias(ocupada, HOJE, [AMANHA]);
+    expect(antes).toMatchObject({ pronto: true, preparado: false, mudou: null });
+    const preparado = { ...ocupada, diasPreparados: [{ data: AMANHA, retrato: antes.retrato, preparado_em: `${HOJE}T10:00:00Z` }] } as DadosProducao;
+    expect(preparoDosDias(preparado, HOJE, [AMANHA])[0]).toMatchObject({ pronto: true, preparado: true, mudou: null });
+    const comParada = { ...preparado, paradasProgramadas: [{ id: 'p1', maquina_id: 'm1', motivo: 'manutencao', descricao: null, inicio: `${AMANHA}T03:00:00+00:00`, previsao_retorno: null }] } as DadosProducao;
+    const [depois] = preparoDosDias(comParada, HOJE, [AMANHA]);
+    expect(depois).toMatchObject({ pronto: false, pendencias: 0, mudou: { paradas: ['m1'] } });
+    const confirmado = { ...comParada, diasPreparados: [{ data: AMANHA, retrato: depois.retrato, preparado_em: `${HOJE}T11:00:00Z` }] } as DadosProducao;
+    expect(preparoDosDias(confirmado, HOJE, [AMANHA])[0]).toMatchObject({ pronto: true, mudou: null });
   });
 });

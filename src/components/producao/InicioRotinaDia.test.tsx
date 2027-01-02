@@ -136,4 +136,32 @@ describe('abertura do dia', () => {
     await waitFor(() => expect(apagar).toHaveBeenCalledWith('id', ['p9']));
     expect(from).toHaveBeenCalledWith('producao_paradas'); expect(piloto).toHaveBeenCalledOnce();
   });
+  const AMANHA = '2026-01-06';
+  const amanhaPronto = () => { const d = conferido(); return { ...d, atividadesRotina: [...d.atividadesRotina!, { id: 'a2', data: AMANHA, funcionario_id: 'ana', servico_id: null, titulo: 'Limpeza do setor', setor_id: null, minutos: 1440, observacao: null }] } as DadosProducao; };
+  it('dia pronto abre direto no calendário do dia, com o botão para voltar ao passo a passo de quem faltou', async () => {
+    const upsert = vi.fn(async () => ({ error: null }));
+    from.mockReturnValue({ upsert });
+    abrir(amanhaPronto());
+    expect(screen.getByTestId(`dia-antecipar-${AMANHA}`)).toHaveAttribute('data-situacao', 'pronto');
+    fireEvent.click(screen.getByTestId(`dia-antecipar-${AMANHA}`));
+    expect(await screen.findByTestId('dia-escolhido')).toHaveAttribute('data-situacao', 'pronto');
+    expect(screen.queryByTestId('inicio-rotina')).not.toBeInTheDocument();
+    expect(screen.getByText('Calendário da rotina')).toBeInTheDocument();
+    // O dia visto como pronto fica registrado para o sistema perceber mudanças depois.
+    expect(from).toHaveBeenCalledWith('producao_dias_preparados');
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ data: AMANHA, retrato: { faltas: [], paradas: [], itens: {} } }), expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar ao passo a passo: quem faltou neste dia' }));
+    expect(await screen.findByText('Quem já avisou que vai faltar neste dia?')).toBeInTheDocument();
+  });
+  it('dia que estava pronto e mudou (máquina parada depois) fica com alerta e volta obrigatoriamente ao passo a passo', async () => {
+    const d = { ...amanhaPronto(), diasPreparados: [{ data: AMANHA, retrato: { faltas: [], paradas: [], itens: {} }, preparado_em: `${HOJE}T10:00:00Z` }],
+      paradasProgramadas: [{ id: 'p9', maquina_id: 'm1', motivo: 'manutencao', descricao: null, inicio: `${AMANHA}T03:00:00+00:00`, previsao_retorno: null }] } as DadosProducao;
+    abrir(d);
+    expect(screen.getByTestId(`dia-antecipar-${AMANHA}`)).toHaveAttribute('data-situacao', 'mudou');
+    expect(screen.getByTestId('dias-alterados')).toHaveTextContent('06/01/2026: máquina parada ou liberada (Corte)');
+    fireEvent.click(screen.getByTestId(`dia-antecipar-${AMANHA}`));
+    expect(await screen.findByTestId('inicio-dia-mudou')).toHaveTextContent('máquina parada ou liberada (Corte)');
+    expect(screen.getByTestId('inicio-rotina')).toBeInTheDocument();
+    expect(screen.queryByText('Calendário da rotina')).not.toBeInTheDocument();
+  });
 });
