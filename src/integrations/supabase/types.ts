@@ -26731,6 +26731,7 @@ export type Database = {
           created_at: string
           data: string
           estabelecimento_id: string
+          execucao: Json | null
           id: string
           maquina_id: string
           meta_quantidade: number | null
@@ -26748,6 +26749,7 @@ export type Database = {
           created_at?: string
           data?: string
           estabelecimento_id?: string
+          execucao?: Json | null
           id?: string
           maquina_id: string
           meta_quantidade?: number | null
@@ -26764,6 +26766,7 @@ export type Database = {
           created_at?: string
           data?: string
           estabelecimento_id?: string
+          execucao?: Json | null
           id?: string
           maquina_id?: string
           meta_quantidade?: number | null
@@ -26907,6 +26910,7 @@ export type Database = {
       }
       producao_bobina_usos: {
         Row: {
+          apontamento_id: string | null
           bobina_id: string
           consumo: number
           created_at: string
@@ -26919,6 +26923,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          apontamento_id?: string | null
           bobina_id: string
           consumo?: number
           created_at?: string
@@ -26930,6 +26935,7 @@ export type Database = {
           registrado_por?: string | null
         }
         Update: {
+          apontamento_id?: string | null
           bobina_id?: string
           consumo?: number
           created_at?: string
@@ -26941,6 +26947,13 @@ export type Database = {
           registrado_por?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "producao_bobina_usos_apontamento_id_fkey"
+            columns: ["apontamento_id"]
+            isOneToOne: false
+            referencedRelation: "producao_apontamentos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "producao_bobina_usos_bobina_id_fkey"
             columns: ["bobina_id"]
@@ -27557,6 +27570,7 @@ export type Database = {
       }
       producao_limpezas: {
         Row: {
+          apontamento_id: string | null
           concluida_em: string
           data: string
           estabelecimento_id: string
@@ -27568,6 +27582,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          apontamento_id?: string | null
           concluida_em?: string
           data?: string
           estabelecimento_id?: string
@@ -27578,6 +27593,7 @@ export type Database = {
           registrado_por?: string | null
         }
         Update: {
+          apontamento_id?: string | null
           concluida_em?: string
           data?: string
           estabelecimento_id?: string
@@ -27588,6 +27604,13 @@ export type Database = {
           registrado_por?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "producao_limpezas_apontamento_id_fkey"
+            columns: ["apontamento_id"]
+            isOneToOne: false
+            referencedRelation: "producao_apontamentos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "producao_limpezas_estabelecimento_id_fkey"
             columns: ["estabelecimento_id"]
@@ -39220,6 +39243,23 @@ export type Database = {
       producao_recalcular_minimo_peca: {
         Args: { p_produto: string }
         Returns: undefined
+      }
+      producao_registrar_apontamento: {
+        Args: {
+          p_boa: number
+          p_data: string
+          p_execucao: Json
+          p_maquina: string
+          p_meta: number
+          p_minutos: number
+          p_motivo: string
+          p_obs: string
+          p_ordem: string
+          p_perda: number
+          p_pessoas: string[]
+          p_usos?: Json
+        }
+        Returns: string
       }
       prospeccao_carteira: {
         Args: {

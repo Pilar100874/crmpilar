@@ -1331,6 +1331,20 @@
       "when": 1798904812131,
       "tag": "0189_producao_dias_preparados",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798923843740,
+      "tag": "0190_producao_apontamento_execucao",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1798924032014,
+      "tag": "0191_producao_registro_completo_atomico",
+      "breakpoints": true
     }
   ]
 }

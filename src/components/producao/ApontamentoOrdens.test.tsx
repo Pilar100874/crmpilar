@@ -4,13 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_PADRAO, type DadosProducao } from '@/lib/producao/dadosProducao';
 import { ApontamentoOrdens } from './ApontamentoOrdens';
+import { ConcluirOrdemDialog } from './ConcluirOrdemDialog';
 
-const { insert } = vi.hoisted(() => ({ insert: vi.fn() }));
+const { insert, rpc, registros } = vi.hoisted(() => ({ insert: vi.fn(), rpc: vi.fn(), registros: [] as any[] }));
 vi.mock('@/integrations/supabase/client', () => {
-  // Every read of this screen resolves to an empty list; only the insert is observed.
-  const leitura: any = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok) };
-  for (const m of ['select', 'eq', 'or', 'is', 'order', 'limit']) leitura[m] = () => leitura;
-  return { supabase: { from: () => ({ ...leitura, insert }), auth: { getUser: async () => ({ data: { user: null } }) } } };
+  return { supabase: { rpc, from: (table: string) => {
+    let inicio = 0;
+    const leitura: any = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === 'producao_apontamentos' ? registros.slice(inicio, inicio + 30) : [], error: null }).then(ok), insert };
+    for (const m of ['select', 'eq', 'in', 'or', 'is', 'order', 'limit']) leitura[m] = () => leitura;
+    leitura.range = (de: number) => { inicio = de; return leitura; };
+    return leitura;
+  }, auth: { getUser: async () => ({ data: { user: null } }) } } };
 });
 
 const HOJE = '2026-01-05';
@@ -24,23 +28,26 @@ const dados = (): DadosProducao => ({
   ordens: [{ id: 'o1', numero: 15, produto_id: 'p1', quantidade: 1000, quantidade_produzida: 0, quantidade_perda: 0, data_prevista: HOJE, data_necessaria: null, status: 'em_producao', orcamento_id: null, motivo: 'uso_interno', motivo_detalhe: null, unidade_id: null, reposicao_unidade_id: null, sequencia: 1, maquina_id: 'm1', observacoes: null }],
 } as unknown as DadosProducao);
 
-const tela = (recarregarAposProducao = vi.fn(async () => undefined)) => {
+const tela = (recarregarAposProducao = vi.fn(async () => undefined), base = dados()) => {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/producao/encarregado?aba=rotina&ver=historico']}>
-    <ApontamentoOrdens dados={dados()} hoje={HOJE} estabelecimentoId="est-1" recarregar={vi.fn()} recarregarAposProducao={recarregarAposProducao}
+    <ApontamentoOrdens dados={base} hoje={HOJE} estabelecimentoId="est-1" recarregar={vi.fn()} recarregarAposProducao={recarregarAposProducao}
       itensDoPlano={() => [{ ordemId: 'o1', maquinaId: 'm1', equipe: ['ana'], apoios: [] } as any]} />
   </MemoryRouter></QueryClientProvider>);
   return recarregarAposProducao;
 };
 
-beforeEach(() => { insert.mockReset(); insert.mockResolvedValue({ error: null }); });
+beforeEach(() => { registros.length = 0; Element.prototype.scrollIntoView = vi.fn(); insert.mockReset(); insert.mockResolvedValue({ error: null }); rpc.mockReset(); rpc.mockResolvedValue({ data: "note-1", error: null }); });
 
 describe('ApontamentoOrdens', () => {
   it('lança o produzido na própria linha da ordem, com a máquina e a equipe do plano já preenchidas', async () => {
     const recalcular = tela();
     fireEvent.click(screen.getByRole('button', { name: 'Apontar' }));
-    fireEvent.change(await screen.findByLabelText('Produzido (bom)'), { target: { value: '250' } });
+    fireEvent.change(await screen.findByLabelText('Volume produzido (bom)'), { target: { value: '250' } });
+    fireEvent.change(screen.getByLabelText('Horas trabalhadas'), { target: { value: '2' } });
+    fireEvent.click(screen.getByLabelText('A limpeza foi feita?'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Não, ainda não foi feita' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
-    await waitFor(() => expect(insert).toHaveBeenCalledWith(expect.objectContaining({ ordem_id: 'o1', maquina_id: 'm1', data: HOJE, quantidade_boa: 250, quantidade_perda: 0, motivo_perda: null, operadores: ['ana'] })));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('producao_registrar_apontamento', expect.objectContaining({ p_ordem: 'o1', p_maquina: 'm1', p_data: HOJE, p_boa: 250, p_perda: 0, p_motivo: null, p_minutos: 120, p_pessoas: ['ana'], p_execucao: { consumos: [], limpeza: 'nao_feita' } })));
     await waitFor(() => expect(recalcular).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByTestId('form-apontamento')).not.toBeInTheDocument());
   });
@@ -52,6 +59,63 @@ describe('ApontamentoOrdens', () => {
     expect(screen.getByLabelText('Motivo da perda')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
     await waitFor(() => expect(screen.getByTestId('form-apontamento')).toBeInTheDocument());
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('guarda o consumo alterado, a perda e a limpeza junto com a produção', async () => {
+    const base = dados();
+    base.materias = [{ id: 'mp', nome: 'Papel', unidade: 'kg', codigo: null, estoque_saldo: 1000 }];
+    base.produzidos[0].ficha_producao = { quantidade_base: 1, unidade_produto: 'un', materiais: [{ id: 'g', nome: 'Material', opcoes: [{ id: 'opt', produto_id: 'mp', quantidade: 2, unidade: 'kg' }] }], etapas: [{ id: 'e', nome: 'Corte', opcoes: [{ id: 'op', maquina_id: 'm1', capacidade_minuto: 1 }] }] };
+    tela(undefined, base);
+    fireEvent.click(screen.getByRole('button', { name: 'Apontar' }));
+    fireEvent.change(await screen.findByLabelText('Volume produzido (bom)'), { target: { value: '10' } });
+    expect(screen.getByLabelText('Consumo de Papel')).toHaveValue('20');
+    fireEvent.change(screen.getByLabelText('Consumo de Papel'), { target: { value: '18,5' } });
+    fireEvent.change(screen.getByLabelText('Perda de Papel'), { target: { value: '1,5' } });
+    fireEvent.change(screen.getByLabelText('Horas trabalhadas'), { target: { value: '1,5' } });
+    fireEvent.click(screen.getByLabelText('A limpeza foi feita?'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Sim, limpeza feita' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('producao_registrar_apontamento', expect.objectContaining({ p_minutos: 90, p_pessoas: ['ana'], p_execucao: { limpeza: 'feita', consumos: [{ produto_id: 'mp', previsto: 20, consumido: 18.5, perda: 1.5, unidade: 'kg' }] } })));
+  });
+
+  it('inclui apontamentos de outras datas e de ordens concluídas, com os dados completos', async () => {
+    registros.push({ id: 'n1', ordem_id: 'concluida', maquina_id: 'm1', data: '2026-01-02', quantidade_boa: 8, quantidade_perda: 2, minutos_trabalhados: 90, operadores: ['ana'], ordem: { numero: 12, status: 'concluida', produto: { nome: 'Papel antigo' } }, execucao: { limpeza: 'feita', consumos: [] } });
+    tela();
+    const registro = await screen.findByTestId('registro-apontamento');
+    expect(registro).toHaveTextContent('OP nº 12');
+    expect(registro).toHaveTextContent('02/01/2026');
+    fireEvent.click(registro.querySelector('summary')!);
+    expect(registro).toHaveTextContent('Ana');
+    expect(registro).toHaveTextContent('Feita');
+    expect(screen.queryByRole('button', { name: 'Novo lançamento nesta OP' })).not.toBeInTheDocument();
+  });
+
+  it('mantém o formulário quando o registro completo é recusado e não recalcula uma produção não salva', async () => {
+    rpc.mockResolvedValue({ error: { message: 'Confira o consumo da bobina' } });
+    const recalcular = tela();
+    fireEvent.click(screen.getByRole('button', { name: 'Apontar' }));
+    fireEvent.change(await screen.findByLabelText('Volume produzido (bom)'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Horas trabalhadas'), { target: { value: '1' } });
+    fireEvent.click(screen.getByLabelText('A limpeza foi feita?'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Sim, limpeza feita' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar apontamento' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    expect(recalcular).not.toHaveBeenCalled();
+    expect(screen.getByTestId('form-apontamento')).toBeInTheDocument();
     expect(insert).not.toHaveBeenCalled();
   });
+
+  it('sugere na conclusão o consumo e a perda registrados, sem substituir pelo consumo teórico', async () => {
+    const base = dados();
+    base.materias = [{ id: 'mp', nome: 'Papel', unidade: 'kg', codigo: null, estoque_saldo: 1000 }];
+    base.produzidos[0].ficha_producao = { quantidade_base: 1, unidade_produto: 'un', materiais: [{ id: 'g', nome: 'Material', opcoes: [{ id: 'opt', produto_id: 'mp', quantidade: 2, unidade: 'kg' }] }], etapas: [] };
+    base.ordens[0].quantidade_produzida = 10;
+    base.ordens[0].quantidade_perda = 2;
+    registros.push({ id: 'n1', quantidade_boa: 10, quantidade_perda: 2, execucao: { consumos: [{ produto_id: 'mp', previsto: 24, consumido: 18.5, perda: 1.5, unidade: 'kg' }], limpeza: 'feita' } });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ConcluirOrdemDialog ordem={base.ordens[0]} dados={base} aoFechar={vi.fn()} recarregar={vi.fn()} /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getByLabelText('Quantidade (kg)')).toHaveValue('20'));
+    fireEvent.click(screen.getByRole('button', { name: 'Concluir e lançar no estoque' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('producao_concluir_ordem', { p_ordem: 'o1', p_baixas: [{ produto_id: 'mp', quantidade: 20 }] }));
+  });
+
 });

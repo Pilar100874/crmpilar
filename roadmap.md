@@ -322,3 +322,8 @@
 ## Proteção de qualidade na divisão de OPs
 - [x] Opção por produto na ficha, preservada na leitura e respeitada no planejamento e piloto automático.
 - [x] Motivo do bloqueio em O que produzir e nos detalhes expandidos da OP; 332 testes passaram, opção conferida em computador/celular sem alterar produtos reais.
+
+## Apontamento completo e simplificado
+- [x] Reunir lançamentos de todas as datas e consulta dos registros concluídos.
+- [x] Lançar consumo previsto/realizado, produção, perdas, horas, equipe e limpeza na própria OP; gravação conjunta de apontamento, bobinas e limpeza.
+- [x] Usar o consumo registrado na conclusão sem duplicar baixa de estoque; 374 testes passaram, tela conferida em computador/celular e recusa real de horas ausentes sem gravar dados. Nenhum apontamento real criado.
