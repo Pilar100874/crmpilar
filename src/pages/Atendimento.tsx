@@ -6496,6 +6496,30 @@ ${recentMessages}
       size={260}
       className="h-screen min-h-0"
     >
+      <AlertDialog open={!!confirmDuplicateOrcamento} onOpenChange={(open) => !open && setConfirmDuplicateOrcamento(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar duplicação</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deseja duplicar este orçamento? Será criada uma cópia com todos os itens.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (confirmDuplicateOrcamento) {
+                  duplicateOrcamento(confirmDuplicateOrcamento);
+                  setConfirmDuplicateOrcamento(null);
+                }
+              }}
+            >
+              Duplicar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* ========== MOBILE/TABLET LAYOUT ========== */}
           <MotivoPerdaDialog
         orcamentoId={perdaOrcamento?.id ?? null}
@@ -6610,6 +6634,7 @@ ${recentMessages}
                 <div className="min-h-0 flex-1 overflow-y-auto p-2">
                   <OrcamentosEmpresaList
                     modo="direto"
+                    onDuplicate={setConfirmDuplicateOrcamento}
                   onEtapaChange={mudarEtapaOrcamento}
                     orcamentos={orcamentos.filter((item: any) => item.cliente_id === orcamentosCliente.id && item.status !== "cancelado")}
                     tarefasAgenda={filteredTasks}
@@ -7520,6 +7545,7 @@ ${recentMessages}
               <div className="flex-1 min-h-0 overflow-y-auto p-2">
                 <OrcamentosEmpresaList
                   modo="direto"
+                  onDuplicate={setConfirmDuplicateOrcamento}
                   onEtapaChange={mudarEtapaOrcamento}
                   orcamentos={orcamentos.filter((item: any) => item.cliente_id === orcamentosCliente.id && item.status !== "cancelado")}
                   tarefasAgenda={filteredTasks}
@@ -8789,29 +8815,6 @@ ${recentMessages}
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={!!confirmDuplicateOrcamento} onOpenChange={(open) => !open && setConfirmDuplicateOrcamento(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar duplicação</AlertDialogTitle>
-            <AlertDialogDescription>
-              Deseja duplicar este orçamento? Será criada uma cópia com todos os itens.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (confirmDuplicateOrcamento) {
-                  duplicateOrcamento(confirmDuplicateOrcamento);
-                  setConfirmDuplicateOrcamento(null);
-                }
-              }}
-            >
-              Duplicar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <ComposeEmailDialog
         open={showComposeEmail && activeTab !== "email" && !composeEmailInline}
