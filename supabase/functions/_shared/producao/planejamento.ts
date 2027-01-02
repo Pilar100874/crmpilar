@@ -172,7 +172,7 @@ export function planejar(e: EntradaPlano): Plano {
         if (!melhor) return { bloqueada: et.opcoes.find(o => o.maquina_id === ordem.maquinaId)?.maquina_id ?? et.opcoes[0]?.maquina_id ?? null };
         let partes: Parte[] = [melhor];
         const livres = candidatas.filter((c, n) => candidatas.findIndex(x => x.m.id === c.m.id) === n);
-        if (dividir && livres.length > 1) {
+        if (dividir && livres.length > 1 && melhor.vaga.fim.dia > melhor.vaga.inicio.dia) {
           // Hand the quantity out in equal lots, each to the machine that would finish it first, so the machines end close together.
           const lotes = Math.min(8, Math.floor(ordem.quantidade)), inteiro = Number.isInteger(ordem.quantidade), cota = new Map<string, number>();
           for (let n = 0; n < lotes; n++) {
@@ -198,11 +198,15 @@ export function planejar(e: EntradaPlano): Plano {
         apartir = partes.reduce<Ponto>((u, p) => depois(u, p.vaga.fim), { dia: 0, min: 0 });
       }
       const fim = etapas.reduce((u, x) => (x.fim > u ? x.fim : u), etapas[0].fim);
-      return { cur, ult, etapas, alertas, usos, pago, remanejada: remanejadaOrdem, fim, atraso: Math.max(0, diasEntre(ordem.dataNecessaria, fim)) };
+      return { cur, ult, etapas, alertas, usos, pago, remanejada: remanejadaOrdem, fim, termino: apartir, atraso: Math.max(0, diasEntre(ordem.dataNecessaria, fim)) };
     };
     let feito = tentar(false);
-    // At risk of ending late: the order may run on more than one machine at once, only when that really shortens the delay.
-    if (!('bloqueada' in feito) && feito.atraso > 0) { const dividido = tentar(true); if (!('bloqueada' in dividido) && dividido.atraso < feito.atraso) feito = dividido; }
+    // Split only steps that cannot finish in their first available day, regardless of delivery date.
+    // Accept the split only if the complete order ends earlier (including its time within the day).
+    if (!('bloqueada' in feito) && feito.etapas.some(etapa => etapa.fim > etapa.inicio)) {
+      const dividido = tentar(true);
+      if (!('bloqueada' in dividido) && (dividido.termino.dia < feito.termino.dia || (dividido.termino.dia === feito.termino.dia && dividido.termino.min < feito.termino.min - 1e-9))) feito = dividido;
+    }
     if ('bloqueada' in feito) {
       r.bloqueio = 'sem_maquina';
       plano.alertas.push({ tipo: 'maquina_parada', ordemId: r.id, maquinaId: feito.bloqueada });

@@ -19,15 +19,17 @@ const dados = (prazo: string, maquinasFicha = ['M1', 'M2']): DadosProducao => ({
 const plano = (d: DadosProducao) => { const e = montarEntrada(d, HOJE); return { e, o: planejar(e).ordens[0] }; };
 
 describe('OP em mais de uma máquina ao mesmo tempo', () => {
-  it('sem risco de atraso a OP roda em uma máquina só', () => {
-    const { o } = plano(dados('2026-06-30'));
-    expect(o.atrasoDias).toBe(0);
+  it('se cabe no turno a OP roda em uma máquina só, mesmo com entrega vencida', () => {
+    const d = dados('2026-01-04'); d.ordens = [ordem('2026-01-04', 400)];
+    const { o } = plano(d);
+    expect(o.atrasoDias).toBeGreaterThan(0);
     expect(o.etapas).toHaveLength(1);
     expect(maquinasSimultaneas(o)).toEqual([]);
   });
-  it('com risco de atraso divide a quantidade entre as máquinas da ficha e termina antes', () => {
-    const sozinha = plano(dados('2026-06-30')).o.fim!;
-    const { o, e } = plano(dados(HOJE));
+  it('quando não cabe no turno divide mesmo com entrega futura e termina antes', () => {
+    const sozinha = plano(dados('2026-06-30', ['M1'])).o.fim!;
+    const { o, e } = plano(dados('2026-06-30'));
+    expect(o.atrasoDias).toBe(0);
     expect(maquinasSimultaneas(o).sort()).toEqual(['M1', 'M2']);
     expect(o.etapas.reduce((t, x) => t + (x.quantidade ?? 0), 0)).toBe(4000);
     expect(o.fim! < sozinha).toBe(true);
@@ -39,5 +41,19 @@ describe('OP em mais de uma máquina ao mesmo tempo', () => {
     const { o } = plano(dados(HOJE, ['M1']));
     expect(o.atrasoDias).toBeGreaterThan(0);
     expect(maquinasSimultaneas(o)).toEqual([]);
+  });
+  it('considera o tempo já ocupado por outra OP no dia', () => {
+    const d = dados('2026-06-30');
+    d.ordens = [{ ...ordem('2026-06-30', 350), id: 'anterior', numero: 2, maquina_id: 'M1' }, ordem('2026-06-30', 600)];
+    const e = montarEntrada(d, HOJE);
+    const o = planejar(e).ordens.find(x => x.id === 'p1')!;
+    expect(maquinasSimultaneas(o).sort()).toEqual(['M1', 'M2']);
+    expect(o.etapas.reduce((total, etapa) => total + (etapa.quantidade ?? 0), 0)).toBe(600);
+  });
+  it('não divide se a segunda máquina não antecipa o término', () => {
+    const d = dados('2026-06-30');
+    const e = montarEntrada(d, HOJE);
+    e.paradas = [{ maquinaId: 'M2', inicio: HOJE, retorno: '2026-06-01' }];
+    expect(maquinasSimultaneas(planejar(e).ordens[0])).toEqual([]);
   });
 });
