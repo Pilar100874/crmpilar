@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, TriangleAlert, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,6 @@ interface Props {
 export function CompletarEquipeDialog({ item, aoFechar, dados, dia, hoje, estabelecimentoId, livres, recarregar }: Props) {
   const nomes = useMemo(() => nomesDe(dados), [dados]);
   const [pessoa, setPessoa] = useState(""), [salvando, setSalvando] = useState(false);
-  useEffect(() => { setPessoa(""); }, [item?.ordemId, item?.maquinaId, item?.etapa]);
   const papel: "operador" | "extra" = item && item.faltam - item.faltamAjudantes > 0 ? "operador" : "extra";
   const candidatos = useMemo(() => {
     if (!item) return [];
@@ -42,7 +41,18 @@ export function CompletarEquipeDialog({ item, aoFechar, dados, dia, hoje, estabe
       .sort((a, b) => papel === 'extra'
         ? Number(a.operador) - Number(b.operador) || (b.livre ?? 0) - (a.livre ?? 0) || a.nome.localeCompare(b.nome, "pt-BR")
         : b.conhecimento - a.conhecimento || Number(b.habilitado) - Number(a.habilitado) || (b.livre ?? 0) - (a.livre ?? 0) || a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [item, dados, dia, livres]);
+  }, [item, papel, dados, dia, livres]);
+  const chaveItem = item ? `${item.ordemId}|${item.maquinaId}|${item.etapa}|${item.inicio}|${papel}` : "";
+  const ultimaChave = useRef("");
+  useEffect(() => {
+    if (!chaveItem) { ultimaChave.current = ""; setPessoa(""); return; }
+    if (ultimaChave.current !== chaveItem) {
+      ultimaChave.current = chaveItem;
+      setPessoa(candidatos[0]?.id ?? "");
+      return;
+    }
+    setPessoa(atual => (atual && candidatos.some(c => c.id === atual) ? atual : candidatos[0]?.id ?? ""));
+  }, [chaveItem, candidatos]);
   const novaEscala = (id: string) => [...(dados.escala ?? []).filter(x => x.data !== dia || x.funcionario_id !== id), { id: "nova-escala", data: dia, maquina_id: item!.maquinaId, funcionario_id: id, papel }];
   const previa = useMemo(() => {
     if (!item || !pessoa) return null;
