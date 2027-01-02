@@ -146,6 +146,7 @@ export function ApontamentoOrdens({ dados, hoje, estabelecimentoId, recarregar, 
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
   const somenteDia = params.get("notas") === "dia";
+  const todasAbertas = params.get("ops") === "todas";
   const dia = DATA_ISO.test(params.get("data") ?? "") && params.get("data")! <= hoje ? params.get("data")! : hoje, aberta = params.get("op");
   const mudar = (chave: string, valor: string | null) => setParams(p => { const n = new URLSearchParams(p); if (valor) n.set(chave, valor); else n.delete(chave); return n; }, { replace: true });
   const [excluir, setExcluir] = useState<any | null>(null), [concluirId, setConcluirId] = useState<string | null>(null), [bobinasAbertas, setBobinasAbertas] = useState(params.get("bobinas") === "1");
@@ -176,8 +177,10 @@ export function ApontamentoOrdens({ dados, hoje, estabelecimentoId, recarregar, 
   const noPlano = useMemo(() => new Set(plano.map(i => i.ordemId)), [plano]);
   const equipeDoPlano = (ordemId: string) => (maquinaId: string) => [...new Set(plano.filter(i => i.ordemId === ordemId && i.maquinaId === maquinaId).flatMap(i => [...i.equipe, ...(i.apoios ?? []).map(a => a.id)]))];
   const ordens = useMemo(() => dados.ordens
+    .filter(o => o.status === "aberta" || o.status === "em_producao")
     .filter(o => !maquinasDoSetor || (fichas[o.produto_id]?.etapas.some(e => e.opcoes.some(x => maquinasDoSetor.has(x.maquina_id))) ?? (!!o.maquina_id && maquinasDoSetor.has(o.maquina_id))))
-    .sort((a, b) => Number(b.status === "em_producao") - Number(a.status === "em_producao") || Number(noPlano.has(b.id)) - Number(noPlano.has(a.id)) || a.numero - b.numero), [dados.ordens, fichas, maquinasDoSetor, noPlano]);
+    .filter(o => todasAbertas || noPlano.has(o.id) || o.status === "em_producao")
+    .sort((a, b) => Number(b.status === "em_producao") - Number(a.status === "em_producao") || Number(noPlano.has(b.id)) - Number(noPlano.has(a.id)) || a.numero - b.numero), [dados.ordens, fichas, maquinasDoSetor, noPlano, todasAbertas]);
 
   const bobinasEmUso = bobinas.filter(b => !b.retirada_em).length, maquinasComLimpeza = dados.maquinas.filter(m => m.limpeza_minutos > 0 && (!maquinasDoSetor || maquinasDoSetor.has(m.id)));
 
@@ -191,13 +194,14 @@ export function ApontamentoOrdens({ dados, hoje, estabelecimentoId, recarregar, 
 
   return <section className="min-w-0 space-y-3" data-testid="apontamento-ordens">
     <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-0 flex-1 basis-56"><h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base"><ClipboardPen className="h-4 w-4 shrink-0 text-primary" />Apontamento da produção</h2><p className="text-xs text-muted-foreground">Abra uma OP para lançar. Os registros de todas as datas ficam logo abaixo.</p></div>
+      <div className="min-w-0 flex-1 basis-56"><h2 className="flex items-center gap-1.5 text-sm font-semibold sm:text-base"><ClipboardPen className="h-4 w-4 shrink-0 text-primary" />Apontamento da produção</h2><p className="text-xs text-muted-foreground">{todasAbertas ? "Todas as OPs abertas e em produção." : "OPs do plano do dia e as que já estão em produção."} Abra uma OP para lançar.</p></div>
+      <Button size="sm" variant="outline" className="h-9" aria-pressed={todasAbertas} onClick={() => mudar("ops", todasAbertas ? null : "todas")}>{todasAbertas ? "Mostrar só as do dia" : "Mostrar todas as abertas"}</Button>
       <Input type="date" className="h-9 w-40" aria-label="Dia do apontamento" max={hoje} value={dia} onChange={e => e.target.value && mudar("data", e.target.value === hoje ? null : e.target.value)} />
       <Button size="sm" variant="outline" className="h-9 gap-1.5" asChild><Link to={`/producao/metas?data=${dia}`}><Target className="h-3.5 w-3.5" />Metas do dia</Link></Button>
     </div>
     {erroNotas && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm">Não foi possível carregar os apontamentos. Tente novamente.</p>}
 
-    {!ordens.length ? <EstadoVazio icone={ClipboardPen} titulo={maquinasDoSetor ? "Nenhuma ordem aberta neste setor" : "Nenhuma ordem de produção aberta"} acao={<Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button>}>Só é possível apontar a produção de uma ordem aberta.</EstadoVazio>
+    {!ordens.length ? <EstadoVazio icone={ClipboardPen} titulo={todasAbertas ? (maquinasDoSetor ? "Nenhuma ordem aberta neste setor" : "Nenhuma ordem de produção aberta") : "Nenhuma OP no plano deste dia ou em produção"} acao={<Button size="sm" variant="outline" asChild><Link to="/producao/encarregado?aba=producao&novo=1">Nova Ordem</Link></Button>}>{todasAbertas ? "Só é possível apontar a produção de uma ordem aberta." : "Para lançar uma OP fora do plano, use Mostrar todas as abertas."}</EstadoVazio>
       : <div className="grid min-w-0 gap-2">{ordens.map(o => { const feito = Number(o.quantidade) > 0 ? Math.min(100, (Number(o.quantidade_produzida) / Number(o.quantidade)) * 100) : 0, emEdicao = aberta === o.id;
         return <article key={o.id} id={`apontar-${o.id}`} className={cn("min-w-0 overflow-hidden rounded-xl border bg-card", emEdicao && "border-primary/50 shadow-sm")} data-testid="apontar-ordem">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
@@ -228,7 +232,7 @@ export function ApontamentoOrdens({ dados, hoje, estabelecimentoId, recarregar, 
         {(a.execucao?.consumos ?? []).map((c: any, i: number) => <p key={`${c.produto_id}:${i}`}><strong>{nomes.produto(c.produto_id)}</strong> · previsto {qtd(c.previsto)} · usado {qtd(c.consumido)} · perda {qtd(c.perda)} {c.unidade}</p>)}
         {a.motivo_perda && <p><strong>Motivo da perda:</strong> {a.motivo_perda}</p>}{a.observacoes && <p><strong>Observações:</strong> {a.observacoes}</p>}
         {dados.ordens.some(o => o.id === a.ordem_id) && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setExcluir(a)}>Excluir apontamento</Button>}
-        {dados.ordens.some(o => o.id === a.ordem_id) && <Button variant="outline" size="sm" onClick={() => mudar("op", a.ordem_id)}>Novo lançamento nesta OP</Button>}
+        {dados.ordens.some(o => o.id === a.ordem_id) && <Button variant="outline" size="sm" onClick={() => setParams(p => { const n = new URLSearchParams(p); n.set("op", a.ordem_id); if (!noPlano.has(a.ordem_id) && dados.ordens.find(o => o.id === a.ordem_id)?.status !== "em_producao") n.set("ops", "todas"); return n; }, { replace: true })}>Novo lançamento nesta OP</Button>}
         </div></details>)}
       {hasNextPage && <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>{isFetchingNextPage ? "Carregando..." : "Carregar mais lançamentos"}</Button>}
     </section>

@@ -31,7 +31,7 @@ const dados = (): DadosProducao => ({
 const tela = (recarregarAposProducao = vi.fn(async () => undefined), base = dados()) => {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/producao/encarregado?aba=rotina&ver=historico']}>
     <ApontamentoOrdens dados={base} hoje={HOJE} estabelecimentoId="est-1" recarregar={vi.fn()} recarregarAposProducao={recarregarAposProducao}
-      itensDoPlano={() => [{ ordemId: 'o1', maquinaId: 'm1', equipe: ['ana'], apoios: [] } as any]} />
+      itensDoPlano={dia => dia === HOJE ? [{ ordemId: 'o1', maquinaId: 'm1', equipe: ['ana'], apoios: [] } as any] : []} />
   </MemoryRouter></QueryClientProvider>);
   return recarregarAposProducao;
 };
@@ -39,6 +39,38 @@ const tela = (recarregarAposProducao = vi.fn(async () => undefined), base = dado
 beforeEach(() => { registros.length = 0; Element.prototype.scrollIntoView = vi.fn(); insert.mockReset(); insert.mockResolvedValue({ error: null }); rpc.mockReset(); rpc.mockResolvedValue({ data: "note-1", error: null }); });
 
 describe('ApontamentoOrdens', () => {
+  it('mostra inicialmente só as OPs do plano e em produção, permitindo ver todas e voltar', () => {
+    const base = dados();
+    base.ordens[0].status = 'aberta';
+    base.ordens.push({ ...base.ordens[0], id: 'o2', numero: 16, status: 'em_producao' }, { ...base.ordens[0], id: 'o3', numero: 17, data_prevista: '2026-01-06' });
+    tela(undefined, base);
+    expect(screen.getAllByTestId('apontar-ordem')).toHaveLength(2);
+    expect(screen.queryByText('OP nº 17')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todas as abertas' }));
+    expect(screen.getAllByTestId('apontar-ordem')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar só as do dia' }));
+    expect(screen.queryByText('OP nº 17')).not.toBeInTheDocument();
+  });
+
+  it('reaplica o filtro quando a data do apontamento muda', () => {
+    const base = dados();
+    base.ordens[0].status = 'aberta';
+    tela(undefined, base);
+    fireEvent.change(screen.getByLabelText('Dia do apontamento'), { target: { value: '2026-01-04' } });
+    expect(screen.queryByText('OP nº 15')).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhuma OP no plano deste dia ou em produção')).toBeInTheDocument();
+  });
+
+  it('explica quando não há OPs no dia sem revelar automaticamente ordens futuras', () => {
+    const base = dados();
+    base.ordens = [{ ...base.ordens[0], id: 'futura', status: 'aberta' }];
+    tela(undefined, base);
+    expect(screen.getByText('Nenhuma OP no plano deste dia ou em produção')).toBeInTheDocument();
+    expect(screen.queryByTestId('apontar-ordem')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todas as abertas' }));
+    expect(screen.getByTestId('apontar-ordem')).toBeInTheDocument();
+  });
+
   it('lança o produzido na própria linha da ordem, com a máquina e a equipe do plano já preenchidas', async () => {
     const recalcular = tela();
     fireEvent.click(screen.getByRole('button', { name: 'Apontar' }));
