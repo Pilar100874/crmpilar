@@ -243,7 +243,6 @@ export default function AgendaProducaoDia({ embedded = false }: { embedded?: boo
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"><Cog className="h-4 w-4" /></span>
                   <div className="min-w-0 flex-1 basis-40"><h2 className="break-words text-sm font-semibold sm:text-base">{nomes.maquina(m.maquinaId)}</h2><p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"><Layers className="h-3.5 w-3.5 shrink-0" /><span className="break-words">{s ? `${s.nome} · ${s.encarregado_nome ? `Encarregado: ${s.encarregado_nome}` : "sem encarregado"}` : "Sem setor"}</span></p></div>
                   <Chip>{m.itens.length} serviço(s)</Chip>
-                  <Button size="sm" variant="outline" className="h-8" asChild><Link to={`/producao/setor?maquina=${m.maquinaId}`}><PackageSearch className="mr-1 h-3.5 w-3.5" />Rotina da máquina</Link></Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"><Progress value={uso} className="h-2 min-w-24 flex-1 basis-40" /><span data-testid="agenda-ocupacao">Ocupada {duracao(m.minutos + m.limpezaFimDia)}{m.capacidade ? ` de ${duracao(m.capacidade)}` : " em dia de folga"}</span></div>
               </header>
