@@ -121,6 +121,10 @@ export function InicioRotinaDia(props: Props) {
     m.tempo.length ? `tempo de produção diferente: ${[...new Set(m.tempo.map(op))].join(', ')}` : '',
   ].filter(Boolean).join(' · ');
   const alterados = preparo.filter(p => p.mudou);
+  const acoesDia = !pendenteHoje ? <div className="flex flex-wrap items-center gap-1.5">
+    <Button size="sm" variant="outline" onClick={() => setGerenciarDias(true)} data-testid="inicio-gerenciar-dias" className="h-7 shrink-0 gap-1 px-2 text-[11px]"><CalendarOff className="h-3.5 w-3.5" />Ativar/desativar dia</Button>
+    <Button size="sm" variant={!ehHoje && doDia && !doDia.pronto ? 'default' : 'outline'} disabled={!ehHoje && !!doDia?.desativado} onClick={() => ehHoje ? abrir(false) : abrirDia(dia, true)} data-testid={ehHoje ? 'abrir-inicio-rotina' : 'voltar-passo-a-passo'} className="h-7 shrink-0 gap-1 px-2 text-[11px]">{ehHoje ? <RefreshCw className="h-3.5 w-3.5" /> : <ArrowLeft className="h-3.5 w-3.5" />}Revisar faltas e paradas</Button>
+  </div> : null;
 
   const registrar = async (confirmado = false) => {
     if (salvando) return;
@@ -196,34 +200,18 @@ export function InicioRotinaDia(props: Props) {
         </div>
         <Button size="sm" onClick={() => abrir(true)} data-testid="abrir-inicio-rotina" className="h-8 shrink-0 gap-1.5 text-xs"><CircleCheck className="h-3.5 w-3.5" />Fazer a abertura</Button>
       </div>
-      : !ehHoje && doDia && !doDia.desativado ? <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-3', doDia.mudou ? 'border-destructive/50 bg-destructive/5' : doDia.pronto ? 'border-success/40 bg-success/5' : 'border-warning/50 bg-warning/5')} data-testid="dia-escolhido" data-situacao={doDia.mudou ? 'mudou' : doDia.pronto ? 'pronto' : 'pendente'}>
-        <div className="min-w-0 flex-1 basis-56">
-          <h2 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold sm:text-base">{doDia.pronto ? <CircleCheck className="h-4 w-4 shrink-0 text-success" /> : <TriangleAlert className={cn('h-4 w-4 shrink-0', doDia.mudou ? 'text-destructive' : 'text-warning')} />}{dataBr(dia)} · {doDia.mudou ? 'Revisar o planejamento' : doDia.pronto ? 'Dia pronto' : 'Preparação pendente'}</h2>
-          <p className="text-xs text-muted-foreground">{doDia.mudou ? `Mudou: ${textoMudanca(doDia.mudou)}. Refaça as etapas para confirmar.` : doDia.pronto ? 'Tudo conferido. A programação do dia está abaixo.' : 'Antecipe faltas, paradas e atividades deste dia.'}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setGerenciarDias(true)} data-testid="inicio-gerenciar-dias" className="h-8 shrink-0 gap-1.5 text-xs"><CalendarOff className="h-3.5 w-3.5" />Ativar/desativar dia</Button>
-          <Button size="sm" variant={doDia.pronto ? 'outline' : 'default'} onClick={() => abrirDia(dia, true)} data-testid="voltar-passo-a-passo" className="h-8 shrink-0 gap-1.5 text-xs"><ArrowLeft className="h-3.5 w-3.5" />Revisar faltas e paradas</Button>
-        </div>
+      : !ehHoje && doDia && !doDia.desativado ? <div className={cn('min-w-0 rounded-xl border-2 p-3', doDia.mudou ? 'border-destructive/50 bg-destructive/5' : doDia.pronto ? 'border-success/40 bg-success/5' : 'border-warning/50 bg-warning/5')} data-testid="dia-escolhido" data-situacao={doDia.mudou ? 'mudou' : doDia.pronto ? 'pronto' : 'pendente'}>
+        <h2 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold sm:text-base">{doDia.pronto ? <CircleCheck className="h-4 w-4 shrink-0 text-success" /> : <TriangleAlert className={cn('h-4 w-4 shrink-0', doDia.mudou ? 'text-destructive' : 'text-warning')} />}{dataBr(dia)} · {doDia.mudou ? 'Revisar o planejamento' : doDia.pronto ? 'Dia pronto' : 'Preparação pendente'}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{doDia.mudou ? `Mudou: ${textoMudanca(doDia.mudou)}. Refaça as etapas para confirmar.` : doDia.pronto ? 'Tudo conferido. A programação do dia está abaixo.' : 'Antecipe faltas, paradas e atividades deste dia.'}</p>
       </div>
-      : <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-card p-3">
-        <div className="min-w-0">
-          <h2 className="font-cardTitle text-sm font-semibold sm:text-base">Hoje · {dataBr(dia)}</h2>
-          <p className="text-xs text-muted-foreground">{liberacao?.conferido_em ? `Abertura concluída às ${new Date(liberacao.conferido_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}; a sequência está na TV.` : 'A programação do dia está abaixo.'}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setGerenciarDias(true)} data-testid="inicio-gerenciar-dias" className="h-8 shrink-0 gap-1.5 text-xs"><CalendarOff className="h-3.5 w-3.5" />Ativar/desativar dia</Button>
-          <Button size="sm" variant="outline" onClick={() => abrir(false)} data-testid="abrir-inicio-rotina" className="h-8 shrink-0 gap-1.5 text-xs"><RefreshCw className="h-3.5 w-3.5" />Revisar faltas e paradas</Button>
-        </div>
-      </div>}
-    <details className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs" data-testid="rotina-como-usar">
-      <summary className="cursor-pointer font-medium">Como usar esta tela</summary>
-      <ol className="mt-2 grid gap-1.5 text-muted-foreground sm:grid-cols-3"><li><b className="text-foreground">1.</b> Escolha o dia.</li><li><b className="text-foreground">2.</b> Confira produção, equipe e materiais.</li><li><b className="text-foreground">3.</b> Se algo mudar, use Revisar faltas e paradas.</li></ol>
-    </details>
+      : null}
     <div className="min-w-0 space-y-2 rounded-xl border border-border/70 bg-card p-3" data-testid="antecipar-dias">
-      <div className="min-w-0">
-        <h3 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold"><CalendarClock className="h-4 w-4 shrink-0 text-primary" />Próximos dias</h3>
-        <p className="text-xs text-muted-foreground">Escolha uma data para informar faltas, paradas e atividades antes do dia.</p>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-1.5 font-cardTitle text-sm font-semibold"><CalendarClock className="h-4 w-4 shrink-0 text-primary" />Próximos dias</h3>
+          <p className="text-xs text-muted-foreground">Escolha uma data para informar faltas, paradas e atividades antes do dia.</p>
+        </div>
+        {acoesDia}
       </div>
       {alterados.length > 0 && <div className="space-y-1 rounded-lg border border-destructive/50 bg-destructive/5 p-2.5 text-xs" role="alert" data-testid="dias-alterados"><p className="flex items-center gap-1.5 font-semibold text-destructive"><TriangleAlert className="h-3.5 w-3.5 shrink-0" />Revise {alterados.length === 1 ? '1 dia que estava pronto' : `${alterados.length} dias que estavam prontos`}</p>{alterados.map(p => <p key={p.dia} className="min-w-0 break-words"><b className="font-medium">{dataBr(p.dia)}:</b> {textoMudanca(p.mudou!)}</p>)}</div>}
       <DiasDaRotina preparo={preparo.filter(p => p.dia > hoje)} hoje={hoje} atual={ehHoje ? undefined : dia} liberadoHoje={!!liberacao} aoEscolher={d => abrirDia(d)} />
